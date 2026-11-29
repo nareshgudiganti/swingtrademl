@@ -6,7 +6,7 @@ annotated-types==0.8.0
 anyio==4.16.0
 apscheduler==3.11.3
 attrs==26.1.0
-autobahn==19.11.2
+autobahn==26.11.2
 automat==25.4.16
 bcrypt==5.0.0
 casparser==1.4.1

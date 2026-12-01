@@ -302,3 +302,47 @@ def test_the_followed_stocks_scan_passes_its_whole_universe(db_session, monkeypa
     held_read.score_tracked_stocks(db_session)
     assert [r.status for r in _rows(db_session, resolve(db_session, symbol="FOL389A"))] == ["scored"]
     assert [r.status for r in _rows(db_session, resolve(db_session, symbol="FOL389B"))] == ["missing"]
+
+
+def test_followed_stock_scores_are_filed_apart_from_the_scan(db_session, monkeypatch):
+    """Codex R-Q41 #1: the Groww Tracker's own scoring is labelled `tracker`, never `v1_scan`, so it cannot
+    revise the scan's row for the same stock and session or add gaps to the scan's universe."""
+    from swing_trade_ml.services import held_read, score_history
+
+    inst = _instrument(db_session, "FOL389C")
+    _candle(db_session, inst, FRIDAY)
+    user = User(username="fol389c", email="fol389c@example.com", hashed_password="x", is_active=True)
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(UserWatchlistItem(user_id=user.id, symbol="FOL389C", added_at=date(2026, 11, 1)))
+    db_session.flush()
+    _at(monkeypatch, datetime(2026, 11, 20, 15, 50, tzinfo=IST))
+    score_history.record_stock_scores(db_session, [(inst.id, 0.55, MODEL)], 0.5)
+
+    class _Impl:
+        def min_bars_required(self):
+            return 1
+
+        def evaluate(self, df, instrument, db):
+            return SimpleNamespace(features={"probability": 0.70, "model": MODEL})
+
+    strategy = Strategy(name="fol389c_strategy", strategy_type="ml_swing", params={}, is_active=True)
+    db_session.add(strategy)
+    db_session.flush()
+    monkeypatch.setattr(held_read, "_reference_strategies", lambda db: {"large": strategy})
+    import swing_trade_ml.strategies as strategies
+
+    monkeypatch.setattr(strategies, "get_strategy", lambda s: _Impl())
+    import swing_trade_ml.ml.dataset as dataset
+
+    monkeypatch.setattr(dataset, "load_candles", lambda db, iid, interval, limit=None: pd.DataFrame({"close": [1.0]}))
+    held_read.score_tracked_stocks(db_session)
+
+    rows = _rows(db_session, resolve(db_session, symbol="FOL389C"))
+    by_source = {r.source: r for r in rows}
+    assert sorted(by_source) == ["tracker", "v1_scan"]
+    assert len(rows) == 2  # the scan's row was not revised by the tracker's score
+    assert by_source["v1_scan"].score == pytest.approx(0.55)
+    assert by_source["tracker"].score == pytest.approx(0.70)
+    assert by_source["tracker"].scan_key.startswith("tracker:")
+    assert by_source["v1_scan"].scan_key.startswith("v1:")

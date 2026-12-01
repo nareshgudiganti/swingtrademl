@@ -42,7 +42,8 @@ LEDGER_LATE = "late"
 LEDGER_NO_SCORE = "no_score"
 LEDGER_STATUSES = (LEDGER_SCORED, LEDGER_MISSING, LEDGER_STALE, LEDGER_LATE, LEDGER_NO_SCORE)
 
-SOURCES = ("v1_scan", "prediction", "brain", "catch_up", "backfill")
+# `tracker` = the Groww Tracker scoring the stocks people follow (#388), kept apart from the scan's `v1_scan` rows.
+SOURCES = ("v1_scan", "prediction", "brain", "catch_up", "backfill", "tracker")
 
 
 class Security(Base, TimestampMixin):

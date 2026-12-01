@@ -177,8 +177,12 @@ def record_stock_scores(
     exit_confidence: float,
     today: date | None = None,
     universe: Iterable[int] | None = None,
+    source: str = "v1_scan",
 ) -> int:
     """Store today's score for each (instrument_id, score, model_version).
+
+    `source` labels the ledger rows: `v1_scan` for the scan, `tracker` for the Groww Tracker's own scoring,
+    so a followed stock's score never revises the scan's row or adds gaps to the scan's universe.
 
     One row per stock, day and model: a second scan by the SAME model replaces that day's row,
     a different model gets its own row instead of overwriting. Never raises: this is a display
@@ -189,7 +193,7 @@ def record_stock_scores(
     universe = None if universe is None else list(universe)
     if not scores:
         if universe:  # nothing was scored, but the stocks it was meant to cover are gaps, not absences
-            append_to_ledger(db, stock_sessions(db, set(universe), today), {}, universe)
+            append_to_ledger(db, stock_sessions(db, set(universe), today), {}, universe, source=source)
         return 0
     # Each stock is filed under the market session of ITS OWN newest candle, never the clock day of the call
     # (#389): a scan run after midnight for Friday's candle is Friday's, and a stock whose newest candle is
@@ -229,7 +233,7 @@ def record_stock_scores(
     except Exception as exc:  # noqa: BLE001 - never break a scan over a display feature
         log.warning("score_history.stock_record_failed", error=str(exc))
         return 0
-    append_to_ledger(db, sessions, latest, universe)
+    append_to_ledger(db, sessions, latest, universe, source=source)
     return len(latest)
 
 
@@ -253,11 +257,17 @@ def stock_sessions(db: Session, instrument_ids: set[int], today: date | None = N
     return {i: found.get(i, clock) for i in instrument_ids}
 
 
+def _key_prefix(source: str) -> str:
+    """The scan_key prefix: `v1` for the scan (unchanged), the source's own name otherwise."""
+    return "v1" if source == "v1_scan" else source
+
+
 def append_to_ledger(
     db: Session,
     sessions: dict[int, date],
     latest: dict[tuple[int, str], tuple[float, str | None]],
     universe: Iterable[int] | None = None,
+    source: str = "v1_scan",
 ) -> int:
     """Also record each score in the append-only ledger (#389 S2): one row per stock, session, horizon, model
     and version, a changed re-run kept as a numbered revision. Never raises and never changes the old table:
@@ -291,13 +301,13 @@ def append_to_ledger(
                     db,
                     security_id=security_id,
                     session_date=sessions[instrument_id],
-                    source="v1_scan",
+                    source=source,
                     score=score,
                     horizon_days=None if model is None else model.prediction_horizon_days,
                     model_name=name,
                     model_version=version,
                     model_id=None if model is None else model.id,
-                    scan_key=f"v1:{sessions[instrument_id].isoformat()}",
+                    scan_key=f"{_key_prefix(source)}:{sessions[instrument_id].isoformat()}",
                 )
                 written += 1 if result.created else 0
                 if scan_session is not None and sessions[instrument_id] < scan_session:
@@ -307,17 +317,17 @@ def append_to_ledger(
                         db,
                         security_id=security_id,
                         session_date=scan_session,
-                        source="v1_scan",
+                        source=source,
                         score=None,
                         status="stale",
                         horizon_days=None if model is None else model.prediction_horizon_days,
                         model_name=name,
                         model_version=version,
-                        scan_key=f"v1:{scan_session.isoformat()}",
+                        scan_key=f"{_key_prefix(source)}:{scan_session.isoformat()}",
                         note=f"newest candle is {sessions[instrument_id].isoformat()}",
                     )
                     written += 1 if stale.created else 0
-            written += _append_missing(db, sessions, latest, universe, models, scored_securities)
+            written += _append_missing(db, sessions, latest, universe, models, scored_securities, source)
     except Exception as exc:  # noqa: BLE001 - never break a scan over a history feature
         log.warning("score_history.ledger_append_failed", error=str(exc))
         return 0
@@ -331,6 +341,7 @@ def _append_missing(
     universe: Iterable[int] | None,
     models: dict[tuple[str, str], MLModel | None],
     scored_securities: set[int],
+    source: str = "v1_scan",
 ) -> int:
     """A `missing` ledger row for every stock the scan was meant to cover and did not score (never a 0).
 
@@ -362,11 +373,11 @@ def _append_missing(
         session_date=session_date,
         universe_security_ids=in_universe,
         scored_security_ids=scored_securities,
-        source="v1_scan",
+        source=source,
         horizon_days=None if model is None else model.prediction_horizon_days,
         model_name=name,
         model_version=version,
-        scan_key=f"v1:{session_date.isoformat()}",
+        scan_key=f"{_key_prefix(source)}:{session_date.isoformat()}",
     )
 
 

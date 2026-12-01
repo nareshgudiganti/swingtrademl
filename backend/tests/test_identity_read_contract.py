@@ -67,7 +67,7 @@ def test_the_ledger_statuses_and_sources_are_pinned():
     from swing_trade_ml.db.models.identity import LEDGER_STATUSES, SOURCES
 
     assert set(LEDGER_STATUSES) == {"scored", "missing", "stale", "late", "no_score"}
-    assert set(SOURCES) == {"v1_scan", "prediction", "brain", "catch_up", "backfill"}
+    assert set(SOURCES) == {"v1_scan", "prediction", "brain", "catch_up", "backfill", "tracker"}
 
 
 def test_session_state_and_the_consumer_adapters_are_pinned():

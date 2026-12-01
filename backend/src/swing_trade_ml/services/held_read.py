@@ -273,7 +273,7 @@ def score_tracked_stocks(db: Session) -> int:
     # Every followed stock is the universe: one the model could not read is a `missing` ledger row (a gap),
     # not an absence. With nothing scored at all the gaps are still written.
     written = score_history.record_stock_scores(
-        db, scores, exit_confidence_for(strategy), universe=[i.id for i in instruments]
+        db, scores, exit_confidence_for(strategy), universe=[i.id for i in instruments], source="tracker"
     )
     try:
         db.commit()

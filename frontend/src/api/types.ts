@@ -717,6 +717,18 @@ export interface WatchTrackerItem {
   groww_synced_at?: string | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */
   pending_sale_qty?: number | null
+  /** The Brain's latest review of this holding (#388 phase 2). Groww account owner only; absent otherwise. */
+  brain_review?: GrowwBrainReview | null
+}
+
+/** The Brain's review of one Groww holding, made after a market close. Display only. */
+export interface GrowwBrainReview {
+  /** null: the Brain had no view of this stock (for example no recent prices); never a guessed word. */
+  word: HoldingWord | null
+  reasons: string[]
+  /** The market session reviewed (YYYY-MM-DD, IST). */
+  session_date: string
+  market_mode: string | null
 }
 
 /** One sold stock in the Groww Tracker's "Sold records" (GET /me/watchlist/sold). */

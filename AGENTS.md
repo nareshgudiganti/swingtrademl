@@ -28,6 +28,8 @@ At the start of each task:
   Codex never queries prod. The read-only `API_KEY` exception in `CLAUDE.md`
   applies to Claude Code only.
 - Never deploy, push, or merge without approval.
+- Never tick or edit the "Owner approval" box that the `owner-gate` check adds to a
+  PR description. Only the owner ticks it.
 
 ## Claude Code
 
@@ -61,6 +63,14 @@ Stay read-only during review tasks.
 - Protect Brain decision and order execution separation.
 - Preserve risk checks and trading safety controls.
 - Require approval for schema migrations and model activation.
+
+## Core platform standards
+
+Full text in [`CLAUDE.md`](CLAUDE.md) ("Core platform standards") and `docs/decisions/README.md`. In short: a new
+feature is one module in `core/modules.py` with its router mounted through `optional(...)`; respect the import
+directions the boundary test enforces; the backend enforces access and the frontend only hides; use one `security_id`
+per stock; put no business numbers in the frontend; answer the change-impact checklist before coding. Do not create or
+renumber migrations without the lead and the owner's approval. Items marked *planned* there are proposals, not built.
 
 ## Safety reminders
 

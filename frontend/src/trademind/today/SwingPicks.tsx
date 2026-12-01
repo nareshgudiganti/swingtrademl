@@ -11,6 +11,7 @@
 // `data-feature` attributes name the rows of the oa5 feature list (./featureList.ts), so its test can find them.
 
 import { useMemo, useState } from 'react'
+import { HorizonFlags, holdText } from '../horizonFlags'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
@@ -27,7 +28,7 @@ import { finalWord, ideasFrom, stockSituations } from '../live'
 import { ResearchExperiment } from '../ResearchExperiment'
 import StockLink from '../StockLink'
 import { Term, TermIf } from '../term'
-import { istMonthDay } from '../istDay'
+import { candlePoints } from '../chartSessions'
 import type { Action } from '../types'
 import { ActionPill, BrainArt, Card, CheckItem, GlowArea, Meter, Ring, StockLogo, Tag, inr } from '../ui'
 import { plan, planDays, stopText, targetText } from '../tradingRules'
@@ -300,7 +301,7 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                       <td className="tm-dim">{situation?.label ?? '—'}</td>
                       <td className="tm-dim">{entryText(d)}</td>
                       <td className="tm-pos">
-                        {money(t1)} <small>{t1 != null ? '+5.0%' : ''}</small>
+                        {money(t1)} <small>{t1 != null ? `+${plan().halfPct.toFixed(1)}%` : ''}</small>
                       </td>
                       <td className="tm-pos">
                         {money(d.target)} <small>{pct(mid, d.target)}</small>
@@ -318,7 +319,9 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                         )}
                       </td>
                       <td>
-                        <span className="tm-dash-badge">{d.horizon_days}D</span>{' '}
+                        <span className="tm-dash-badge" title="When the plan sells at the latest. This is not a forecast window.">
+                          up to {d.horizon_days}D hold
+                        </span>{' '}
                         <small className="tm-horizon-experimental">{EXPERIMENTAL}</small>
                       </td>
                       <td>
@@ -369,7 +372,7 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
   const regime = useQuery({ queryKey: ['marketRegime'], queryFn: api.marketRegime })
   const nifty = useQuery({ queryKey: ['candles', 'NIFTY 50', 60], queryFn: () => api.candles('NIFTY 50', 60), retry: false })
   const nq = quoteFrom(nifty.data)
-  const spark = (nifty.data ?? []).map((c) => ({ t: istMonthDay(c.ts), v: c.close }))
+  const spark = candlePoints(nifty.data ?? [])
   const mode = run.banner.mode
   const trendWord =
     regime.data?.regime === 'bullish' ? 'Bullish' : regime.data?.regime === 'bearish' ? 'Bearish' : 'Unclear'
@@ -471,7 +474,7 @@ function PickDetail({
 }) {
   const [range, setRange] = useState<RangeId>('1M')
   const bars = RANGES.find((r) => r.id === range)!.bars
-  const points = (candles ?? []).slice(-bars).map((c) => ({ t: istMonthDay(c.ts), v: c.close }))
+  const points = candlePoints((candles ?? []).slice(-bars))
   const q = quoteFrom(candles)
   const word = finalWord(d)
   const mid = entryMid(d)
@@ -533,13 +536,14 @@ function PickDetail({
       </Card>
 
       <div className="tm-grid">
-        <Card title={`Trade setup (${d.horizon_days} days)`}>
+        <Card title={`Trade setup (${holdText(d.horizon_days).toLowerCase()})`}>
+          <HorizonFlags compact />
           <div className="tm-dash-kv">
             <span>Entry range</span>
             <strong>{entryText(d)}</strong>
             <span>Target 1 (sell half)</span>
             <strong className="tm-pos">
-              {money(t1)} {t1 != null ? '(+5.0%)' : ''}
+              {money(t1)} {t1 != null ? `(+${plan().halfPct.toFixed(1)}%)` : ''}
             </strong>
             <span>Target 2</span>
             <strong className="tm-pos">

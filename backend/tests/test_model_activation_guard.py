@@ -138,6 +138,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261126_1300_security_id_columns.py",  # #389: nullable security_id columns, no ml_models change
         "20261127_1200_scan_runs.py",
         "20261127_1210_horizon_ranks.py",
+        "20261201_1200_groww_brain_review.py",  # Groww Brain review (#388 phase 2): no ml_models write
     }
 )
 

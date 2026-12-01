@@ -133,6 +133,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261125_1200_simulation_persistence.py",
         "20261126_1200_signal_key.py",
         "20261126_1200_simulation_rule_ref.py",
+        "20261121_1200_groww_sync.py",  # Groww holdings sync (#388): no ml_models write
     }
 )
 

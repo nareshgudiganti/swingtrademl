@@ -94,3 +94,57 @@ def test_route_is_admin_only_and_read_only(client, db_session):
     assert res.status_code == 200
     assert set(res.json()) >= {"late", "corrections", "late_rule", "window_days"}
     assert client.post(URL, headers=stepped(h, body["step_up_token"])).status_code == 405
+
+
+def test_an_old_day_loaded_today_is_seen_and_history_is_grouped_apart_from_hours_late_bars(db_session):
+    """Review fix: the window follows arrival time, and a history load cannot crowd out bars late by hours."""
+    new = _inst(db_session, "NEW565", 985655)
+    real = _inst(db_session, "REAL565", 985656)
+    arrived = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)  # 27 Nov 11:30 IST
+    for d in (2, 3, 4, 5, 6, 9):  # October bars, 40+ days before NOW, loaded today
+        _arrive(db_session, new, datetime(2026, 10, d - 1, 18, 30, tzinfo=UTC), arrived)
+    _arrive(db_session, real, DAY_26, arrived)  # 26 Nov bar, due 27 Nov 09:15: 2.2 hours late
+    out = build_candle_log(db_session, now=NOW)
+    assert [r["symbol"] for r in out["late"] if r["symbol"].endswith("565")] == ["REAL565"]
+    hist = [h for h in out["history_loaded_later"] if h["symbol"] == "NEW565"]
+    assert hist == [
+        {
+            "symbol": "NEW565",
+            "bars": 6,
+            "first_day": "2026-10-02",
+            "last_day": "2026-10-09",
+            "received_at": hist[0]["received_at"],
+        }
+    ]
+    assert hist[0]["received_at"].startswith("2026-11-27T11:30")
+    assert "7 days" in out["history_rule"]
+
+
+def test_corrections_report_their_true_total_when_the_list_is_cut(db_session, monkeypatch):
+    from swing_trade_ml.services import admin_candle_log
+
+    monkeypatch.setattr(admin_candle_log, "MAX_ROWS", 2)
+    inst = _inst(db_session, "MANY565", 985657)
+    for k in range(3):
+        db_session.add(
+            CandleCorrection(
+                instrument_id=inst.id,
+                interval="day",
+                ts=DAY_26,
+                old_open=1,
+                old_high=1,
+                old_low=1,
+                old_close=100.0,
+                old_volume=10,
+                new_open=1,
+                new_high=1,
+                new_low=1,
+                new_close=101.0 + k,
+                new_volume=10,
+                corrected_at=datetime(2026, 11, 26, 14, k, tzinfo=UTC),
+            )
+        )
+    db_session.flush()
+    out = build_candle_log(db_session, now=NOW)
+    assert out["corrections_total"] >= 3 and len(out["corrections"]) == 2
+    assert len({r["id"] for r in out["corrections"]}) == 2

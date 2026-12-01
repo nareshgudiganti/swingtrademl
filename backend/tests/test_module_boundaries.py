@@ -58,7 +58,11 @@ CROSS_PRODUCT_ALLOW: dict[tuple[str, str], str] = {
     ("brain/prediction_reliability.py", "swing_trade_ml.shadow_lanes.lane_review"): (
         "reads the lane review's checkpoint constants only (no lane code runs)"
     ),
-    ("shadow_lanes/lane_freeze.py", "swing_trade_ml.brain.selection_lab"): _LANES_USE_BRAIN,
+    ("shadow_lanes/lane_freeze.py", "swing_trade_ml.brain.card_trainers"): (
+        "lane freezing trains its lab candidates through the card wrapper, which calls "
+        "selection_lab.train_lab_model unchanged and writes the model card beside the file (#328); "
+        + _LANES_USE_BRAIN
+    ),
     ("shadow_lanes/lane_freeze.py", "swing_trade_ml.brain.selection_lab_run"): _LANES_USE_BRAIN,
     ("shadow_lanes/lane_service.py", "swing_trade_ml.brain.ten_day"): _LANES_USE_BRAIN,
     ("shadow_lanes/lane_service.py", "swing_trade_ml.brain.replay_scoring"): _LANES_USE_BRAIN,
@@ -200,7 +204,7 @@ def cross_product_violations(files: dict[str, str]) -> list[tuple[str, int, str]
 
 
 def unprotected_routers(router_source: str) -> list[tuple[int, str]]:
-    """(line, 'module.attr') of every `include_router` that is neither `protected` nor `optional(...)`."""
+    """(line, 'module.attr') of every `include_router` without `protected`, `optional(...)` or `switchable(...)`."""
     out = []
     for node in ast.walk(ast.parse(router_source)):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
@@ -210,7 +214,9 @@ def unprotected_routers(router_source: str) -> list[tuple[int, str]]:
         target = ast.unparse(node.args[0])
         deps = next((kw.value for kw in node.keywords if kw.arg == "dependencies"), None)
         guarded = (isinstance(deps, ast.Name) and deps.id == "protected") or (
-            isinstance(deps, ast.Call) and isinstance(deps.func, ast.Name) and deps.func.id == "optional"
+            isinstance(deps, ast.Call)
+            and isinstance(deps.func, ast.Name)
+            and deps.func.id in ("optional", "switchable")
         )
         if not guarded:
             out.append((node.lineno, target))
@@ -263,7 +269,7 @@ def test_every_router_is_protected_or_named_public():
     source = (SRC / "api" / "v1" / "router.py").read_text(encoding="utf-8")
     loose = {target for _, target in unprotected_routers(source)}
     assert sorted(loose - set(PUBLIC_ROUTERS)) == [], (
-        "a router is included without `protected` or `optional()`"
+        "a router is included without `protected`, `optional()` or `switchable()`"
     )
     assert sorted(set(PUBLIC_ROUTERS) - loose) == [], "a public allow-list entry no longer matches a router"
 
@@ -322,7 +328,7 @@ def test_a_package_init_resolves_relative_imports_from_the_package_itself():
 
 def test_importing_a_submodule_by_name_is_judged_as_that_submodule_not_the_package():
     # one allow-listed brain module must not let a lane file reach any other brain module
-    both = {"shadow_lanes/lane_freeze.py": "from swing_trade_ml.brain import selection_lab, reader\n"}
+    both = {"shadow_lanes/lane_freeze.py": "from swing_trade_ml.brain import card_trainers, reader\n"}
     reader = ("shadow_lanes/lane_freeze.py", 1, "swing_trade_ml.brain.reader")
     assert cross_product_violations(both) == [reader]
 

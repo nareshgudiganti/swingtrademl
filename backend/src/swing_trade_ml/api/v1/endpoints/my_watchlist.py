@@ -282,6 +282,32 @@ def _with_groww(out: dict, db: DbSession, principal: Principal) -> dict:
     return out
 
 
+def _brain_reviews(db: DbSession, principal: Principal, rows: list[UserWatchlistItem]) -> dict | None:
+    """The newest Brain review per row (#388 phase 2), for the Groww account owner only; None for
+    anyone else (the key is then left out of every item)."""
+    from swing_trade_ml.api.v1.endpoints.groww import is_groww_owner
+    from swing_trade_ml.db.models.groww_review import GrowwBrainReview
+
+    if not (principal.can_see_real_account and is_groww_owner(db, principal)):
+        return None
+    newest = (
+        select(GrowwBrainReview)
+        .where(GrowwBrainReview.item_id.in_([r.id for r in rows]))
+        .order_by(GrowwBrainReview.item_id, GrowwBrainReview.session_date.desc())
+        .distinct(GrowwBrainReview.item_id)
+    )
+    return {r.item_id: r for r in db.execute(newest).scalars()}
+
+
+def _review_out(review) -> dict:
+    return {
+        "word": review.word,
+        "reasons": list(review.reasons or []),
+        "session_date": review.session_date.isoformat(),
+        "market_mode": review.market_mode,
+    }
+
+
 @router.get("/tracker")
 def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     """Read-only tracker over the caller's ACTIVE stocks (newest first). Display only."""
@@ -326,6 +352,7 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         for iid, rows in by_stock.items()
     }
     items = []
+    reviews = _brain_reviews(db, principal, rows)
     # Pending sales for every linked row: one read of the sales and one of the history, not one per row.
     pending = groww_apply.pending_sale_qty_for(db, [r for r in rows if _groww_linked(r)])
     for r in rows:
@@ -345,6 +372,10 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         item["held_state"] = r.held_state
         item["groww_synced_at"] = _iso(r.groww_synced_at)
         item["pending_sale_qty"] = pending.get(r.id) if _groww_linked(r) else None
+        if reviews is not None:
+            review = reviews.get(r.id)
+            fits = review is not None and review.buy_date == tracker.ist_date(r.added_at)
+            item["brain_review"] = _review_out(review) if fits else None
         items.append(item)
     last_dates = [c[-1][0] for c in candles.values() if c]
     out = {

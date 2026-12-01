@@ -3,6 +3,7 @@ stored apart from every Brain run table, shown on the tracker for the owner only
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -10,7 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun, FeatureSnapshot
 from swing_trade_ml.db.models.groww import HELD, NOT_HELD, SOURCE_GROWW
 from swing_trade_ml.db.models.groww_review import GrowwBrainReview
@@ -18,6 +21,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
 from swing_trade_ml.services.groww import brain_review as review
+from swing_trade_ml.workers import jobs
 
 
 @pytest.fixture()
@@ -252,3 +256,131 @@ def test_review_never_calls_kite(db_session, user, monkeypatch):
     _row(db_session, user, "GBRL")
     assert review.review_holdings(db_session, user.id, now=NOW) == 1
     assert calls == []
+
+
+# --- schedule and tracker (Task 3) -----------------------------------------------------------------------
+
+API = "/api/v1"
+OWNER = "gbr-realowner"
+
+
+@pytest.fixture()
+def real_owner(monkeypatch):
+    monkeypatch.setattr(settings, "REAL_ACCOUNT_USERS", f"{OWNER}, gbr-second")
+
+
+def _as(db, username, role="owner"):
+    u = User(username=username, hashed_password="x", is_active=True, role=role, plan="free")
+    db.add(u)
+    db.flush()
+    return u, {"Authorization": f"Bearer {create_access_token(u.username, {'uid': u.id, 'tv': 0})}"}
+
+
+def _use_test_session(monkeypatch, db_session):
+    @contextmanager
+    def scope():
+        yield db_session
+
+    monkeypatch.setattr(jobs, "session_scope", scope)
+
+
+def _review(
+    db, user, item, session, word="MONITOR", reasons=("Trailing NIFTY by 6% over 60 days.",), buy=None
+):
+    db.add(
+        GrowwBrainReview(
+            user_id=user.id,
+            item_id=item.id,
+            symbol=item.symbol,
+            buy_date=buy or date(2026, 11, 3),
+            session_date=session,
+            word=word,
+            reasons=list(reasons),
+            market_mode="NORMAL",
+        )
+    )
+    db.flush()
+
+
+def test_job_skips_when_groww_is_not_configured(db_session, monkeypatch, real_owner):
+    _use_test_session(monkeypatch, db_session)
+    _as(db_session, OWNER)
+    seen = []
+    monkeypatch.setattr(jobs.groww_client, "is_configured", lambda: False)
+    monkeypatch.setattr(jobs.groww_brain_review, "review_holdings", lambda db, user_id: seen.append(user_id))
+    jobs.job_groww_brain_review()
+    monkeypatch.setattr(jobs.groww_client, "is_configured", lambda: True)
+    monkeypatch.setattr(settings, "REAL_ACCOUNT_USERS", "gbr-nobody")
+    jobs.job_groww_brain_review()
+    assert seen == []
+
+
+def test_job_reviews_the_owners_holdings(db_session, monkeypatch, real_owner):
+    _use_test_session(monkeypatch, db_session)
+    owner, _ = _as(db_session, OWNER)
+    seen = []
+    monkeypatch.setattr(jobs.groww_client, "is_configured", lambda: True)
+    monkeypatch.setattr(jobs.groww_brain_review, "review_holdings", lambda db, user_id: seen.append(user_id))
+    jobs.job_groww_brain_review()
+    assert seen == [owner.id]
+
+
+def test_job_failure_is_reported_by_kind_only(db_session, monkeypatch, real_owner):
+    _use_test_session(monkeypatch, db_session)
+    _as(db_session, OWNER)
+    monkeypatch.setattr(jobs.groww_client, "is_configured", lambda: True)
+
+    def boom(db, user_id):
+        raise ValueError("SECRET-DETAIL")
+
+    monkeypatch.setattr(jobs.groww_brain_review, "review_holdings", boom)
+    reported = []
+    monkeypatch.setattr(jobs, "_report_error", lambda ctx, exc: reported.append((ctx, str(exc))))
+    jobs.job_groww_brain_review()
+    assert reported == [("groww_brain_review", "ValueError")]
+
+
+def test_scheduler_registers_the_review_after_the_brain_run():
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from swing_trade_ml.workers.scheduler import add_groww_job
+
+    s = BackgroundScheduler()
+    add_groww_job(s)
+    job = s.get_job("groww_brain_review")
+    assert job is not None and job.func is jobs.job_groww_brain_review
+    fields = {f.name: str(f) for f in job.trigger.fields}
+    assert (fields["hour"], fields["minute"], fields["day_of_week"]) == ("16", "5", "mon-fri")
+    assert str(job.trigger.timezone) == "Asia/Kolkata"
+
+
+def test_tracker_shows_the_latest_review_for_the_owner(client, db_session, real_owner):
+    owner, hdr = _as(db_session, OWNER)
+    item = _row(db_session, owner, "GBRT")
+    _review(db_session, owner, item, date(2026, 11, 28), word="HOLD", reasons=("On track.",))
+    _review(db_session, owner, item, date(2026, 12, 1))
+    got = client.get(API + "/me/watchlist/tracker", headers=hdr).json()["items"][0]["brain_review"]
+    assert got == {
+        "word": "MONITOR",
+        "reasons": ["Trailing NIFTY by 6% over 60 days."],
+        "session_date": "2026-12-01",
+        "market_mode": "NORMAL",
+    }
+
+
+def test_brain_review_is_owner_only(client, db_session, real_owner):
+    _as(db_session, OWNER)
+    second, second_h = _as(db_session, "gbr-second")  # a real-account name, but not the Groww owner
+    item = _row(db_session, second, "GBRU")
+    _review(db_session, second, item, date(2026, 12, 1))
+    _, tester_h = _as(db_session, "gbr-tester", "tester")
+    for h in (second_h, tester_h):
+        for it in client.get(API + "/me/watchlist/tracker", headers=h).json()["items"]:
+            assert "brain_review" not in it
+
+
+def test_review_for_an_older_buy_is_not_shown(client, db_session, real_owner):
+    owner, hdr = _as(db_session, OWNER)
+    item = _row(db_session, owner, "GBRV")
+    _review(db_session, owner, item, date(2026, 12, 1), buy=date(2026, 10, 1))
+    assert client.get(API + "/me/watchlist/tracker", headers=hdr).json()["items"][0]["brain_review"] is None

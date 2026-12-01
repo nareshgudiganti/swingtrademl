@@ -297,6 +297,14 @@ def add_groww_job(target: BackgroundScheduler) -> None:
         id="groww_sync",
         replace_existing=True,
     )
+    # The Brain's review of the Groww holdings (#388 phase 2), after the 15:40 candles and the
+    # 15:50 Brain run. Display only; skips itself when Groww is not configured.
+    target.add_job(
+        jobs.job_groww_brain_review,
+        CronTrigger(day_of_week=WEEKDAYS, hour=16, minute=5, timezone=IST),
+        id="groww_brain_review",
+        replace_existing=True,
+    )
 
 
 def add_h05_job(target: BackgroundScheduler) -> bool:

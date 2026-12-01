@@ -7,12 +7,13 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
-import type { SoldRecord, TrackerState, WatchTracker, WatchTrackerItem } from '../../api/types'
+import type { GrowwBrainReview, SoldRecord, TrackerState, WatchTracker, WatchTrackerItem } from '../../api/types'
 import { useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { useSort, type Sorter } from '../sort'
 import StockLink from '../StockLink'
 import { halfText, planDays, stopText, targetText } from '../tradingRules'
+import { GLOSSARY } from '../vocab'
 import {
   ACT_CARDS,
   BAR_HI,
@@ -448,8 +449,48 @@ function MarketCells({ k }: { k: WatchTrackerItem }) {
       </div>
       <div>
         <StateChip state={k.state} held={!isNotHeld(k)} />
+        {k.brain_review && <BrainTag symbol={k.symbol} r={k.brain_review} />}
       </div>
     </>
+  )
+}
+
+/** "1 Dec" from "2026-12-01": the day the Brain looked, so an older review is never read as today's. */
+function reviewDay(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+/** What the Brain's word means, in the app's own words (the same text as the glossary). */
+function wordMeaning(r: GrowwBrainReview): string | undefined {
+  return r.word ? GLOSSARY[r.word].text : undefined
+}
+
+/** The short form on a table row: "Brain, 1 Dec: MONITOR". The reason is in the detail panel. */
+function BrainTag({ symbol, r }: { symbol: string; r: GrowwBrainReview }) {
+  return (
+    <div className="gt-sub" data-testid={`groww-brain-tag-${symbol}`} title={wordMeaning(r)}>
+      {r.word ? `Brain, ${reviewDay(r.session_date)}: ${r.word}` : 'Brain: no view yet'}
+    </div>
+  )
+}
+
+/** The full line in the detail panel: the Brain's word and its first reason, after the app's own advice. */
+function BrainLine({ r }: { r: GrowwBrainReview }) {
+  const reason = r.reasons[0] ?? ''
+  return (
+    <p className="gt-why" data-testid="groww-brain-review">
+      {r.word ? (
+        <>
+          <b>{`Brain, ${reviewDay(r.session_date)}:`}</b> <span title={wordMeaning(r)}>{r.word}</span>
+          {reason && ` — ${reason}`}
+        </>
+      ) : (
+        <>
+          <b>Brain: no view yet</b>
+          {reason && ` — ${reason}`}
+        </>
+      )}
+    </p>
   )
 }
 
@@ -933,6 +974,7 @@ export function Detail({
       <p className="gt-why" data-testid="what-to-do">
         <b>What to do:</b> {whatToDo(k, horizon)}
       </p>
+      {k.brain_review && <BrainLine r={k.brain_review} />}
 
       {mode === 'sold' && (
         <div className="gt-edit gt-sellform" role="group" aria-label={`Record the sale of ${k.symbol}`}>

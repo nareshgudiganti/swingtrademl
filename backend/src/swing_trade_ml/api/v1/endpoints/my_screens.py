@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, get_principal
 from swing_trade_ml.api.v1.endpoints.brain import _brain_switched_on
 from swing_trade_ml.api.v1.endpoints.my_watchlist import Me
+from swing_trade_ml.core.modules import require_module
 from swing_trade_ml.core.plans import FEATURES
 from swing_trade_ml.db.models.saved_screen import SavedScreen
 from swing_trade_ml.services import saved_screens as svc
@@ -186,7 +187,10 @@ def screen_changes(
     return out
 
 
-@router.get("/watchlist/digest", dependencies=[Depends(_brain_switched_on)])
+# Lives under the Watchlist module's prefix, so it also carries that module's on/off switch.
+@router.get(
+    "/watchlist/digest", dependencies=[Depends(_brain_switched_on), Depends(require_module("watchlist"))]
+)
 def watchlist_changes(
     db: DbSession,
     me: Me,

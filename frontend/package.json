@@ -31,7 +31,7 @@
     "@capacitor/cli": "^8.6.0",
     "@capacitor/ios": "^8.6.3",
     "@playwright/test": "1.65.1",
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/eslint-plugin": "^8.73.0",
     "@typescript-eslint/parser": "^8.18.0",

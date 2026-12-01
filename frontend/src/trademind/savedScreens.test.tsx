@@ -17,6 +17,7 @@ import {
   sameAsSaved,
   screenProblems,
   specFromControls,
+  specToSave,
   type DigestRow,
   type ScreenDigest,
   type ScreenSpec,
@@ -59,6 +60,13 @@ describe('restoring a saved screen (A1)', () => {
     expect(next).toMatchObject({ cap_tiers: ['large'], watch_only: true, word: 'WATCH', sector: null, query: 'kei' })
     expect(sameAsSaved(base, { filter: 'ALL', sector: '', query: '', layout: 'table' })).toBe(true)
     expect(sameAsSaved(base, { filter: 'WAIT', sector: '', query: '', layout: 'table' })).toBe(false)
+  })
+
+  it('"Save as new" from an opened screen keeps its hidden filters, exactly as the read-back says', () => {
+    const opened = { id: 1, name: 'Large BUYs', spec: spec({ cap_tiers: ['large'], watch_only: true, word: 'TRADE' }) }
+    const saved = specToSave({ filter: 'TRADE', sector: '', query: '', layout: 'table' }, opened as never)
+    expect(saved).toMatchObject({ cap_tiers: ['large'], watch_only: true, word: 'TRADE' })
+    expect(specToSave({ filter: 'ALL', sector: '', query: '', layout: 'table' }, null)).toMatchObject({ cap_tiers: [], watch_only: false })
   })
 
   it('reads the saved company-size and watchlist-only filters', () => {

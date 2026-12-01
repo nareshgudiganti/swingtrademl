@@ -90,6 +90,12 @@ export function specFromControls(c: Controls, base?: ScreenSpec | null): ScreenS
   }
 }
 
+/** What "Save" / "Save as new" stores: the controls on screen plus the opened screen's filters that Discover has no
+ *  control for. The read-back line uses the same function, so what is promised is what is saved. */
+export function specToSave(c: Controls, active?: SavedScreen | null): ScreenSpec {
+  return specFromControls(c, active?.spec)
+}
+
 /** The controls a saved spec sets. A word the app does not know leaves "All" on the control only; screenProblems()
  *  still reports it, and listBlocked() keeps the list empty, so it is never hidden. */
 export function controlsFromSpec(spec: ScreenSpec): Controls {

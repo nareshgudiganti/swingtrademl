@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core.market_session import recent_closed_trading_days
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Strategy
@@ -39,8 +40,9 @@ DROPPED_NOT_FRESH = (
 )
 NOT_RECORDED = "Not recorded: nothing the brain stored explains this change."
 
-#: A stock's newest daily bar may be this many calendar days older than the run (weekends and holidays).
-STALE_AFTER_DAYS = 5
+#: A stock's newest daily bar may be at most this many completed NSE sessions behind the run's last closed
+#: session (weekends and holidays are not sessions, so they never count).
+STALE_AFTER_SESSIONS = 1
 #: Stored text that sounds like a promise of gain is never repeated.
 _BANNED = re.compile(r"profit|return|chance|gain|\bwill\b|likely|guarantee|certain|\bsure\b", re.I)
 _LABEL = {"TRADE": "BUY"}  # on screen the word TRADE is called BUY
@@ -176,12 +178,12 @@ def _fresh_symbols(db: Session, run: BrainRun, symbols: set[str]) -> set[str]:
         .where(Instrument.tradingsymbol.in_(symbols), Candle.interval == "day", Candle.ts <= run.as_of)
         .group_by(Instrument.tradingsymbol)
     ).all()
-    today = brain_changes.ist_day(run.as_of)
+    oldest_fresh = recent_closed_trading_days(run.as_of, STALE_AFTER_SESSIONS + 1)[-1]
     out = set()
     for symbol, ts in rows:
         if symbol in stale or ts is None:
             continue
-        if (today - brain_changes.ist_day(ts)).days <= STALE_AFTER_DAYS:
+        if brain_changes.ist_day(ts) >= oldest_fresh:
             out.add(symbol)
     return out
 

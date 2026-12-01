@@ -510,6 +510,20 @@ def test_stale_or_missing_data_never_comes_in_and_is_listed_as_not_compared(db_s
     assert all("Data not fresh" in r["reason"] for r in out["not_compared"])
 
 
+def test_fresh_data_is_counted_in_trading_sessions_not_calendar_days(db_session):
+    """Review 27 Nov: a bar two sessions behind the run is not fresh, even though it is only two days old."""
+    tue = _run(db_session, "tue", TUE)
+    wed = _run(db_session, "wed", WED)
+    for sym in ("ONEBEHIND", "TWOBEHIND"):
+        _idea(db_session, tue, sym, "WAIT", 0.4)
+        _idea(db_session, wed, sym, "TRADE", 0.8)
+    _candles(db_session, "ONEBEHIND", date(2031, 3, 11), 70)  # Tuesday: one session behind Wednesday's run
+    _candles(db_session, "TWOBEHIND", date(2031, 3, 10), 70)  # Monday: two sessions behind
+    out = _digest(db_session, {"word": "TRADE"})
+    assert [r["symbol"] for r in out["came_in"]] == ["ONEBEHIND"]
+    assert {r["symbol"] for r in out["not_compared"]} == {"TWOBEHIND"}
+
+
 def test_a_dropped_stock_with_stale_data_is_dropped_for_data_not_fresh(db_session):
     tue = _run(db_session, "tue", TUE)
     wed = _run(db_session, "wed", WED, quality={"stale": ["DRP"]})

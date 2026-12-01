@@ -10,7 +10,7 @@ import {
   describeSpec,
   MAX_NAME,
   sameAsSaved,
-  specFromControls,
+  specToSave,
   type Controls,
   type SavedScreen,
 } from './savedScreens'
@@ -49,7 +49,7 @@ export default function SavedScreensBar({
   const fail = (e: unknown) => setError((e as Error).message)
 
   const create = useMutation({
-    mutationFn: (n: string) => api.saveScreen(n, specFromControls(controls)),
+    mutationFn: (n: string) => api.saveScreen(n, specToSave(controls, active)),
     onSuccess: (s) => {
       onOpen(s)
       return done()
@@ -57,7 +57,7 @@ export default function SavedScreensBar({
     onError: fail,
   })
   const update = useMutation({
-    mutationFn: () => api.changeScreen(active!.id, { spec: specFromControls(controls, active!.spec) }),
+    mutationFn: () => api.changeScreen(active!.id, { spec: specToSave(controls, active) }),
     onSuccess: (s) => {
       onOpen(s)
       client.invalidateQueries({ queryKey: ['screenDigest'] })
@@ -85,7 +85,7 @@ export default function SavedScreensBar({
   const busy = create.isPending || update.isPending || rename.isPending || remove.isPending
   const full = limit != null && screens.length >= limit
   const unchanged = active ? sameAsSaved(active.spec, controls) : false
-  const readBack = describeSpec(specFromControls(controls, active?.spec))
+  const readBack = describeSpec(specToSave(controls, active))
 
   const open = (m: Mode, initial = '') => {
     setError(null)

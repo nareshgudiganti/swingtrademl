@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from swing_trade_ml import __version__
 from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, require_auth
 from swing_trade_ml.brokers import get_broker, kite_broker
-from swing_trade_ml.core import market_session
+from swing_trade_ml.core import bar_freshness, market_session
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.market import Candle, Instrument
@@ -28,10 +28,6 @@ from swing_trade_ml.workers.scheduler import list_jobs
 router = APIRouter(tags=["system"])
 
 IST = ZoneInfo("Asia/Kolkata")
-
-
-# Lives in core.market_session now (the services layer must not import this api module); same behaviour.
-_expected_latest_trading_day = market_session.expected_latest_trading_day
 
 
 # Auto-login fires at 06:10 IST; the missing-session nag starts at 06:15.
@@ -72,10 +68,17 @@ def _plain_status(
             "Background scheduler isn't running — automatic scans won't fire until it's restarted.",
         )
 
-    expected_day = _expected_latest_trading_day(now_ist)
-    if latest_candle_date is None or latest_candle_date < expected_day:
+    # Which bar should be on file comes from the one freshness contract (#316/#353): a day's bar is awaited
+    # after the close and only overdue at the next session's open, so 4 pm never assumes today's bar is in.
+    fresh = bar_freshness.assess(latest_candle_date, now_ist)
+    if fresh.status in (bar_freshness.BarStatus.STALE, bar_freshness.BarStatus.MISSING):
         seen = latest_candle_date.strftime("%d %b") if latest_candle_date else "never"
         return "warning", f"Market data hasn't updated since {seen} — may need a manual refresh."
+    waiting = (
+        f" The {fresh.expected_session:%d %b} closing prices have not arrived yet."
+        if fresh.status is bar_freshness.BarStatus.AWAITING
+        else ""
+    )
 
     if calendar_warning:
         return "warning", calendar_warning
@@ -90,12 +93,12 @@ def _plain_status(
         return (
             "ok",
             f"{when} — nothing to do. Data current as of {latest_candle_date.strftime('%d %b')}, "
-            f"last scan {scan_desc} IST.",
+            f"last scan {scan_desc} IST.{waiting}",
         )
     return (
         "ok",
         f"All good — logged in, data current as of {latest_candle_date.strftime('%d %b')}, "
-        f"last scan {scan_desc} IST.",
+        f"last scan {scan_desc} IST.{waiting}",
     )
 
 
@@ -252,6 +255,8 @@ def market_session_now(db: DbSession) -> dict:
     latest_candle_ts = db.execute(
         select(func.max(Candle.ts)).where(Candle.interval == "day")
     ).scalar_one_or_none()
+    # Daily bars are stamped 00:00 IST (18:30 UTC the day before): convert before taking the date.
+    latest_candle_date = latest_candle_ts.astimezone(IST).date() if latest_candle_ts else None
     return {
         "state": s.state.value,
         "plain": s.plain,
@@ -264,9 +269,10 @@ def market_session_now(db: DbSession) -> dict:
         # For the "prices are N days old" badge: today's IST date and the recent finished trading days.
         "today": s.now.date(),
         "recent_closed_trading_days": market_session.recent_closed_trading_days(s.now),
-        # Daily bars are stamped 00:00 IST (18:30 UTC the day before): convert before taking the date.
-        "latest_candle_date": latest_candle_ts.astimezone(IST).date() if latest_candle_ts else None,
+        "latest_candle_date": latest_candle_date,
         "calendar_warning": market_session.calendar_warning(s.now.date()),
+        # The one freshness answer (core/bar_freshness.py): expected bar, latest bar on file, status, reason.
+        "bar_freshness": bar_freshness.assess(latest_candle_date, s.now).to_dict(),
     }
 
 

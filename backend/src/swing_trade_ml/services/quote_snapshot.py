@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
-from swing_trade_ml.core import market_session
+from swing_trade_ml.core import bar_freshness, market_session
 from swing_trade_ml.core.config import settings
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -92,9 +92,19 @@ def _from_close(now: datetime, sess: market_session.MarketSession, bars: list[Ca
     change = _pct(last.close, before.close) if prev_ok and before else None
     in_session = sess.state is market_session.SessionState.OPEN
 
-    if last.day < sess.last_closed_trading_day:
+    # Stale or merely awaited comes from the one freshness contract (#316/#353): after the close the day's
+    # bar is awaited, and only stale from the next session's open. No provider publication time is assumed.
+    fresh = bar_freshness.assess(last.day, now)
+    awaiting = fresh.status is bar_freshness.BarStatus.AWAITING
+    if fresh.status is bar_freshness.BarStatus.STALE:
         state, change = SnapshotState.STALE, None
         note = f"Latest price on file is the close of {last.day:%d %b}; newer prices have not arrived."
+    elif awaiting:
+        state = SnapshotState.CLOSED
+        note = (
+            f"The {fresh.expected_session:%d %b} closing prices have not arrived yet; "
+            f"showing the close of {last.day:%d %b}."
+        )
     elif in_session:
         state = SnapshotState.CLOSE_ONLY
         note = f"Live price not available; showing the close of {last.day:%d %b}."
@@ -178,11 +188,7 @@ def build_snapshot(now: datetime, quote: QuotePoint | None, candles: list[Candle
     if in_session and quote is not None:
         snap = _from_quote(now, sess, quote, bars)
         # A stored quote from an earlier day must not hide a NEWER stored close: the close is the fresher fact.
-        if (
-            snap.state is SnapshotState.STALE
-            and bars
-            and bars[-1].day > quote.ts.astimezone(IST).date()
-        ):
+        if snap.state is SnapshotState.STALE and bars and bars[-1].day > quote.ts.astimezone(IST).date():
             return _from_close(now, sess, bars)
         return snap
     if not bars:

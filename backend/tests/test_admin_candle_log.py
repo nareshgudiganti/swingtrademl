@@ -94,3 +94,71 @@ def test_route_is_admin_only_and_read_only(client, db_session):
     assert res.status_code == 200
     assert set(res.json()) >= {"late", "corrections", "late_rule", "window_days"}
     assert client.post(URL, headers=stepped(h, body["step_up_token"])).status_code == 405
+
+
+# ------------------------------------------------------- arrival timing (#316: measure, do not assume)
+
+DAY_19 = datetime(2026, 11, 18, 18, 30, tzinfo=UTC)  # bar for Thu 19 Nov
+DAY_20 = datetime(2026, 11, 19, 18, 30, tzinfo=UTC)  # bar for Fri 20 Nov
+
+
+def test_arrival_timing_groups_each_session_by_when_its_first_bar_reached_us():
+    from swing_trade_ml.services.admin_candle_log import arrival_timing
+
+    rows = [
+        # 19 Nov: first bar the same evening (15:41 IST), a second one the next morning
+        (DAY_19, datetime(2026, 11, 19, 10, 11, tzinfo=UTC)),
+        (DAY_19, datetime(2026, 11, 20, 2, 0, tzinfo=UTC)),
+        # 20 Nov (Fri): first seen Mon 23 Nov 15:41 IST, after Monday's open
+        (DAY_20, datetime(2026, 11, 23, 10, 11, tzinfo=UTC)),
+    ]
+    out = arrival_timing(rows)
+    by_day = {s["day"]: s for s in out["sessions"]}
+    assert by_day["2026-11-19"]["first_received"].startswith("2026-11-19T15:41")
+    assert (by_day["2026-11-19"]["same_day"], by_day["2026-11-19"]["before_next_open"]) == (1, 1)
+    assert by_day["2026-11-19"]["first_bucket"] == "same_day"
+    assert by_day["2026-11-20"]["first_bucket"] == "after_next_open"
+    assert [s["day"] for s in out["sessions"]] == ["2026-11-20", "2026-11-19"]  # newest first
+    assert out["first_bucket_counts"] == {"same_day": 1, "before_next_open": 0, "after_next_open": 1}
+    assert "not the provider's publication time" in out["note"]
+
+
+def test_arrival_timing_is_part_of_the_candle_log(db_session):
+    a = _inst(db_session, "TIME316", 985661)
+    _arrive(db_session, a, DAY_19, datetime(2026, 11, 19, 10, 11, tzinfo=UTC))
+    out = build_candle_log(db_session, now=NOW)
+    days = {s["day"]: s for s in out["arrival_timing"]["sessions"]}
+    assert days["2026-11-19"]["first_bucket"] == "same_day"
+
+
+def test_watchlist_coverage_separates_current_awaiting_stale_and_missing(db_session):
+    from swing_trade_ml.db.models.market import Candle
+
+    # Tue 1 Dec 2026, 16:00 IST: Tuesday's bar is expected, Monday's is the newest that must be on file.
+    now = datetime(2026, 12, 1, 10, 30, tzinfo=UTC)
+    bars = {
+        "COVCUR": datetime(2026, 11, 30, 18, 30, tzinfo=UTC),  # Tue 1 Dec: current
+        "COVWAIT": datetime(2026, 11, 29, 18, 30, tzinfo=UTC),  # Mon 30 Nov: awaiting
+        "COVOLD": datetime(2026, 11, 19, 18, 30, tzinfo=UTC),  # Fri 20 Nov: stale
+        "COVNONE": None,  # nothing on file: missing
+    }
+    for i, (sym, ts) in enumerate(bars.items()):
+        inst = _inst(db_session, sym, 985670 + i)
+        inst.is_watchlisted = True
+        if ts:
+            db_session.add(
+                Candle(
+                    instrument_id=inst.id, interval="day", ts=ts, open=10, high=11, low=9, close=10, volume=5
+                )
+            )
+    db_session.flush()
+    cov = build_candle_log(db_session, now=now)["coverage"]
+    by_sym = {r["symbol"]: r["status"] for r in cov["stocks"]}
+    assert {s: by_sym[s] for s in bars} == {
+        "COVCUR": "current",
+        "COVWAIT": "awaiting",
+        "COVOLD": "stale",
+        "COVNONE": "missing",
+    }
+    assert cov["expected_session"] == "2026-12-01"
+    assert cov["market_wide_gap"] is None

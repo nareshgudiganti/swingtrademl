@@ -11,20 +11,27 @@ downloaded for a newly added stock counts as late too, which is true: it was not
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.core.market_session import IST, next_trading_day
-from swing_trade_ml.db.models.market import CandleArrival, CandleCorrection, Instrument
+from swing_trade_ml.core.bar_freshness import bar_due_by, coverage, due_session, expected_session
+from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.db.models.market import Candle, CandleArrival, CandleCorrection, Instrument
 
-OPEN = time(9, 15)
 DEFAULT_DAYS = 30
 MAX_ROWS = 200
 LATE_RULE = "A day's price bar is late when it first reached us after 09:15 IST on the next trading day."
 UNKNOWN_NOTE = "Bars stored before arrival times were recorded have no arrival time, so they are not listed."
+TIMING_NOTE = (
+    "When our downloads first saw each day's bars, not the provider's publication time: the scheduled "
+    "download runs at 15:40 IST on trading days (plus manual refreshes), so a bar the provider publishes "
+    "later is only seen at the next download. Each session is grouped by its first bar to arrive."
+)
+BUCKETS = ("same_day", "before_next_open", "after_next_open")
 
 
 def _day(ts: datetime) -> date:
@@ -35,9 +42,65 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(IST).isoformat()
 
 
-def due_by(bar_day: date) -> datetime:
-    """When a bar for `bar_day` had to be on file: the next trading session's open, in IST."""
-    return datetime.combine(next_trading_day(bar_day), OPEN, tzinfo=IST)
+# When a bar had to be on file: the next session's open (the one freshness contract, core/bar_freshness).
+due_by = bar_due_by
+
+
+def _bucket(bar_day: date, received_at: datetime) -> str:
+    if received_at.astimezone(IST).date() == bar_day:
+        return "same_day"
+    return "before_next_open" if received_at <= due_by(bar_day) else "after_next_open"
+
+
+def arrival_timing(rows: Iterable[tuple[datetime, datetime]]) -> dict[str, Any]:
+    """Measured, not assumed (#316): per session, how many bars first reached us the same day, before the next
+    open, or after it, and when the first one did. `rows`: (bar ts, received_at) for daily bars."""
+    sessions: dict[date, dict[str, Any]] = {}
+    for ts, received in rows:
+        day = _day(ts)
+        s = sessions.setdefault(day, {"first": received, **dict.fromkeys(BUCKETS, 0)})
+        s[_bucket(day, received)] += 1
+        s["first"] = min(s["first"], received)
+    out = []
+    firsts = dict.fromkeys(BUCKETS, 0)
+    for day in sorted(sessions, reverse=True):
+        s = sessions[day]
+        first_bucket = _bucket(day, s["first"])
+        firsts[first_bucket] += 1
+        out.append(
+            {
+                "day": day.isoformat(),
+                "first_received": _iso(s["first"]),
+                "first_bucket": first_bucket,
+                **{b: s[b] for b in BUCKETS},
+            }
+        )
+    return {"note": TIMING_NOTE, "first_bucket_counts": firsts, "sessions": out}
+
+
+def watchlist_coverage(db: Session, now: datetime) -> dict[str, Any]:
+    """Each watchlisted stock's newest daily bar, judged by the one freshness contract: current, awaiting,
+    stale or missing, plus a market-wide gap when no stock has the newest overdue session."""
+    latest = db.execute(
+        select(Instrument.tradingsymbol, func.max(Candle.ts))
+        .outerjoin(Candle, and_(Candle.instrument_id == Instrument.id, Candle.interval == "day"))
+        .where(Instrument.is_watchlisted.is_(True))
+        .group_by(Instrument.tradingsymbol)
+    ).all()
+    cov = coverage({sym: _day(ts) if ts else None for sym, ts in latest}, now)
+    order = {"missing": 0, "stale": 1, "incomplete": 2, "awaiting": 3, "current": 4}
+    stocks = sorted(
+        ({"symbol": sym, **r.to_dict()} for sym, r in cov.results.items()),
+        key=lambda r: (order[r["status"]], r["symbol"]),
+    )
+    return {
+        "expected_session": expected_session(now).isoformat(),
+        "due_session": due_session(now).isoformat(),
+        "counts": cov.counts,
+        "market_wide_gap": cov.market_wide_gap.isoformat() if cov.market_wide_gap else None,
+        "note": cov.note,
+        "stocks": stocks,
+    }
 
 
 def build_candle_log(db: Session, *, now: datetime | None = None, days: int = DEFAULT_DAYS) -> dict[str, Any]:
@@ -50,6 +113,7 @@ def build_candle_log(db: Session, *, now: datetime | None = None, days: int = DE
         .where(CandleArrival.interval == "day", CandleArrival.ts >= since)
         .order_by(CandleArrival.ts.desc(), Instrument.tradingsymbol)
     ).all()
+    timing = arrival_timing((arr.ts, arr.received_at) for arr, _ in arrivals)
     for arr, symbol in arrivals:
         bar_day = _day(arr.ts)
         due = due_by(bar_day)
@@ -89,4 +153,6 @@ def build_candle_log(db: Session, *, now: datetime | None = None, days: int = DE
         "late_total": len(late),
         "late": late[:MAX_ROWS],
         "corrections": corrections,
+        "arrival_timing": timing,
+        "coverage": watchlist_coverage(db, now),
     }

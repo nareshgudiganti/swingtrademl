@@ -134,6 +134,8 @@ PINNED_MIGRATIONS = frozenset(
         "20261126_1200_signal_key.py",
         "20261127_1200_saved_screens.py",
         "20261126_1200_simulation_rule_ref.py",
+        "20261127_1200_scan_runs.py",
+        "20261127_1210_horizon_ranks.py",
     }
 )
 

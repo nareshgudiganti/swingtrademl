@@ -144,8 +144,8 @@ REGISTRY: tuple[Module, ...] = (
     ),
     Module(
         "discover",
-        "Discover (company pages and stock compare)",
-        route_prefixes=("/company", "/compare"),
+        "Discover (company pages, stock compare and saved screens)",
+        route_prefixes=("/company", "/compare", "/me/screens"),
         packages=("swing_trade_ml.services.company_filings",),
     ),
     Module(

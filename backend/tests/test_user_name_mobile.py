@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["scanrank02"]  # horizon_ranks (#260) sits on scan_runs, which sits on secid01
+    assert heads == ["savedscreen01"]  # saved_screens (#310) sits on horizon_ranks (#260)
+    assert script.get_revision("savedscreen01").down_revision == "scanrank02"
     assert script.get_revision("scanrank02").down_revision == "scanrank01"
     assert script.get_revision("scanrank01").down_revision == "secid01"
     assert script.get_revision("secid01").down_revision == "signalkey01"  # security_id columns (#389)

@@ -152,3 +152,29 @@ def test_old_stored_quote_does_not_hide_a_newer_close():
     assert s.price == 123.57
     assert s.price_date == D23
     assert "Price on file is old" not in s.note
+
+
+def test_evening_without_todays_bar_is_awaited_not_stale():
+    """#316: no provider publication time is assumed. Tue 27 Oct 6 pm with Monday's bar on file: today's
+    closing prices have not arrived yet, which is not stale until Wednesday's open (core/bar_freshness.py)."""
+    d26 = date(2026, 10, 26)
+    s = build_snapshot(ist(2026, 10, 27, 18, 0), None, candles((D23, 123.57), (d26, 125.0)))
+    assert s.state is SnapshotState.CLOSED
+    assert s.price_date == d26
+    assert s.change_pct is not None
+    assert "27 Oct closing prices have not arrived yet" in s.note
+
+
+def test_the_same_bar_is_stale_from_the_next_open():
+    d26 = date(2026, 10, 26)
+    s = build_snapshot(ist(2026, 10, 28, 9, 15), None, candles((D23, 123.57), (d26, 125.0)))
+    assert s.state is SnapshotState.STALE
+
+
+def test_holiday_with_an_awaited_bar_keeps_the_holiday_state():
+    # Tue 20 Oct 2026 (Dussehra): Monday's bar is awaited until Wednesday's open; today is still a holiday.
+    s = build_snapshot(
+        ist(2026, 10, 20, 11, 0), None, candles((date(2026, 10, 15), 99.0), (date(2026, 10, 16), 100.0))
+    )
+    assert s.state is SnapshotState.HOLIDAY
+    assert "Market holiday" in s.note and "19 Oct closing prices have not arrived yet" in s.note

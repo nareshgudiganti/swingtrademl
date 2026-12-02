@@ -184,13 +184,14 @@ def session(now: datetime | None = None) -> MarketSession:
 
 
 def expected_latest_trading_day(now_ist: datetime) -> date:
-    """The most recent trading day whose candle should already be in by now.
+    """The previous trading day, all day today, regardless of the hour.
 
-    Zerodha doesn't publish a day's own historical candle same-day — even
-    checked well after both the 15:30 close and the 15:40 ingest job, it's
-    consistently still missing, and only shows up some time before the next
-    trading day. So "today" is never the right expectation; the bar is
-    always the previous trading day, all day today, regardless of the hour.
+    Only used to decide whether a Brain run counts as "today's" view
+    (services/beginner_views._run_is_current). Whether a stock's daily prices
+    are up to date is answered by core/bar_freshness (#316/#353), which assumes
+    no provider publication time: the old note here said the provider never
+    publishes a day's bar the same day, which was never measured. The stored
+    arrival times now measure it (Admin > late and corrected prices).
     """
     return previous_trading_day(now_ist.date())
 

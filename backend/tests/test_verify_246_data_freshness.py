@@ -487,13 +487,21 @@ def test_c6_m01_flags_a_twelve_day_old_bar_and_a_stock_with_no_bars():
 
 @pytest.mark.xfail(
     **GAP,
-    reason="gap c7: M01 expects today's bar after 15:40 IST but /status and the v1 scan treat the previous day as the newest bar (#316/#353)",
+    reason=(
+        "gap c7 (remaining part, sealed-trial gated): /status now uses the one freshness contract, which waits "
+        "for the day's bar until the next open; Brain M01 still calls it 1 day behind from 15:40 (#316/#353)"
+    ),
 )
-def test_c7_m01_and_the_status_page_agree_on_which_bar_should_exist_at_four_pm():
-    after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)  # a trading Tuesday, after the 15:40 ingest
-    from swing_trade_ml.api.v1.endpoints.system import _expected_latest_trading_day
+def test_c7_m01_and_the_freshness_contract_agree_on_a_bar_awaited_at_four_pm():
+    from swing_trade_ml.core.bar_freshness import BarStatus, assess
 
-    assert expected_bar_day(after_close) == _expected_latest_trading_day(after_close)
+    after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)  # a trading Tuesday, after the 15:40 ingest
+    newest = date(2026, 11, 30)  # Monday's bar is on file; Tuesday's has not arrived yet
+    bars = pd.DataFrame(
+        {"day": [newest], "open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0], "volume": [1000]}
+    )
+    contract_usable = assess(newest, after_close).status in (BarStatus.CURRENT, BarStatus.AWAITING)
+    assert assess_bars("X", bars, expected_bar_day(after_close), set(), min_bars=1).fresh == contract_usable
 
 
 # ====================================================================================== (d) the v1 scan path

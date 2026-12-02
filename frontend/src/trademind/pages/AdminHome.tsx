@@ -39,6 +39,7 @@ export default function AdminHome() {
         latestCandleDate: m.latest_candle_date ?? null,
         today: m.today ?? istToday(new Date()),
         recentClosedTradingDays: m.recent_closed_trading_days ?? [m.last_closed_trading_day],
+        freshness: m.bar_freshness ?? null,
       })
     : null
 

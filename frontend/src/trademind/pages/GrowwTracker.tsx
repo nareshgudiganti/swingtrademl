@@ -483,6 +483,8 @@ function BrainLine({ r }: { r: GrowwBrainReview }) {
         <>
           <b>{`Brain, ${reviewDay(r.session_date)}:`}</b> <span title={wordMeaning(r)}>{r.word}</span>
           {reason && ` — ${reason}`}
+          {/* The Brain's reasons are written for the bot's own trades ("the exit rules sell it"). */}
+          {(r.word === 'EXIT' || r.word === 'REDUCE') && ' This app never sells your Groww shares. You decide, and sell in Groww.'}
         </>
       ) : (
         <>

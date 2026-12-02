@@ -644,6 +644,15 @@ describe('Groww Tracker: Brain review line (#388 phase 2)', () => {
     }
   })
 
+  it('says nothing is sold for you when the Brain says EXIT or REDUCE', () => {
+    for (const word of ['EXIT', 'REDUCE'] as const) {
+      const html = render('/trademind/groww-tracker', withReview(review({ word, reasons: ['Stop hit: the exit rules sell it.'] })))
+      expect(html).toContain('This app never sells your Groww shares. You decide, and sell in Groww.')
+    }
+    const hold = render('/trademind/groww-tracker', withReview(review({ word: 'HOLD' })))
+    expect(hold).not.toContain('never sells your Groww shares')
+  })
+
   it('explains the word on tap', () => {
     const html = render('/trademind/groww-tracker', withReview(review()))
     expect(html).toContain('title="Keep it, but watch closely')

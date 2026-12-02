@@ -5,12 +5,12 @@
 // day's bar is "awaiting" after the close and only "stale" from the next session's open, with no provider publication
 // time assumed. The rule below is kept only for an older server that does not send it.
 //
-// How old is "old"? The server's calendar (GET /market/session) sends the recent finished trading days, newest
-// first. A day counts as finished from 15:40 IST. Each finished trading day after the latest price is one day of age:
+// Older servers only (no bar_freshness): the server's calendar (GET /market/session) sends the recent finished trading
+// days, newest first. A day counts as finished from 15:40 IST. Each finished trading day after the latest price is one
+// day of age:
 //   - Monday morning showing Friday's close: no trading day has finished since Friday, so 0 days old.
-//   - After 15:40 on a trading day, yesterday's close is 1 day old. Zerodha only publishes today's closing prices
-//     overnight (see _expected_latest_trading_day in api/v1/endpoints/system.py), so that one day is normal and is
-//     not shown in amber. Anything older than that is.
+//   - After 15:40 on a trading day, yesterday's close is 1 day old, and that one day is not shown in amber. This old
+//     rule assumed today's closing prices arrive overnight, which was never measured; the server contract replaces it.
 
 import type { BarFreshness } from '../api/types'
 

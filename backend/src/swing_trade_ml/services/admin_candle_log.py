@@ -18,7 +18,14 @@ from typing import Any
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.core.bar_freshness import bar_due_by, coverage, due_session, expected_session
+from swing_trade_ml.core.bar_freshness import (
+    Bar,
+    bar_due_by,
+    bar_problems,
+    coverage,
+    due_session,
+    expected_session,
+)
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.market import Candle, CandleArrival, CandleCorrection, Instrument
 
@@ -79,18 +86,35 @@ def arrival_timing(rows: Iterable[tuple[datetime, datetime]]) -> dict[str, Any]:
 
 
 def watchlist_coverage(db: Session, now: datetime) -> dict[str, Any]:
-    """Each watchlisted stock's newest daily bar, judged by the one freshness contract: current, awaiting,
-    stale or missing, plus a market-wide gap when no stock has the newest overdue session."""
-    latest = db.execute(
-        select(Instrument.tradingsymbol, func.max(Candle.ts))
-        .outerjoin(Candle, and_(Candle.instrument_id == Instrument.id, Candle.interval == "day"))
+    """Each watchlisted listing's newest daily bar, judged by the one freshness contract: current, awaiting,
+    stale, incomplete (broken prices) or missing, plus a market-wide gap when no stock has the newest overdue
+    session. Keyed by instrument, so two listings of one symbol are never merged."""
+    newest = (
+        select(Candle.instrument_id, func.max(Candle.ts).label("ts"))
+        .where(Candle.interval == "day")
+        .group_by(Candle.instrument_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Instrument.id, Instrument.tradingsymbol, Candle)
+        .outerjoin(newest, newest.c.instrument_id == Instrument.id)
+        .outerjoin(
+            Candle,
+            and_(Candle.instrument_id == Instrument.id, Candle.interval == "day", Candle.ts == newest.c.ts),
+        )
         .where(Instrument.is_watchlisted.is_(True))
-        .group_by(Instrument.tradingsymbol)
     ).all()
-    cov = coverage({sym: _day(ts) if ts else None for sym, ts in latest}, now)
+    symbols = {iid: sym for iid, sym, _ in rows}
+    latest = {iid: _day(c.ts) if c else None for iid, _, c in rows}
+    problems = {
+        iid: bar_problems(Bar(_day(c.ts), c.open, c.high, c.low, c.close, c.volume))
+        for iid, _, c in rows
+        if c
+    }
+    cov = coverage(latest, now, problems=problems)
     order = {"missing": 0, "stale": 1, "incomplete": 2, "awaiting": 3, "current": 4}
     stocks = sorted(
-        ({"symbol": sym, **r.to_dict()} for sym, r in cov.results.items()),
+        ({"symbol": symbols[iid], **r.to_dict()} for iid, r in cov.results.items()),
         key=lambda r: (order[r["status"]], r["symbol"]),
     )
     return {

@@ -99,12 +99,6 @@ def _from_close(now: datetime, sess: market_session.MarketSession, bars: list[Ca
     if fresh.status is bar_freshness.BarStatus.STALE:
         state, change = SnapshotState.STALE, None
         note = f"Latest price on file is the close of {last.day:%d %b}; newer prices have not arrived."
-    elif awaiting:
-        state = SnapshotState.CLOSED
-        note = (
-            f"The {fresh.expected_session:%d %b} closing prices have not arrived yet; "
-            f"showing the close of {last.day:%d %b}."
-        )
     elif in_session:
         state = SnapshotState.CLOSE_ONLY
         note = f"Live price not available; showing the close of {last.day:%d %b}."
@@ -114,6 +108,12 @@ def _from_close(now: datetime, sess: market_session.MarketSession, bars: list[Ca
     else:
         state = SnapshotState.CLOSED
         note = f"Market closed; showing the close of {last.day:%d %b}."
+    if awaiting:  # never during a session: the bar it waits for is due by the session's open
+        waiting = (
+            f"The {fresh.expected_session:%d %b} closing prices have not arrived yet; "
+            f"showing the close of {last.day:%d %b}."
+        )
+        note = f"Market holiday today. {waiting}" if state is SnapshotState.HOLIDAY else waiting
     if state is not SnapshotState.STALE and not prev_ok:
         note += " The move is hidden because the previous day's close is missing."
     return Snapshot(

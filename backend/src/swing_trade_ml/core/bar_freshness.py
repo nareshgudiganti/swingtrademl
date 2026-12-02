@@ -23,7 +23,7 @@ do not use it until the owner approves that change.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -141,14 +141,17 @@ def assess(latest_day: date | None, now: datetime, *, problems: Sequence[str] = 
 
     if latest_day is None:
         return result(BarStatus.MISSING, None, "No price data on file.")
-    if latest_day > expected:
+    today = now.astimezone(ms.IST).date()
+    if latest_day > expected and latest_day == today and ms.is_trading_day(today):
         return result(
             BarStatus.INCOMPLETE,
             0,
             f"The newest bar ({_d(latest_day)}) is from a session still trading, "
             "not a finished day's prices.",
         )
-    behind = ms.trading_days_between(latest_day, expected)
+    # Newer than expected but not today's forming bar: a special session on a day the calendar lists as closed
+    # (e.g. a Muhurat session on a Sunday). It is a finished day.
+    behind = 0 if latest_day >= expected else ms.trading_days_between(latest_day, expected)
     if problems:
         return result(
             BarStatus.INCOMPLETE, behind, f"The {_d(latest_day)} bar is incomplete: {', '.join(problems)}."
@@ -174,12 +177,20 @@ class Coverage:
     counts: dict[str, int]
     market_wide_gap: date | None
     note: str | None
-    results: dict[str, BarFreshness] = field(repr=False)
+    results: dict[Hashable, BarFreshness] = field(repr=False)
 
 
-def coverage(latest_by_symbol: Mapping[str, date | None], now: datetime) -> Coverage:
-    """Every stock's status, the counts, and a market-wide gap: no stock has the newest overdue session."""
-    results = {sym: assess(day, now) for sym, day in latest_by_symbol.items()}
+def coverage(
+    latest_by_symbol: Mapping[Hashable, date | None],
+    now: datetime,
+    *,
+    problems: Mapping[Hashable, Sequence[str]] | None = None,
+) -> Coverage:
+    """Every stock's status, the counts, and a market-wide gap: no stock has the newest overdue session.
+
+    Keys are the caller's (a symbol, an instrument id); `problems` holds each newest bar's `bar_problems`."""
+    problems = problems or {}
+    results = {key: assess(day, now, problems=problems.get(key, ())) for key, day in latest_by_symbol.items()}
     counts = {s.value: 0 for s in BarStatus}
     for r in results.values():
         counts[r.status.value] += 1

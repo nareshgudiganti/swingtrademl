@@ -50,3 +50,8 @@ def test_market_session_endpoint_sends_the_contract(client, monkeypatch):
     assert fresh["status"] == "missing"  # empty test database
     assert fresh["expected_session"] == "2026-12-01"
     assert fresh["due_session"] == "2026-11-30"
+
+
+def test_status_names_a_bar_from_a_session_still_trading():
+    level, msg = _status(datetime(2026, 12, 1, 11, 0, tzinfo=IST), date(2026, 12, 1))
+    assert level == "warning" and "still trading" in msg

@@ -169,3 +169,12 @@ def test_the_same_bar_is_stale_from_the_next_open():
     d26 = date(2026, 10, 26)
     s = build_snapshot(ist(2026, 10, 28, 9, 15), None, candles((D23, 123.57), (d26, 125.0)))
     assert s.state is SnapshotState.STALE
+
+
+def test_holiday_with_an_awaited_bar_keeps_the_holiday_state():
+    # Tue 20 Oct 2026 (Dussehra): Monday's bar is awaited until Wednesday's open; today is still a holiday.
+    s = build_snapshot(
+        ist(2026, 10, 20, 11, 0), None, candles((date(2026, 10, 15), 99.0), (date(2026, 10, 16), 100.0))
+    )
+    assert s.state is SnapshotState.HOLIDAY
+    assert "Market holiday" in s.note and "19 Oct closing prices have not arrived yet" in s.note

@@ -9,9 +9,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from swing_trade_ml.core.bar_freshness import Bar, BarStatus
-
 from swing_trade_ml.core import bar_freshness as bf
+from swing_trade_ml.core.bar_freshness import Bar, BarStatus
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -152,3 +151,9 @@ def test_one_stock_with_the_overdue_session_means_no_market_wide_gap():
 def test_a_missing_holiday_list_is_carried_as_a_warning():
     r = bf.assess(date(2031, 1, 6), datetime(2031, 1, 6, 16, tzinfo=IST))
     assert r.calendar_warning and "2031" in r.calendar_warning
+
+
+def test_a_bar_from_a_special_weekend_session_is_a_finished_day_not_incomplete():
+    """A bar dated a day the calendar lists as closed (e.g. a Muhurat session on a Sunday) is finished."""
+    r = bf.assess(date(2026, 11, 29), at(2026, 11, 30, 8, 0))  # Sunday bar, seen Monday before the open
+    assert r.status is BarStatus.CURRENT

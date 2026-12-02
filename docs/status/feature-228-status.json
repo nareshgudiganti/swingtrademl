@@ -1,0 +1,133 @@
+{
+  "schema": "trademind.feature-status/v1",
+  "feature": {
+    "issue": 228,
+    "title": "Feature 3: Stock detail and trade plan",
+    "state": "in_progress",
+    "url": "https://github.com/nareshgudiganti/swingtrademl/issues/228"
+  },
+  "updated_at": "2026-12-01T20:30:00+05:30",
+  "source": "GitHub issues and project 2 read 1 Dec 2026 about 19:40-20:30 IST, main = 4e677c31; branch feat/228-bar-freshness (local, not pushed). Replaces the 25 Nov snapshot on docs/228-status-v1.",
+  "engineering_readiness": {
+    "state": "partial",
+    "note": "Everything outside the sealed trial is built. Left: the v1 scan freshness gate and Brain M01 (#353/#316, trial-gated) and #341 (post-trial)."
+  },
+  "summary": {
+    "total": 8,
+    "done": 5,
+    "awaiting_owner": 1,
+    "in_progress": 0,
+    "blocked": 2,
+    "not_started": 0,
+    "superseded": 0
+  },
+  "completed_outside_trial": [
+    "G1 label-only horizon flags (#326), G2 plan percentages, G3/G3b one word and one run, G4/G6 dated close and empty chart, G5/G7 India dates, A1 admin model provenance, G10 late and corrected candles (#565): merged and deployed 1 Dec 2026 (run 46639660706, main 4e677c31).",
+    "G8/G9 display part (#353, #316): one freshness contract core/bar_freshness.py (expected session vs latest bar on file; current / awaiting / stale / missing / incomplete; a bar is awaited until the next session's open, then stale; no provider publication time assumed; market-wide gap flagged as a possible unlisted closure). Used by /status, /market/session, the Stock Detail price snapshot, the top-bar prices badge and the admin candle log (arrival timing and watchlist coverage). Branch feat/228-bar-freshness, not pushed, not merged, not deployed."
+  ],
+  "trial_dependent": [
+    "#353 scan gate: the v1 scan and watchlist prediction still score the newest stored bar whatever its date (criterion D5 still fails). Change touches the v1 trading path; needs owner approval during the sealed trial.",
+    "#316 scan readiness: Brain M01 (frozen file m01_quality/quality.py) still expects today's bar from 15:40 and calls an awaited bar 1 day behind (gap test c7, strict xfail). Moving M01 and the scan onto the contract needs owner approval.",
+    "#341: 5D score paired with a 15D plan and worded as a % chance; acceptance criterion A6 still fails (strict xfail; m08_decide/engine.py:177 is frozen). Parked until the trial ends."
+  ],
+  "owner_decisions": [
+    {
+      "id": "D1",
+      "question": "Is #341 a mandatory acceptance criterion of Feature 3 (A6 in #282), or an independently deferred post-trial dependency?",
+      "recommended": "Defer it independently: amend A6 to the label-only form already shipped (G1 option A), track #341 as its own post-trial item, then close #228. Otherwise #228 stays open until the trial ends."
+    },
+    {
+      "id": "D2",
+      "question": "Approve moving the v1 scan and Brain M01 onto the freshness contract (skip a stock whose bar is stale, with a recorded reason)?",
+      "recommended": "After the trial, or earlier only with explicit approval; it changes sealed-trial behaviour."
+    },
+    {
+      "id": "D3",
+      "question": "Merge and deploy feat/228-bar-freshness (display paths only)?",
+      "recommended": "Yes after independent review; then read Admin > late and corrected prices > 'When prices first reached us' after a few sessions to see when the provider's daily bars actually arrive."
+    }
+  ],
+  "open_pull_requests": [],
+  "stories": [
+    {
+      "issue": 282,
+      "title": "Requirements: Stock detail and trade plan",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": null,
+      "evidence": "Owner approved 1 Dec 2026 as the Feature 3 baseline; issue closed",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/282"
+    },
+    {
+      "issue": 240,
+      "title": "Verify quote freshness and chart states",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#484, #506, #553",
+      "evidence": "Closed; deployed 1 Dec",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/240"
+    },
+    {
+      "issue": 241,
+      "title": "Verify conditional trade plan and holding-period labels",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#498, #553",
+      "evidence": "Closed",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/241"
+    },
+    {
+      "issue": 326,
+      "title": "Show explicit 5D, 10D and 15D forecast flags",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#553, #554",
+      "evidence": "Closed; deployed 1 Dec",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/326"
+    },
+    {
+      "issue": 565,
+      "title": "Show late and corrected candles to a person (#282 G10)",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#568",
+      "evidence": "Closed; deployed 1 Dec",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/565"
+    },
+    {
+      "issue": 353,
+      "title": "v1 scan and watchlist predictions score a stale candle when today's bar is missing",
+      "board_status": "In Progress",
+      "state": "blocked",
+      "blocked_by": "Owner approval to change sealed-trial behaviour (D2). Display part done on feat/228-bar-freshness",
+      "pull_request": null,
+      "evidence": "Full regression 1 Dec on feat/228-bar-freshness: see the #228 status comment",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/353"
+    },
+    {
+      "issue": 316,
+      "title": "Review candle readiness and delayed scan recovery",
+      "board_status": "In Progress",
+      "state": "blocked",
+      "blocked_by": "Scan-readiness pipeline and M01 change are sealed-trial behaviour (D2). G9 one contract + arrival measurement done on feat/228-bar-freshness",
+      "pull_request": null,
+      "evidence": "Board said Done while the issue was open; corrected to In Progress 1 Dec",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/316"
+    },
+    {
+      "issue": 341,
+      "title": "Brain fallback pairs the 5D score with a 15D plan and shows it as a % chance",
+      "board_status": "Backlog",
+      "state": "awaiting_owner",
+      "blocked_by": "Parked until the sealed trial ends; owner decides whether it gates #228 (D1)",
+      "pull_request": null,
+      "evidence": "A6 strict xfail test_the_horizon_the_brain_stamps_on_an_idea_is_the_horizon_of_the_score_behind_it",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/341"
+    }
+  ]
+}

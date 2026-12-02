@@ -74,6 +74,8 @@ def _plain_status(
     if fresh.status in (bar_freshness.BarStatus.STALE, bar_freshness.BarStatus.MISSING):
         seen = latest_candle_date.strftime("%d %b") if latest_candle_date else "never"
         return "warning", f"Market data hasn't updated since {seen} — may need a manual refresh."
+    if fresh.status is bar_freshness.BarStatus.INCOMPLETE:
+        return "warning", fresh.reason
     waiting = (
         f" The {fresh.expected_session:%d %b} closing prices have not arrived yet."
         if fresh.status is bar_freshness.BarStatus.AWAITING

@@ -162,3 +162,30 @@ def test_watchlist_coverage_separates_current_awaiting_stale_and_missing(db_sess
     }
     assert cov["expected_session"] == "2026-12-01"
     assert cov["market_wide_gap"] is None
+
+
+def test_coverage_keeps_two_listings_of_one_symbol_apart_and_flags_a_broken_bar(db_session):
+    from swing_trade_ml.db.models.market import Candle
+
+    now = datetime(2026, 12, 1, 10, 30, tzinfo=UTC)  # Tue 1 Dec, 16:00 IST
+    nse = _inst(db_session, "DUP353", 985690)
+    bse = Instrument(instrument_token=985691, tradingsymbol="DUP353", exchange="BSE", is_active=True)
+    bad = _inst(db_session, "BAD353", 985692)
+    db_session.add(bse)
+    db_session.flush()
+    for inst, ts, high, low in (
+        (nse, datetime(2026, 11, 30, 18, 30, tzinfo=UTC), 11, 9),  # current
+        (bse, datetime(2026, 11, 19, 18, 30, tzinfo=UTC), 11, 9),  # stale
+        (bad, datetime(2026, 11, 30, 18, 30, tzinfo=UTC), 9, 11),  # today's bar, high below low
+    ):
+        inst.is_watchlisted = True
+        db_session.add(
+            Candle(
+                instrument_id=inst.id, interval="day", ts=ts, open=10, high=high, low=low, close=10, volume=5
+            )
+        )
+    db_session.flush()
+    stocks = build_candle_log(db_session, now=now)["coverage"]["stocks"]
+    dup = sorted(r["status"] for r in stocks if r["symbol"] == "DUP353")
+    assert dup == ["current", "stale"]
+    assert [r["status"] for r in stocks if r["symbol"] == "BAD353"] == ["incomplete"]

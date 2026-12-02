@@ -6,7 +6,7 @@ DELETE and TRUNCATE (the same rule as `horizon_records`). Not a hypertable. Appr
 docs/approvals/2026-11-26-260-migration-approval.md. Downgrade drops the triggers, the table and the function.
 
 Revision ID: scanrank01
-Revises: signalkey01
+Revises: secid01
 Create Date: 2026-11-27 12:00:00.000000+00:00
 """
 
@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "scanrank01"
-down_revision: str | None = "signalkey01"
+down_revision: str | None = "secid01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

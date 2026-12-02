@@ -50,10 +50,23 @@ export function horizonFlags(): HorizonFlag[] {
   })
 }
 
-/** The plan's window, worded as a hold so it is never read as a forecast: "Up to 15-day hold". */
-export const holdText = (days?: number | null): string => `Up to ${days ?? plan().days}-day hold`
+function servedDays(): number | null {
+  try {
+    return plan().days
+  } catch {
+    return null // rules not loaded yet
+  }
+}
 
-export function HorizonFlags({ compact = false }: { compact?: boolean }) {
+/** The plan's window, worded as a hold so it is never read as a forecast: "Up to 15-day hold". Uses the idea's
+ * own day count when given, else the served plan's; with neither (rules not loaded yet) it says so, never throws. */
+export const holdText = (days?: number | null): string => {
+  const n = days ?? servedDays()
+  return n == null ? 'Hold length not loaded yet' : `Up to ${n}-day hold`
+}
+
+/** `holdDays`: the idea's own stored hold, so the pill always matches the card it sits on. */
+export function HorizonFlags({ compact = false, holdDays }: { compact?: boolean; holdDays?: number | null }) {
   const flags = horizonFlags()
   return (
     <div
@@ -73,7 +86,7 @@ export function HorizonFlags({ compact = false }: { compact?: boolean }) {
         </span>
       ))}
       <span className="tm-dash-badge tm-horizon-flag tm-horizon-flag-hold" data-state="hold" title="When the plan sells at the latest. This is not a forecast window.">
-        {holdText()}
+        {holdText(holdDays)}
       </span>
     </div>
   )

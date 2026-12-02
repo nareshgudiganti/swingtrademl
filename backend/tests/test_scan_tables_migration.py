@@ -112,7 +112,7 @@ def _refused(connection, statement, match=None):
 
 
 def test_chain_and_single_head():
-    assert (_runs().revision, _runs().down_revision) == ("scanrank01", "signalkey01")
+    assert (_runs().revision, _runs().down_revision) == ("scanrank01", "secid01")
     assert (_ranks().revision, _ranks().down_revision) == ("scanrank02", "scanrank01")
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))

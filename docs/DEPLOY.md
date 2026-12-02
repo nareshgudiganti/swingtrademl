@@ -79,14 +79,19 @@ so any fix that has to change prod behaviour must be a **code** change.
    git push origin fix/<short-name>          # then a PR the owner merges
    ```
 
-   `main` takes pull requests only (required checks: backend, frontend, e2e and gitleaks; admins
-   are bound by the rule; no approval is required), so a direct `git push origin HEAD:main` is refused:
-   use a pull request. These settings live in GitHub, not in the repo, so the owner confirms them.
+   `main` takes pull requests only (required checks: backend, frontend, e2e, gitleaks and
+   **owner-gate**; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
+   use a pull request. owner-gate passes only when the owner has ticked the "Owner approval" box in
+   the PR description. Only the owner ticks it: an agent never ticks, pre-ticks or edits that box, and
+   never merges with `--admin`. An agent may turn on auto-merge (`gh pr merge <n> --auto --squash`)
+   when the owner asks for a merge; the PR then merges by itself once the box is ticked and the
+   checks are green. These settings live in GitHub, not in the repo, so the owner confirms them.
    A merged commit has passed those checks, but the deploy tests the tip of `main` again, so it can
    still fail there.
 
    When the owner is ready to release, the owner runs Deploy to production on
-   `main` (Actions page, or `gh workflow run deploy.yml --ref main`).
+   `main` (Actions page, or `gh workflow run deploy.yml --ref main`). An agent starts that run
+   only when the owner has asked for that deploy; approval of a merge is not approval to deploy.
    It releases everything merged since the last deploy, and every merged commit must
    pass the tests together, so someone else's red commit blocks your deploy.
 

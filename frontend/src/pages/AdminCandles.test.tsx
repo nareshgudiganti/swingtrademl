@@ -65,3 +65,62 @@ describe('admin late and corrected prices (#565)', () => {
     expect(html).toContain('No history loaded later in this period.')
   })
 })
+
+describe('when prices first reached us (#316: measured, not assumed)', () => {
+  const TIMED: CandleLog = {
+    ...DATA,
+    arrival_timing: {
+      note: 'When our downloads first saw each day’s bars, not the provider’s publication time.',
+      first_bucket_counts: { same_day: 1, before_next_open: 0, after_next_open: 1 },
+      sessions: [
+        { day: '2026-11-20', first_received: '2026-11-23T15:41:00+05:30', first_bucket: 'after_next_open', same_day: 0, before_next_open: 0, after_next_open: 3 },
+        { day: '2026-11-19', first_received: '2026-11-19T15:41:00+05:30', first_bucket: 'same_day', same_day: 40, before_next_open: 1, after_next_open: 0 },
+      ],
+    },
+  }
+  it('shows the summary counts, each session and the caveat', () => {
+    const html = renderToStaticMarkup(<CandleLogView data={TIMED} />)
+    expect(html).toContain('When prices first reached us')
+    expect(html).toContain('not the provider’s publication time')
+    expect(html).toContain('Same day: 1 session')
+    expect(html).toContain('After the next open: 1 session')
+    expect(html).toContain('19 Nov 2026')
+    expect(html).toContain('>40<')
+  })
+  it('an older server without timing shows the page as before', () => {
+    expect(renderToStaticMarkup(<CandleLogView data={DATA} />)).not.toContain('When prices first reached us')
+  })
+})
+
+describe('watchlist price coverage (one freshness contract, #353)', () => {
+  const COVERED: CandleLog = {
+    ...DATA,
+    coverage: {
+      expected_session: '2026-12-01',
+      due_session: '2026-11-30',
+      counts: { current: 40, awaiting: 3, stale: 1, missing: 1, incomplete: 0 },
+      market_wide_gap: null,
+      note: null,
+      stocks: [
+        { symbol: 'NEWCO', status: 'missing', expected_session: '2026-12-01', latest_available: null, due_session: '2026-11-30', sessions_behind: null, reason: 'No price data on file.' },
+        { symbol: 'OLDCO', status: 'stale', expected_session: '2026-12-01', latest_available: '2026-11-20', due_session: '2026-11-30', sessions_behind: 6, reason: 'Out of date: the newest prices are from the 20 Nov close, 6 trading days behind.' },
+        { symbol: 'FINE', status: 'current', expected_session: '2026-12-01', latest_available: '2026-12-01', due_session: '2026-11-30', sessions_behind: 0, reason: 'Up to date.' },
+      ],
+    },
+  }
+  it('shows the counts in plain words and lists only the stocks that are not up to date', () => {
+    const html = renderToStaticMarkup(<CandleLogView data={COVERED} />)
+    expect(html).toContain('Are the watchlist prices in?')
+    expect(html).toContain('Up to date: 40')
+    expect(html).toContain('Waiting for the day’s prices: 3')
+    expect(html).toContain('Out of date: 1')
+    expect(html).toContain('No prices at all: 1')
+    expect(html).toContain('NEWCO')
+    expect(html).toContain('6 trading days behind')
+    expect(html).not.toContain('FINE')
+  })
+  it('names a market-wide gap', () => {
+    const gap = { ...COVERED, coverage: { ...COVERED.coverage!, market_wide_gap: '2026-11-30', note: 'No stock has prices for 30 Nov. That usually means an unlisted market closure.' } }
+    expect(renderToStaticMarkup(<CandleLogView data={gap} />)).toContain('unlisted market closure')
+  })
+})

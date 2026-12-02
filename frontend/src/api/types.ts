@@ -125,6 +125,15 @@ export interface SystemStatus {
     errors: number
     /** `reason` is null for a tester: it quotes the bot's own positions and cash (issue #374). */
     blocked?: { rule: string; count: number; reason: string | null }[] | null
+    /** #316: 'waiting' = the session's candles had not arrived, so the strategies did not run. */
+    status?: 'not_started' | 'waiting' | 'running' | 'partial' | 'complete' | 'interrupted' | 'gave_up'
+    /** Jobs held until the scan finishes: brain nightly, brain daily check, daily summary. */
+    followups?: Record<string, 'deferred' | 'running' | 'done' | 'skipped'>
+    attempts?: number
+    target_session?: string
+    missing_count?: number
+    missing_symbols?: string[]
+    waiting_reason?: string | null
   } | null
   status_level: 'ok' | 'warning'
   status_message: string
@@ -244,15 +253,18 @@ export interface DetailedPosition {
   name: string | null
   quantity: number
   entry_price: number
-  current_price: number
-  /** False for a position nobody has priced yet: `current_price` is then only the entry price standing in.
-   *  Absent from an older server, which means priced. */
+  /** Null for a position nobody has priced yet (#281): never the entry price standing in. */
+  current_price: number | null
+  /** False for a position nobody has priced yet. Absent from an older server, which means priced. */
   has_price?: boolean
   price_status?: 'ok' | 'none'
+  /** When the latest quote for the stock was taken (ISO, UTC); null or absent when unknown. */
+  price_as_of?: string | null
   invested: number
+  /** For an unpriced position this is its cost, so totals keep it; the screen shows "Price unavailable". */
   current_value: number
-  unrealized_pnl: number
-  unrealized_pnl_pct: number
+  unrealized_pnl: number | null
+  unrealized_pnl_pct: number | null
   // Today's move only — vs. yesterday's close, or vs. entry price if bought
   // today. Null when there's no previous close to compare against yet
   // (brand-new symbol, no history).
@@ -622,6 +634,16 @@ export interface MLModel {
   label_kind?: string
   stop_return_pct?: number | null
   metrics?: { walk_forward?: WalkForwardFold[] } & Record<string, unknown>
+}
+
+/** Body of POST /ml/approvals for a model (#328). Evidence is a repo file with its sha256, or a PR number. */
+export interface ModelApprovalBody {
+  kind: 'promote' | 'rollback'
+  target: string
+  reason: string
+  protocol_verdict: string
+  artifact_sha256: string
+  evidence: Array<{ path: string; sha256: string } | { pr: number }>
 }
 
 /** One successive train/test window from ml/train.py::walk_forward. The

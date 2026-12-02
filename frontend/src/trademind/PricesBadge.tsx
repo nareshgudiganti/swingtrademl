@@ -17,6 +17,7 @@ export default function PricesBadge() {
     latestCandleDate: m.latest_candle_date ?? null,
     today: m.today ?? istToday(new Date()),
     recentClosedTradingDays: m.recent_closed_trading_days ?? [m.last_closed_trading_day],
+    freshness: m.bar_freshness ?? null,
   })
   // Out-of-date prices are the warning that matters most, so amber wins; otherwise green while the market is open.
   const tone = age.tone === 'stale' ? 'tm-asof-stale' : m.state === 'open' ? 'tm-asof-open' : ''

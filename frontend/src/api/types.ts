@@ -1643,6 +1643,19 @@ export interface MarketSession {
   /** Newest daily price date (IST), YYYY-MM-DD, null when there are no prices. Optional: older servers. */
   latest_candle_date?: string | null
   calendar_warning: string | null
+  /** The server's one freshness answer (core/bar_freshness.py). Optional: older servers do not send it. */
+  bar_freshness?: BarFreshness
+}
+
+/** Are the daily prices up to date? Expected bar = newest session that has closed; latest = newest bar on file.
+ * A missing bar is "awaiting" until the next session's open, then "stale". No provider publication time is assumed. */
+export interface BarFreshness {
+  status: 'current' | 'awaiting' | 'stale' | 'missing' | 'incomplete'
+  expected_session: string
+  latest_available: string | null
+  due_session: string
+  sessions_behind: number | null
+  reason: string
 }
 
 export interface RealOrdersStatus {

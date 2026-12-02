@@ -87,6 +87,7 @@ from swing_trade_ml.db.models.trading import (
     Strategy,
     Trade,
 )
+from swing_trade_ml.db.models.saved_screen import SavedScreen
 from swing_trade_ml.db.models.user_watchlist import (
     UserWatchlistItem,
     UserWatchlistItemChange,
@@ -191,6 +192,7 @@ __all__ = [
     "TradingRestriction",
     "UpcomingEvent",
     "User",
+    "SavedScreen",
     "UserWatchlistItem",
     "UserWatchlistItemChange",
     "UserWatchlistSale",

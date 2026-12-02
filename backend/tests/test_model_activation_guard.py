@@ -132,6 +132,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261124_1400_module_switches.py",
         "20261125_1200_simulation_persistence.py",
         "20261126_1200_signal_key.py",
+        "20261127_1200_saved_screens.py",
         "20261126_1200_simulation_rule_ref.py",
         "20261121_1200_groww_sync.py",  # Groww holdings sync (#388): no ml_models write
         "20261126_1300_security_id_columns.py",  # #389: nullable security_id columns, no ml_models change

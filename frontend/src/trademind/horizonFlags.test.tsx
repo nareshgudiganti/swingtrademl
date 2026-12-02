@@ -59,9 +59,17 @@ describe('horizon flags (#326)', () => {
     expect(holdText(9)).toBe('Up to 9-day hold')
   })
 
+  it('the hold pill follows the idea it sits on, and never throws before the rules load', () => {
+    expect(renderToString(<HorizonFlags holdDays={10} />)).toContain('Up to 10-day hold')
+    setTradingRules(null)
+    expect(() => holdText()).not.toThrow()
+    expect(holdText()).toBe('Hold length not loaded yet')
+    expect(holdText(7)).toBe('Up to 7-day hold')
+  })
+
   it('Today, Stock Detail and Idea reports all show the same flags; no bare "15D" badge or "N days" title is left', () => {
     for (const f of ['today/SwingPicks.tsx', 'pages/StockDetail.tsx', 'pages/IdeaReports.tsx']) {
-      expect(read(f), f).toContain('<HorizonFlags compact />')
+      expect(read(f), f).toMatch(/<HorizonFlags compact( holdDays=\{[a-z.]+_days\})? \/>/)
     }
     const today = read('today/SwingPicks.tsx')
     expect(today).not.toContain('{d.horizon_days}D</span>')

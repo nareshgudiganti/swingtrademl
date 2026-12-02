@@ -19,6 +19,9 @@ import { WhatWouldChange } from '../WhatWouldChange'
 import { IdeaExplain } from '../IdeaExplain'
 import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
+import { forecastAndHold } from '../scoreVsPlan'
+import { HorizonFlags } from '../horizonFlags'
+import { SCORE_HINT, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
 
 // bx1 + bx3 + bx8: six plain questions (with ₹ at stake for a TRADE idea and what is coming up). Read-only
 // (/beginner/stock). No plan opens /beginner to members, so only accounts that see the whole app get it.
@@ -31,9 +34,6 @@ function PlainBrief({ symbol }: { symbol: string }) {
     </Card>
   )
 }
-import { forecastAndHold } from '../scoreVsPlan'
-import { HorizonFlags } from '../horizonFlags'
-import { SCORE_HINT, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
 
 const TABS = ['Overview', 'Technical', 'Fundamental', 'AI Analysis', 'Similar Cases', 'News', 'Options'] as const
 type TabId = (typeof TABS)[number]
@@ -340,7 +340,7 @@ function StockDetailBody() {
                       )
                     })()}
                   </div>
-                  <HorizonFlags compact />
+                  <HorizonFlags compact holdDays={decision.horizon_days} />
                 </div>
               </div>
             </Card>

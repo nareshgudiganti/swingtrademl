@@ -11,7 +11,6 @@
 // `data-feature` attributes name the rows of the oa5 feature list (./featureList.ts), so its test can find them.
 
 import { useMemo, useState } from 'react'
-import { HorizonFlags, holdText } from '../horizonFlags'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
@@ -21,6 +20,7 @@ import { formatDateTime } from '../../lib/format'
 import { usePlan } from '../../lib/plan'
 import { EXPERIMENTAL } from '../beginner/cardText'
 import { withoutScorePercent } from '../scoreText'
+import { HorizonFlags, holdText } from '../horizonFlags'
 import { chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
 import { HorizonSelector, HorizonUnavailable } from '../HorizonSelector'
 import { HORIZONS, horizonById, type HorizonId } from '../horizons'
@@ -537,7 +537,7 @@ function PickDetail({
 
       <div className="tm-grid">
         <Card title={`Trade setup (${holdText(d.horizon_days).toLowerCase()})`}>
-          <HorizonFlags compact />
+          <HorizonFlags compact holdDays={d.horizon_days} />
           <div className="tm-dash-kv">
             <span>Entry range</span>
             <strong>{entryText(d)}</strong>

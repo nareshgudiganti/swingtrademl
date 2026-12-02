@@ -55,10 +55,14 @@ jobs:
           cache: pip
 
       - name: Install
+        # --constraint constraints.txt: the same pinned versions the production Docker image installs.
+        # Without it, a Dependabot bump to constraints.txt was never installed here, so a pin that no
+        # other library allows (autobahn 26 vs kiteconnect, dateutil 4 vs casparser, #575/#576) passed
+        # CI and would only have failed the deploy's image build. Now it fails this step.
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install --constraint constraints.txt -e ".[dev]"
 
       - name: Create extensions
         # conftest.py builds the schema with create_all(), but the models and

@@ -36,6 +36,10 @@ class UserWatchlistItem(Base, TimestampMixin):
     groww_isin: Mapped[str | None] = mapped_column(String(16))
     held_state: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
     groww_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The stock's permanent identity (#389). Null until linked by the owner-approved backfill; nothing reads it yet.
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_user_watchlist_items_security_id"), index=True
+    )
 
     __table_args__ = (UniqueConstraint("user_id", "symbol", name="uq_user_watchlist_items_user_symbol"),)
 

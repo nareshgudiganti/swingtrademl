@@ -28,7 +28,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@capacitor/android": "^8.6.3",
-    "@capacitor/cli": "^8.6.0",
+    "@capacitor/cli": "^8.6.3",
     "@capacitor/ios": "^8.6.3",
     "@playwright/test": "1.65.1",
     "@types/react": "^19.3.3",

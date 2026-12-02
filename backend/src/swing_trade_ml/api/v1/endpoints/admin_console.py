@@ -267,3 +267,11 @@ def candle_log(admin: MfaAdmin, db: DbSession) -> dict[str, Any]:
     from swing_trade_ml.services.admin_candle_log import build_candle_log
 
     return build_candle_log(db)
+
+
+@console.get("/split-steps")
+def split_steps(admin: MfaAdmin, db: DbSession) -> dict[str, Any]:
+    """Read-only: stocks whose stored prices still hold a split/bonus step never adjusted for (#464)."""
+    from swing_trade_ml.services.split_adjustment import build_split_report
+
+    return build_split_report(db)

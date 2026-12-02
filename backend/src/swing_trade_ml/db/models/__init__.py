@@ -62,6 +62,7 @@ from swing_trade_ml.db.models.module_switch import ModuleSwitch
 from swing_trade_ml.db.models.mutual_funds import MutualFund, MutualFundHolding, MutualFundNav
 from swing_trade_ml.db.models.registry import ModelResearchSlot
 from swing_trade_ml.db.models.safety import RiskEvent, SystemState
+from swing_trade_ml.db.models.scan import HorizonRankRow, ScanRunRow
 from swing_trade_ml.db.models.service_keys import ServiceKey
 from swing_trade_ml.db.models.session import BrokerSession, PlanSettings, SubscriptionPlan, User
 from swing_trade_ml.db.models.simulation import (
@@ -85,6 +86,7 @@ from swing_trade_ml.db.models.trading import (
     Strategy,
     Trade,
 )
+from swing_trade_ml.db.models.saved_screen import SavedScreen
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
 
 __all__ = [
@@ -114,6 +116,7 @@ __all__ = [
     "ExperimentProtocol",
     "ExperimentSelection",
     "H05Event",
+    "HorizonRankRow",
     "HorizonRecordRow",
     "H05GroupDay",
     "H05Run",
@@ -158,6 +161,7 @@ __all__ = [
     "Prediction",
     "Quote",
     "RiskEvent",
+    "ScanRunRow",
     "ScoreLedger",
     "Security",
     "SecurityAlias",
@@ -180,6 +184,7 @@ __all__ = [
     "TradingRestriction",
     "UpcomingEvent",
     "User",
+    "SavedScreen",
     "UserWatchlistItem",
     "UserWatchlistSale",
     "WatchlistSnapshot",

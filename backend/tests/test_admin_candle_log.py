@@ -94,3 +94,152 @@ def test_route_is_admin_only_and_read_only(client, db_session):
     assert res.status_code == 200
     assert set(res.json()) >= {"late", "corrections", "late_rule", "window_days"}
     assert client.post(URL, headers=stepped(h, body["step_up_token"])).status_code == 405
+
+
+# ------------------------------------------------------- arrival timing (#316: measure, do not assume)
+
+DAY_19 = datetime(2026, 11, 18, 18, 30, tzinfo=UTC)  # bar for Thu 19 Nov
+DAY_20 = datetime(2026, 11, 19, 18, 30, tzinfo=UTC)  # bar for Fri 20 Nov
+
+
+def test_arrival_timing_groups_each_session_by_when_its_first_bar_reached_us():
+    from swing_trade_ml.services.admin_candle_log import arrival_timing
+
+    rows = [
+        # 19 Nov: first bar the same evening (15:41 IST), a second one the next morning
+        (DAY_19, datetime(2026, 11, 19, 10, 11, tzinfo=UTC)),
+        (DAY_19, datetime(2026, 11, 20, 2, 0, tzinfo=UTC)),
+        # 20 Nov (Fri): first seen Mon 23 Nov 15:41 IST, after Monday's open
+        (DAY_20, datetime(2026, 11, 23, 10, 11, tzinfo=UTC)),
+    ]
+    out = arrival_timing(rows)
+    by_day = {s["day"]: s for s in out["sessions"]}
+    assert by_day["2026-11-19"]["first_received"].startswith("2026-11-19T15:41")
+    assert (by_day["2026-11-19"]["same_day"], by_day["2026-11-19"]["before_next_open"]) == (1, 1)
+    assert by_day["2026-11-19"]["first_bucket"] == "same_day"
+    assert by_day["2026-11-20"]["first_bucket"] == "after_next_open"
+    assert [s["day"] for s in out["sessions"]] == ["2026-11-20", "2026-11-19"]  # newest first
+    assert out["first_bucket_counts"] == {"same_day": 1, "before_next_open": 0, "after_next_open": 1}
+    assert "not the provider's publication time" in out["note"]
+
+
+def test_arrival_timing_is_part_of_the_candle_log(db_session):
+    a = _inst(db_session, "TIME316", 985661)
+    _arrive(db_session, a, DAY_19, datetime(2026, 11, 19, 10, 11, tzinfo=UTC))
+    out = build_candle_log(db_session, now=NOW)
+    days = {s["day"]: s for s in out["arrival_timing"]["sessions"]}
+    assert days["2026-11-19"]["first_bucket"] == "same_day"
+
+
+def test_watchlist_coverage_separates_current_awaiting_stale_and_missing(db_session):
+    from swing_trade_ml.db.models.market import Candle
+
+    # Tue 1 Dec 2026, 16:00 IST: Tuesday's bar is expected, Monday's is the newest that must be on file.
+    now = datetime(2026, 12, 1, 10, 30, tzinfo=UTC)
+    bars = {
+        "COVCUR": datetime(2026, 11, 30, 18, 30, tzinfo=UTC),  # Tue 1 Dec: current
+        "COVWAIT": datetime(2026, 11, 29, 18, 30, tzinfo=UTC),  # Mon 30 Nov: awaiting
+        "COVOLD": datetime(2026, 11, 19, 18, 30, tzinfo=UTC),  # Fri 20 Nov: stale
+        "COVNONE": None,  # nothing on file: missing
+    }
+    for i, (sym, ts) in enumerate(bars.items()):
+        inst = _inst(db_session, sym, 985670 + i)
+        inst.is_watchlisted = True
+        if ts:
+            db_session.add(
+                Candle(
+                    instrument_id=inst.id, interval="day", ts=ts, open=10, high=11, low=9, close=10, volume=5
+                )
+            )
+    db_session.flush()
+    cov = build_candle_log(db_session, now=now)["coverage"]
+    by_sym = {r["symbol"]: r["status"] for r in cov["stocks"]}
+    assert {s: by_sym[s] for s in bars} == {
+        "COVCUR": "current",
+        "COVWAIT": "awaiting",
+        "COVOLD": "stale",
+        "COVNONE": "missing",
+    }
+    assert cov["expected_session"] == "2026-12-01"
+    assert cov["market_wide_gap"] is None
+
+
+def test_coverage_keeps_two_listings_of_one_symbol_apart_and_flags_a_broken_bar(db_session):
+    from swing_trade_ml.db.models.market import Candle
+
+    now = datetime(2026, 12, 1, 10, 30, tzinfo=UTC)  # Tue 1 Dec, 16:00 IST
+    nse = _inst(db_session, "DUP353", 985690)
+    bse = Instrument(instrument_token=985691, tradingsymbol="DUP353", exchange="BSE", is_active=True)
+    bad = _inst(db_session, "BAD353", 985692)
+    db_session.add(bse)
+    db_session.flush()
+    for inst, ts, high, low in (
+        (nse, datetime(2026, 11, 30, 18, 30, tzinfo=UTC), 11, 9),  # current
+        (bse, datetime(2026, 11, 19, 18, 30, tzinfo=UTC), 11, 9),  # stale
+        (bad, datetime(2026, 11, 30, 18, 30, tzinfo=UTC), 9, 11),  # today's bar, high below low
+    ):
+        inst.is_watchlisted = True
+        db_session.add(
+            Candle(
+                instrument_id=inst.id, interval="day", ts=ts, open=10, high=high, low=low, close=10, volume=5
+            )
+        )
+    db_session.flush()
+    stocks = build_candle_log(db_session, now=now)["coverage"]["stocks"]
+    dup = sorted(r["status"] for r in stocks if r["symbol"] == "DUP353")
+    assert dup == ["current", "stale"]
+    assert [r["status"] for r in stocks if r["symbol"] == "BAD353"] == ["incomplete"]
+
+
+def test_an_old_day_loaded_today_is_seen_and_history_is_grouped_apart_from_hours_late_bars(db_session):
+    """Review fix: the window follows arrival time, and a history load cannot crowd out bars late by hours."""
+    new = _inst(db_session, "NEW565", 985655)
+    real = _inst(db_session, "REAL565", 985656)
+    arrived = datetime(2026, 11, 27, 6, 0, tzinfo=UTC)  # 27 Nov 11:30 IST
+    for d in (2, 3, 4, 5, 6, 9):  # October bars, 40+ days before NOW, loaded today
+        _arrive(db_session, new, datetime(2026, 10, d - 1, 18, 30, tzinfo=UTC), arrived)
+    _arrive(db_session, real, DAY_26, arrived)  # 26 Nov bar, due 27 Nov 09:15: 2.2 hours late
+    out = build_candle_log(db_session, now=NOW)
+    assert [r["symbol"] for r in out["late"] if r["symbol"].endswith("565")] == ["REAL565"]
+    hist = [h for h in out["history_loaded_later"] if h["symbol"] == "NEW565"]
+    assert hist == [
+        {
+            "symbol": "NEW565",
+            "bars": 6,
+            "first_day": "2026-10-02",
+            "last_day": "2026-10-09",
+            "received_at": hist[0]["received_at"],
+        }
+    ]
+    assert hist[0]["received_at"].startswith("2026-11-27T11:30")
+    assert "7 days" in out["history_rule"]
+
+
+def test_corrections_report_their_true_total_when_the_list_is_cut(db_session, monkeypatch):
+    from swing_trade_ml.services import admin_candle_log
+
+    monkeypatch.setattr(admin_candle_log, "MAX_ROWS", 2)
+    inst = _inst(db_session, "MANY565", 985657)
+    for k in range(3):
+        db_session.add(
+            CandleCorrection(
+                instrument_id=inst.id,
+                interval="day",
+                ts=DAY_26,
+                old_open=1,
+                old_high=1,
+                old_low=1,
+                old_close=100.0,
+                old_volume=10,
+                new_open=1,
+                new_high=1,
+                new_low=1,
+                new_close=101.0 + k,
+                new_volume=10,
+                corrected_at=datetime(2026, 11, 26, 14, k, tzinfo=UTC),
+            )
+        )
+    db_session.flush()
+    out = build_candle_log(db_session, now=NOW)
+    assert out["corrections_total"] >= 3 and len(out["corrections"]) == 2
+    assert len({r["id"] for r in out["corrections"]}) == 2

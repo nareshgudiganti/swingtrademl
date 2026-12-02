@@ -7,6 +7,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Held back until the library that needs them allows newer versions (#575/#576, 2026-12-01).
+    # Remove an entry when its parent is upgraded and the new pin installs with it.
+    ignore:
+      # kiteconnect 5.2.2 requires exactly autobahn[twisted]==19.11.2.
+      - dependency-name: "autobahn"
+      # casparser 1.4.1 requires python-dateutil<3 (patch and minor 2.x updates still arrive).
+      - dependency-name: "python-dateutil"
+        versions: [">=3"]
   - package-ecosystem: npm
     directory: /frontend
     schedule:

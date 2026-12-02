@@ -111,6 +111,9 @@ def _bars(end: date, n: int, step_at: int | None = None, factor: float = 2.0) ->
 
 
 AS_OF = date(2026, 12, 1)  # a Tuesday
+# Rows the tests store are dated before AS_OF. Leaving created_at to the real clock made every DB test here fail
+# from 2 Dec 2026 on: the rows looked stored after AS_OF and the look-ahead guard rightly skipped them.
+STORED = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
 
 
 def test_an_unadjusted_step_inside_the_window_is_reported_in_plain_english_with_sessions_left():
@@ -186,8 +189,7 @@ def _stock(db, symbol: str, token: int, bars: list[tuple[date, float]]) -> Instr
 
 def _event(db, symbol: str, day: date, detail: str, created: datetime | None = None) -> None:
     ev = UpcomingEvent(symbol=symbol, kind="corporate_action", event_date=day, detail=detail)
-    if created is not None:
-        ev.created_at = created
+    ev.created_at = created if created is not None else STORED
     db.add(ev)
     db.flush()
 
@@ -232,6 +234,7 @@ def test_a_recorded_corporate_action_ratio_wins_over_the_event_text_and_is_liste
             ratio_numerator=2,
             ratio_denominator=1,
             status="VERIFIED",
+            created_at=STORED,
         )
     )
     db_session.flush()

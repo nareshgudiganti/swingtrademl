@@ -230,11 +230,10 @@ def test_a_failed_brain_run_stores_nothing(db_session, user, monkeypatch):
 def test_nothing_held_writes_nothing(db_session, user, monkeypatch):
     _row(db_session, user, "GBRK", held_state=NOT_HELD)
 
-    def never(*a, **k):
-        raise AssertionError("the Brain must not run when nothing is held")
-
-    monkeypatch.setattr(review, "execute", never)
+    calls = []  # recorded, not raised: review_holdings catches run errors
+    monkeypatch.setattr(review, "execute", lambda *a, **k: calls.append(1))
     assert review.review_holdings(db_session, user.id, now=NOW) == 0
+    assert calls == []
     assert db_session.query(GrowwBrainReview).count() == 0
 
 
@@ -384,3 +383,62 @@ def test_review_for_an_older_buy_is_not_shown(client, db_session, real_owner):
     item = _row(db_session, owner, "GBRV")
     _review(db_session, owner, item, date(2026, 12, 1), buy=date(2026, 10, 1))
     assert client.get(API + "/me/watchlist/tracker", headers=hdr).json()["items"][0]["brain_review"] is None
+
+
+# --- Codex review R-Q41P2-38169c7e fixes ------------------------------------------------------------------
+
+
+def test_no_word_when_the_brains_decision_step_did_not_run(db_session, user, monkeypatch):
+    """Finding 2: with M08 off (or failed, or too slow) the decide fallback writes a placeholder HOLD."""
+    from swing_trade_ml.brain.module import Mode
+
+    inst = _instrument(db_session, "GBRW")
+    _prices(db_session, inst, 90.0)  # below the stop: M08 would say EXIT
+    item = _row(db_session, user, "GBRW")
+    monkeypatch.setattr(review, "load_modes", lambda db: {"M08": Mode.OFF})
+    review.review_holdings(db_session, user.id, now=NOW)
+    row = db_session.query(GrowwBrainReview).filter_by(item_id=item.id).one()
+    assert (row.word, row.reasons) == (None, [review.UNFINISHED_REASON])
+
+
+def test_nothing_runs_on_an_nse_holiday(db_session, user, monkeypatch):
+    """Finding 3: Friday 25 Dec 2026 is an NSE holiday."""
+    inst = _instrument(db_session, "GBRX")
+    _prices(db_session, inst, 102.0)
+    _row(db_session, user, "GBRX")
+
+    calls = []  # recorded, not raised: review_holdings catches run errors
+    monkeypatch.setattr(review, "execute", lambda *a, **k: calls.append(1))
+    assert review.review_holdings(db_session, user.id, now=datetime(2026, 12, 25, 10, 45, tzinfo=UTC)) == 0
+    assert calls == []
+    assert db_session.query(GrowwBrainReview).count() == 0
+
+
+def test_an_older_price_gives_no_word_for_today(db_session, user):
+    """Finding 4: today's candle is missing, yesterday closed below the stop: no EXIT stamped as today."""
+    inst = _instrument(db_session, "GBRY")
+    _prices(db_session, inst, 90.0, until=date(2026, 11, 30))
+    item = _row(db_session, user, "GBRY")
+    review.review_holdings(db_session, user.id, now=NOW)
+    row = db_session.query(GrowwBrainReview).filter_by(item_id=item.id).one()
+    assert (row.session_date, row.word, row.reasons) == (date(2026, 12, 1), None, [review.NO_VIEW_REASON])
+
+
+def test_a_sale_after_the_session_does_not_count_as_half_sold(db_session, user):
+    """Finding 5: only sales on or before the reviewed session mark the holding as half sold."""
+    _row(db_session, user, "GBRZ")
+    db_session.add(
+        UserWatchlistSale(
+            user_id=user.id,
+            symbol="GBRZ",
+            bought_on=date(2026, 11, 3),
+            entry_price=100.0,
+            entry_source="your_price",
+            quantity=5,
+            sell_price=106.0,
+            sold_on=date(2026, 12, 2),
+        )
+    )
+    db_session.flush()
+    assert review.groww_holdings(db_session, user.id, session=date(2026, 12, 1))[0][2].scaled_out is False
+    assert review.groww_holdings(db_session, user.id, session=date(2026, 12, 2))[0][2].scaled_out is True

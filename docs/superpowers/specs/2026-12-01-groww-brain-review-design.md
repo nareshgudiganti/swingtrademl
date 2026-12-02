@@ -28,7 +28,8 @@ of #388). Any change to the tracker's existing advice.
 - Any write to `brain_runs`, `brain_decisions`, feature snapshots, episodes or anything the practice trial or
   Performance counts. The review must be invisible to trial metrics.
 - Any change to a Brain module, the runner, the reader or a frozen file.
-- Any order, alert to Telegram, or change to quantities, prices or the bot's lists.
+- Any order, any Telegram message about a holding, or change to quantities, prices or the bot's lists. (A failed
+  job is reported the way every scheduled job is: the error type only, no holding details.)
 - A made-up word: a stock the Brain could not judge (no prices yet) shows "No Brain view yet" with the reason.
 - More aggressive than the evidence: a missing input may only make the review more cautious (Brain principle 5).
 
@@ -57,6 +58,9 @@ of #388). Any change to the tracker's existing advice.
 - Storage: new table `groww_brain_reviews`, one row per tracker row and market session; a re-run on the same session
   replaces that day's row *(Claude's call: display only, like the tracker's daily scores)*. Older days are never
   changed. Needs the owner's migration approval.
+- Session: the last closed trading day. Nothing runs on an NSE holiday. A word is stored only when the Brain's
+  decision module itself ran and the stock's price is that session's own; otherwise "no Brain view"
+  (Codex review R-Q41P2-38169c7e).
 - Schedule: weekdays 16:05 IST, after the 15:40 candles and the 15:50 Brain run *(Claude's call)*. Skips itself when
   Groww is not configured or nothing is held.
 - Display wording reuses the app's existing Brain word explanations (`frontend/src/trademind/vocab.ts`).

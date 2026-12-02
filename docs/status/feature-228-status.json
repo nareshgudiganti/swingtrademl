@@ -6,7 +6,7 @@
     "state": "done",
     "url": "https://github.com/nareshgudiganti/swingtrademl/issues/228"
   },
-  "updated_at": "2026-12-02T18:45:00+05:30",
+  "updated_at": "2026-12-02T19:00:00+05:30",
   "source": "GitHub issues and project 2 read 2 Dec 2026 IST, main = e5f0fa2d; PR #580 (feat/228-bar-freshness) open. Replaces the 25 Nov snapshot on docs/228-status-v1.",
   "engineering_readiness": {
     "state": "partial",
@@ -31,11 +31,6 @@
     "#341: 5D score paired with a 15D plan and worded as a % chance; acceptance criterion A6 still fails (strict xfail; m08_decide/engine.py:177 is frozen). Parked until the trial ends."
   ],
   "owner_decisions": [
-    {
-      "id": "D2",
-      "question": "Approve moving the v1 scan and Brain M01 onto the freshness contract (skip a stock whose bar is stale, with a recorded reason)?",
-      "recommended": "After the trial, or earlier only with explicit approval; it changes sealed-trial behaviour."
-    },
     {
       "id": "D3",
       "question": "Merge and deploy PR #580 (display paths only)?",
@@ -101,7 +96,7 @@
       "title": "v1 scan and watchlist predictions score a stale candle when today's bar is missing",
       "board_status": "Review",
       "state": "blocked",
-      "blocked_by": "Owner approval to change sealed-trial behaviour (D2). Display part done on feat/228-bar-freshness",
+      "blocked_by": "Owner decision 2 Dec: scan/M01 part waits for the trial to end. Display part in PR #580",
       "pull_request": "PR #580 (display part)",
       "evidence": "Full regression 1 Dec on feat/228-bar-freshness: see the #228 status comment",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/353"
@@ -111,7 +106,7 @@
       "title": "Review candle readiness and delayed scan recovery",
       "board_status": "Review",
       "state": "blocked",
-      "blocked_by": "Scan-readiness pipeline and M01 change are sealed-trial behaviour (D2). G9 one contract + arrival measurement done on feat/228-bar-freshness",
+      "blocked_by": "Owner decision 2 Dec: scan/M01 part waits for the trial to end. Display part in PR #580",
       "pull_request": "PR #580 (display part)",
       "evidence": "Board said Done while the issue was open; corrected to In Progress 1 Dec",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/316"
@@ -132,6 +127,11 @@
       "id": "D1",
       "date": "2026-12-02",
       "decision": "A6 amended to label-only; #341 is an independent post-trial item; #228 closed (recorded in #282)."
+    },
+    {
+      "id": "D2",
+      "date": "2026-12-02",
+      "decision": "Scan and Brain M01 move onto the freshness contract only after the sealed trial ends (#353, #316)."
     }
   ]
 }

@@ -3,16 +3,16 @@
   "feature": {
     "issue": 218,
     "title": "Feature 1: Model creation",
-    "state": "in_progress",
+    "state": "engineering_complete",
     "url": "https://github.com/nareshgudiganti/swingtrademl/issues/218"
   },
-  "updated_at": "2026-11-26T12:40:00+05:30",
+  "updated_at": "2026-12-02T19:55:00+05:30",
   "source": "GitHub project 2 board snapshot plus lead review",
   "summary": {
-    "total": 25,
-    "done": 2,
-    "awaiting_owner": 8,
-    "in_progress": 1,
+    "total": 27,
+    "done": 13,
+    "awaiting_owner": 0,
+    "in_progress": 0,
     "blocked": 10,
     "not_started": 3,
     "superseded": 1
@@ -21,25 +21,24 @@
     {
       "id": "R1",
       "question": "Remaining research budget: approve H1 (relative target, needs a v2 spec), H2 (model 16 check, confirm mid-cap cost), both, or park?",
-      "recommended": "See PR #521"
+      "recommended": "See PR #521",
+      "answer": "Parked by the owner, 26 Nov 2026 (H1 and H2)."
     },
     {
       "id": "I1",
       "question": "Create two missing issues: pin library versions in the prod image; drift monitoring alarms beyond model 2?",
-      "recommended": "Yes"
+      "recommended": "Yes",
+      "answer": "Yes: created as #525 and #526, both built and merged (#549, #550)."
     }
   ],
-  "open_pull_requests": [
-    521,
-    523
-  ],
+  "open_pull_requests": [],
   "stories": [
     {
       "issue": 219,
       "title": "Task: Horizon 5 days model — Large cap",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes; negative result, PR #505 merged",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-25-219-results.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/219",
@@ -128,9 +127,9 @@
     {
       "issue": 226,
       "title": "Model 2 score traceability — 37 inputs and KEC example",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes; KEC recorded as unavailable",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-24-score-trace-and-obv-slope.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/226",
@@ -167,7 +166,7 @@
     {
       "issue": 268,
       "title": "02 · Define model design and acceptance protocol",
-      "board_status": "Backlog",
+      "board_status": "Done",
       "state": "superseded",
       "blocked_by": "Superseded by #279",
       "pull_request": null,
@@ -180,9 +179,9 @@
     {
       "issue": 269,
       "title": "Model 2 · As-built record: design and reproducibility (no changes to the model)",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-24-as-built-models-2-16-17.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/269",
@@ -193,9 +192,9 @@
     {
       "issue": 270,
       "title": "Model 16 · As-built record: design and reproducibility (no changes to the model)",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-24-as-built-models-2-16-17.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/270",
@@ -206,9 +205,9 @@
     {
       "issue": 271,
       "title": "Model 17 · As-built record: design and reproducibility (no changes to the model)",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-24-as-built-models-2-16-17.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/271",
@@ -258,11 +257,11 @@
     {
       "issue": 279,
       "title": "Model requirements: purpose, target, inputs, algorithm choice, evaluation, gates",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Minimum set + R4 envelope APPROVED by the owner in chat, 25 Nov 2026 00:57 IST (typed reply \"approve as recommended\" to the request listing those rows; verified in the session transcript 26 Nov). 11.4/11.5 not signed. Spec header and approval table on main still to be updated to match.",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
-      "evidence": "docs/superpowers/specs/2026-11-14-5d-paper-trial-protocol-v1.SIGNOFF.md",
+      "evidence": "Minimum set + R4 envelope approved by the owner in chat, 25 Nov 2026 00:57 IST; approval table on main (PR #530). 11.4/11.5 not signed. Closed 26 Nov 2026.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/279",
       "engineering": "done",
       "effectiveness": "not_applicable",
@@ -271,9 +270,9 @@
     {
       "issue": 280,
       "title": "Model gap list: requirements versus as-built",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes; recommendations = keep (PR #503 merged)",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": "docs/model-audit/2026-11-25-280-requirements-vs-as-built.md",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/280",
@@ -297,13 +296,13 @@
     {
       "issue": 328,
       "title": "Design model data feed and training lifecycle",
-      "board_status": "In Progress",
-      "state": "in_progress",
-      "blocked_by": "Slice 1 + fixes merged (#496, #504); slices 2a/2b merged (#513, #514, 25 Nov); promotion safeguard next",
-      "pull_request": "PR #523 (draft): promotion safeguard",
-      "evidence": null,
+      "board_status": "Review",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#523, #529, #551 (all merged)",
+      "evidence": "Slices 1, 2a, 2b merged (#496, #504, #513, #514). Promotion safeguard #523 and model cards #529 merged 27 Nov 2026 00:17 IST; approval form #551 merged 2 Dec 2026 19:49 IST. Model promotion stays disabled; M06 stays off.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/328",
-      "engineering": "in_progress",
+      "engineering": "done",
       "effectiveness": "not_applicable",
       "effectiveness_note": "Lifecycle tooling; does not make a model better"
     },
@@ -349,20 +348,46 @@
     {
       "issue": 415,
       "title": "Core: versioned research configuration (targets, stops, horizons, score lines)",
-      "board_status": "Review",
-      "state": "awaiting_owner",
-      "blocked_by": "Owner closes; first version merged (#449)",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/415",
       "engineering": "done",
       "effectiveness": "not_applicable",
       "effectiveness_note": null
+    },
+    {
+      "issue": 525,
+      "title": "Pin production Python dependencies for reproducible model serving",
+      "board_status": "Review",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#549 (merged)",
+      "evidence": "Merged 27 Nov 2026 00:17 IST. Changes the Docker image/compose; first real test is the next production deploy (needs owner approval).",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/525",
+      "engineering": "done",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null
+    },
+    {
+      "issue": 526,
+      "title": "Model drift alarm and weekly prediction-reliability report",
+      "board_status": "Review",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#550 (merged)",
+      "evidence": "Merged 27 Nov 2026 00:17 IST. Changes the Docker image/compose; first real test is the next production deploy (needs owner approval).",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/526",
+      "engineering": "done",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null
     }
   ],
   "engineering_readiness": {
-    "state": "partial",
-    "note": "Evidence, protocol, model records (#496/#504) and research tooling are built. In progress: promotion safeguard, model records in all training workflows, backups of records. Open lifecycle gaps per docs/model-audit/2026-11-25-model-lifecycle-audit.md (PR #521)."
+    "state": "complete",
+    "note": "ENGINEERING MILESTONE COMPLETE — TRIAL-BLOCKED WORK AND RESEARCH PENDING. Built and merged: evidence and protocol, model records, model cards in every training workflow, promotion safeguard (owner approval + evidence, off by default), approval form, pinned libraries, drift alarm and weekly reliability report. Remaining stories are blocked by the 5-day trial freeze (#272, #274, #325, #342), wait for a passing model (#262, #273, #329), are not before 5 Dec (#224, #225), or are parked by the owner (#220-#222)."
   },
   "model_effectiveness": {
     "state": "not_proven",

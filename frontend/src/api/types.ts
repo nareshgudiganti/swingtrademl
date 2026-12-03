@@ -2142,6 +2142,10 @@ export interface IdeaReportRow {
   best_pct: number | null
   worst_pct: number | null
   result_days: number | null
+  // The owner's later overrule, shown on its own. `word` stays the word saved at signal time.
+  overruled_word?: string | null
+  overruled_at?: string | null
+  overrule_reason?: string | null
 }
 
 export interface IdeaReport {

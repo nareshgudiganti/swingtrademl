@@ -291,6 +291,7 @@ export default function IdeaReports() {
               <tr>
                 <th>Stock</th>
                 <th>Decision</th>
+                <th>Your overrule</th>
                 <th>First seen</th>
                 <th>Sessions left of the hold</th>
                 <th>Score then → now</th>
@@ -307,6 +308,19 @@ export default function IdeaReports() {
                   <td>
                     <Tag tone={WORD_TONE[r.word] ?? 'blue'}>{WORD_NAME[r.word] ?? r.word}</Tag>
                     {!r.still_this_word && <div className="tm-dim">now {WORD_NAME[r.latest_word] ?? r.latest_word}</div>}
+                  </td>
+                  <td data-testid="overrule-cell">
+                    {r.overruled_word ? (
+                      <>
+                        <Tag tone={WORD_TONE[r.overruled_word] ?? 'blue'}>{WORD_NAME[r.overruled_word] ?? r.overruled_word}</Tag>
+                        <div className="tm-dim">
+                          {r.overruled_at ? `on ${day(r.overruled_at.slice(0, 10))}` : ''}
+                          {r.overrule_reason ? ` · ${r.overrule_reason}` : ''}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="tm-dim">None</span>
+                    )}
                   </td>
                   <td>{day(r.entry_day)}</td>
                   <td className="tm-num">

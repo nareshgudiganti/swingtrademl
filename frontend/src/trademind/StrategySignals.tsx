@@ -31,6 +31,14 @@ const SIGNAL_WORD: Record<string, { label: string; tone: 'green' | 'amber' | 're
 
 const money = (n: number | null | undefined) => (n == null ? '—' : `₹${inr(n)}`)
 
+/** The model's own score on the stock for this signal (0-1). A version 1 EXIT stores `confidence` as
+ *  `1 - score` (conviction in getting out), so the score is read from `features.probability`, which every
+ *  version 1 signal carries. A signal without it (brain signals, older rows) keeps its confidence as it is. */
+export function signalScore(s: StrategySignal): number | null {
+  const own = s.features?.probability
+  return typeof own === 'number' && Number.isFinite(own) ? own : s.confidence
+}
+
 /** What happened to a signal, in plain words. */
 export function signalOutcome(s: StrategySignal): string {
   if (s.was_executed) return 'Acted on (paper)'
@@ -78,7 +86,7 @@ function SignalsBody() {
   const { sorted: rows, sorter } = useSort(signals.data ?? [], {
     stock: (s: StrategySignal) => s.tradingsymbol,
     signal: (s: StrategySignal) => s.signal_type,
-    score: (s: StrategySignal) => s.confidence,
+    score: signalScore,
     price: (s: StrategySignal) => s.price,
     stop: (s: StrategySignal) => s.stop_loss,
     target: (s: StrategySignal) => s.take_profit,
@@ -128,7 +136,7 @@ function SignalsBody() {
                     <td>
                       <Tag tone={w.tone}>{w.label}</Tag> <small className="tm-horizon-experimental">{EXPERIMENTAL}</small>
                     </td>
-                    <td className="tm-right tm-num">{scoreLabel(s.confidence)}</td>
+                    <td className="tm-right tm-num">{scoreLabel(signalScore(s))}</td>
                     <td className="tm-right tm-num">{money(s.price)}</td>
                     <td className="tm-right tm-num">{money(s.stop_loss)}</td>
                     <td className="tm-right tm-num">{money(s.take_profit)}</td>

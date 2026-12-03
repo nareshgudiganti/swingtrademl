@@ -131,6 +131,9 @@ def _decision_out(
         "qty": d.qty,
         "horizon_days": d.horizon_days,
         "confidence": d.confidence,
+        # Display only (#325 M3): what `confidence` is. "model"/"combined" = a model score; empty = another
+        # opinion's conviction, which a screen must not show as a score. Stored, never derived.
+        "score_source": d.score_source,
         "honest_score": _honest_score(d, evidence),
         "evidence_text": d.evidence_text,
         "downgraded_from": d.downgraded_from,

@@ -44,6 +44,14 @@ const money: MoneyAtStakeData = {
 const html = (d: BrainDecision, m?: MoneyAtStakeData) => renderToString(<IdeaCard decision={d} money={m} />)
 
 describe('IdeaCard', () => {
+  it('shows the score only when score_source says it is a model score (#325 M3)', () => {
+    const strip = (x: string) => x.replace(/<!-- -->/g, '')
+    expect(strip(html(decision({ confidence: 0.72, score_source: 'model' })))).toContain('Model score 72')
+    const none = strip(html(decision({ confidence: 0.4, score_source: null })))
+    expect(none).toContain('the model gave no score for this stock')
+    expect(none).not.toContain('Model score 40')
+    expect(strip(html(decision({ confidence: 0.72 })))).toContain('Model score 72')
+  })
   it('TRADE with shares shows rupees at stake and the stop loss line', () => {
     const out = html(decision(), money)
     expect(out).toContain('₹ at stake')

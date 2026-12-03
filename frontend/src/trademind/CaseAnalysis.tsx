@@ -6,7 +6,7 @@
 import type { BrainDecision, BrainRun } from '../api/types'
 import type { StockBriefData } from './beginner/types'
 import { shownWord } from './live'
-import { rankText, scorePoints, scoreRank, SCORE_HINT } from './scoreText'
+import { decisionScore, rankText, scorePoints, scoreRank, SCORE_HINT } from './scoreText'
 import { scoreVsPlan } from './scoreVsPlan'
 import { buyLevel, wordSay } from './stockParts'
 import { MARKET_PLAIN } from './vocab'
@@ -30,10 +30,10 @@ export type CaseFigures = {
 
 /** Pure: the numbers the four charts draw, from the stored decision only. */
 export function caseFigures(d: BrainDecision, run: BrainRun): CaseFigures {
-  const score = scorePoints(d.confidence)
+  const score = scorePoints(decisionScore(d))
   const level = buyLevel(d)
-  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => x.confidence)
-  const rank = d.kind === 'idea' ? scoreRank(d.confidence, scores) : null
+  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
+  const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const hasPlan = d.entry_low != null && d.target != null && d.stop != null
   const entry = hasPlan ? ((d.entry_low as number) + ((d.entry_high ?? d.entry_low) as number)) / 2 : null
   const scenarios: Scenario[] = []

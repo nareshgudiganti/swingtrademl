@@ -18,7 +18,7 @@ import { formatDateTime } from '../lib/format'
 import { EXPERIMENTAL, withoutScorePercent } from './beginner/cardText'
 import { PageState } from './PageState'
 import { SortTh, useSort } from './sort'
-import { SCORE_NOTE, scoreLabel } from './scoreText'
+import { SCORE_NOTE, scoreLabel, signalScore } from './scoreText'
 import { fiveDayQuestionWords } from './tradingRules'
 import { Card, Tag, inr } from './ui'
 
@@ -31,13 +31,7 @@ const SIGNAL_WORD: Record<string, { label: string; tone: 'green' | 'amber' | 're
 
 const money = (n: number | null | undefined) => (n == null ? '—' : `₹${inr(n)}`)
 
-/** The model's own score on the stock for this signal (0-1). A version 1 EXIT stores `confidence` as
- *  `1 - score` (conviction in getting out), so the score is read from `features.probability`, which every
- *  version 1 signal carries. A signal without it (brain signals, older rows) keeps its confidence as it is. */
-export function signalScore(s: StrategySignal): number | null {
-  const own = s.features?.probability
-  return typeof own === 'number' && Number.isFinite(own) ? own : s.confidence
-}
+export { signalScore }
 
 /** What happened to a signal, in plain words. */
 export function signalOutcome(s: StrategySignal): string {

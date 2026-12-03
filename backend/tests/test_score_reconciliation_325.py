@@ -11,7 +11,7 @@ Three different things share the word "confidence":
     conviction when it is not;
   * the decision word (TRADE/WATCH/WAIT/AVOID): not a number.
 
-Pins say "this already reconciles". Strict xfails say "confirmed mismatch, proposed fix not applied".
+Pins say "this already reconciles". Strict xfails (if any remain) say "confirmed mismatch, proposed fix not applied".
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.contracts import IdeaWord, MarketMode
@@ -221,11 +220,6 @@ def test_api_decision_payload_carries_the_score_unchanged_and_never_calls_it_a_c
     assert out["honest_score"]["status"] != "calibrated"  # an uncalibrated model score has no honest chance
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#325 confirmed: GET /brain decisions expose `confidence` but not `score_source`, so a client cannot "
-    "tell a model score from another opinion's conviction (only /brain/observatory sends it). Proposed: add the "
-    "field (display only).",
-)
 def test_api_decision_payload_names_what_the_confidence_is():
-    assert "score_source" in _decision_payload(_stored_decision())
+    assert _decision_payload(_stored_decision())["score_source"] == "model"
+    assert _decision_payload(_stored_decision(score_source=None))["score_source"] is None

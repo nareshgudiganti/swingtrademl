@@ -14,7 +14,7 @@ import { changeHeadline, rankLine } from '../changes'
 import { useSymbolCaps } from '../cap'
 import { ROOM_NOTE, stockSituations, useLatestRun } from '../live'
 import { barsFrom } from '../live-stock'
-import { scorePoints, SCORE_HINT } from '../scoreText'
+import { decisionScore, scorePoints, SCORE_HINT } from '../scoreText'
 import { BrainGate, Candles, inr } from '../ui'
 import { wordLabel } from '../vocab'
 import {
@@ -241,7 +241,7 @@ export function ScoreChart({ trail, source = 'daily' }: { trail: TrailPoint[]; s
 
 function WhatAISees({ decision: d, run }: { decision: BrainDecision; run: BrainRun }) {
   const sit = stockSituations(run, d.symbol).find((s) => s.label && s.label !== 'unlabelled')
-  const pts = scorePoints(d.confidence)
+  const pts = scorePoints(decisionScore(d))
   const level = buyLevel(d)
   const tr = d.honest_score?.track_record
   const hasRecord = !!(tr?.enough_evidence && tr.n != null && tr.hit_rate != null)

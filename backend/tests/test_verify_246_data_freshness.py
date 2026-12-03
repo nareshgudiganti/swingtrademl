@@ -302,10 +302,7 @@ def test_b1_a_stale_or_future_quote_is_never_shown_as_live(db_session):
         db_session.query(Quote).filter_by(instrument_id=inst.id).delete()
         _quote(db_session, inst, 555.0, ts)
         snap = _snapshot(db_session, "B1STALE")
-        assert snap.state not in ("live", "delayed"), (
-            label,
-            snap.state,
-        )  # "stale", or "holiday"/"closed" on a market holiday
+        assert snap.state not in ("live", "delayed"), (label, snap.state)  # "stale", or "holiday"/"closed" on a market holiday
         assert snap.change_pct is None or snap.state != "live"
 
 

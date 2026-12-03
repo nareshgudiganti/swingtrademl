@@ -5,7 +5,9 @@ import { api, ApiError } from '../api/client'
 import type { LanePick, LanePickRow, LanesResponse, LaneSummary } from '../api/types'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
-import { scorePoints } from '../trademind/scoreText'
+import { scoreOutOf100 } from '../trademind/scoreText'
+
+export { scoreOutOf100 }
 import { HorizonReportSection } from './HorizonReport'
 
 // Horizon picks (owner only). Per-lane cards keep HISTORY (past data) and FORWARD (live, watch-only) apart, then the
@@ -23,12 +25,6 @@ const STATUS_LABEL: Record<string, string> = {
   stopped: 'Stopped out',
   expired: 'Time ran out',
   closed: 'Finished',
-}
-
-/** A 0-1 ranking score as the 0-100 number the rest of the app uses: "84 out of 100". */
-export function scoreOutOf100(score: number | null | undefined): string {
-  const p = scorePoints(score)
-  return p === null ? '—' : `${p} out of 100`
 }
 
 export const BANNER = 'Test picks only. A history pass allows watch-only testing, not trading. Nothing here is advice.'

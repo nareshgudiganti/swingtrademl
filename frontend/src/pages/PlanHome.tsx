@@ -6,6 +6,7 @@ import type { PlanPick } from '../api/types'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import TierBadge from '../components/TierBadge'
 import { formatCurrency, formatDate, formatPercent } from '../lib/format'
+import { SCORE_HINT, scoreOutOf100 } from '../trademind/scoreText'
 import { PLAN_LABELS, usePlan } from '../lib/plan'
 import { TIERS, tierFor } from '../lib/tiers'
 
@@ -48,7 +49,7 @@ function MarketMood() {
   )
 }
 
-function PickCard({ pick }: { pick: PlanPick }) {
+export function PickCard({ pick }: { pick: PlanPick }) {
   const tier = tierFor(pick.strategy_name) ?? TIERS.find((t) => t.label === CAP_LABEL[pick.cap_tier]) ?? null
   const upside = pctFrom(pick.price, pick.take_profit)
   const downside = pctFrom(pick.price, pick.stop_loss)
@@ -81,8 +82,8 @@ function PickCard({ pick }: { pick: PlanPick }) {
           </span>
         </div>
         <div className="between">
-          <span className="muted">How sure the model is</span>
-          <strong>{pick.confidence != null ? formatPercent(pick.confidence, 0) : '—'}</strong>
+          <span className="muted" title={SCORE_HINT}>Model score</span>
+          <strong>{scoreOutOf100(pick.confidence)}</strong>
         </div>
         {pick.horizon_days != null && (
           <div className="between">

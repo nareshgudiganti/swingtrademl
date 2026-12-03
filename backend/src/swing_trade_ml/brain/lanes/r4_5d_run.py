@@ -294,7 +294,7 @@ def summarise(res: dict[str, Any]) -> dict[str, Any]:
         "stress_range": _r(X.block_range(res["picks_net_stress"])),
         "random5_mean": X.safe_mean(rand),
         "random5_share_at_or_above_picks": None
-        if pick_mean is None
+        if pick_mean is None or not rand
         else sum(v >= pick_mean for v in rand) / len(rand),
     }
 

@@ -24,6 +24,7 @@ from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml import calibration as calibration_service
 from swing_trade_ml.ml import predict as predict_service
+from swing_trade_ml.services import watchlist_prediction
 from swing_trade_ml.ml import promotion
 from swing_trade_ml.ml import train as train_service
 from swing_trade_ml.ml.backup import registered_artifacts
@@ -305,7 +306,7 @@ def run_predictions(
     large-cap watchlist's own model. Pass model_name=None explicitly in the
     request if that global-latest lookup is ever genuinely wanted.
     """
-    results = predict_service.predict_watchlist(db, model_name, interval, persist)
+    results = watchlist_prediction.predict_watchlist_fresh(db, model_name, interval, persist)
     if not results:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

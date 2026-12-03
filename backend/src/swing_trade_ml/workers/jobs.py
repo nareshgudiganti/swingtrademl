@@ -930,6 +930,7 @@ def _scan_session(
             "exits": result.exits,
             "executed": result.executed,
             "errors": len(result.errors),
+            "skipped_stale": list(getattr(result, "skipped", []))[:50],
             "blocked": blocked,
             **readiness.record(),
             "trigger": base["trigger"],
@@ -975,11 +976,14 @@ def job_predict_watchlist() -> None:
     large-cap model with mid-cap's from Aug 12 until this was caught.
     """
     try:
-        from swing_trade_ml.ml.predict import predict_watchlist
+        from swing_trade_ml.services.watchlist_prediction import predict_watchlist_fresh
 
         with session_scope() as db:
-            results = predict_watchlist(db, model_name="swing_classifier", interval="day", persist=True)
-            log.info("job.predict.done", scored=len(results))
+            skipped: list[str] = []
+            results = predict_watchlist_fresh(
+                db, model_name="swing_classifier", interval="day", persist=True, skipped=skipped
+            )
+            log.info("job.predict.done", scored=len(results), skipped=len(skipped), skipped_reasons=skipped[:20])
     except Exception as exc:  # noqa: BLE001
         _report_error("predict_watchlist", exc)
 

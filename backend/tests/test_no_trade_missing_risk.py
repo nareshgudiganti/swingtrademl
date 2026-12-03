@@ -148,13 +148,8 @@ def test_a_fresh_candle_reaches_the_order_path_control(db_session, monkeypatch):
     assert len(handed) == 1  # the control: a candle of the last closed session is scanned and its BUY goes on
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP (#344/#353): the v1 scan scores the newest stored candle however old it is, and hands its BUY to the order path",
-)
 def test_a_stale_candle_must_not_feed_a_v1_buy(db_session, monkeypatch):
-    """Uses a STUB strategy that says BUY to anything: it proves the ENGINE hands a stale bar's BUY on. That the real
+    """Closed by #353 (engine skips a stale or missing newest bar). Uses a STUB strategy that says BUY to anything. That the real
     ml_swing strategy would score such a bar rests on the next test and on `strategies/ml_swing.py:107`."""
     stale = last_closed_trading_day(datetime.now(UTC)) - timedelta(days=12)
     result, handed = _scan_with_newest_candle_on(db_session, monkeypatch, stale)

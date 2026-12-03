@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   SCORE_HINT,
   actionLabelText,
+  decisionScore,
   rankText,
   scoreBandText,
   scoreLabel,
   scoreLabelLong,
   scorePoints,
   scoreRank,
+  signalScore,
   withoutScorePercent,
 } from './scoreText'
 
@@ -129,5 +131,27 @@ describe('scorePoints at an exact tie (confirmed mismatch with the server text)'
   it('away from a tie the screen and the server text agree', () => {
     expect(scorePoints(0.8449)).toBe(84)
     expect(scorePoints(0.8451)).toBe(85)
+  })
+})
+
+describe('decisionScore (#325 M3)', () => {
+  it('is the confidence only when the source says it is a model score', () => {
+    expect(decisionScore({ confidence: 0.7, score_source: 'model' })).toBe(0.7)
+    expect(decisionScore({ confidence: 0.7, score_source: 'combined' })).toBe(0.7)
+  })
+  it('is no score when the source is empty: it is another opinion, not a score', () => {
+    expect(decisionScore({ confidence: 0.4, score_source: null })).toBeNull()
+    expect(decisionScore({ confidence: 0.4, score_source: 'other' })).toBeNull()
+  })
+  it('keeps an older backend (no score_source sent) as before', () => {
+    expect(decisionScore({ confidence: 0.4 })).toBe(0.4)
+  })
+})
+
+describe('signalScore (#325 M1b)', () => {
+  it('prefers the model score over the stored confidence', () => {
+    expect(signalScore({ confidence: 0.7, features: { probability: 0.3 } })).toBe(0.3)
+    expect(signalScore({ confidence: 0.7, model_score: 0.3 })).toBe(0.3)
+    expect(signalScore({ confidence: 0.55, features: null })).toBe(0.55)
   })
 })

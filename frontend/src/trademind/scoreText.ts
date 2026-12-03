@@ -19,6 +19,28 @@ export function scorePoints(score: number | null | undefined): number | null {
   return Math.round(Math.max(0, Math.min(1, score)) * 100)
 }
 
+/** The model's own score (0-1) for a version 1 signal row. A version 1 EXIT stores `confidence` as `1 - score`
+ *  (conviction in getting out), so the score is read from `features.probability` (or the row's `model_score`),
+ *  which every version 1 signal carries. A row without it (brain signals, older rows) keeps its confidence. */
+export function signalScore(s: {
+  confidence: number | null
+  model_score?: number | null
+  features?: { probability?: number } | null
+}): number | null {
+  for (const own of [s.features?.probability, s.model_score]) {
+    if (typeof own === 'number' && Number.isFinite(own)) return own
+  }
+  return s.confidence
+}
+
+/** What a brain decision's `confidence` is worth showing as: the model score when `score_source` says it is one
+ *  ("model" or "combined"), null ("no score") when the source is empty, because then it is another opinion's
+ *  conviction, not a score. An older backend that does not send `score_source` keeps its number as before. */
+export function decisionScore(d: { confidence: number | null; score_source?: string | null }): number | null {
+  if (d.score_source === undefined) return d.confidence
+  return d.score_source === 'model' || d.score_source === 'combined' ? d.confidence : null
+}
+
 export type ScoreRank = { rank: number; of: number }
 
 /** Place of `score` among the day's scores (highest = 1; equal scores share a place). Null if `score` is not

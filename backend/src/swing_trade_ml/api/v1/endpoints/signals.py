@@ -415,6 +415,11 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
     ]
 
 
+def _model_score(sig: Signal) -> float | None:
+    p = (sig.features or {}).get("probability") if isinstance(sig.features, dict) else None
+    return float(p) if isinstance(p, (int, float)) and not isinstance(p, bool) else None
+
+
 @router.get("/track-record", response_model=list[dict])
 def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
     """Every signal with a stop/target set, scored or still open — the
@@ -482,6 +487,9 @@ def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "take_profit": sig.take_profit,
             "current_price": current_price,
             "confidence": sig.confidence,
+            # Display only (#325 M1b): a version 1 EXIT stores `confidence` as 1 - score, so the model's own
+            # score travels separately. None for a brain signal or an older row without it.
+            "model_score": _model_score(sig),
             "outcome": None if sealed else sig.outcome,
             "outcome_pct": None if sealed else sig.outcome_pct,
             "outcome_at": None if sealed else sig.outcome_at,

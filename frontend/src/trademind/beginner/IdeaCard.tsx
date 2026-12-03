@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom'
 import type { HoldingWord } from '../../api/types'
 import { chanceScale, chanceText, chanceTitle } from '../honest'
 import { HORIZONS } from '../horizons'
-import { SCORE_HINT, scoreLabelLong } from '../scoreText'
+import { SCORE_HINT, decisionScore, scoreLabelLong } from '../scoreText'
 import type { Action } from '../types'
 import { ActionPill, Tag, inr } from '../ui'
 import { WhatWouldChange } from '../WhatWouldChange'
@@ -141,10 +141,10 @@ export default function IdeaCard({
       </div>
 
       <div data-part="score">
-        {d.confidence == null ? (
+        {decisionScore(d) == null ? (
           <span>{`Model score: ${NA} — the model gave no score for this stock`}</span>
         ) : (
-          <span>{scoreLabelLong(d.confidence, dayScores)}</span>
+          <span>{scoreLabelLong(decisionScore(d), dayScores)}</span>
         )}
         <div className="bx-small">{SCORE_HINT}</div>
         {isCalibrated(d) && (

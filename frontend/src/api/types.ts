@@ -352,6 +352,9 @@ export interface TrackRecordSignal {
   take_profit: number
   current_price: number | null
   confidence: number | null
+  // The model's own score (0-1) from the signal's features; a version 1 EXIT stores `confidence` as 1 - score.
+  // Absent on an older backend; null for a brain signal or an older row.
+  model_score?: number | null
   outcome: 'TARGET_HIT' | 'STOP_LOSS_HIT' | 'EXPIRED_NO_HIT' | null
   outcome_pct: number | null
   outcome_at: string | null
@@ -1252,6 +1255,9 @@ export interface BrainDecision {
   qty: number
   horizon_days: number
   confidence: number | null
+  /** What `confidence` is: "model" or "combined" = a model score; empty (null) = another opinion's conviction, not
+   *  a score. Absent on an older backend (the number is then shown as before). */
+  score_source?: string | null
   honest_score?: BrainHonestScore | null
   evidence_text: string | null
   downgraded_from: string | null

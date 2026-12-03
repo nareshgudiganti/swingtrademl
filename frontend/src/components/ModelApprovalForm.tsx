@@ -71,6 +71,25 @@ export function buildApprovalBody(
   }
 }
 
+/** The "Approve and activate" button. Only the designated owner sees it: the server refuses everyone else
+ *  anyway (#551), this just keeps the screen honest (#592). A model that is already active has nothing to approve. */
+export function ApproveButton({
+  model,
+  canApprove,
+  onClick,
+}: {
+  model: Pick<MLModel, 'status'>
+  canApprove: boolean
+  onClick: () => void
+}) {
+  if (!canApprove || model.status === 'ACTIVE') return null
+  return (
+    <button className="primary" onClick={onClick}>
+      Approve and activate...
+    </button>
+  )
+}
+
 export function ModelApprovalForm({
   model,
   onDone,

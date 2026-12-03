@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import Stat from '../components/Stat'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
-import { ModelApprovalForm } from '../components/ModelApprovalForm'
+import { ApproveButton, ModelApprovalForm } from '../components/ModelApprovalForm'
 import TierBadge from '../components/TierBadge'
+import { usePlan } from '../lib/plan'
 import { TIERS } from '../lib/tiers'
 import { formatCurrency, formatDate, formatDateTime, formatPercent, formatSignedPercent } from '../lib/format'
 
@@ -18,6 +19,8 @@ const ALGORITHMS = [
 
 export default function Models() {
   const queryClient = useQueryClient()
+  // Same rule as the server's approval check (designated owner accounts); everyone else gets no button.
+  const { canSeeRealAccount } = usePlan()
   const models = useQuery({ queryKey: ['models'], queryFn: api.models })
   const strategies = useQuery({ queryKey: ['strategies'], queryFn: api.strategies })
   const predictions = useQuery({ queryKey: ['predictions', 100], queryFn: () => api.predictions(100) })
@@ -279,14 +282,7 @@ export default function Models() {
                   <td className="num">{m.roc_auc !== null ? m.roc_auc.toFixed(3) : '—'}</td>
                   <td className="muted">{m.trained_at ? formatDate(m.trained_at) : '—'}</td>
                   <td>
-                    {m.status !== 'ACTIVE' && (
-                      <button
-                        className="primary"
-                        onClick={() => setApprovingId(m.id)}
-                      >
-                        Approve and activate...
-                      </button>
-                    )}
+                    <ApproveButton model={m} canApprove={canSeeRealAccount} onClick={() => setApprovingId(m.id)} />
                   </td>
                 </tr>
                   )

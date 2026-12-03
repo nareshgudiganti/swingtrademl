@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import REPO_ROOT, settings
@@ -226,6 +226,19 @@ def record_approval(
 # ------------------------------------------------------------------ step 2: use once
 
 
+def approval_lock_key(approval_id: int) -> int:
+    """A stable 63-bit Postgres advisory-lock key for spending one approval."""
+    return int.from_bytes(hashlib.sha256(f"approval_spend:{approval_id}".encode()).digest()[:8], "big") >> 1
+
+
+def _lock_approval(db: Session, approval_id: int) -> None:
+    """Spend lock (#592): serialise every use of one approval until the caller's transaction ends, so two
+    concurrent attempts cannot both pass the used-once check. The second waits for the first to commit, then
+    its check sees the first use row. No new column or table: the use row itself is the 'spent' mark."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": approval_lock_key(approval_id)})
+
+
 def use_approval(
     db: Session, approval_id: int | None, *, kind: str, target: str | int, now: datetime | None = None
 ) -> AuditLog:
@@ -248,6 +261,7 @@ def use_approval(
         raise PromotionError(
             f"Approval {approval_id} is older than {APPROVAL_MAX_AGE.days} days; record a new one."
         )
+    _lock_approval(db, approval_id)  # taken before the used-once check, held until commit
     used = db.execute(
         select(AuditLog.id)
         .where(AuditLog.action.in_(USE_ACTIONS), AuditLog.after["approval_id"].as_integer() == approval_id)

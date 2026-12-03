@@ -17,8 +17,8 @@ miss the same day; each stock stays stale (caution) and `coverage` names the pat
 
 Pure functions over dates, so every rule is tested exactly. Display and status paths use this. The v1
 scan and the 15:40 `market_session.last_closed_trading_day` users are sealed-trial paths and do not use it
-until the owner approves that change. Brain M01 uses it (`due_session`, at the run's as_of) so an awaiting
-bar is not "behind", except when the whole market lacks the expected bar (then the strict rule applies).
+until the owner approves that change. Brain M01 uses it (`due_session`, at the run's as_of) for WORDING only
+("waiting for today's price" vs "old"); its scores and decisions stay strict.
 """
 
 from __future__ import annotations

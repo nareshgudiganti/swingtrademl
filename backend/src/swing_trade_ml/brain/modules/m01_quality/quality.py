@@ -63,9 +63,9 @@ def assess_bars(
 ) -> DataQuality:
     """`bars`: ascending, columns day (date), open, high, low, close, volume.
 
-    `as_of` (the run's time, never the wall clock) switches on the app's one freshness contract
-    (`core/bar_freshness`): a bar that is merely awaiting (the day's close not yet due) is not "behind".
-    Without it the old strict rule applies, which can only be more cautious."""
+    `as_of` (the run's time, never the wall clock) makes the issue text follow the app's freshness
+    contract (`core/bar_freshness`): an awaiting bar says "waiting", an overdue one says "old". Wording
+    only: the score and `fresh` are identical either way (decisions stay strict)."""
     if bars.empty:
         return DataQuality(symbol=symbol, score=0.0, fresh=False, issues=("No price data for this stock.",))
 
@@ -75,11 +75,13 @@ def assess_bars(
     last_day = days[-1]
 
     behind = trading_days_between(last_day, expected_day)
-    if behind and as_of is not None and last_day >= due_session(as_of):
-        behind = 0  # awaiting per the contract: the missing bar is not yet due
     if behind:
         penalty += PENALTY["behind_1"] if behind == 1 else PENALTY["behind_2plus"]
-        issues.append(f"Last price is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")
+        if as_of is not None and last_day >= due_session(as_of):
+            # Wording only: the contract calls this "awaiting" (not yet due). The penalty is the same.
+            issues.append(f"Waiting for today's price; the last one is from {last_day:%d %b %Y}.")
+        else:
+            issues.append(f"Last price is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")
 
     if len(bars) < min_bars:
         penalty += PENALTY["short_history"]

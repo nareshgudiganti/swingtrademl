@@ -10,6 +10,7 @@ import {
   expectedSha,
   formProblem,
   refusalMessage,
+  showApproveButton,
   type ApprovalFields,
 } from './ModelApprovalForm'
 
@@ -70,5 +71,19 @@ describe('model approval form (#328)', () => {
   it('replaces the bare Activate click on the Models screen', () => {
     expect(modelsSource).toContain('<ModelApprovalForm')
     expect(modelsSource).not.toContain('api.activateModel(id)')
+  })
+
+  it('shows the approve button to the owner only, and never for the live model (#594)', () => {
+    expect(showApproveButton(true, 'INACTIVE')).toBe(true)
+    expect(showApproveButton(true, 'ARCHIVED')).toBe(true)
+    expect(showApproveButton(true, 'ACTIVE')).toBe(false)
+    expect(showApproveButton(false, 'INACTIVE')).toBe(false)
+    expect(showApproveButton(false, 'ARCHIVED')).toBe(false)
+  })
+
+  it('gates both the button and the form on owner status on the Models screen (#594)', () => {
+    expect(modelsSource).toContain('useIsOwner()')
+    expect(modelsSource).toContain('showApproveButton(isOwner, m.status)')
+    expect(modelsSource).toMatch(/isOwner && approvingId !== null/)
   })
 })

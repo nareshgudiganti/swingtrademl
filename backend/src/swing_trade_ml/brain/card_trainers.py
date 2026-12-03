@@ -126,7 +126,8 @@ def write_card(
     target = sidecar_path(model.artifact_path)
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(json.dumps(card, indent=1, sort_keys=True), encoding="utf-8")
+        # allow_nan=False: a NaN/inf raises here instead of being saved as invalid JSON (#594).
+        tmp.write_text(json.dumps(card, indent=1, sort_keys=True, allow_nan=False), encoding="utf-8")
         os.link(tmp, target)  # fails if a card is already there
     finally:
         tmp.unlink(missing_ok=True)

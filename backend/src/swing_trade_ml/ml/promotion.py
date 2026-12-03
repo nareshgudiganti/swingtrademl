@@ -22,9 +22,10 @@ Two steps, both recorded in `audit_log` (no new table):
      model selector may change only to the approved name, whose active model file must have the approved hash.
 
 Every use needs `ALLOW_MODEL_PROMOTION` on, takes the per-name lock before checking (promote / rollback),
-re-checks the approver is still a designated owner and the evidence files are unchanged, and writes its own
-audit row carrying the approval id, so an approval is never used twice. Refusals raise `PromotionError`
-(a ValueError) before anything is written. A guard test (tests/test_model_activation_guard.py) fails if any
+takes the approval's own spend lock before the "already used" check (all four uses, #594), re-checks
+the approver is still a designated owner and the evidence files are unchanged, and writes its own audit row
+carrying the approval id, so an approval is never used twice. Refusals raise `PromotionError` (a ValueError)
+before anything is written. A guard test (tests/test_model_activation_guard.py) fails if any
 other code makes a model active.
 """
 
@@ -37,7 +38,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import REPO_ROOT, settings
@@ -226,6 +227,21 @@ def record_approval(
 # ------------------------------------------------------------------ step 2: use once
 
 
+def approval_lock_key(approval_id: int) -> int:
+    """A stable 63-bit Postgres advisory-lock key for spending one approval (never a model-name key)."""
+    return int.from_bytes(hashlib.sha256(f"model_approval:{approval_id}".encode()).digest()[:8], "big") >> 1
+
+
+def _lock_approval(db: Session, approval_id: int) -> None:
+    """Hold the approval's spend lock until the caller's transaction ends (#594).
+
+    The "already used" check below is a read, so without this two requests at once could both pass it and
+    spend one approval twice. A second user waits here until the first commits, then sees its use row.
+    An advisory lock needs no UPDATE right on audit_log. Other databases (none in use) skip it."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": approval_lock_key(approval_id)})
+
+
 def use_approval(
     db: Session, approval_id: int | None, *, kind: str, target: str | int, now: datetime | None = None
 ) -> AuditLog:
@@ -235,6 +251,7 @@ def use_approval(
 
     if approval_id is None:
         raise PromotionError(APPROVAL_REQUIRED)
+    _lock_approval(db, approval_id)  # before any check, so the used check sees every committed use
     row = db.get(AuditLog, approval_id)
     if row is None or row.action != APPROVAL_ACTION:
         raise PromotionError(f"Approval {approval_id} not found.")

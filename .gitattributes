@@ -7,6 +7,12 @@ docs/brain/evidence/sector_prep/*.md text eol=lf
 backend/tests/fixtures/** text eol=lf
 backend/tests/fixtures/features_before_fcaef35.py.txt text eol=lf
 
+# Signed / sha256-pinned model documents (#594): LF in every checkout, so a hash taken on Windows matches
+# the one recorded at sign-off. Checked by backend/tests/test_signed_file_line_endings.py.
+docs/model-audit/** text eol=lf
+docs/superpowers/specs/2026-11-14-5d-paper-trial-protocol-v1.md text eol=lf
+docs/superpowers/specs/2026-11-14-5d-paper-trial-protocol-v1.SIGNOFF.md text eol=lf
+
 # Staging scripts run on Linux: keep LF in every checkout (a CRLF checkout breaks bash with "pipefail invalid option").
 infra/staging/*.sh text eol=lf
 infra/staging/*.py text eol=lf

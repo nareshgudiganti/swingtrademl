@@ -49,6 +49,16 @@ def test_card_contents_and_untouched_artifact(tmp_path):
         ct.write_card(model, invoked_by="test", train_args={})
 
 
+def test_a_nan_is_never_saved_as_invalid_json(tmp_path):
+    """#594: json.dumps would write a bare NaN (not JSON). The card is refused instead, and no file is left."""
+    model = _fake_row(tmp_path, "endpoint")
+    model.target_return_pct = float("nan")
+    with pytest.raises(ValueError):
+        ct.write_card(model, invoked_by="test", train_args={})
+    assert not ct.sidecar_path(Path(model.artifact_path)).exists()
+    assert not any(p.name.endswith(".tmp") for p in tmp_path.iterdir())
+
+
 def test_five_day_path_gets_a_card(monkeypatch, tmp_path):
     row = _fake_row(tmp_path, "endpoint")
     monkeypatch.setattr(five_day_train, "train_endpoint_model", lambda db, **kw: row)

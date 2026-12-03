@@ -36,6 +36,11 @@ function Refusal({ error }: { error: unknown }) {
   )
 }
 
+/** The approve button is for the owner only (the server refuses anyone else) and never for the live model. */
+export function showApproveButton(isOwner: boolean, status: MLModel['status']): boolean {
+  return isOwner && status !== 'ACTIVE'
+}
+
 export function expectedSha(model: Pick<MLModel, 'metrics'>): string {
   const card = (model.metrics as { card?: { artifact_sha256?: unknown } } | undefined)?.card
   return typeof card?.artifact_sha256 === 'string' ? card.artifact_sha256 : ''

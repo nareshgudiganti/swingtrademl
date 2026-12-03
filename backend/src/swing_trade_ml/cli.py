@@ -703,6 +703,9 @@ def cmd_brain(args: argparse.Namespace) -> int:
                     promotion.approve_m06_on(db, getattr(args, "approval_id", None), invoked_by="cli")
                 service.set_mode(db, args.module_id, args.mode, by="cli")
             except (service.UnknownModuleError, service.ModeRefusedError, ValueError) as exc:
+                # Returning here would let session_scope commit an approval already spent above with no
+                # switch made (#594): undo it, so a refused switch never burns the approval.
+                db.rollback()
                 print(f"❌ {exc}", file=sys.stderr)
                 return 1
             print(f"✅ {args.module_id.upper()} is now {args.mode}")

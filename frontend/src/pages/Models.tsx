@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import Stat from '../components/Stat'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
-import { ModelApprovalForm } from '../components/ModelApprovalForm'
+import { ModelApprovalForm, showApproveButton } from '../components/ModelApprovalForm'
+import { useIsOwner } from '../lib/plan'
 import TierBadge from '../components/TierBadge'
 import { TIERS } from '../lib/tiers'
 import { formatCurrency, formatDate, formatDateTime, formatPercent, formatSignedPercent } from '../lib/format'
@@ -76,6 +77,8 @@ export default function Models() {
   ]
 
   // Owner-only approval form (#328): a model goes live only with a recorded approval, never from a bare click.
+  // The server already refuses non-owners; hiding the button keeps the screen honest (#594).
+  const { isOwner } = useIsOwner()
   const [approvingId, setApprovingId] = useState<number | null>(null)
   const afterPromotion = () => {
     setApprovingId(null)
@@ -279,7 +282,7 @@ export default function Models() {
                   <td className="num">{m.roc_auc !== null ? m.roc_auc.toFixed(3) : '—'}</td>
                   <td className="muted">{m.trained_at ? formatDate(m.trained_at) : '—'}</td>
                   <td>
-                    {m.status !== 'ACTIVE' && (
+                    {showApproveButton(isOwner, m.status) && (
                       <button
                         className="primary"
                         onClick={() => setApprovingId(m.id)}
@@ -296,7 +299,7 @@ export default function Models() {
         )}
       </div>
 
-      {approvingId !== null && rows.find((r) => r.id === approvingId) && (
+      {isOwner && approvingId !== null && rows.find((r) => r.id === approvingId) && (
         <ModelApprovalForm
           model={rows.find((r) => r.id === approvingId)!}
           onDone={afterPromotion}

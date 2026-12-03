@@ -9,7 +9,7 @@ import hashlib
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
@@ -248,6 +248,45 @@ def test_an_approval_is_used_once(db_session, model_dir, repo, switch_on):
     db_session.flush()
     with pytest.raises(promotion.PromotionError, match="already been used"):
         promotion.promote(db_session, new.id, aid, invoked_by="test")
+
+
+def test_using_an_approval_holds_its_spend_lock(db_session, db_engine, model_dir, repo, switch_on):
+    """#594: the "already used" check is a read, so two requests at once could both pass it. Using an approval
+    takes a per-approval lock first; a second user of the same approval waits, then sees the first use row."""
+    owner = _user(db_session)
+    new = _model(db_session, "p_spend")
+    aid = _approve(db_session, owner, repo, "promote", new.id, new.metrics["artifact_sha256"])
+    promotion.use_approval(db_session, aid, kind="promote", target=new.id)
+    key = promotion.approval_lock_key(aid)
+    with db_engine.connect() as other:
+        assert other.execute(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": key}).scalar() is False
+        other.rollback()
+
+
+def test_the_spend_lock_is_taken_before_the_used_check(db_session, model_dir, repo, switch_on, monkeypatch):
+    owner = _user(db_session)
+    new = _model(db_session, "p_spend_order")
+    aid = _approve(db_session, owner, repo, "promote", new.id, new.metrics["artifact_sha256"])
+    seen: list[str] = []
+    real_execute = db_session.execute
+
+    def spy(stmt, *a, **k):
+        sql = str(stmt)
+        if "pg_advisory_xact_lock" in sql:
+            seen.append("lock")
+        elif "audit_log.action IN" in sql:  # the "already used" query (approval_id is a bound parameter)
+            seen.append("used-check")
+        return real_execute(stmt, *a, **k)
+
+    monkeypatch.setattr(db_session, "execute", spy)
+    promotion.use_approval(db_session, aid, kind="promote", target=new.id)
+    assert seen[:2] == ["lock", "used-check"]
+
+
+def test_approval_lock_keys_never_collide_with_model_name_keys():
+    assert promotion.approval_lock_key(1) != promotion.approval_lock_key(2)
+    assert promotion.approval_lock_key(7) != registry.name_lock_key("7")
+    assert 0 <= promotion.approval_lock_key(123) < 2**63
 
 
 def test_an_approval_older_than_7_days_refuses(db_session, model_dir, repo, switch_on):
@@ -631,6 +670,31 @@ def test_cli_brain_set_m06_on_needs_an_approval(db_session, switch_on, combiner,
     args = argparse.Namespace(brain_command="set", module_id="M06", mode="on", approval_id=None)
     assert cli.cmd_brain(args) == 1
     assert "approval" in capsys.readouterr().err
+
+
+def test_cli_brain_set_m06_on_does_not_burn_the_approval_when_the_switch_fails(
+    db_session, repo, switch_on, combiner, monkeypatch, capsys
+):
+    """#594 (review of #523, minor 2): the approval is spent before set_mode. If set_mode then refuses, the
+    handler returned inside session_scope, which commits: the approval was used up with no switch."""
+    from swing_trade_ml import cli
+    from swing_trade_ml.brain import service
+
+    owner = _user(db_session)
+    aid = _approve(db_session, owner, repo, "brain_module_on", "M06", combiner)
+    _cli_scope(db_session, monkeypatch)
+
+    def refuse(*a, **k):
+        raise service.UnknownModuleError("No module M06 is installed.")
+
+    calls: list[str] = []
+    monkeypatch.setattr(service, "set_mode", refuse)
+    monkeypatch.setattr(db_session, "rollback", lambda: calls.append("rollback"))
+    monkeypatch.setattr(db_session, "commit", lambda: calls.append("commit"))
+    args = argparse.Namespace(brain_command="set", module_id="M06", mode="on", approval_id=aid)
+    assert cli.cmd_brain(args) == 1
+    assert calls == ["rollback"]  # the spent approval is undone, nothing is committed
+    assert "No module M06" in capsys.readouterr().err
 
 
 def _m06_mode(db, mode):

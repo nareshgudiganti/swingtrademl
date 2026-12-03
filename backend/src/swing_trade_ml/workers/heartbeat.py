@@ -83,3 +83,22 @@ def read_last_scan() -> dict[str, Any] | None:
         return json.loads(_LAST_SCAN_PATH.read_text())
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+# #357: the day's price-download report (services/ingest_report.py builds it; Admin > Jobs reads it).
+# Same shared-volume file pattern as the scan record above, written in one step for the same reason.
+_LAST_INGEST_PATH = Path(settings.MODEL_ARTIFACT_DIR) / ".last_ingest.json"
+
+
+def write_last_ingest(data: dict[str, Any]) -> None:
+    _LAST_INGEST_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = _LAST_INGEST_PATH.with_name(f"{_LAST_INGEST_PATH.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data))
+    os.replace(tmp, _LAST_INGEST_PATH)
+
+
+def read_last_ingest() -> dict[str, Any] | None:
+    try:
+        return json.loads(_LAST_INGEST_PATH.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None

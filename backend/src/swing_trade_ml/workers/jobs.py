@@ -17,6 +17,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
@@ -28,7 +29,14 @@ from swing_trade_ml.db.models.trading import Position, Strategy
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml.backup import backup_model_artifacts
 from swing_trade_ml.notifications import alert_policy, notifier
-from swing_trade_ml.services import engine, held_read, ingestion, portfolio, scan_readiness
+from swing_trade_ml.services import (
+    engine,
+    held_read,
+    ingest_report,
+    ingestion,
+    portfolio,
+    scan_readiness,
+)
 from swing_trade_ml.services.groww import brain_review as groww_brain_review
 from swing_trade_ml.services.groww import client as groww_client
 from swing_trade_ml.services.groww import marks as groww_marks
@@ -65,6 +73,20 @@ def _report_error(context: str, exc: Exception) -> None:
     job_runs.note_failure(exc)  # Admin > Jobs shows this run as failed; observe only, never raises
     notifier.send_sync(
         f"⚠️ <b>Job failed — {context}</b>\n\n<code>{str(exc)[:800]}</code>", "error"
+    )
+
+
+def _report_error_kind(context: str, exc: Exception) -> None:
+    """Like _report_error, for price downloads (#357): a Kite error's message can quote the api_key or
+    access token, so only its kind and plain reason are logged and sent, never the message."""
+    reason = ingest_report.classify_error(exc)
+    log.error("job.failed", job=context, error_kind=type(exc).__name__, reason=reason)
+    job_runs.note_failure(exc)  # records the kind only
+    why = ingest_report.REASON_TEXT[reason]
+    notifier.send_sync(
+        f"⚠️ <b>Job failed — {context}</b>\n\n{why[:1].upper()}{why[1:]}.\n"
+        f"What to do: {ingest_report.next_step(reason)}",
+        "error",
     )
 
 
@@ -408,63 +430,296 @@ def job_daily_ingest() -> None:
     fire right after this job — and any strategy running its own,
     deliberately unwatchlisted symbol list (e.g. ml_swing_midcap,
     ml_swing_smallcap), which backfill_watchlist() above never touches.
+
+    Then writes the day's price-download report (#357, services/ingest_report.py): which stocks the
+    scan would score still lack the session's candle, and why. A few queries; never raises.
+
+    A failing step (the benchmark, the sector indices, the snapshot...) is logged and the job carries
+    on, so the report is always written after the stock downloads; the first failure is then sent to
+    Telegram by its kind and plain reason only, never its message (it can quote credentials).
     """
     try:
         with session_scope() as db:
-            results = ingestion.backfill_watchlist(db, interval="day", incremental=True)
-            log.info("job.ingest.done", symbols=len(results), bars=sum(results.values()))
-            index_bars = ingestion.backfill_index(db, interval="day")
-            log.info("job.ingest.index_done", bars=index_bars)
-
-            context_results = ingestion.backfill_context_indices(db, interval="day")
-            log.info(
-                "job.ingest.context_indices_done",
-                symbols=len(context_results),
-                bars=sum(context_results.values()),
+            target = scan_readiness.target_session(_now_ist())
+            had_before = _ingest_report_safely(
+                "had_before", lambda: ingest_report.symbols_with_session_candle(db, target)
             )
+            failures: dict[str, str] = {}  # symbol -> reason, for the report
+            step_errors: list[tuple[str, Exception]] = []
 
-            # load_index_candles() (and the sector/VIX/breadth loaders beside
-            # it) cache their full history in memory
-            # for the life of the process (see market_context.py) — cheap for
-            # the many per-symbol lookups a scan does, but it means the fresh
-            # bar just ingested above stays invisible to predict_watchlist/
-            # signal_scan/the regime endpoint until something clears it. That
-            # "something" never existed before this line — clear_cache() was
-            # defined but never called anywhere in the codebase.
-            from swing_trade_ml.ml.market_context import clear_cache as clear_index_cache
+            def step(name: str, fn: Any) -> None:
+                try:
+                    fn()
+                except Exception as exc:  # noqa: BLE001
+                    log.error(
+                        "job.ingest.step_failed",
+                        step=name,
+                        error_kind=type(exc).__name__,
+                        reason=ingest_report.classify_error(exc),
+                    )
+                    step_errors.append((name, exc))
+                    if isinstance(exc, SQLAlchemyError):
+                        # A failed statement leaves the session unusable until it is rolled back.
+                        # Candles already downloaded were committed per stock (_upsert_candles).
+                        with contextlib.suppress(Exception):
+                            db.rollback()
 
-            clear_index_cache()
-
-            # Every strategy's own symbol list, minus whatever the watchlist
-            # backfill above already covered — pooled and de-duplicated so two
-            # strategies sharing a symbol don't cost a second Kite call for
-            # the same bar. Generic over how many such strategies exist,
-            # rather than naming each one here.
-            watchlisted = {
-                symbol
-                for (symbol,) in db.execute(
-                    select(Instrument.tradingsymbol).where(Instrument.is_watchlisted.is_(True))
+            def stocks() -> None:
+                results = ingestion.backfill_watchlist(
+                    db, interval="day", incremental=True, failures=failures
                 )
-            }
-            extra_symbols: set[str] = set()
-            for (symbols,) in db.execute(select(Strategy.symbols)):
-                extra_symbols.update(s.upper() for s in (symbols or []))
-            extra_symbols -= watchlisted
+                log.info("job.ingest.done", symbols=len(results), bars=sum(results.values()))
 
-            if extra_symbols:
-                extra_results = ingestion.backfill_symbols(db, sorted(extra_symbols), interval="day")
+            def benchmark_index() -> None:
+                index_bars = ingestion.backfill_index(db, interval="day")
+                log.info("job.ingest.index_done", bars=index_bars)
+
+            def context_indices() -> None:
+                context_results = ingestion.backfill_context_indices(db, interval="day")
                 log.info(
-                    "job.ingest.extra_done",
-                    symbols=len(extra_results),
-                    bars=sum(extra_results.values()),
+                    "job.ingest.context_indices_done",
+                    symbols=len(context_results),
+                    bars=sum(context_results.values()),
                 )
-            _ingest_groww_held(db, watchlisted | extra_symbols)
-            from swing_trade_ml.services.watchlist_snapshots import record_watchlist_snapshot
 
-            record_watchlist_snapshot(db)
-            db.commit()
+            def index_cache() -> None:
+                # load_index_candles() (and the sector/VIX/breadth loaders beside
+                # it) cache their full history in memory
+                # for the life of the process (see market_context.py) — cheap for
+                # the many per-symbol lookups a scan does, but it means the fresh
+                # bar just ingested above stays invisible to predict_watchlist/
+                # signal_scan/the regime endpoint until something clears it. That
+                # "something" never existed before this line — clear_cache() was
+                # defined but never called anywhere in the codebase.
+                from swing_trade_ml.ml.market_context import clear_cache as clear_index_cache
+
+                clear_index_cache()
+
+            def strategy_symbols() -> None:
+                # Every strategy's own symbol list, minus whatever the watchlist
+                # backfill above already covered — pooled and de-duplicated so two
+                # strategies sharing a symbol don't cost a second Kite call for
+                # the same bar. Generic over how many such strategies exist,
+                # rather than naming each one here.
+                extra_symbols = ingest_report.strategy_only_symbols(db)
+
+                if extra_symbols:
+                    extra_results = ingestion.backfill_symbols(
+                        db, sorted(extra_symbols), interval="day", failures=failures
+                    )
+                    log.info(
+                        "job.ingest.extra_done",
+                        symbols=len(extra_results),
+                        bars=sum(extra_results.values()),
+                    )
+
+            def groww_held() -> None:
+                # Display-only prices for Groww holdings; never part of the scan or this report.
+                watchlisted = set(
+                    db.execute(
+                        select(Instrument.tradingsymbol).where(Instrument.is_watchlisted.is_(True))
+                    ).scalars()
+                )
+                _ingest_groww_held(db, watchlisted | ingest_report.strategy_only_symbols(db))
+
+            def watchlist_snapshot() -> None:
+                from swing_trade_ml.services.watchlist_snapshots import record_watchlist_snapshot
+
+                record_watchlist_snapshot(db)
+                db.commit()
+
+            for fn in (stocks, benchmark_index, context_indices, index_cache, strategy_symbols,
+                       groww_held, watchlist_snapshot):
+                step(fn.__name__, fn)
+
+            # A stock download that crashed as a whole collected no per-stock reason: the stocks it
+            # left without the candle get the crash's reason instead of "not published".
+            crashed = [exc for name, exc in step_errors if name in ("stocks", "strategy_symbols")]
+            _write_ingest_report(
+                db,
+                target=target,
+                trigger="daily_ingest",
+                failures=failures,
+                had_before=had_before,
+                missing_reason=ingest_report.classify_error(crashed[0]) if crashed else "not_published",
+            )
+        if step_errors:
+            name, exc = step_errors[0]
+            _report_error_kind(f"daily_ingest ({name})", exc)
     except Exception as exc:  # noqa: BLE001
-        _report_error("daily_ingest", exc)
+        _report_error_kind("daily_ingest", exc)
+
+
+# ------------------------------------------------------------ the day's price-download report (#357) --
+
+# Scan states after which the session's scan outcome is known (run_daily_scan).
+_SCAN_FINISHED = ("partial", "complete", "gave_up", "interrupted")
+
+
+def _ingest_report_safely(step: str, fn: Any) -> Any:
+    """Run one report step; a report problem is logged and never stops a download or a scan."""
+    try:
+        return fn()
+    except Exception as exc:  # noqa: BLE001
+        log.error("job.ingest.report_failed", step=step, error_kind=type(exc).__name__)
+        return None
+
+
+def _write_ingest_report(
+    db: Session,
+    *,
+    target: date,
+    trigger: str,
+    failures: dict[str, str],
+    had_before: set[str] | None = None,
+    missing_reason: str = "not_published",
+) -> dict[str, Any] | None:
+    def write() -> dict[str, Any]:
+        report = ingest_report.build_report(
+            db,
+            target=target,
+            now=_now_ist(),
+            trigger=trigger,
+            previous=heartbeat.read_last_ingest(),
+            failures=failures,
+            had_before=had_before,
+            missing_reason=missing_reason,
+        )
+        heartbeat.write_last_ingest(report)
+        return report
+
+    report = _ingest_report_safely(trigger, write)
+    if report is not None:
+        log.info(
+            "job.ingest.report",
+            trigger=trigger,
+            target_session=report["target_session"],
+            eligible=report["eligible_count"],
+            fetched=report["fetched"],
+            current=report["current"],
+            failed=len(report["failed"]),
+            reasons=sorted({f["reason"] for f in report["failed"]}),
+            attempts=report["attempts"],
+        )
+    return report
+
+
+def retry_ingest(now: datetime | None = None) -> str:
+    """Inside the scan's retry window, re-download only what today's report says is still missing.
+
+    Only the eligible stocks listed in the report's `failed`, plus the benchmark index if it lacks the
+    session's candle; then the report is rewritten (trigger "retry"). Today's session only, from the scan
+    time until the deadline, and only after the 15:40 ingest wrote today's report. Holds the scan claim
+    so candles never change under a running scan; if a scan holds it, this round is skipped. Adds
+    candles only: it never re-runs the scan for these stocks. Returns what happened; never raises.
+    Off unless INGEST_RETRY_DOWNLOAD_ENABLED (owner decision: it can let a waiting scan run later).
+    """
+    if not settings.INGEST_RETRY_DOWNLOAD_ENABLED:
+        return "disabled"
+    now = (now or _now_ist()).astimezone(IST)
+    target = scan_readiness.target_session(now)
+    opens, deadline = _scan_window(target)
+    if target != now.date() or not opens <= now < deadline:
+        return "outside_window"
+    try:
+        if (heartbeat.read_last_ingest() or {}).get("target_session") != target.isoformat():
+            return "no_report"  # the 15:40 ingest has not finished today; nothing to retry yet
+        with session_scope() as db, scan_claim.claim(db) as claimed:
+            if not claimed:
+                log.info("job.ingest.retry_busy", target_session=target.isoformat())
+                return "busy"
+            report = heartbeat.read_last_ingest() or {}
+            symbols = sorted({f["symbol"] for f in report.get("failed") or []})
+            bench_missing = not ingest_report.benchmark_has_session_candle(db, target)
+            if not symbols and not bench_missing:
+                return "nothing_failed"
+            failures: dict[str, str] = {}
+            if symbols:
+                ingestion.backfill_symbols(db, symbols, interval="day", incremental=True, failures=failures)
+            if bench_missing:
+                try:  # a failed index top-up must still let the report be rewritten
+                    ingestion.backfill_index(db, interval="day")
+                except Exception as exc:  # noqa: BLE001
+                    log.error("job.ingest.retry_index_failed", error_kind=type(exc).__name__)
+                # The index history is cached in memory; see job_daily_ingest.
+                from swing_trade_ml.ml.market_context import clear_cache as clear_index_cache
+
+                clear_index_cache()
+            _write_ingest_report(db, target=target, trigger="retry", failures=failures)
+            return "retried"
+    except Exception as exc:  # noqa: BLE001 — a failed re-download must not stop the scan retry
+        log.error("job.ingest.retry_failed", error_kind=type(exc).__name__)
+        return "error"
+
+
+def _pending_ingest_alert(target: date) -> dict[str, Any] | None:
+    """Today's report if the session's one missing-data alert is still owed, else None (nothing is
+    missing, or it was already delivered). Callers hold the scan claim from this read until
+    _mark_ingest_alert_sent, so two paths never both send it."""
+
+    def pending() -> dict[str, Any] | None:
+        report = heartbeat.read_last_ingest() or {}
+        if (
+            report.get("target_session") != target.isoformat()
+            or not report.get("failed")
+            or report.get("alert_sent_at")
+        ):
+            return None
+        return report
+
+    return _ingest_report_safely("alert", pending)
+
+
+def _mark_ingest_alert_sent(target: date) -> None:
+    """Record the alert as sent. Called only after Telegram confirmed delivery: a failed send leaves
+    `alert_sent_at` empty, so the next retry tick tries again."""
+
+    def mark() -> None:
+        report = heartbeat.read_last_ingest() or {}
+        if report.get("target_session") == target.isoformat():
+            heartbeat.write_last_ingest({**report, "alert_sent_at": _now_ist().isoformat()})
+
+    _ingest_report_safely("alert_sent", mark)
+
+
+def ingest_alert(now: datetime | None = None) -> str:
+    """After the retry window: one alert naming the stocks still missing the session's candle.
+
+    Delivered at most once per session, and only once the scan's outcome is known: if the scan gave up,
+    its own alert carried the list (_daily_scan_once) and this one stays silent, unless that send was
+    not delivered. A send Telegram did not deliver is tried again on the next tick. job_scan_retry
+    runs it after the scan at every tick, so the order is fixed. Never raises.
+    """
+    now = (now or _now_ist()).astimezone(IST)
+    target = scan_readiness.target_session(now)
+    if target != now.date() or now < _scan_window(target)[1]:
+        return "not_yet"
+    try:
+        report = heartbeat.read_last_ingest() or {}
+        if report.get("target_session") != target.isoformat() or not report.get("failed"):
+            return "nothing_missing"
+        if report.get("alert_sent_at"):
+            return "already_sent"
+        with session_scope() as db, scan_claim.claim(db) as claimed:
+            if not claimed:
+                return "busy"
+            scan = heartbeat.read_last_scan() or {}
+            if scan.get("target_session") != target.isoformat() or scan.get("status") not in _SCAN_FINISHED:
+                return "waiting_for_scan"  # its give-up alert will carry the list instead
+            report = _pending_ingest_alert(target)
+            if report is None:
+                return "already_sent"
+            log.warning(
+                "job.ingest.missing_alert", target_session=target.isoformat(), failed=len(report["failed"])
+            )
+            if not notifier.send_sync(ingest_report.alert_message(report), "error"):
+                log.warning("job.ingest.alert_not_delivered", target_session=target.isoformat())
+                return "not_delivered"  # alert_sent_at stays empty: the next retry tick tries again
+            _mark_ingest_alert_sent(target)
+        return "sent"
+    except Exception as exc:  # noqa: BLE001
+        log.error("job.ingest.alert_failed", error_kind=type(exc).__name__)
+        return "error"
 
 
 def _ingest_groww_held(db, already: set[str]) -> None:
@@ -587,8 +842,15 @@ def job_signal_scan() -> None:
 
 
 def job_scan_retry() -> None:
-    """Every few minutes after the scan time until the deadline: scan a session still waiting for prices."""
-    run_daily_scan("retry")
+    """Every few minutes after the scan time until the deadline: scan a session still waiting for prices.
+
+    #357: first re-download the prices today's ingest report still lists as missing, so the retry can
+    use them; after the deadline, send the one missing-data alert once the scan's outcome is known.
+    """
+    now = _now_ist()
+    retry_ingest(now)
+    run_daily_scan("retry", now=now)
+    ingest_alert(now)
 
 
 def job_scan_recovery() -> None:
@@ -809,7 +1071,16 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
                 if readiness.ready
                 else f"⚠️ No daily scan for {when}: prices did not arrive by {deadline:%H:%M} IST"
             )
-            notifier.send_sync(f"{headline} ({reason}). No buys or sells were made from old prices.", "error")
+            message = f"{headline} ({reason}). No buys or sells were made from old prices."
+            # #357: one alert about missing prices per session. If the ingest alert has not gone yet,
+            # this one carries its list of stocks; if it has, the list is not repeated. The give-up
+            # alert is sent either way; the list counts as sent only if Telegram delivered it, else
+            # ingest_alert sends it on the next tick (the scan is final by then).
+            missing = _pending_ingest_alert(target)
+            if missing:
+                message += "\n\n" + "\n".join(ingest_report.alert_lines(missing))
+            if notifier.send_sync(message, "error") and missing:
+                _mark_ingest_alert_sent(target)
             return "gave_up", None
         if not readiness.ready:
             log.warning(

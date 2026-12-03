@@ -2,6 +2,9 @@
 
 The job list (schedule, next run) comes from the worker's heartbeat snapshot; the last runs come from
 Redis, written by the worker's listener (workers/job_runs.py). Nothing here can start or change a job.
+
+`/ingest` shows the last price-download report (#357): which stocks are missing the session's candle, why,
+and what to do. The ingest jobs write it (services/ingest_report.py); this only reads it.
 """
 
 from __future__ import annotations
@@ -12,6 +15,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from swing_trade_ml.api.deps import require_owner
+from swing_trade_ml.services import scan_readiness
+from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
 from swing_trade_ml.workers import heartbeat, job_runs
 from swing_trade_ml.workers.scheduler import list_jobs
 
@@ -55,4 +60,84 @@ def scheduled_jobs() -> dict[str, Any]:
         "worker_alive": heartbeat.is_alive(),
         "runs_available": runs_available,
         "jobs": rows,
+    }
+
+
+def _missing_row(item: Any) -> dict[str, str]:
+    item = item if isinstance(item, dict) else {}
+    reason = item.get("reason")
+    if reason not in REASON_TEXT:
+        reason = "unknown"
+    return {
+        "symbol": str(item.get("symbol") or "?"),
+        "reason": reason,
+        "reason_text": REASON_TEXT[reason],
+        "next_step": next_step(reason),
+    }
+
+
+_STOCK_STATUSES = ("fetched", "current", "failed")
+
+
+def _stock_rows(stocks: Any) -> list[dict[str, Any]]:
+    """One row per stock: symbol, status, and a known reason for a failed one. Rows that are not
+    well-formed are dropped; nothing else in a row is passed on (never error text)."""
+    rows = []
+    for item in stocks if isinstance(stocks, list) else []:
+        if not isinstance(item, dict) or not item.get("symbol") or item.get("status") not in _STOCK_STATUSES:
+            continue
+        reason = None
+        if item["status"] == "failed":
+            reason = item.get("reason") if item.get("reason") in REASON_TEXT else "unknown"
+        rows.append({"symbol": str(item["symbol"]), "status": item["status"], "reason": reason})
+    return rows
+
+
+@router.get("/ingest")
+def ingest_status() -> dict[str, Any]:
+    """The last price-download report, for Admin > Jobs: listed fields only, never error text.
+
+    `is_current` says whether the record is for the session the app expects now; an older record (no
+    download yet today) must not be shown as today's. `stocks` is one row per eligible stock:
+    fetched / already current / failed with its reason."""
+    current_session = scan_readiness.target_session(datetime.now(UTC)).isoformat()
+    record = heartbeat.read_last_ingest()
+    if not isinstance(record, dict):
+        return {
+            "available": False,
+            "target_session": None,
+            "last_run_at": None,
+            "trigger": None,
+            "attempts": None,
+            "eligible_count": None,
+            "fetched": None,
+            "current": None,
+            "missing_count": 0,
+            "missing": [],
+            "last_full_success_at": None,
+            "alert_sent_at": None,
+            "all_in": False,
+            "current_session": current_session,
+            "is_current": False,
+            "stocks": [],
+        }
+    failed = record.get("failed")
+    missing = [_missing_row(f) for f in failed] if isinstance(failed, list) else []
+    return {
+        "available": True,
+        "target_session": record.get("target_session"),
+        "last_run_at": record.get("ts"),
+        "trigger": record.get("trigger"),
+        "attempts": record.get("attempts"),
+        "eligible_count": record.get("eligible_count"),
+        "fetched": record.get("fetched"),
+        "current": record.get("current"),
+        "missing_count": len(missing),
+        "missing": missing,
+        "last_full_success_at": record.get("last_full_success_ts"),
+        "alert_sent_at": record.get("alert_sent_at"),
+        "all_in": not missing,
+        "current_session": current_session,
+        "is_current": record.get("target_session") == current_session,
+        "stocks": _stock_rows(record.get("stocks")),
     }

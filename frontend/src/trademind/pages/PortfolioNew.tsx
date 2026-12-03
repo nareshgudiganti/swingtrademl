@@ -34,7 +34,7 @@ import { wordTagColor } from '../vocab'
 import { holdingsNeedingAttention } from '../today/HoldingsNeedsYou'
 import { stoppedByRoom } from '../today/answerRules'
 import { ideaCounts } from '../today/TodayIdeas'
-import { scorePoints } from '../scoreText'
+import { decisionScore, scorePoints } from '../scoreText'
 import { useSort } from '../sort'
 import { SellList } from '../HeldRead'
 import { GlowArea, inr, StockLogo, Tag } from '../ui'
@@ -289,9 +289,9 @@ function HeldTable({
                   <span className="tmn-w2-hcard-score" title="How strongly the model likes the stock today, out of 100. A ranking number, not a chance of profit.">
                     {r.score == null ? (
                       // No stored day-by-day reading yet: show the brain's own last-run score, labelled as that.
-                      scorePoints(r.decision?.confidence) != null ? (
+                      scorePoints(r.decision ? decisionScore(r.decision) : null) != null ? (
                         <span title="The brain's score for this stock on its last run. The day-by-day list starts with the next daily check.">
-                          <b>{scorePoints(r.decision?.confidence)}</b>
+                          <b>{scorePoints(r.decision ? decisionScore(r.decision) : null)}</b>
                           <span className="tm-dim tmn-small"> today</span>
                         </span>
                       ) : (

@@ -41,6 +41,12 @@ export function decisionScore(d: { confidence: number | null; score_source?: str
   return d.score_source === 'model' || d.score_source === 'combined' ? d.confidence : null
 }
 
+/** A 0-1 ranking score as the 0-100 number the rest of the app uses: "84 out of 100". "—" when there is none. */
+export function scoreOutOf100(score: number | null | undefined): string {
+  const p = scorePoints(score)
+  return p === null ? '—' : `${p} out of 100`
+}
+
 export type ScoreRank = { rank: number; of: number }
 
 /** Place of `score` among the day's scores (highest = 1; equal scores share a place). Null if `score` is not

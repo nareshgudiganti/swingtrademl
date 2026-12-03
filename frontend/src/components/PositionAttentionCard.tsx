@@ -2,6 +2,7 @@ import type { DetailedPosition } from '../api/types'
 import { PRICE_UNAVAILABLE, priceUnavailableText } from '../lib/priceUnavailable'
 import { ChevronRightIcon } from './icons'
 import type { StockDetail } from './StockDetailModal'
+import { scoreOutOf100 } from '../trademind/scoreText'
 import {
   formatCurrency,
   formatNumber,
@@ -55,7 +56,7 @@ export function detailForPosition(p: DetailedPosition): StockDetail {
     entryPrice: p.entry_price,
     stopLoss: p.stop_loss,
     takeProfit: p.take_profit,
-    confidence: p.last_confidence ?? p.entry_confidence,
+    confidence: p.score_from_trail ? null : (p.last_confidence ?? p.entry_confidence),
     note: p.action_label,
   }
 }
@@ -180,11 +181,11 @@ export default function PositionAttentionCard({
               : `${position.holding_days} days`
           }
         />
-        {(position.entry_confidence != null || position.last_confidence != null) && (
+        {!position.score_from_trail && (position.entry_confidence != null || position.last_confidence != null) && (
           <Field
-            label="Confidence then → now"
-            value={`${position.entry_confidence != null ? formatPercent(position.entry_confidence, 0) : '—'} → ${
-              position.last_confidence != null ? formatPercent(position.last_confidence, 0) : '—'
+            label="Model score then → now"
+            value={`${position.entry_confidence != null ? scoreOutOf100(position.entry_confidence) : '—'} → ${
+              position.last_confidence != null ? scoreOutOf100(position.last_confidence) : '—'
             }`}
           />
         )}

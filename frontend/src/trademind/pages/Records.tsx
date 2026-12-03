@@ -9,7 +9,7 @@ import { usePlan } from '../../lib/plan'
 import StockLink from '../StockLink'
 import { EvidencePanelLive } from '../beginner/EvidencePanel'
 import { BrainProgressLive, InsightsLive } from '../beginner/InsightsPanel'
-import { SCORE_HINT, scoreLabel, scoreLabelLong } from '../scoreText'
+import { SCORE_HINT, scoreLabel, scoreLabelLong, signalScore } from '../scoreText'
 
 const TABS = ['Trade history', "Version 1's picks", 'Strategy results'] as const
 type TabName = (typeof TABS)[number]
@@ -60,6 +60,12 @@ interface PeriodRow {
   wins: number
   net: number
   charges: number
+}
+
+/** The model's own score for a version 1 pick, as a line of words. A version 1 EXIT stores `confidence` as
+ *  1 - score, so the score is read from the row's `model_score`, not from `confidence`. */
+export function scanScoreLine(r: { confidence: number | null; model_score?: number | null }): string {
+  return scoreLabelLong(signalScore(r))
 }
 
 function TradeHistory() {
@@ -352,7 +358,7 @@ function ScanTable({ rows }: { rows: TrackRecordSignal[] }) {
                 <tr>
                   <td colSpan={10} className="tm-wrap">
                     <div>Strategy: {strategyPlain(r.strategy_name)}</div>
-                    <div title={SCORE_HINT}>{scoreLabelLong(r.confidence)}</div>
+                    <div title={SCORE_HINT}>{scanScoreLine(r)}</div>
                     <div>
                       {r.was_executed
                         ? `We bought this one. Actual result: ${

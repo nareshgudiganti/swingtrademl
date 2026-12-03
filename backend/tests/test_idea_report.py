@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -218,23 +218,92 @@ def test_not_held_excluded_from_held_or_sold(db_session):
     db_session.add_all(
         [
             # Groww says these are gone: kept on the list, but not held any more.
-            UserWatchlistItem(user_id=owner.id, symbol="GWGONE", buy_price=100.0, quantity=0,
-                              source=SOURCE_GROWW, groww_isin="INE1", held_state=NOT_HELD),
-            UserWatchlistItem(user_id=owner.id, symbol="GWGONESOLD", buy_price=100.0, quantity=0,
-                              source=SOURCE_GROWW, groww_isin="INE2", held_state=NOT_HELD),
+            UserWatchlistItem(
+                user_id=owner.id,
+                symbol="GWGONE",
+                buy_price=100.0,
+                quantity=0,
+                source=SOURCE_GROWW,
+                groww_isin="INE1",
+                held_state=NOT_HELD,
+            ),
+            UserWatchlistItem(
+                user_id=owner.id,
+                symbol="GWGONESOLD",
+                buy_price=100.0,
+                quantity=0,
+                source=SOURCE_GROWW,
+                groww_isin="INE2",
+                held_state=NOT_HELD,
+            ),
             # Held in Groww (even without a buy price) counts as held.
             UserWatchlistItem(user_id=owner.id, symbol="GWHELD", source=SOURCE_GROWW, held_state=HELD),
             # A manual row with a buy price still counts, as before.
             UserWatchlistItem(user_id=owner.id, symbol="MANUALHELD", buy_price=10.0),
-            UserWatchlistItem(user_id=owner.id, symbol="GWREMOVED", source=SOURCE_GROWW, held_state=HELD,
-                              removed_at=datetime.now(UTC)),
+            UserWatchlistItem(
+                user_id=owner.id,
+                symbol="GWREMOVED",
+                source=SOURCE_GROWW,
+                held_state=HELD,
+                removed_at=datetime.now(UTC),
+            ),
         ]
     )
     db_session.add(
-        UserWatchlistSale(user_id=owner.id, symbol="GWGONESOLD", bought_on=date(2026, 11, 1),
-                          entry_price=100.0, entry_source="your_price", sell_price=110.0,
-                          sold_on=date(2026, 11, 5))
+        UserWatchlistSale(
+            user_id=owner.id,
+            symbol="GWGONESOLD",
+            bought_on=date(2026, 11, 1),
+            entry_price=100.0,
+            entry_source="your_price",
+            sell_price=110.0,
+            sold_on=date(2026, 11, 5),
+        )
     )
     db_session.flush()
     got = r.held_or_sold_symbols(db_session, "paper", [owner.id])
     assert got == {"GWGONESOLD", "GWHELD", "MANUALHELD"}
+
+
+def test_band_uses_the_unrounded_score_but_display_stays_rounded(unsealed):
+    """#343: raw 89.6 displays as 90 yet belongs to 80-90, never 90+."""
+    o = r.Obs("A", DAYS[0], "WATCH", 90, 15, "NORMAL", None, None, None, None, None, raw_score=89.6)
+    row = r.build_rows([o], DAYS[:1])[0]
+    assert row["entry_score"] == 90
+    assert row["score_band"] == "80-90"
+    assert r.band_of(89.6) == "80-90" and r.band_of(90.0) == "90+"
+    assert [x["symbol"] for x in r.apply_filters([row], bands=["90+"])] == []
+    assert [x["symbol"] for x in r.apply_filters([row], bands=["80-90"])] == ["A"]
+
+
+def test_overruled_trade_stays_in_the_buy_filter_with_the_overrule_shown(unsealed):
+    """#343: the filter follows the word saved at signal time; the overrule is its own field."""
+    at = datetime(2026, 11, 3, 10, 30, tzinfo=UTC)
+    o = r.Obs(
+        "A",
+        DAYS[0],
+        "TRADE",
+        80,
+        15,
+        "NORMAL",
+        None,
+        None,
+        None,
+        None,
+        None,
+        overruled_word="WAIT",
+        overruled_at=at,
+        overrule_reason="results due tomorrow",
+    )
+    row = r.build_rows([o], DAYS[:1])[0]
+    assert row["word"] == "TRADE"
+    assert [x["symbol"] for x in r.apply_filters([row], words=["TRADE"])] == ["A"]
+    assert r.apply_filters([row], words=["WAIT"]) == []
+    assert row["overruled_word"] == "WAIT"
+    assert row["overrule_reason"] == "results due tomorrow"
+    assert row["overruled_at"] == "2026-11-03T16:00:00+05:30"
+
+
+def test_row_without_an_overrule_has_empty_overrule_fields(unsealed):
+    row = r.build_rows([ob("A", DAYS[0])], DAYS[:1])[0]
+    assert row["overruled_word"] is None and row["overruled_at"] is None and row["overrule_reason"] is None

@@ -58,9 +58,15 @@ class Obs:
     max_up: float | None
     max_down: float | None
     resolved_on: date | None
+    # The unrounded 0-100 score: bands use this, `score` (rounded) is for display only.
+    raw_score: float | None = None
+    # The owner's later overrule (its own fields; never changes `word`, the word saved at signal time).
+    overruled_word: str | None = None
+    overruled_at: datetime | None = None
+    overrule_reason: str | None = None
 
 
-def band_of(score: int | None) -> str | None:
+def band_of(score: float | None) -> str | None:
     if score is None:
         return None
     for label, lo, hi in SCORE_BANDS:
@@ -93,7 +99,8 @@ def build_rows(obs: Iterable[Obs], sessions: Sequence[date]) -> list[dict]:
         prev_word: str | None = None
         entry: Obs | None = None
         streak_end: date | None = None
-        entries: list[tuple[Obs, date]] = []
+        entries: list[tuple[Obs, date, Obs | None]] = []
+        overrule: Obs | None = None
         for day in sessions:
             o = days.get(day)
             if o is None:
@@ -101,19 +108,22 @@ def build_rows(obs: Iterable[Obs], sessions: Sequence[date]) -> list[dict]:
                 continue
             if o.word != prev_word:
                 if entry is not None and streak_end is not None:
-                    entries.append((entry, streak_end))
+                    entries.append((entry, streak_end, overrule))
                 entry = o
+                overrule = None
+            if overrule is None and o.overruled_word:
+                overrule = o  # the first overrule within this stretch
             streak_end = day
             prev_word = o.word
         if entry is not None and streak_end is not None:
-            entries.append((entry, streak_end))
-        for first, end in entries:
-            rows.append(_row(first, end, latest, last_day))
+            entries.append((entry, streak_end, overrule))
+        for first, end, over in entries:
+            rows.append(_row(first, end, latest, last_day, over))
     rows.sort(key=lambda r: (r["entry_day"], r["symbol"]), reverse=True)
     return rows
 
 
-def _row(first: Obs, streak_end: date, latest: Obs, last_day: date) -> dict:
+def _row(first: Obs, streak_end: date, latest: Obs, last_day: date, overrule: Obs | None = None) -> dict:
     done = trading_days_between(first.day, last_day)
     sealed = trial_seal.is_sealed_day(first.day)
     horizon_over = done >= first.horizon_days
@@ -129,7 +139,7 @@ def _row(first: Obs, streak_end: date, latest: Obs, last_day: date) -> dict:
         "word": first.word,
         "entry_day": first.day.isoformat(),
         "entry_score": first.score,
-        "score_band": band_of(first.score),
+        "score_band": band_of(first.raw_score if first.raw_score is not None else first.score),
         "latest_score": latest.score,
         "latest_word": latest.word,
         "still_this_word": streak_end == last_day and latest.word == first.word,
@@ -137,6 +147,11 @@ def _row(first: Obs, streak_end: date, latest: Obs, last_day: date) -> dict:
         "days_done": min(done, first.horizon_days),
         "days_left": max(0, first.horizon_days - done),
         "regime": first.regime,
+        "overruled_word": overrule.overruled_word if overrule else None,
+        "overruled_at": (
+            overrule.overruled_at.astimezone(IST).isoformat() if overrule and overrule.overruled_at else None
+        ),
+        "overrule_reason": overrule.overrule_reason if overrule else None,
         "status": status,
         "sealed": sealed,
         "outcome": None,
@@ -231,6 +246,13 @@ def _score_of(d) -> int | None:
     return round(d.confidence * 100)
 
 
+def _raw_score_of(d) -> float | None:
+    """The same rule as `_score_of`, but unrounded (used only to pick the score band)."""
+    if not d.score_source or d.confidence is None:
+        return None
+    return d.confidence * 100
+
+
 def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs], list[date]]:
     """Idea decisions of live nightly runs in [start, end] (IST days); a later run of the same day wins."""
     from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
@@ -262,7 +284,7 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                 Obs(
                     symbol=d.symbol,
                     day=day,
-                    word=d.overruled_word or d.word,
+                    word=d.word,  # the word saved at signal time; an overrule is shown separately
                     score=_score_of(d),
                     horizon_days=d.horizon_days,
                     regime=run.banner_mode,
@@ -271,6 +293,10 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                     max_up=d.max_up,
                     max_down=d.max_down,
                     resolved_on=d.resolved_on,
+                    raw_score=_raw_score_of(d),
+                    overruled_word=d.overruled_word,
+                    overruled_at=d.overruled_at,
+                    overrule_reason=d.overrule_reason,
                 )
             )
     return obs, sorted(latest)

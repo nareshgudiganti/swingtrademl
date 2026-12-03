@@ -50,6 +50,26 @@ describe('IdeaReports', () => {
     expect(html).not.toContain('+8.0%')
   })
 
+  it('shows an overrule in its own column while the idea stays under its saved word', () => {
+    const html = draw(
+      report(
+        [row({ word: 'TRADE', overruled_word: 'WAIT', overruled_at: '2026-11-07T10:30:00+05:30', overrule_reason: 'results due' })],
+        true,
+      ),
+    )
+    expect(html).toContain('Your overrule')
+    expect(html).toContain('Buy')
+    expect(html).toContain('Wait')
+    expect(html).toContain('on 7 Nov')
+    expect(html).toContain('results due')
+  })
+
+  it('says None when there is no overrule', () => {
+    const html = draw(report([row()], true))
+    expect(html).toContain('data-testid="overrule-cell"')
+    expect(html).toContain('None')
+  })
+
   it('shows the result and the +8% / −4% counts once unsealed', () => {
     const html = draw(
       report([row({ sealed: false, status: 'finished', outcome: 'target', return_pct: 8, result_days: 6 })], false),

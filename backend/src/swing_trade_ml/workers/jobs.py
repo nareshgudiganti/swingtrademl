@@ -773,6 +773,7 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
             **readiness.record(),
             "prices_ready": readiness.ready,
             "followups": followups,
+            **({"prediction": previous["prediction"]} if same_session and previous.get("prediction") else {}),
         }
         if now >= deadline:
             reason = readiness.reason or f"the scan did not run by {deadline:%H:%M} IST"
@@ -931,12 +932,14 @@ def _scan_session(
             "executed": result.executed,
             "errors": len(result.errors),
             "skipped_stale": list(getattr(result, "skipped", []))[:50],
+            "skipped_stale_count": len(getattr(result, "skipped", [])),
             "blocked": blocked,
             **readiness.record(),
             "trigger": base["trigger"],
             "attempts": base["attempts"],
             "prices_ready": True,
             "followups": base["followups"],
+            **({"prediction": base["prediction"]} if base.get("prediction") else {}),
         }
     )
 
@@ -976,16 +979,121 @@ def job_predict_watchlist() -> None:
     large-cap model with mid-cap's from Aug 12 until this was caught.
     """
     try:
-        from swing_trade_ml.services.watchlist_prediction import predict_watchlist_fresh
-
-        with session_scope() as db:
-            skipped: list[str] = []
-            results = predict_watchlist_fresh(
-                db, model_name="swing_classifier", interval="day", persist=True, skipped=skipped
-            )
-            log.info("job.predict.done", scored=len(results), skipped=len(skipped), skipped_reasons=skipped[:20])
+        _predict_watchlist_now()
     except Exception as exc:  # noqa: BLE001
         _report_error("predict_watchlist", exc)
+
+
+def _predict_watchlist_now() -> tuple[int, list[str]]:
+    """Score the watchlist now. Returns (stocks scored, stale/missing skips). Idempotent per bar."""
+    from swing_trade_ml.services import watchlist_prediction
+
+    with session_scope() as db:
+        skipped: list[str] = []
+        results = watchlist_prediction.predict_watchlist_fresh(
+            db, model_name="swing_classifier", interval="day", persist=True, skipped=skipped
+        )
+        log.info("job.predict.done", scored=len(results), skipped=len(skipped), skipped_reasons=skipped[:20])
+    return len(results), skipped
+
+
+# The prediction is due at 15:42 IST (scheduler); retries use the scan's cadence and deadline (#316 part B).
+PREDICT_OPENS = time(15, 42)
+
+
+def job_predict_scheduled() -> None:
+    """15:42 IST: predict the session's watchlist if its candles are in, else wait for a retry."""
+    _guarded_prediction("scheduled")
+
+
+def job_predict_retry() -> None:
+    """Every few minutes until the scan deadline: predict a session whose candles were late."""
+    _guarded_prediction("retry")
+
+
+def _guarded_prediction(trigger: str) -> None:
+    try:
+        run_watchlist_prediction(trigger)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("predict_watchlist", exc)
+
+
+def run_watchlist_prediction(trigger: str, now: datetime | None = None) -> str:
+    """Predict the target session's watchlist at most once, and only on the session's candles (#316 part B).
+
+    - Outside a trading session's window (weekend, holiday, before 15:42, a past session): nothing.
+    - Candles not in: `waiting`; the next retry re-checks. At the scan's deadline: `gave_up` is recorded
+      (the scan itself raises the one alert) and no prediction is made on stale bars.
+    - Once run, the session is `complete` or `partial` (some stocks had no bar, named in the record) and
+      is never predicted again. Predictions are also upserted per (model, stock, bar), so even a crash
+      between scoring and recording cannot duplicate a row.
+    - Kept in the scan record under `prediction`; no orders or signals are touched.
+    """
+    now = (now or _now_ist()).astimezone(IST)
+    target = scan_readiness.target_session(now)
+    opens = datetime.combine(target, PREDICT_OPENS, tzinfo=IST)
+    deadline = _scan_window(target)[1]
+    if target != now.date() or now < opens:
+        return "outside_window"
+
+    with session_scope() as db, scan_claim.claim(db, wait_seconds=30.0, poll_seconds=2.0) as claimed:
+        if not claimed:
+            return "busy"  # the scan is running; the next retry tick tries again
+        record = _session_record(target, now)
+        state = record.get("prediction") or {}
+        if state.get("status") in ("partial", "complete", "gave_up"):
+            return "already_done" if state["status"] != "gave_up" else "gave_up"
+        readiness = scan_readiness.check(db, now)
+        if not readiness.ready:
+            if now < deadline:
+                return "waiting"
+            reason = readiness.reason or "prices did not arrive"
+            _write_prediction(record, {"status": "gave_up", "reason": reason, "ts": now.isoformat()})
+            log.error("job.predict.gave_up", target_session=target.isoformat(), reason=reason)
+            return "gave_up"
+
+    scored, skipped = _predict_watchlist_now()
+    with session_scope() as db, scan_claim.claim(
+        db, wait_seconds=FOLLOWUP_WAIT_SECONDS, poll_seconds=FOLLOWUP_POLL_SECONDS
+    ) as claimed:
+        record = _session_record(target, now)
+        _write_prediction(
+            record,
+            {
+                "status": readiness.status,
+                "ts": now.isoformat(),
+                "trigger": trigger,
+                "scored": scored,
+                "skipped_stale_count": len(skipped),
+                "skipped_stale": skipped[:20],
+                **{
+                    k: v
+                    for k, v in readiness.record().items()
+                    if k.endswith("_count") or k == "missing_symbols"
+                },
+            },
+        )
+        if not claimed:
+            log.warning("job.predict.recorded_without_claim", target_session=target.isoformat())
+    return readiness.status
+
+
+def _session_record(target: date, now: datetime) -> dict[str, Any]:
+    """This session's scan record, or a fresh one (status `not_started`) the scan will pick up."""
+    record = heartbeat.read_last_scan() or {}
+    if record.get("target_session") == target.isoformat():
+        return dict(record)
+    return {
+        "ts": now.isoformat(),
+        **_zero_counts(),
+        "status": "not_started",
+        "target_session": target.isoformat(),
+        "attempts": 0,
+    }
+
+
+def _write_prediction(record: dict[str, Any], prediction: dict[str, Any]) -> None:
+    heartbeat.write_last_scan({**record, "prediction": prediction})
 
 
 def job_backup_models() -> None:

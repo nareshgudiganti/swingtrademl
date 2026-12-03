@@ -139,7 +139,7 @@ def start_scheduler() -> None:
         replace_existing=True,
     )
     scheduler.add_job(
-        jobs.job_predict_watchlist,
+        jobs.job_predict_scheduled,
         CronTrigger(day_of_week=WEEKDAYS, hour=15, minute=42, timezone=IST),
         id="predict_watchlist",
         replace_existing=True,
@@ -168,6 +168,18 @@ def start_scheduler() -> None:
             timezone=IST,
         ),
         id="scan_retry",
+        replace_existing=True,
+    )
+    # Same cadence for the watchlist prediction: if candles were late at 15:42 it runs once they are in.
+    scheduler.add_job(
+        jobs.job_predict_retry,
+        CronTrigger(
+            day_of_week=WEEKDAYS,
+            hour=f"{settings.SIGNAL_SCAN_CRON_HOUR}-{settings.SCAN_RETRY_DEADLINE_HOUR}",
+            minute=",".join(str(m) for m in range(0, 60, every)),
+            timezone=IST,
+        ),
+        id="predict_retry",
         replace_existing=True,
     )
     scheduler.add_job(

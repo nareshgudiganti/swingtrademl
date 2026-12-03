@@ -240,6 +240,34 @@ def test_watchlist_prediction_skips_stale_and_missing_and_records_why(db_session
     assert not any("ZZZ353FRESH" in r for r in reasons)
 
 
+def test_a_failing_freshness_check_skips_that_stock_and_the_batch_continues(db_session, monkeypatch):
+    bad = _watchlisted(db_session, "ZZZ353BAD", 353111, AWAITING)  # the one bar day the fake gate fails on
+    good = _watchlisted(db_session, "ZZZ353GOOD", 353112, FRESH)
+    db_session.commit()
+    monkeypatch.setattr(
+        watchlist_prediction,
+        "get_active_model",
+        lambda db, name: SimpleNamespace(id=1, name="m", label_kind="x"),
+    )
+    seen: list[int] = []
+    monkeypatch.setattr(
+        predict, "predict_instrument", lambda db, inst, model, interval="day": seen.append(inst.id)
+    )
+    real = bar_gate.skip_reason
+
+    def gated(day, now):
+        if day == bar_gate.ist_day(AWAITING):
+            raise RuntimeError("boom")
+        return real(day, now)
+
+    monkeypatch.setattr(bar_gate, "skip_reason", gated)
+    reasons: list[str] = []
+    watchlist_prediction.predict_watchlist_fresh(db_session, persist=False, skipped=reasons, now=NOW)
+
+    assert bad.id not in seen and good.id in seen
+    assert any("ZZZ353BAD" in r and "freshness check failed" in r for r in reasons)
+
+
 # ------------------------------------------------- held positions keep their stops --
 
 

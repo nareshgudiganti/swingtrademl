@@ -47,12 +47,17 @@ def predict_watchlist_fresh(
     results: list[predict.PredictionResult] = []
     for inst in instruments:
         if interval == "day":  # only daily bars are judged by the freshness contract
-            newest = db.execute(
-                select(func.max(Candle.ts)).where(
-                    Candle.instrument_id == inst.id, Candle.interval == interval
-                )
-            ).scalar()
-            reason = bar_gate.skip_reason(bar_gate.ist_day(newest) if newest is not None else None, now)
+            try:
+                with db.begin_nested():  # a failing query must not poison the batch's transaction
+                    newest = db.execute(
+                        select(func.max(Candle.ts)).where(
+                            Candle.instrument_id == inst.id, Candle.interval == interval
+                        )
+                    ).scalar()
+                reason = bar_gate.skip_reason(bar_gate.ist_day(newest) if newest is not None else None, now)
+            except Exception as exc:  # noqa: BLE001 - one bad symbol must not abort the batch
+                log.error("predict.freshness_check_failed", symbol=inst.tradingsymbol, error=str(exc))
+                reason = "Not scored: freshness check failed."
             if reason:
                 log.warning("predict.stale_bar_skipped", symbol=inst.tradingsymbol, reason=reason)
                 if skipped is not None:

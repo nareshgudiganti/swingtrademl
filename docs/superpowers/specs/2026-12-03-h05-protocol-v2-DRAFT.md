@@ -24,7 +24,9 @@ Round trip, bps of notional, for a Rs 1,00,000 order:
 v2 wording: "Depository charge: rupees per sell order, flat (about 1.6 bps of a Rs 1,00,000 order)" and
 "Round-trip cost, approx.: about 44 / 64 / 74 bps". The higher-cost sensitivity line is unchanged.
 
-## 2. Matured signal day: "eligible" or "scored"? (needs an owner decision)
+## 2. Matured signal day: "eligible" or "scored"? (owner chose Option A, 3 Dec 2026)
+
+**Owner decision, 3 Dec 2026 (IST): Option A.** The v2 text says "scored"; the code stays as it is.
 
 v1 section 6 (U2) says a day counts as a matured signal day "when at least 10 stocks were **eligible** and at least one
 counted pick has a finished outcome". The code (`h05_report.group_series`) counts the day only when at least 10 stocks
@@ -49,4 +51,4 @@ comparison pool was really measured, which fits the "decisions only move toward 
 - The random-five draws put each day's pool and the pool list in a fixed order before the seeded sampling, so the
   database row order cannot change the range. This is a reporting comparison only and never decides a verdict.
 
-Sign-off: not signed. If signed, the owner records Option A or B here and the v2 hash is accepted separately.
+Sign-off: not signed. The matured-day choice (Option A) is recorded above. Signing v2 and accepting its hash is a separate owner step.

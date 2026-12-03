@@ -68,7 +68,9 @@ def ledger_summary(ledger: dict[str, Any]) -> dict[str, Any]:
         "groups": out,
         "missed_sessions": Counter(s["run_no"] for s in sessions),
         "counts": ledger.get("counts", {}),
-        "all_totals_reconcile": all(t.get("reconciles") for t in ledger.get("totals", [])),
+        # An empty totals list proves nothing: report False, never a vacuous True.
+        "all_totals_reconcile": bool(ledger.get("totals"))
+        and all(t.get("reconciles") for t in ledger.get("totals", [])),
         "events": ledger.get("events", []),
     }
 

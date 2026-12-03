@@ -117,3 +117,10 @@ def test_cli_writes_the_page(tmp_path):
         == 0
     )
     assert out.read_text("utf-8").startswith("# Frozen 5-day models")
+
+
+def test_an_empty_ledger_never_reads_as_reconciled():
+    from swing_trade_ml.shadow_lanes.final_results import ledger_summary
+
+    assert ledger_summary({"rows": [], "totals": []})["all_totals_reconcile"] is False
+    assert ledger_summary({"rows": []})["all_totals_reconcile"] is False

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from swing_trade_ml.brain.contracts import DataQuality
+from swing_trade_ml.core.bar_freshness import due_session
 from swing_trade_ml.core.market_session import is_trading_day, trading_days_between
 from swing_trade_ml.core.market_session import previous_trading_day as _previous_trading_day
 
@@ -58,8 +59,13 @@ def assess_bars(
     expected_day: date,
     action_days: set[date],
     min_bars: int = MIN_BARS,
+    as_of: datetime | None = None,
 ) -> DataQuality:
-    """`bars`: ascending, columns day (date), open, high, low, close, volume."""
+    """`bars`: ascending, columns day (date), open, high, low, close, volume.
+
+    `as_of` (the run's time, never the wall clock) switches on the app's one freshness contract
+    (`core/bar_freshness`): a bar that is merely awaiting (the day's close not yet due) is not "behind".
+    Without it the old strict rule applies, which can only be more cautious."""
     if bars.empty:
         return DataQuality(symbol=symbol, score=0.0, fresh=False, issues=("No price data for this stock.",))
 
@@ -69,6 +75,8 @@ def assess_bars(
     last_day = days[-1]
 
     behind = trading_days_between(last_day, expected_day)
+    if behind and as_of is not None and last_day >= due_session(as_of):
+        behind = 0  # awaiting per the contract: the missing bar is not yet due
     if behind:
         penalty += PENALTY["behind_1"] if behind == 1 else PENALTY["behind_2plus"]
         issues.append(f"Last price is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")

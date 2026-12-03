@@ -302,7 +302,10 @@ def test_b1_a_stale_or_future_quote_is_never_shown_as_live(db_session):
         db_session.query(Quote).filter_by(instrument_id=inst.id).delete()
         _quote(db_session, inst, 555.0, ts)
         snap = _snapshot(db_session, "B1STALE")
-        assert snap.state not in ("live", "delayed"), (label, snap.state)  # "stale", or "holiday"/"closed" on a market holiday
+        assert snap.state not in ("live", "delayed"), (
+            label,
+            snap.state,
+        )  # "stale", or "holiday"/"closed" on a market holiday
         assert snap.change_pct is None or snap.state != "live"
 
 
@@ -485,23 +488,74 @@ def test_c6_m01_flags_a_twelve_day_old_bar_and_a_stock_with_no_bars():
     assert (none.score, none.fresh, none.issues) == (0.0, False, ("No price data for this stock.",))
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason=(
-        "gap c7 (remaining part, sealed-trial gated): /status now uses the one freshness contract, which waits "
-        "for the day's bar until the next open; Brain M01 still calls it 1 day behind from 15:40 (#316/#353)"
-    ),
-)
+def _one_bar(day):
+    return pd.DataFrame(
+        {"day": [day], "open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0], "volume": [1000]}
+    )
+
+
 def test_c7_m01_and_the_freshness_contract_agree_on_a_bar_awaited_at_four_pm():
+    """Closed by #316 part A: M01 judges freshness with the contract at the run's as_of."""
     from swing_trade_ml.core.bar_freshness import BarStatus, assess
 
     after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)  # a trading Tuesday, after the 15:40 ingest
     newest = date(2026, 11, 30)  # Monday's bar is on file; Tuesday's has not arrived yet
-    bars = pd.DataFrame(
-        {"day": [newest], "open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0], "volume": [1000]}
-    )
+    bars = _one_bar(newest)
     contract_usable = assess(newest, after_close).status in (BarStatus.CURRENT, BarStatus.AWAITING)
-    assert assess_bars("X", bars, expected_bar_day(after_close), set(), min_bars=1).fresh == contract_usable
+    assert contract_usable
+    got = assess_bars("X", bars, expected_bar_day(after_close), set(), min_bars=1, as_of=after_close)
+    assert got.fresh == contract_usable and not any("old" in i for i in got.issues)
+
+
+def test_c7_awaiting_turns_stale_once_the_bar_is_due_so_m01_agrees_with_the_contract():
+    from swing_trade_ml.core.bar_freshness import BarStatus, assess
+
+    newest = date(2026, 11, 30)
+    for now in (
+        datetime(2026, 12, 2, 8, 0, tzinfo=IST),  # before Wednesday's open: still awaiting
+        datetime(2026, 12, 2, 9, 30, tzinfo=IST),  # after the open: Tuesday's bar is overdue
+        datetime(2026, 12, 2, 16, 0, tzinfo=IST),
+    ):
+        usable = assess(newest, now).status in (BarStatus.CURRENT, BarStatus.AWAITING)
+        got = assess_bars("X", _one_bar(newest), expected_bar_day(now), set(), min_bars=1, as_of=now)
+        assert got.fresh == usable, now
+
+
+def test_c7_without_as_of_the_old_cautious_rule_stays():
+    after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    got = assess_bars("X", _one_bar(date(2026, 11, 30)), expected_bar_day(after_close), set(), min_bars=1)
+    assert got.fresh is False
+
+
+def test_c7_awaiting_never_hides_other_problems():
+    """Only toward caution: a short history or bad bar on an awaited stock is still penalised."""
+    after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    bars = _one_bar(date(2026, 11, 30))
+    bars.loc[0, "volume"] = 0
+    got = assess_bars("X", bars, expected_bar_day(after_close), set(), min_bars=1, as_of=after_close)
+    assert got.score < 1.0 and any("volume" in i for i in got.issues)
+    short = assess_bars(
+        "X", _one_bar(date(2026, 11, 30)), expected_bar_day(after_close), set(), as_of=after_close
+    )
+    assert short.score == pytest.approx(0.7) and any("history" in i for i in short.issues)
+
+
+def test_c7_stale_and_missing_stay_flagged_with_as_of():
+    now = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    old = assess_bars("X", _one_bar(date(2026, 11, 19)), expected_bar_day(now), set(), min_bars=1, as_of=now)
+    assert old.fresh is False and any("trading days old" in i for i in old.issues)
+    none = assess_bars("X", _one_bar(date(2026, 11, 19)).iloc[0:0], expected_bar_day(now), set(), as_of=now)
+    assert none.fresh is False and none.score == 0.0
+
+
+def test_c7_m01_judges_at_the_runs_as_of_not_the_wall_clock():
+    """Same bars, two as_of times: the verdict follows as_of (no look-ahead, no datetime.now)."""
+    newest = date(2026, 11, 30)
+    early = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    late = datetime(2026, 12, 3, 16, 0, tzinfo=IST)
+    a = assess_bars("X", _one_bar(newest), expected_bar_day(early), set(), min_bars=1, as_of=early)
+    b = assess_bars("X", _one_bar(newest), expected_bar_day(late), set(), min_bars=1, as_of=late)
+    assert a.fresh is True and b.fresh is False
 
 
 # ====================================================================================== (d) the v1 scan path

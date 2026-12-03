@@ -45,15 +45,16 @@ class DataGateway(BrainModule):
         actions = reader.action_days()
 
         symbols = list(dict.fromkeys((*view.request.universe, *(h.symbol for h in view.holdings))))
+        as_of = view.request.as_of
         stocks = [
-            assess_bars(symbol, reader.recent_bars(symbol), expected, actions.get(symbol, set()))
+            assess_bars(symbol, reader.recent_bars(symbol), expected, actions.get(symbol, set()), as_of=as_of)
             for symbol in symbols
         ]
 
         benchmark_symbol = settings.BENCHMARK_INDEX_SYMBOL
         benchmark_bars = reader.recent_bars(benchmark_symbol)
         benchmark = (
-            assess_bars(benchmark_symbol, benchmark_bars, expected, set())
+            assess_bars(benchmark_symbol, benchmark_bars, expected, set(), as_of=as_of)
             if not benchmark_bars.empty
             else None
         )

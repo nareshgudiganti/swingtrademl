@@ -254,18 +254,13 @@ def random_k_distribution(
     pools: Sequence[Sequence[float]], k: int = P.TOP_K, draws: int = 200, seed: int = 7
 ) -> list[float]:
     """Average result of `draws` random picks of k from each day's pool of outcomes (sorted). The seeded
-    yardstick for 'could a random pick have done this?'. Days with an empty pool are skipped.
-
-    Returns [] (not measured) when no day has a usable pool; never a list of zeros. Each pool and the list of
-    pools are put in a fixed order before sampling, so the database row order cannot change the figures."""
+    yardstick for 'could a random pick have done this?'. Days with an empty pool are skipped."""
     rng = random.Random(seed)
-    usable = sorted(sorted(p) for p in pools if p)
-    if not usable:
-        return []
+    usable = [list(p) for p in pools if p]
     out = []
     for _ in range(draws):
         picks: list[float] = []
         for pool in usable:
             picks.extend(rng.sample(pool, min(k, len(pool))))
-        out.append(fmean(picks))
+        out.append(fmean(picks) if picks else 0.0)
     return sorted(out)

@@ -111,3 +111,20 @@ def test_a_card_failure_never_fails_training_in_either_path(monkeypatch, tmp_pat
     got = ct.train_lab_model_with_card(None, name="m", cutoff=date(2023, 6, 30), symbols=["A"], candidates=[], bars={})
     assert got is row
     assert not ct.sidecar_path(row.artifact_path).exists()
+
+
+def test_card_with_nan_and_inf_is_written_as_strict_json(tmp_path):
+    """#592: NaN / inf never reach the file; they become null and the file parses under a strict reader."""
+    row = _fake_row(tmp_path, "endpoint")
+    row.metrics = {"train_rows": 400, "asof_cutoff": "2023-06-30", "x": float("nan")}
+    card = ct.write_card(
+        row, invoked_by="t", train_args={"lr": float("nan"), "nested": [float("inf"), {"k": float("-inf")}]}
+    )
+    text = ct.sidecar_path(row.artifact_path).read_text()
+    parsed = json.loads(text, parse_constant=lambda c: pytest.fail(f"non-strict constant {c}"))
+    assert parsed["training"]["args"] == {"lr": None, "nested": [None, {"k": None}]}
+    assert parsed == card
+
+
+def test_write_card_dumps_with_allow_nan_false():
+    assert "allow_nan=False" in inspect.getsource(ct.write_card)

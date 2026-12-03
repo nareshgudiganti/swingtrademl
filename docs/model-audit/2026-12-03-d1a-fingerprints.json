@@ -1,0 +1,68 @@
+{
+  "code_sha256": {
+    "combined_sha256": "66996dc52874c6d62a7422cebb61f61e14811f1211d78ad5fc4a18df4f1321b8",
+    "files": {
+      "brain/lanes/h05_protocol.py": "d1394fa382e64a50013b8f2b76359659bce67c493d48d43779a6b1420467a471",
+      "brain/lanes/h05_rules.py": "e84050128650156a27fdbe1b2f1a3e8a2f7f7e0de4258a902bae2c22daeab36e",
+      "brain/lanes/h05_verdict.py": "4fbf37668b3514bfdd13933973743c886f427c64fe10dfd5addf60c44514ae2c",
+      "brain/lanes/r4_5d.py": "35e92dffcb554ffcdb2f5051fb611f1795e74f7ae532d35a93165370e2348a16",
+      "brain/lanes/r4_5d_run.py": "ba017e5ccc9621541ed8c285bc0a267176555275cab35a66ced3d7fa9fe77264",
+      "brain/lanes/r4_d1a.py": "589c374a4a427f62b18841e94ff926333e6c6134118312423d584ad939a2cc75",
+      "brain/lanes/r4_d1a_run.py": "b2ce462285ae6c5b3e3b094f6e4fce5240d419162acd0b83ca7c34fc60cc95f2",
+      "core/research_config.py": "3daf8634abe27b416ff5a966485bfc421a7ca745773bb4585d19efe68acea575",
+      "ml/dataset.py": "cbd4582159b63f20bd059e286f0576392d021471101333de4a5d57e3f450cc5c",
+      "ml/features.py": "96250895817d90cdbd19e1b3cda2dd5e1c89e96f508dd30aaac0d2f88c7286fe",
+      "ml/market_context.py": "98c7e145636128fa61ee69f43f9abaad68b582da588593823722483479636ea0",
+      "ml/model_card.py": "f62c40dbd599600cbd4a5871dbb6fb7e7c9da462999989d518eb3894e7d80b03",
+      "ml/sector_map.py": "8fb86130f49893770c4846bb4183f4c8369fd58f1c742f166c70dca27195f54a"
+    }
+  },
+  "config_sha256": {
+    "C1_mid": "bb5349c0d3a467b13822bb80b1242dffb0c511a32a68904028a46d5b01642592",
+    "C1_small": "1608d743eead3fbaba531fe2e04f3061755040c7a84e82e1350027559ab11115",
+    "M": "a35fd095d3c86015d8debd57d4d41414344e7109a0465ee6ecadc4923cd849d2",
+    "S": "4edc8ffc07eb5776d2f193b829ba9adea037b10a0ba6a030b46af29abc85d06d"
+  },
+  "data_snapshot_sha256": "d60fd0a8baa64af560813465b1a936ba02ee15d6d8067d8dd75cd066d30fe62d",
+  "experiment": "r4-d1a-5d-midsmall-obvconsistent-v1",
+  "feature_set": {
+    "fingerprint_sha256": "88f82d613a34d4895340a3d8a23f151fcda067fb4635b7d7bd024ccb926277cf",
+    "golden_output_sha256": "29b2d2d607efe824bfd1015538d01db92539743cf15db8465effbef6c7b5fc64",
+    "names_sha256": "5159d5e721bbe45cb2f66bc5a5b713943a3c221a95a376b7e382fd100b789bbb",
+    "obv_formula": "obv.diff(10) / volume.rolling(20).mean() (0 -> NaN): 10-day OBV change over the 20-day mean daily VOLUME; window-independent; scored on the stock's newest 400 bars exactly as today's serving code does",
+    "version": "r4-fs46-obvvol-v1"
+  },
+  "missing_symbols": [],
+  "newest_session": "2026-09-07",
+  "planned_windows": {
+    "mid": {
+      "W_FULL": {
+        "first_signal_day": "2024-01-01",
+        "full_runs": 11,
+        "signal_days": 662
+      },
+      "W_HELD": {
+        "first_signal_day": "2025-11-14",
+        "full_runs_used": 3,
+        "signal_days": 197
+      }
+    },
+    "small": {
+      "W_FULL": {
+        "first_signal_day": "2024-01-01",
+        "full_runs": 11,
+        "signal_days": 662
+      },
+      "W_HELD": {
+        "first_signal_day": "2025-11-21",
+        "full_runs_used": 3,
+        "signal_days": 192
+      }
+    }
+  },
+  "rule_sha256": "3dab34cd06b5756b633c957d61e71af8e64f8b7e055fa49375b570fd79d8eee6",
+  "universe_sha256": {
+    "mid": "a0379bf40a82867b1043eac67e37b5160a786516d2cee83f37be3e68a41e4993",
+    "small": "55f35d2c0ad93ff3f5560af7e36ed5d0e577195f8ec046ca98346caa1cf8b016"
+  }
+}

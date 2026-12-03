@@ -154,11 +154,12 @@ REGISTRY: tuple[Module, ...] = (
         route_prefixes=("/beginner",),
         packages=("swing_trade_ml.services.beginner_views",),
     ),
-    # The Groww Tracker lives under the same routes as each person's watchlist (/me/watchlist/...).
+    # The Groww Tracker lives under each person's watchlist routes (/me/watchlist/...); the owner-only Groww
+    # holdings sync (#388) sits under /groww.
     Module(
         "watchlist",
         "Watchlist and Groww Tracker",
-        route_prefixes=("/me/watchlist",),
+        route_prefixes=("/me/watchlist", "/groww"),
         packages=("swing_trade_ml.services.watchlist_tracker",),
     ),
     Module(

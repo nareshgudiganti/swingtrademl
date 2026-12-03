@@ -124,3 +124,24 @@ def test_an_empty_ledger_never_reads_as_reconciled():
 
     assert ledger_summary({"rows": [], "totals": []})["all_totals_reconcile"] is False
     assert ledger_summary({"rows": []})["all_totals_reconcile"] is False
+
+
+def test_an_open_run_is_labelled_interim_and_a_closed_one_final():
+    from swing_trade_ml.shadow_lanes.final_results import render
+
+    closed = _report()
+    assert "final forward results" in render(closed, _ledger()).splitlines()[0]
+    open_run = _report()
+    open_run["runs"][0]["status"] = "active"
+    first = render(open_run, _ledger()).splitlines()[0]
+    assert "INTERIM" in first and "final" not in first
+
+
+def test_an_assumption_is_never_labelled_twice():
+    from swing_trade_ml.shadow_lanes.final_results import render
+
+    rep = _report()
+    rep["assumptions"] = ["ASSUMPTION: slippage from candles", "costs per side"]
+    text = render(rep, _ledger())
+    assert "ASSUMPTION: ASSUMPTION:" not in text
+    assert "> ASSUMPTION: costs per side" in text

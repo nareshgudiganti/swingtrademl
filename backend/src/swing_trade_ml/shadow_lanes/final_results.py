@@ -77,12 +77,21 @@ def ledger_summary(ledger: dict[str, Any]) -> dict[str, Any]:
 
 def render(report: dict[str, Any], ledger: dict[str, Any]) -> str:
     led = ledger_summary(ledger)
+    runs = report.get("runs", [])
+    # "Final" only when every run is closed; an open run gives an interim measurement, never a result.
+    final = bool(runs) and all(r.get("status") == "closed" for r in runs)
+    title = (
+        "final forward results" if final else "INTERIM forward results (a run is still open: no verdict yet)"
+    )
     lines = [
-        "# Frozen 5-day models: final forward results",
+        f"# Frozen 5-day models: {title}",
         "",
         f"> {HEADER}",
         f"> Protocol `{report.get('protocol_code')}` hash `{str(report.get('protocol_hash'))[:16]}` accepted: {report.get('protocol_accepted')}",
-        *[f"> ASSUMPTION: {a}" for a in report.get("assumptions", [])],
+        *[
+            f"> {a}" if str(a).startswith("ASSUMPTION:") else f"> ASSUMPTION: {a}"
+            for a in report.get("assumptions", [])
+        ],
         "",
         "Baselines available in the lane's own data: every eligible stock (the SELECTION baseline), random five "
         "(same days, same costs) and the NIFTY 50 over each trade's window (ledger). A momentum baseline is NOT "

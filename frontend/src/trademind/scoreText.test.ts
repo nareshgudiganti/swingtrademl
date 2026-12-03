@@ -118,3 +118,16 @@ describe('actionLabelText', () => {
     expect(actionLabelText('Up 3.2% — the plan is to sell half at +5%')).toBe('Up 3.2% — the plan is to sell half at +5%')
   })
 })
+
+// #325: Python text (`f"{p:.0%}"`, `round(p*100)`) rounds an exact .5 tie to even; Math.round rounds it up. 46 of the
+// 10,001 four-decimal scores the server stores (0.46%) are such ties, e.g. 0.845: the Brain's stored line says 84%,
+// the stock trail draws 85. `it.fails` is the strict xfail: it turns red the day scorePoints agrees with Python.
+describe('scorePoints at an exact tie (confirmed mismatch with the server text)', () => {
+  it.fails('0.845 is 84 on screen, as the server text says', () => {
+    expect(scorePoints(0.845)).toBe(84)
+  })
+  it('away from a tie the screen and the server text agree', () => {
+    expect(scorePoints(0.8449)).toBe(84)
+    expect(scorePoints(0.8451)).toBe(85)
+  })
+})

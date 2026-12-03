@@ -63,7 +63,8 @@ ledger.history(db, security_id, *, view="latest", horizon_days=None, source=None
 | `session_date` | The market session of the candle that was scored (IST), never the clock day of the call. |
 
 `ScoreLedger` fields a reader may use: `security_id`, `session_date`, `horizon_days` (5, 10, 15 or `None` when
-the model is unknown), `source` (`v1_scan`, `prediction`, `brain`, `catch_up`, `backfill`), `model_id` (or `None`),
+the model is unknown), `source` (`v1_scan`, `prediction`, `brain`, `catch_up`, `backfill`, `tracker`: the Groww Tracker's scoring of
+followed stocks, scan_key `tracker:<session>`, never part of a scan's universe), `model_id` (or `None`),
 `model_name`, `model_version` (empty text when not recorded), `score` (or `None`), `status` (`scored`, `missing`,
 `stale`, `late`, `no_score`), `scan_key`, `revision`, `supersedes_id`, `input_cutoff`, `scored_at`, `run_ref`
 (brain run id or prediction id when known, else `None`), `note` (the reason for a gap).

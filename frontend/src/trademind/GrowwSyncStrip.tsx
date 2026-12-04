@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { GrowwStatus, GrowwSyncResult } from '../api/types'
 import { GROWW_MATCH_KEY } from './GrowwMatchingPanel'
-import { fmtDayMonth, fmtIstStamp, refusalText } from './trackerRules'
+import { SYNC_BADGE, fmtDayMonth, fmtIstStamp, fmtSyncStamp, refusalText, syncState } from './trackerRules'
 
 export { refusalText }
 
@@ -69,24 +69,38 @@ export function GrowwSyncStrip({ groww, priceDate }: { groww: GrowwStatus; price
   })
 
   const synced = fmtIstStamp(groww.last_success_at)
+  const syncedWhen = fmtSyncStamp(groww.last_success_at)
   const priced = fmtDayMonth(priceDate)
-  const lastBad = groww.last_status === 'failed' || groww.last_status === 'partial'
-  const showFail = failed !== null || lastBad
+  const state = syncState(groww, failed !== null)
+  const showFail = state === 'failed'
   const empty = groww.last_status === 'empty_unconfirmed' && groww.last_sync_id != null
 
   return (
-    <section className="gt-gsync" data-testid="groww-strip" aria-label="Groww sync">
+    <section className={`gt-gsync gt-gsync-${state}`} data-testid="groww-strip" data-sync-state={state} aria-label="Groww sync">
       <div className="gt-gsync-row">
-        <span>
-          {!groww.configured
-            ? 'Groww sync is not set up yet.'
-            : synced
-              ? `Groww synced ${synced}${priced ? ` · prices from ${priced} close` : ''}`
-              : 'Groww has not synced yet.'}
+        <span className="gt-gsync-badge" data-testid="groww-sync-badge">
+          {SYNC_BADGE[state]}
+        </span>
+        <span className="gt-gsync-text">
+          {state === 'off'
+            ? 'Groww sync is not set up yet. The Groww keys are missing on this server.'
+            : syncedWhen
+              ? `Groww synced ${syncedWhen}${priced ? ` · prices from ${priced} close` : ''}${state === 'old' ? ' · press Refresh for today' : ''}`
+              : 'Groww has not synced yet. Press Refresh.'}
         </span>
         {groww.configured && (
-          <button type="button" className="gt-ghost" disabled={sync.isPending} onClick={() => sync.mutate()} data-testid="groww-refresh">
-            {sync.isPending ? 'Refreshing…' : 'Refresh'}
+          <button
+            type="button"
+            className="gt-gsync-btn"
+            disabled={sync.isPending}
+            aria-busy={sync.isPending}
+            onClick={() => sync.mutate()}
+            data-testid="groww-refresh"
+          >
+            <span className={`gt-gsync-icon${sync.isPending ? ' spin' : ''}`} aria-hidden="true">
+              ⟳
+            </span>
+            {sync.isPending ? 'Refreshing…' : state === 'failed' ? 'Try again' : 'Refresh'}
           </button>
         )}
         {busy && (

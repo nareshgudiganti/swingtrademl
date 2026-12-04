@@ -15,7 +15,8 @@ Rules, in plain words:
   horizon", and no ranks.
 * Read-only on everything that exists: it reads `horizon_records`, `ml_models`, `instruments` and `candles`. It
   changes no score, no record, no signal, no order. It writes only `scan_runs` and `horizon_ranks`, which are
-  add-only (a database trigger refuses update and delete), so a rerun of the same pass writes nothing new.
+  add-only (a database trigger refuses update and delete), so a rerun of the same pass writes nothing new. If a horizon has a model but the session's records do not exist yet
+  (the writer ran early), nothing is written for it, so a later run can write the real pass.
 * The record is the same pass the 5-session record job calls final (21:30 IST); this job runs a quarter hour later so
   the records it ranks exist. The 15:45 signal scan is not recorded here (owner decision 3: later). No backfill
   (owner decision 5: later).
@@ -91,6 +92,9 @@ class HorizonSummary:
     skipped: int = 0
     ranked: int = 0
     no_model: bool = False
+    records_not_ready: bool = (
+        False  # a model exists but the session's records are not there yet: nothing written
+    )
     skipped_symbols: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -105,6 +109,7 @@ class HorizonSummary:
             "skipped": self.skipped,
             "ranked": self.ranked,
             "no_model": self.no_model,
+            "records_not_ready": self.records_not_ready,
         }
 
 
@@ -176,6 +181,22 @@ def _latest_scored_records(
     return [r for r in newest.values() if r.score is not None and r.decision != "NO_DECISION"]
 
 
+def _any_records(db: Session, session: date, horizon: int, model_ids: set[int]) -> bool:
+    """Whether the record job has written anything (even a "no decision") for this session and horizon yet."""
+    return (
+        db.scalar(
+            select(HorizonRecordRow.id)
+            .where(
+                HorizonRecordRow.session_date == session,
+                HorizonRecordRow.horizon_days == horizon,
+                HorizonRecordRow.model_id.in_(model_ids),
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def _write_horizon(
     db: Session,
     session: date,
@@ -198,6 +219,11 @@ def _write_horizon(
         return summary
 
     models = _eligible_models(db, horizon)
+    if models and not _any_records(db, session, horizon, set(models)):
+        # The pass is add-only, so recording it now would freeze an empty pass for good. Wait for the records.
+        summary.records_not_ready = True
+        log.info("scan_rank.records_not_ready", session=str(session), horizon=horizon)
+        return summary
     records = _latest_scored_records(db, session, horizon, set(models))
     versions: list[str]
     if not models:

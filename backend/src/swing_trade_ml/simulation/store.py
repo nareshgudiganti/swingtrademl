@@ -18,7 +18,15 @@
 - TRACEABLE: every fill, exit and block carries `security_id`, policy and rule version, and either the
   `horizon_record_id` it was decided from (model-only and Brain-filtered: required, checked, and no rule reference
   allowed) or, for momentum, which has no record, the `rule_ref` (rule name and version) that made the pick (required).
-  `trace_fills` joins them back to the stock and the record or rule.
+  `trace_fills` joins them back to the stock and the record or rule. Under the Brain plan (`brain-plan:v1`, #284) a
+  model-only or Brain-filtered row cites the stored PREDICTION it was decided from (`prediction_id`) and its provenance
+  class instead of a horizon record: exactly one of the two, chosen by the rule version (and the database checks it).
+- PROVENANCE (#284 G10): a run may carry `RunMeta`, its policy version, prediction horizon, holding period, the named
+  model (id, name, version, role, training end), its kind (historical or forward), its limitations, its market-mode
+  sources and its provenance counts. Each day row records where its market mode came from, each block its cause
+  (`brain_word`, `risk_gate`, `account_rule`), and each Brain-filtered portfolio-session the replayed Brain's day
+  (`sim_brain_days`). All of it is covered by the same idempotency and replay-mismatch rules. Every new row gets the
+  database's creation time; rows stored before that column existed keep NULL (never invented).
 
 Synthetic data only: nothing here has a user or account, sends a message or places an order. Importing this module loads
 no database code; everything database-related is imported when a function is called. It does NOT commit: the caller
@@ -34,7 +42,15 @@ from typing import Any
 
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import CASH_TOLERANCE, PortfolioLedger
-from swing_trade_ml.simulation.rules import TradingRules, config_version_of, require_one_version
+from swing_trade_ml.simulation.modes import SOURCES as MODE_SOURCES
+from swing_trade_ml.simulation.predictions import PROVENANCE
+from swing_trade_ml.simulation.rules import (
+    MODE_NO_NEW_TRADES,
+    RULE_BRAIN_PLAN,
+    TradingRules,
+    config_version_of,
+    require_one_version,
+)
 
 SCHEMA_VERSION = 1
 
@@ -45,6 +61,108 @@ class StoreError(ValueError):
 
 class ReplayMismatchError(StoreError):
     """A row already stored under this key has different values. Nothing was written."""
+
+
+RUN_KINDS = ("historical", "forward")
+CAUSE_BRAIN_WORD = "brain_word"
+CAUSE_RISK_GATE = "risk_gate"
+CAUSE_ACCOUNT_RULE = "account_rule"
+_HELD_BACK = (
+    "held_back: "  # the ledger's prefix for a pick the policy held back (ledger.PortfolioStepper._gate)
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RunMeta:
+    """What made the run, stored on its `sim_runs` row (#284 G10, spec 4.1). Optional: a run stored without it keeps
+    these columns empty, and a replay must then also come without it (and the other way round).
+
+    - `policy_version`: the policy the run obeys (for example "brain-plan:v1" or "hz-rules-v1:5D"), at most 32 chars.
+    - `holding_period_sessions`: must equal the rule's `horizon_sessions`.
+    - `run_kind`: "historical" (replayed days; no row may be `forward_paper`) or "forward" (decided on the day; every
+      row that carries a provenance class must be `forward_paper`).
+    - `model`: the named model, a `predictions.ModelInfo` (id, name, version, role, prediction_horizon_days,
+      train_end). Required when any row cites a prediction.
+    - `prediction_horizon_days`: the model's prediction horizon; taken from `model` when not given, and must agree.
+    - `limitations`: plain-English replay limitations (spec section 9), stored in order.
+    - `mode_sources`: decision session (ISO) -> recorded | derived | unknown, exactly `modes.ModeHistory.sources`.
+      Each day row gets the source of the mode that governed its buys (the previous session's, as the ledger uses
+      it); the run row gets the counts. A day whose buys ran under NORMAL or DEFENSIVE without a recorded or derived
+      source is refused (spec criterion 7).
+    - `provenance_counts`: provenance class -> number of decisions of the run's model in that class. Every class a
+      stored row carries must be counted here.
+
+    The identity fields must match exactly on a replay. `limitations`, `mode_sources` and `provenance_counts` must match
+    too, except on a replay that carries the run on past its stored last session, which replaces them."""
+
+    policy_version: str
+    holding_period_sessions: int
+    run_kind: str
+    model: Any = None
+    prediction_horizon_days: int | None = None
+    limitations: tuple[str, ...] = ()
+    mode_sources: Mapping[str, str] | None = None
+    provenance_counts: Mapping[str, int] | None = None
+
+    @property
+    def horizon_days(self) -> int | None:
+        if self.prediction_horizon_days is not None:
+            return int(self.prediction_horizon_days)
+        return None if self.model is None else int(self.model.prediction_horizon_days)
+
+    def mode_source_counts(self) -> dict[str, int] | None:
+        if self.mode_sources is None:
+            return None
+        values = list(self.mode_sources.values())
+        return {source: values.count(source) for source in MODE_SOURCES}
+
+    def identity(self) -> tuple:
+        m = self.model
+        return (
+            self.policy_version,
+            self.horizon_days,
+            int(self.holding_period_sessions),
+            None if m is None else int(m.id),
+            None if m is None else m.name,
+            None if m is None else m.version,
+            None if m is None else m.role,
+            None if m is None else m.train_end,
+            self.run_kind,
+        )
+
+    def summaries(self) -> tuple:
+        return (
+            list(self.limitations),
+            self.mode_source_counts(),
+            None
+            if self.provenance_counts is None
+            else {k: int(v) for k, v in self.provenance_counts.items()},
+        )
+
+
+def block_cause(reason: str) -> str:
+    """Who held a pick back, from the ledger's block reason: the Brain's word (`held_back: brain_word: ...`, or a
+    horizon record's `held_back: brain check: WATCH`), M07's risk gate (`held_back: risk_gate: ...`), or else the
+    simulated account's own rules (no free slot, daily limit, market mode, cash, sector cap, ...)."""
+    if reason.startswith(_HELD_BACK):
+        rest = reason[len(_HELD_BACK) :]
+        return CAUSE_RISK_GATE if rest.startswith(f"{CAUSE_RISK_GATE}:") else CAUSE_BRAIN_WORD
+    return CAUSE_ACCOUNT_RULE
+
+
+def day_mode_sources(ledger: PortfolioLedger, mode_sources: Mapping[str, str] | None) -> dict[str, str]:
+    """session ISO -> the source of the mode that governed that session's buys, for one portfolio. The mode that
+    governs a session's buys was decided at the previous session's close; a portfolio's first record decides
+    nothing, and a record with no market mode has no source (both '')."""
+    out: dict[str, str] = {}
+    previous = None
+    for record in ledger.records:
+        if mode_sources is None or previous is None or not record.market_mode:
+            out[record.session] = ""
+        else:
+            out[record.session] = mode_sources.get(previous, "unknown")
+        previous = record.session
+    return out
 
 
 @dataclass(slots=True)
@@ -75,7 +193,13 @@ def _clean_cash(value: float, where: str) -> float:
     raise StoreError(f"{where}: cash is negative ({value})")
 
 
-def _validate(run_key: str, ledgers: Mapping[str, PortfolioLedger], rules: TradingRules) -> None:
+def _validate(
+    run_key: str,
+    ledgers: Mapping[str, PortfolioLedger],
+    rules: TradingRules,
+    meta: RunMeta | None = None,
+    brain_days: Mapping[str, Sequence[Any]] | None = None,
+) -> None:
     if not run_key or len(run_key) > 64:
         raise StoreError("run_key must be 1 to 64 characters")
     if not ledgers:
@@ -95,17 +219,145 @@ def _validate(run_key: str, ledgers: Mapping[str, PortfolioLedger], rules: Tradi
                     raise StoreError(f"{ledger.spec.persona_key} {record.session}: a row has no security_id")
             for item in (*record.fills, *record.exits, *record.blocks):
                 where = f"{ledger.spec.persona_key} {record.session}: a {ledger.spec.policy.value} row for security {item.security_id}"
-                if ledger.spec.policy is Policy.MOMENTUM:
-                    # momentum has no horizon record: it is traced to the rule and version that made the pick
-                    if not item.rule_ref or len(item.rule_ref) > 64:
-                        raise StoreError(f"{where} has no rule reference, so it could not be traced")
-                else:
-                    if item.record_id is None:
-                        raise StoreError(f"{where} has no horizon record, so it could not be traced")
-                    if item.rule_ref is not None:
-                        raise StoreError(
-                            f"{where} carries a rule reference, which only momentum rows may have"
-                        )
+                _validate_trace(item, ledger.spec.policy, rules, where)
+    _validate_meta(ledgers, rules, meta)
+    _validate_brain_days(ledgers, brain_days)
+
+
+def _validate_trace(item: Any, policy: Policy, rules: TradingRules, where: str) -> None:
+    """Where one fill, exit or block traces to. Momentum: the rule and version that made the pick. Every other policy:
+    its horizon record under the horizon rules, or its stored prediction (with a provenance class) under the Brain
+    plan; exactly one, and never a rule reference."""
+    prediction_id = item.prediction_id
+    provenance = item.provenance
+    if provenance is not None and provenance not in PROVENANCE:
+        raise StoreError(f"{where} has an unknown provenance class {provenance!r}; known: {PROVENANCE}")
+    if policy is Policy.MOMENTUM:
+        # momentum has no horizon record: it is traced to the rule and version that made the pick
+        if not item.rule_ref or len(item.rule_ref) > 64:
+            raise StoreError(f"{where} has no rule reference, so it could not be traced")
+        if prediction_id is not None:
+            raise StoreError(f"{where} cites a prediction, which momentum rows never do")
+        return
+    if rules.version == RULE_BRAIN_PLAN:
+        if prediction_id is None or isinstance(prediction_id, bool) or not isinstance(prediction_id, int):
+            raise StoreError(f"{where} has no stored prediction, so it could not be traced")
+        if item.record_id is not None:
+            raise StoreError(f"{where} cites both a horizon record and a prediction; exactly one is allowed")
+        if provenance is None:
+            raise StoreError(f"{where} cites prediction {prediction_id} without its provenance class")
+    else:
+        if item.record_id is None:
+            raise StoreError(f"{where} has no horizon record, so it could not be traced")
+    if item.rule_ref is not None:
+        raise StoreError(f"{where} carries a rule reference, which only momentum rows may have")
+    if rules.version != RULE_BRAIN_PLAN and prediction_id is not None:
+        raise StoreError(
+            f"{where} cites a prediction; under {rules.version} rows trace to horizon records only"
+        )
+
+
+def _row_items(ledgers: Mapping[str, PortfolioLedger]):
+    for ledger in ledgers.values():
+        for record in ledger.records:
+            yield from (*record.fills, *record.exits, *record.blocks)
+
+
+def _validate_meta(ledgers: Mapping[str, PortfolioLedger], rules: TradingRules, meta: RunMeta | None) -> None:
+    classes = {item.provenance for item in _row_items(ledgers) if item.provenance is not None}
+    cites_prediction = any(item.prediction_id is not None for item in _row_items(ledgers))
+    if meta is None:
+        if cites_prediction or classes:
+            raise StoreError(
+                "rows cite stored predictions or provenance classes but the run has no RunMeta naming its model"
+            )
+        return
+    if not meta.policy_version or len(meta.policy_version) > 32:
+        raise StoreError("RunMeta.policy_version must be 1 to 32 characters")
+    if meta.run_kind not in RUN_KINDS:
+        raise StoreError(f"RunMeta.run_kind must be one of {RUN_KINDS}, not {meta.run_kind!r}")
+    if int(meta.holding_period_sessions) != rules.horizon_sessions:
+        raise StoreError(
+            f"RunMeta.holding_period_sessions {meta.holding_period_sessions} is not the rule's "
+            f"{rules.horizon_sessions} sessions ({rules.version})"
+        )
+    model = meta.model
+    if model is not None:
+        if not model.name or len(model.name) > 128 or not model.version or len(model.version) > 32:
+            raise StoreError("the run's model needs a name (at most 128 chars) and a version (at most 32)")
+        if model.role is not None and len(model.role) > 8:
+            raise StoreError(f"the run's model role {model.role!r} is longer than 8 characters")
+        if (
+            meta.prediction_horizon_days is not None
+            and int(meta.prediction_horizon_days) != model.prediction_horizon_days
+        ):
+            raise StoreError(
+                f"RunMeta.prediction_horizon_days {meta.prediction_horizon_days} is not the model's "
+                f"{model.prediction_horizon_days}"
+            )
+    elif cites_prediction:
+        raise StoreError("rows cite stored predictions but RunMeta names no model")
+    if meta.run_kind == "historical" and "forward_paper" in classes:
+        raise StoreError(
+            "a historical run cannot hold forward_paper rows; forward results are a separate run"
+        )
+    if meta.run_kind == "forward" and classes - {"forward_paper"}:
+        raise StoreError(
+            f"a forward run holds only forward_paper rows, found {sorted(classes - {'forward_paper'})}"
+        )
+    if any(not isinstance(text_, str) or not text_ for text_ in meta.limitations):
+        raise StoreError("every limitation must be a non-empty sentence")
+    if meta.mode_sources is not None:
+        bad = {v for v in meta.mode_sources.values() if v not in MODE_SOURCES}
+        if bad:
+            raise StoreError(f"unknown market-mode sources {sorted(bad)}; known: {MODE_SOURCES}")
+        for ledger in ledgers.values():
+            sources = day_mode_sources(ledger, meta.mode_sources)
+            for record in ledger.records:
+                source_ = sources[record.session]
+                if record.market_mode not in ("", MODE_NO_NEW_TRADES) and source_ not in (
+                    "recorded",
+                    "derived",
+                    "",
+                ):
+                    raise StoreError(
+                        f"{ledger.spec.persona_key} {record.session}: bought under {record.market_mode} with an "
+                        f"{source_} market mode; only a recorded or derived mode may allow buys"
+                    )
+    if meta.provenance_counts is not None:
+        counts = dict(meta.provenance_counts)
+        if set(counts) - set(PROVENANCE) or any(
+            not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in counts.values()
+        ):
+            raise StoreError(f"provenance_counts needs known classes {PROVENANCE} and counts of 0 or more")
+        uncounted = sorted(c for c in classes if counts.get(c, 0) <= 0)
+        if uncounted:
+            raise StoreError(f"rows carry provenance classes the run does not count: {uncounted}")
+    elif classes:
+        raise StoreError("rows carry provenance classes but RunMeta.provenance_counts is missing")
+
+
+def _validate_brain_days(
+    ledgers: Mapping[str, PortfolioLedger], brain_days: Mapping[str, Sequence[Any]] | None
+) -> None:
+    for key, days in (brain_days or {}).items():
+        ledger = ledgers.get(key)
+        if ledger is None:
+            raise StoreError(f"Brain days for {key!r}, which is not a portfolio of this call")
+        if ledger.spec.policy is not Policy.BRAIN_FILTERED:
+            raise StoreError(f"Brain days for {key}, a {ledger.spec.policy.value} portfolio")
+        sessions = {r.session for r in ledger.records}
+        seen: set[str] = set()
+        for day in days:
+            if day.session not in sessions or day.session in seen:
+                raise StoreError(
+                    f"{key}: Brain day {day.session} is not a stored session of it, or is given twice"
+                )
+            seen.add(day.session)
+            if not day.banner or len(day.banner) > 24:
+                raise StoreError(f"{key} {day.session}: the Brain day's banner must be 1 to 24 characters")
+            if (day.mode_source or "") not in (*MODE_SOURCES, ""):
+                raise StoreError(f"{key} {day.session}: unknown market-mode source {day.mode_source!r}")
 
 
 def _check_records(db: Any, ledgers: Mapping[str, PortfolioLedger], rules: TradingRules) -> None:
@@ -164,8 +416,14 @@ def persist_run(
     *,
     momentum_universe: Sequence[int] | None = None,
     momentum_not_ranked: Mapping[int, str] | None = None,
+    meta: RunMeta | None = None,
+    brain_days: Mapping[str, Sequence[Any]] | None = None,
 ) -> StoreResult:
     """Write the run (and everything under it) that is not stored yet; check what is. See the module docstring.
+
+    `meta` (`RunMeta`) is the run's policy, model, kind, limitations, market-mode sources and provenance counts.
+    `brain_days` maps a Brain-filtered persona key to its `brain_group.BrainDay`s (from `run_brain_portfolio`); each is
+    stored once per portfolio and session in `sim_brain_days`, and a replay must give the same days.
 
     `momentum_universe` (the security ids Momentum ranks) is stored on the run row with its sha256 so the run can be
     reproduced; a replay under another universe is refused like any other difference. `momentum_not_ranked` names the
@@ -175,6 +433,7 @@ def persist_run(
 
     from swing_trade_ml.db.models.simulation import (
         SimBlock,
+        SimBrainDay,
         SimDay,
         SimExit,
         SimFill,
@@ -184,7 +443,7 @@ def persist_run(
         SimRun,
     )
 
-    _validate(run_key, ledgers, rules)
+    _validate(run_key, ledgers, rules, meta, brain_days)
     _check_records(db, ledgers, rules)
     horizon = int(rules.horizon_label.rstrip("D"))
     config_version = config_version_of(rules.version)
@@ -197,6 +456,8 @@ def persist_run(
         run = db.scalar(select(SimRun).where(SimRun.run_key == run_key))
         universe_text, universe_sha = universe_fingerprint(momentum_universe)
         wanted = (SCHEMA_VERSION, rules.version, config_version, rules.research_only, horizon, universe_sha)
+        meta_identity = meta.identity() if meta is not None else (None,) * len(_META_COLUMNS)
+        meta_summaries = meta.summaries() if meta is not None else (None, None, None)
         if run is None:
             run = SimRun(
                 run_key=run_key,
@@ -211,6 +472,7 @@ def persist_run(
                 first_session=first,
                 last_session=last,
             )
+            _set_meta(run, meta_identity, meta_summaries)
             db.add(run)
             db.flush()
             out.made("sim_runs")
@@ -227,12 +489,20 @@ def persist_run(
                 wanted,
                 f"run {run_key!r}",
             )
+            _same(_meta_identity_of(run), meta_identity, f"run {run_key!r} policy, model and kind")
             if first is not None and (run.first_session is None or first < run.first_session):
                 raise ReplayMismatchError(
                     f"run {run_key!r} would start earlier than it did ({first} < {run.first_session})"
                 )
             if last is not None and (run.last_session is None or last > run.last_session):
                 run.last_session = last  # a replay that carries on past the stored end only extends it
+                _set_meta(run, meta_identity, meta_summaries)  # and its summaries now cover the longer window
+            else:
+                _same(
+                    (run.limitations, run.mode_source_counts, run.provenance_counts),
+                    meta_summaries,
+                    f"run {run_key!r} limitations, market-mode sources and provenance counts",
+                )
             out.found("sim_runs")
         out.run_id = run.id
         if momentum_not_ranked is not None:
@@ -286,10 +556,125 @@ def persist_run(
                 out.found("sim_portfolios")
             _store_not_applied(db, portfolio, ledger, out, SimNotApplied)
             _store_records(
-                db, portfolio, ledger, policy_of[key], out, (SimDay, SimFill, SimExit, SimBlock, SimMark)
+                db,
+                portfolio,
+                ledger,
+                policy_of[key],
+                out,
+                (SimDay, SimFill, SimExit, SimBlock, SimMark),
+                day_mode_sources(ledger, None if meta is None else meta.mode_sources),
             )
+            if brain_days is not None and key in brain_days:
+                _store_brain_days(db, portfolio, key, brain_days[key], out, SimBrainDay)
         db.flush()
     return out
+
+
+_META_COLUMNS = (
+    "policy_version",
+    "prediction_horizon_days",
+    "holding_period_sessions",
+    "model_id",
+    "model_name",
+    "model_version",
+    "model_role",
+    "model_train_end",
+    "run_kind",
+)
+
+
+def _meta_identity_of(run: Any) -> tuple:
+    return tuple(getattr(run, column) for column in _META_COLUMNS)
+
+
+def _set_meta(run: Any, identity: tuple, summaries: tuple) -> None:
+    for column, value in zip(_META_COLUMNS, identity, strict=True):
+        setattr(run, column, value)
+    run.limitations, run.mode_source_counts, run.provenance_counts = summaries
+
+
+def _json(value: Any) -> Any:
+    """The value as the database gives it back (JSON round trip), so a replay compares like with like."""
+    import json
+
+    return json.loads(json.dumps(value, sort_keys=True))
+
+
+def brain_day_row(day: Any) -> tuple[str, str, list, list, dict]:
+    """(banner, mode source, approved, held back, dropped) of one `brain_group.BrainDay`, as stored."""
+    pids = dict(day.prediction_ids or {})
+    model_scores = dict(day.model_scores or {})
+    approved = [
+        {
+            "security_id": c.security_id,
+            "symbol": c.symbol,
+            "order": c.score,  # M07's order key ((n - i) / n)
+            "model_score": model_scores.get(c.security_id),
+            "prediction_id": pids.get(c.security_id),
+        }
+        for c in day.approved
+    ]
+    held_back = [
+        {
+            "security_id": h.security_id,
+            "symbol": h.symbol,
+            "word": h.word,
+            "cause": h.cause,
+            "rule": h.rule,
+            "reason": h.reason,
+            "score": h.score,
+            "prediction_id": pids.get(h.security_id) if h.security_id is not None else None,
+        }
+        for h in day.held_back
+    ]
+    return (
+        day.banner,
+        day.mode_source or "",
+        _json(approved),
+        _json(held_back),
+        _json(dict(day.dropped or {})),
+    )
+
+
+def _store_brain_days(
+    db: Any, portfolio: Any, key: str, days: Sequence[Any], out: StoreResult, model: Any
+) -> None:
+    from sqlalchemy import select
+
+    stored = {r.session_date: r for r in db.scalars(select(model).where(model.portfolio_id == portfolio.id))}
+    seen = set()
+    for day in days:
+        session = date.fromisoformat(day.session)
+        seen.add(session)
+        new = brain_day_row(day)
+        row = stored.get(session)
+        if row is None:
+            banner, source_, approved, held_back, dropped = new
+            db.add(
+                model(
+                    portfolio_id=portfolio.id,
+                    session_date=session,
+                    banner=banner,
+                    mode_source=source_,
+                    approved=approved,
+                    held_back=held_back,
+                    dropped=dropped,
+                )
+            )
+            out.made("sim_brain_days")
+        else:
+            _same(
+                (row.banner, row.mode_source, row.approved, row.held_back, row.dropped),
+                new,
+                f"{key} {session} Brain day",
+            )
+            out.found("sim_brain_days")
+    left_out = set(stored) - seen
+    if left_out:
+        raise ReplayMismatchError(
+            f"{key}: the replay leaves out {len(left_out)} stored Brain days (first: {sorted(left_out)[0]}); "
+            "a replay must contain everything already stored"
+        )
 
 
 def _store_not_ranked(db: Any, run: Any, not_ranked: Mapping[int, str], out: StoreResult) -> None:
@@ -342,7 +727,13 @@ def _store_not_applied(
 
 
 def _store_records(
-    db: Any, portfolio: Any, ledger: PortfolioLedger, policy: str, out: StoreResult, models: tuple
+    db: Any,
+    portfolio: Any,
+    ledger: PortfolioLedger,
+    policy: str,
+    out: StoreResult,
+    models: tuple,
+    mode_source_of: Mapping[str, str] | None = None,
 ) -> None:
     from sqlalchemy import select
 
@@ -370,6 +761,7 @@ def _store_records(
     for record in ledger.records:
         day = date.fromisoformat(record.session)
         cash = _clean_cash(record.cash, f"{who} {record.session}")
+        mode_source = (mode_source_of or {}).get(record.session, "")
         new_day = (
             cash,
             float(record.equity),
@@ -377,6 +769,7 @@ def _store_records(
             record.market_mode,
             record.rule_version,
             record.research_only,
+            mode_source,
         )
         seen["days"].add(day)
         row = days.get(day)
@@ -391,12 +784,21 @@ def _store_records(
                     market_mode=record.market_mode,
                     rule_version=record.rule_version,
                     research_only=record.research_only,
+                    market_mode_source=mode_source,
                 )
             )
             out.made("sim_days")
         else:
             _same(
-                (row.cash, row.equity, row.halted, row.market_mode, row.rule_version, row.research_only),
+                (
+                    row.cash,
+                    row.equity,
+                    row.halted,
+                    row.market_mode,
+                    row.rule_version,
+                    row.research_only,
+                    row.market_mode_source,
+                ),
                 new_day,
                 f"{who} {day} day",
             )
@@ -413,6 +815,8 @@ def _store_records(
                 f.price,
                 f.charges,
                 f.cost,
+                f.prediction_id,
+                f.provenance,
             )
             seen["fills"].add((day, f.security_id))
             row = fills.get((day, f.security_id))
@@ -431,6 +835,8 @@ def _store_records(
                         price=f.price,
                         charges=f.charges,
                         cost=f.cost,
+                        prediction_id=f.prediction_id,
+                        provenance=f.provenance,
                     )
                 )
                 out.made("sim_fills")
@@ -445,6 +851,8 @@ def _store_records(
                     row.price,
                     row.charges,
                     row.cost,
+                    row.prediction_id,
+                    row.provenance,
                 )
                 _same(stored, new, f"{who} {day} fill of security {f.security_id}")
                 out.found("sim_fills")
@@ -460,6 +868,8 @@ def _store_records(
                 x.price,
                 x.proceeds,
                 x.stale,
+                x.prediction_id,
+                x.provenance,
             )
             seen["exits"].add((day, x.security_id, x.reason))
             row = exits.get((day, x.security_id, x.reason))
@@ -479,6 +889,8 @@ def _store_records(
                         price=x.price,
                         proceeds=x.proceeds,
                         stale=x.stale,
+                        prediction_id=x.prediction_id,
+                        provenance=x.provenance,
                     )
                 )
                 out.made("sim_exits")
@@ -493,12 +905,26 @@ def _store_records(
                     row.price,
                     row.proceeds,
                     row.stale,
+                    row.prediction_id,
+                    row.provenance,
                 )
                 _same(stored, new, f"{who} {day} {x.reason} exit of security {x.security_id}")
                 out.found("sim_exits")
 
         for seq, b in enumerate(record.blocks):
-            new = (b.security_id, b.symbol, b.record_id, b.rule_ref, policy, record.rule_version, b.reason)
+            cause = block_cause(b.reason)
+            new = (
+                b.security_id,
+                b.symbol,
+                b.record_id,
+                b.rule_ref,
+                policy,
+                record.rule_version,
+                b.reason,
+                b.prediction_id,
+                b.provenance,
+                cause,
+            )
             seen["blocks"].add((day, seq))
             row = blocks.get((day, seq))
             if row is None:
@@ -514,6 +940,9 @@ def _store_records(
                         policy=policy,
                         rule_version=record.rule_version,
                         reason=b.reason,
+                        prediction_id=b.prediction_id,
+                        provenance=b.provenance,
+                        cause=cause,
                     )
                 )
                 out.made("sim_blocks")
@@ -526,6 +955,10 @@ def _store_records(
                     row.policy,
                     row.rule_version,
                     row.reason,
+                    row.prediction_id,
+                    row.provenance,
+                    # a block stored before causes were recorded keeps '' (never rewritten); it matches any cause
+                    row.cause or cause,
                 )
                 _same(stored, new, f"{who} {day} blocked pick #{seq}")
                 out.found("sim_blocks")
@@ -630,6 +1063,8 @@ class TraceRow:
     qty: int
     price: float
     rule_ref: str | None = None  # momentum fills trace to the rule and version instead of a horizon record
+    prediction_id: int | None = None  # Brain-plan fills trace to the stored prediction instead
+    provenance: str | None = None
 
 
 def trace_fills(db: Any, run_key: str) -> list[TraceRow]:
@@ -671,6 +1106,8 @@ def trace_fills(db: Any, run_key: str) -> list[TraceRow]:
                 qty=fill.qty,
                 price=fill.price,
                 rule_ref=fill.rule_ref,
+                prediction_id=fill.prediction_id,
+                provenance=fill.provenance,
             )
         )
     return rows

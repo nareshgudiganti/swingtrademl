@@ -69,6 +69,7 @@ from swing_trade_ml.db.models.service_keys import ServiceKey
 from swing_trade_ml.db.models.session import BrokerSession, PlanSettings, SubscriptionPlan, User
 from swing_trade_ml.db.models.simulation import (
     SimBlock,
+    SimBrainDay,
     SimDay,
     SimExit,
     SimFill,
@@ -181,6 +182,7 @@ __all__ = [
     "ServiceKey",
     "Signal",
     "SimBlock",
+    "SimBrainDay",
     "SimDay",
     "SimExit",
     "SimFill",

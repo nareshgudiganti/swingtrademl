@@ -11,7 +11,8 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
 
 - **Production** (swingtrademl.com, DigitalOcean droplet) runs the last manual "Deploy to production" run
   from `main`. A merge or push does not deploy (PR #439). `main` is protected and takes pull requests
-  only. Each merge and each deploy needs the owner's approval. Git tag `v1` = `64fcb05` is a **frozen
+  only. Each deploy needs the owner's approval; merges follow **Merging** below (test, docs and process
+  PRs merge when green, everything else waits for the owner). Git tag `v1` = `64fcb05` is a **frozen
   rollback reference only** — prod does not run from that tag.
 - **Version 1 (v1)**: the swing-trading app stack (FastAPI + Postgres/TimescaleDB + Redis +
   APScheduler, React/Vite frontend). Still the core runtime; brain modules plug into it.
@@ -136,6 +137,27 @@ items for new code; never claim they exist.
   "Gated" in the title; for example #273, #274 and #342 wait for h05 run 1 to complete).
 - **Several sessions run at once.** Before starting a parent feature's work, check who is active on it (latest issue
   comments, the claim on the board, other sessions) and coordinate; do not edit another feature's owned files or status.
+
+## Merging (owner rule, 4 Dec 2026)
+
+A merge never deploys. Every production deploy still needs the owner's approval.
+
+**Merge without asking.** When a PR changes only the files below, the session turns on auto-merge
+(`gh pr merge <n> --squash --auto`) after its own review and local checks; GitHub merges when CI is green.
+- Documentation (`*.md`, `docs/`), except signed or frozen protocols and model documents.
+- Tests that are added or fixed (`backend/tests/`, frontend test and e2e folders).
+- Process helpers that never run in production (for example `scripts/gh-*.sh`).
+
+**Wait for the owner** for everything else, and always when the PR:
+- changes app code (`backend/src/`, `frontend/src/`): the Brain, trading decisions, sizing, stops, limits, orders,
+  data or anything a customer sees;
+- removes, skips or weakens a test that guards risk, money, trading safety, test-environment safety or data
+  correctness (deleting it, marking it xfail or skip, loosening an assertion);
+- changes CI or deploy workflows (`.github/`), `.claude/` settings or hooks, migrations, dependencies
+  (`constraints.txt`, `pyproject.toml`, `package.json`), `tests/trial_freeze.json`, or a signed or frozen document;
+- says "owner approval needed" in its title or description.
+
+When unsure, wait. A session merges only its own PRs or ones the owner names, never a PR another session has claimed.
 
 ## Which skill when
 

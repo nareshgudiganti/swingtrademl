@@ -52,7 +52,8 @@ def test_run_decisions_carry_the_reason_only_without_a_score(client, db_session)
     assert by["NSRAPI3"]["confidence"] == 0.4  # the score itself is untouched
 
 
-def test_stock_brief_says_not_checked_when_the_brain_has_no_decision(db_session):
+def test_stock_brief_says_not_checked_when_the_run_has_no_decision_for_it(db_session):
+    _seed(db_session, {"symbol": "NSRAPI1", "reasons": ["x"]})
     db_session.add(Instrument(instrument_token=7_200_000_009, tradingsymbol="NSRBRIEF"))
     db_session.flush()
     out = stock_brief(db_session, "NSRBRIEF", TODAY)
@@ -72,3 +73,12 @@ def test_stock_brief_reason_from_the_brains_decision(db_session):
 def test_stock_brief_has_no_reason_when_the_decision_has_a_score(db_session):
     _seed(db_session, {"symbol": "NSRAPI1", "confidence": 0.7, "score_source": "model", "reasons": ["ok"]})
     assert stock_brief(db_session, "NSRAPI1", TODAY)["no_score_reason"] is None
+
+
+def test_stock_brief_with_no_brain_run_does_not_say_last_run(db_session):
+    db_session.add(Instrument(instrument_token=7_200_000_010, tradingsymbol="NSRNORUN"))
+    db_session.flush()
+    got = stock_brief(db_session, "NSRNORUN", TODAY)["no_score_reason"]
+    assert got["code"] == "unknown"
+    assert got["text"] == "The brain has not run yet."
+    assert "last run" not in got["text"]

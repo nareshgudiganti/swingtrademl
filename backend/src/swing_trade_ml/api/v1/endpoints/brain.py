@@ -107,7 +107,7 @@ def _no_score_reasons(db, run: BrainRun | None, decisions) -> dict[str, dict]:
     if run is None:
         return {}
     items = [(d.symbol, d.reasons) for d in decisions if _lacks_score(d)]
-    return no_score_reason.for_decisions(db, items, run.as_of) if items else {}
+    return no_score_reason.for_decisions(db, items, run) if items else {}
 
 
 def _lacks_score(d: BrainDecision) -> bool:
@@ -122,7 +122,7 @@ def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | Non
     run = run or (db.get(BrainRun, d.run_id) if db is not None else None)
     if db is None or run is None:
         return no_score_reason.reason(no_score_reason.UNKNOWN)
-    return no_score_reason.for_decision(db, d.symbol, d.reasons, run.as_of)
+    return no_score_reason.for_decision(db, d.symbol, d.reasons, run)
 
 
 def _decision_out(

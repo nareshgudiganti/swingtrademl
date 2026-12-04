@@ -15,9 +15,9 @@ describe('noScoreText', () => {
     expect(noScoreText(undefined)).toBeNull()
     expect(noScoreText({ code: 'unknown', text: '   ' })).toBeNull()
   })
-  it('lists the seven codes the backend can send', () => {
+  it('lists the eight codes the backend can send', () => {
     expect([...NO_SCORE_CODES].sort()).toEqual(
-      ['missing_bar', 'missing_input', 'no_model_for_group', 'not_checked_by_brain', 'stale_bar', 'too_little_history', 'unknown'].sort(),
+      ['missing_bar', 'missing_input', 'no_active_model', 'not_checked_by_brain', 'not_replayed', 'stale_bar', 'too_little_history', 'unknown'].sort(),
     )
   })
 })

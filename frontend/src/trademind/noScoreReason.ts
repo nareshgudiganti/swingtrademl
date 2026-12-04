@@ -8,7 +8,8 @@ export const NO_SCORE_CODES = [
   'missing_input',
   'stale_bar',
   'missing_bar',
-  'no_model_for_group',
+  'no_active_model',
+  'not_replayed',
   'not_checked_by_brain',
   'unknown',
 ] as const
@@ -18,6 +19,8 @@ export type NoScoreCode = (typeof NO_SCORE_CODES)[number]
 export interface NoScoreReason {
   code: NoScoreCode | string
   text: string
+  /** A fact seen next to the missing score, not claimed as its cause. */
+  observed?: string
 }
 
 export function noScoreText(reason: NoScoreReason | null | undefined): string | null {

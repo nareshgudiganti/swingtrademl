@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.services import no_score_reason as nsr
 
@@ -43,7 +44,8 @@ def test_every_code_has_plain_text_and_unknown_is_the_fallback():
         "missing_input",
         "stale_bar",
         "missing_bar",
-        "no_model_for_group",
+        "no_active_model",
+        "not_replayed",
         "not_checked_by_brain",
         "unknown",
     }
@@ -62,20 +64,31 @@ def test_the_brains_own_stored_text_names_the_cause_exactly():
     assert nsr.from_stored_reasons(None) is None
 
 
-def test_bars_decide_history_then_freshness_then_model():
+def _run(db, rid="nsr-t-1", as_of=AS_OF, live=True) -> BrainRun:
+    run = BrainRun(id=rid, kind="nightly", as_of=as_of, book="paper", live=live, status="done")
+    db.add(run)
+    db.flush()
+    return run
+
+
+def test_bars_decide_history_and_a_stale_bar_is_only_observed():
     fresh = _ts(NEWEST)
-    assert nsr.code_from_bars(0, None, AS_OF, model_active=True) == "missing_bar"
-    assert nsr.code_from_bars(251, fresh, AS_OF, model_active=True) == "too_little_history"
-    stale = _ts(date(2026, 10, 9))
-    assert nsr.code_from_bars(300, stale, AS_OF, model_active=True) == "stale_bar"
-    assert nsr.code_from_bars(300, fresh, AS_OF, model_active=False) == "no_model_for_group"
-    # Enough fresh history and a model: nothing recorded explains it, so we do not guess.
-    assert nsr.code_from_bars(300, fresh, AS_OF, model_active=True) == "unknown"
-    assert nsr.code_from_bars(252, fresh, AS_OF, model_active=True) == "unknown"
+    code = lambda *a, **k: nsr.code_from_bars(*a, **k)["code"]  # noqa: E731
+    assert code(0, None, AS_OF, model_active=True) == "missing_bar"
+    assert code(219, fresh, AS_OF, model_active=True) == "too_little_history"
+    assert code(251, fresh, AS_OF, model_active=True) == "too_little_history"
+    assert code(300, fresh, AS_OF, model_active=False) == "no_active_model"
+    assert code(300, fresh, AS_OF, model_active=None) == "unknown"
+    assert code(252, fresh, AS_OF, model_active=True) == "unknown"
+    stale = nsr.code_from_bars(300, _ts(date(2026, 10, 9)), AS_OF, model_active=True)
+    assert stale["code"] == "unknown"  # an old bar does not prove why there is no score
+    assert "Out of date" in stale["observed"]
+    assert "observed" not in nsr.code_from_bars(300, fresh, AS_OF, model_active=True)
 
 
 def test_for_decisions_reads_the_stored_bars(db_session, monkeypatch):
     monkeypatch.setattr(nsr, "_model_is_active", lambda db: True)
+    run = _run(db_session)
     _stock(db_session, "NSRSHORT", 100)
     _stock(db_session, "NSRSTALE", 300, newest=date(2026, 10, 9))
     _stock(db_session, "NSRFULL", 300)
@@ -88,15 +101,16 @@ def test_for_decisions_reads_the_stored_bars(db_session, monkeypatch):
             ("NSRNOBARS", None),
             ("NSRTEXT", ["No price data for this stock yet."]),
         ],
-        AS_OF,
+        run,
     )
     assert {k: v["code"] for k, v in out.items()} == {
         "NSRSHORT": "too_little_history",
-        "NSRSTALE": "stale_bar",
+        "NSRSTALE": "unknown",
         "NSRFULL": "unknown",
         "NSRNOBARS": "missing_bar",
         "NSRTEXT": "missing_bar",
     }
+    assert "observed" in out["NSRSTALE"]
     assert out["NSRSHORT"]["text"] == nsr.REASON_TEXT["too_little_history"]
 
 
@@ -104,11 +118,27 @@ def test_bars_after_the_run_do_not_count(db_session, monkeypatch):
     """Point in time: a bar stored after the run's as_of cannot explain that run."""
     monkeypatch.setattr(nsr, "_model_is_active", lambda db: True)
     _stock(db_session, "NSRLATER", 300, newest=date(2026, 10, 30))
-    got = nsr.for_decision(db_session, "NSRLATER", None, datetime(2026, 1, 1, tzinfo=UTC))
-    assert got["code"] == "missing_bar"
+    run = _run(db_session, as_of=datetime(2026, 1, 1, tzinfo=UTC))
+    assert nsr.for_decision(db_session, "NSRLATER", None, run)["code"] == "missing_bar"
 
 
-def test_no_active_model_is_named(db_session, monkeypatch):
+def test_no_active_model_is_claimed_only_for_the_newest_live_run(db_session, monkeypatch):
     monkeypatch.setattr(nsr, "_model_is_active", lambda db: False)
     _stock(db_session, "NSRNOMODEL", 300)
-    assert nsr.for_decision(db_session, "NSRNOMODEL", None, AS_OF)["code"] == "no_model_for_group"
+    old = _run(db_session, "nsr-t-old", as_of=datetime(2026, 10, 10, 10, 20, tzinfo=UTC))
+    new = _run(db_session, "nsr-t-new")
+    assert nsr.for_decision(db_session, "NSRNOMODEL", None, new)["code"] == "no_active_model"
+    # The registry is read now; an older run cannot be explained by it.
+    assert nsr.for_decision(db_session, "NSRNOMODEL", None, old)["code"] == "unknown"
+
+
+def test_replays_get_the_replay_reason_and_never_bar_inference(db_session, monkeypatch):
+    monkeypatch.setattr(nsr, "_model_is_active", lambda db: False)
+    _stock(db_session, "NSRREPLAY", 100)
+    run = _run(db_session, live=False)
+    text = ["Model scores are not replayed for past dates."]
+    got = nsr.for_decision(db_session, "NSRREPLAY", text, run)
+    assert got == nsr.reason("not_replayed")
+    assert got["text"] == "Past-date replays do not include model scores."
+    # Without the replay text a replay is `unknown`, even with only 100 bars and no model.
+    assert nsr.for_decision(db_session, "NSRREPLAY", None, run)["code"] == "unknown"

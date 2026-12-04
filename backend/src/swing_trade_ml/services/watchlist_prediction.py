@@ -1,20 +1,23 @@
 """Watchlist prediction that skips stocks with a stale or missing newest daily bar (#353).
 
 A wrapper beside `ml/predict.py`, which stays untouched (the h05 lane pins its exact contents). The loop
-mirrors `predict_watchlist`, adding one check per stock before it is scored; `predict_instrument` and
-`_upsert_prediction` are reused as they are.
+mirrors `predict_watchlist`, adding one check per stock before it is scored; `predict_instrument` is
+reused as it is. The result is stored by `ml/prediction_store.py` (#616): a re-score of the same bar
+appends a revision and never overwrites a row that has an outcome, instead of
+`predict._upsert_prediction`'s silent overwrite.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Candle, Instrument
-from swing_trade_ml.ml import predict, real_question
+from swing_trade_ml.ml import predict, prediction_store, real_question
 from swing_trade_ml.ml.registry import get_active_model
 from swing_trade_ml.services import bar_gate
 
@@ -28,9 +31,11 @@ def predict_watchlist_fresh(
     persist: bool = True,
     skipped: list[str] | None = None,
     now: datetime | None = None,
+    recipe: dict[str, Any] | None = None,
 ) -> list[predict.PredictionResult]:
     """Like `predict_watchlist`, but a stock whose newest daily bar is stale or missing gets no new
-    prediction. Each skip is logged and appended to `skipped` (when given) as "SYMBOL: reason"."""
+    prediction. Each skip is logged and appended to `skipped` (when given) as "SYMBOL: reason".
+    `recipe` (optional, built by the caller) is stored untouched with each score; None = not recorded."""
     model = get_active_model(db, real_question.resolve_model_name(model_name))
     if model is None:
         log.warning("predict.no_active_model")
@@ -38,7 +43,9 @@ def predict_watchlist_fresh(
 
     instruments = list(
         db.execute(
-            select(Instrument).where(Instrument.is_watchlisted.is_(True), Instrument.is_active.is_(True))
+            select(Instrument)
+            .where(Instrument.is_watchlisted.is_(True), Instrument.is_active.is_(True))
+            .order_by(Instrument.id)  # fixed lock order: concurrent batches cannot deadlock on row locks
         )
         .scalars()
         .all()
@@ -72,7 +79,7 @@ def predict_watchlist_fresh(
             continue
         results.append(result)
         if persist:
-            predict._upsert_prediction(db, model, result)
+            prediction_store.store_prediction(db, model, result, recipe=recipe)
 
     if persist:
         db.commit()

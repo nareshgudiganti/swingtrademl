@@ -205,7 +205,7 @@ def _op(connection, fn):
 def test_the_migration_adds_the_columns_and_downgrade_removes_them(schema):
     connection, name = schema
     m = _migration()
-    assert m.down_revision == "growwfills01"
+    assert m.down_revision == "scorerecipe01"  # re-parented after #668 merged first
     _op(connection, m.upgrade)
     cols = {c["name"] for c in inspect(connection).get_columns("brain_decisions", schema=name)}
     assert cols >= EVIDENCE_COLUMNS

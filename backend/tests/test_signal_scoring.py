@@ -206,6 +206,25 @@ def test_track_record_endpoint_returns_scored_and_open_signals(client, db_sessio
     assert matching[0]["outcome"] == "TARGET_HIT"
     assert matching[0]["cap_tier"] == "large"
     assert "current_price" in matching[0]
+    assert matching[0]["model_score"] is None  # no features stored: the screen keeps `confidence`
+
+
+def test_track_record_sends_the_model_score_of_a_version_1_exit_separately(client, db_session):
+    """#325 M1b: an EXIT stores confidence = 1 - score; the model's own score is sent as `model_score`."""
+    inst = _instrument(db_session, "EXITSC")
+    strat = _strategy(db_session)
+    sig = _signal(
+        db_session, strat.id, inst.id, datetime(2026, 1, 1, tzinfo=UTC), price=100.0, stop_loss=90.0, take_profit=110.0
+    )
+    sig.signal_type = SignalType.EXIT
+    sig.confidence = 0.7
+    sig.features = {"probability": 0.3}
+    db_session.commit()
+
+    rows = client.get("/api/v1/signals/track-record", headers={"X-API-Key": "test-api-key"}).json()
+    row = next(r for r in rows if r["symbol"] == "EXITSC")
+    assert row["confidence"] == 0.7
+    assert row["model_score"] == 0.3
 
 
 # --- the horizon is counted in trading days, like the training labels and M09 -----------------

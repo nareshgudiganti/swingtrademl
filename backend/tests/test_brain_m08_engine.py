@@ -73,7 +73,7 @@ def test_below_the_buy_level_is_wait_with_the_score():
         reasons=("x",),
     )
     d = decide_idea(_idea(opinion=op), POLICY)
-    assert d.word is IdeaWord.WAIT and "45%" in d.reasons[0]
+    assert d.word is IdeaWord.WAIT and "Model score 45 is below the buy level 60" in d.reasons[0]
 
 
 def test_no_price_or_no_opinion_is_wait():
@@ -224,7 +224,7 @@ def test_every_rule_has_a_unique_id_and_a_plain_name():
 
 def test_without_similar_cases_the_evidence_says_the_score_is_not_a_probability():
     d = decide_idea(_idea(), POLICY)
-    assert "No similar-case record yet" in d.evidence_text and "70%" in d.evidence_text
+    assert "No similar-case record yet" in d.evidence_text and "70 out of 100" in d.evidence_text
 
 
 def test_with_similar_cases_the_evidence_and_expected_result_are_shown():

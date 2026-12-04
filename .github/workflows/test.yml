@@ -92,15 +92,14 @@ jobs:
           python -m alembic upgrade head
           python scripts/check_migrations.py
 
-      - name: Migration column drift (advisory)
-        # Column TYPES and server defaults only (names are checked above and block the build).
-        # `alembic check` reports pre-existing differences there. Advisory until that backlog is
-        # cleared and baselined, so that new type/default drift can fail the build too.
+      - name: Migration drift (no new differences)
+        # `alembic check` differences (types, server defaults, nullability, constraint/index names)
+        # compared with the known backlog in tests/alembic_baseline.json (#422-#425). A difference
+        # not in the baseline fails the build; fix it, never add it to the baseline (#419).
         working-directory: backend
-        continue-on-error: true
         env:
           DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_migrate_test
-        run: python -m alembic check 2>&1 | grep -v "^INFO" | cut -c1-300
+        run: python scripts/check_alembic_drift.py
 
       - name: Lint
         working-directory: backend

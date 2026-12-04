@@ -21,7 +21,7 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import public_verdict
+from swing_trade_ml.services import no_score_reason, public_verdict
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -102,6 +102,29 @@ def _honest_score(d: BrainDecision, evidence: score_evidence.Choice | None) -> d
     return None
 
 
+def _no_score_reasons(db, run: BrainRun | None, decisions) -> dict[str, dict]:
+    """Display-only (#618): why each score-less idea/holding has no score, for one run, in one batch."""
+    if run is None:
+        return {}
+    items = [(d.symbol, d.reasons) for d in decisions if _lacks_score(d)]
+    return no_score_reason.for_decisions(db, items, run) if items else {}
+
+
+def _lacks_score(d: BrainDecision) -> bool:
+    return d.kind in ("idea", "holding") and d.confidence is None
+
+
+def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | None) -> dict | None:
+    if not _lacks_score(d):
+        return None
+    if preset is not None and d.symbol in preset:
+        return preset[d.symbol]
+    run = run or (db.get(BrainRun, d.run_id) if db is not None else None)
+    if db is None or run is None:
+        return no_score_reason.reason(no_score_reason.UNKNOWN)
+    return no_score_reason.for_decision(db, d.symbol, d.reasons, run)
+
+
 def _decision_out(
     d: BrainDecision,
     evidence: score_evidence.Choice | None = None,
@@ -110,6 +133,7 @@ def _decision_out(
     rank: ModelRank | None = None,
     owner: bool = True,
     db=None,
+    no_score: dict[str, dict] | None = None,
 ) -> dict:
     banner_mode = run.banner_mode if run is not None else None
     banner_headline = run.banner_headline if run is not None else None
@@ -131,7 +155,12 @@ def _decision_out(
         "qty": d.qty,
         "horizon_days": d.horizon_days,
         "confidence": d.confidence,
+        # Display only (#325 M3): what `confidence` is. "model"/"combined" = a model score; empty = another
+        # opinion's conviction, which a screen must not show as a score. Stored, never derived.
+        "score_source": d.score_source,
         "honest_score": _honest_score(d, evidence),
+        # Display only (#618): why there is no score (code + plain text); None when the idea has one.
+        "no_score_reason": _no_score_for(d, run, db, no_score),
         "evidence_text": d.evidence_text,
         "downgraded_from": d.downgraded_from,
         "downgrade_reason": d.downgrade_reason,
@@ -203,6 +232,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         decisions = [d for d in decisions if d.kind != "holding"]
     evidence = _score_evidence(db, run, decisions)
     ranks = model_ranks(decisions)
+    no_score = _no_score_reasons(db, run, decisions)
     return {
         "quality": run.quality,
         "sectors": (run.context or {}).get("sectors", []),
@@ -224,7 +254,8 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
         "decisions": [
-            _decision_out(d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db) for d in decisions
+            _decision_out(d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score)
+            for d in decisions
         ],
     }
 
@@ -341,7 +372,8 @@ def overrule(decision_id: int, payload: OverruleCreate, db: DbSession) -> dict:
         raise HTTPException(404, str(exc)) from exc
     except service.OverruleRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
-    return _decision_out(d, _score_evidence(db, db.get(BrainRun, d.run_id)))
+    run = db.get(BrainRun, d.run_id)
+    return _decision_out(d, _score_evidence(db, run), no_score=_no_score_reasons(db, run, [d]))
 
 
 @router.get("/health")

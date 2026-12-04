@@ -9,6 +9,7 @@ decision, not the one after some cache expires or the process restarts.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -56,27 +57,76 @@ def _get_or_create(db: Session) -> SystemState:
     return state
 
 
-def halt(db: Session, reason: str, by: str) -> SystemState:
+def halt(db: Session, reason: str, by: str, *, audit_kw: dict[str, Any] | None = None) -> SystemState:
     """Stop all new entries. Exits keep running — a halt must never trap
-    capital in positions that are heading for their stops."""
+    capital in positions that are heading for their stops.
+
+    `audit_kw` (actor / actor_label / request for `services.audit.record`) asks for one audit row.
+    Halting is the safe direction, so the row is best effort: if it cannot be written the halt still
+    happens (#417)."""
     state = _get_or_create(db)
+    before = {"new_entries_enabled": state.new_entries_enabled, "halt_reason": state.halt_reason}
     state.new_entries_enabled = False
     state.halt_reason = reason
     state.halted_at = datetime.now(UTC)
     state.halted_by = by
+    if audit_kw is not None:
+        _audit_best_effort(
+            db,
+            "safety.halt",
+            before=before,
+            after={"new_entries_enabled": False, "reason": reason, "claimed_by": by},
+            audit_kw=audit_kw,
+        )
     db.commit()
     log.warning("system_state.entries_halted", reason=reason, by=by)
     return state
 
 
-def resume(db: Session, by: str) -> SystemState:
+def _audit_best_effort(
+    db: Session, action: str, *, before: dict, after: dict, audit_kw: dict[str, Any]
+) -> None:
+    from swing_trade_ml.services import audit
+
+    try:
+        with db.begin_nested():
+            audit.record(
+                db, action, target_type="system_state", target_id=1, before=before, after=after, **audit_kw
+            )
+    except Exception:  # a halt must never fail because its audit row could not be written
+        log.exception("system_state.audit_failed", action=action)
+
+
+def resume(
+    db: Session, by: str, *, reason: str | None = None, audit_kw: dict[str, Any] | None = None
+) -> SystemState:
     """Allow new entries again. The halt fields are cleared because the row
-    describes the current state, not history; who resumed is logged."""
+    describes the current state, not history; who resumed is logged.
+
+    With `audit_kw` the audit row is written in the same transaction: resuming is the
+    less cautious direction, so if the row cannot be written, entries stay halted (#417)."""
     state = _get_or_create(db)
+    before = {
+        "new_entries_enabled": state.new_entries_enabled,
+        "halt_reason": state.halt_reason,
+        "halted_by": state.halted_by,
+    }
     state.new_entries_enabled = True
     state.halt_reason = None
     state.halted_at = None
     state.halted_by = None
+    if audit_kw is not None:
+        from swing_trade_ml.services import audit
+
+        audit.record(
+            db,
+            "safety.resume",
+            target_type="system_state",
+            target_id=1,
+            before=before,
+            after={"new_entries_enabled": True, "reason": reason or "(none given)", "claimed_by": by},
+            **audit_kw,
+        )
     db.commit()
     log.warning("system_state.entries_resumed", by=by)
     return state

@@ -53,6 +53,14 @@ describe('Horizon picks', () => {
     expect(pctText(null)).toBe('—')
   })
 
+  it('shows the score as a 0-100 number, never as 0.845 (#325 M6)', () => {
+    const out = html([pick({ score: 0.845 })])
+    expect(out).toContain('84 out of 100')
+    expect(out).not.toContain('0.845')
+    expect(out).not.toMatch(/%\s*chance/)
+    expect(html([pick({ score: null as unknown as number })])).not.toContain('out of 100')
+  })
+
   it('says plainly when there are no picks', () => {
     expect(html([])).toContain('No picks recorded yet')
   })

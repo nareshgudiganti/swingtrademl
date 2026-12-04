@@ -78,8 +78,17 @@
     },
     {
       "date": "2026-12-04",
-      "commit": "86930f97",
-      "why": "Owner confirmed 2026-12-03 the trial is over and approved building #316 part A",
+      "commit": "7ccd523d",
+      "why": "Owner confirmed 2026-12-03 the trial is over and approved building #341",
+      "files": [
+        "brain/fallbacks.py",
+        "brain/modules/m08_decide/engine.py"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "commit": "45a4f238",
+      "why": "Owner confirmed 2026-12-03 the trial is over and approved building #316 part A (re-recorded on main after #598)",
       "files": [
         "brain/modules/m01_quality/module.py",
         "brain/modules/m01_quality/quality.py"
@@ -90,7 +99,7 @@
     "brain/constitution.py": "330dadf520840415",
     "brain/context.py": "fb09a057dabd9a9b",
     "brain/contracts.py": "2f93e1b4c59c729b",
-    "brain/fallbacks.py": "c741046948680b93",
+    "brain/fallbacks.py": "ecdb7eb1f8b93344",
     "brain/market_mode.py": "1de6a7cab03cca77",
     "brain/module.py": "cef01e1220ce9f5a",
     "brain/modules/__init__.py": "e96df03782a22a49",
@@ -124,7 +133,7 @@
     "brain/modules/m07_risk/allocator.py": "a657ba29fb180921",
     "brain/modules/m07_risk/module.py": "ed97f4a7b46d61bc",
     "brain/modules/m08_decide/__init__.py": "e3b0c44298fc1c14",
-    "brain/modules/m08_decide/engine.py": "40af7f44c3f9ff5f",
+    "brain/modules/m08_decide/engine.py": "c4d889cf8b524a75",
     "brain/modules/m08_decide/module.py": "d280eb7ccde7ec86",
     "brain/modules/m08_decide/money.py": "ca1e239409416170",
     "brain/modules/m08_decide/policy.py": "ebdee7f514949a06",

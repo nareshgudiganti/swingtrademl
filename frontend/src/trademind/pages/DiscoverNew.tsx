@@ -29,7 +29,7 @@ import {
   screenProblems,
   type SavedScreen,
 } from '../savedScreens'
-import { scoreRank } from '../scoreText'
+import { decisionScore, scoreRank } from '../scoreText'
 import { StockRail, type RailCard } from '../StockRail'
 import { BrainGate, Icon } from '../ui'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
@@ -108,7 +108,7 @@ function DiscoverBody() {
   const plain = blocked ? [] : filterIdeas(ideas, { filter, sector: sector || null, query, sectorOf })
   const filtered = active && !blocked ? applyExtras(plain, active.spec, { tierOf: (sym) => caps.get(sym), watch: watchSet }) : plain
   const { sorted: rows, sorter } = useIdeaSort(filtered)
-  const dayScores = ideas.map((d) => d.confidence)
+  const dayScores = ideas.map((d) => decisionScore(d))
   const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE)
 
   return (
@@ -202,7 +202,7 @@ function DiscoverBody() {
               .filter((d) => shownWord(d) === r.word)
               .map((d) => ({
                 d,
-                rank: scoreRank(d.confidence, dayScores)?.rank ?? null,
+                rank: scoreRank(decisionScore(d), dayScores)?.rank ?? null,
                 tier: caps.get(d.symbol.toUpperCase()),
                 sector: sectorOf?.[d.symbol.toUpperCase()] ?? null,
               }))
@@ -238,7 +238,7 @@ function DiscoverBody() {
           <IdeasTable
             rows={rows}
             sorter={sorter}
-            rankOf={(d) => scoreRank(d.confidence, dayScores)?.rank ?? null}
+            rankOf={(d) => scoreRank(decisionScore(d), dayScores)?.rank ?? null}
             tierOf={(d) => caps.get(d.symbol.toUpperCase())}
             sectorOf={sectorOf}
             withPlan

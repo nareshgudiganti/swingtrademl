@@ -20,6 +20,14 @@ from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import BrainContext
 from swing_trade_ml.brain.market_mode import effective_mode
 from swing_trade_ml.brain.module import Step
+from swing_trade_ml.brain.score_evidence import scoring_model
+from swing_trade_ml.brain.score_wording import (
+    RANK_NOTE,
+    below_buy_level,
+    good_score_refused,
+    plan_score_note,
+    pts,
+)
 from swing_trade_ml.ml.market_context import classify_regime
 
 # The locked trade rule: +8% target, -4% stop.
@@ -114,6 +122,15 @@ def nothing(ctx: BrainContext) -> c.Contribution:
     return c.Contribution()
 
 
+def _score_horizon(ctx: BrainContext) -> int | None:
+    """The horizon (trading days) of the model whose scores this run hands out; None when unknown."""
+    try:
+        h = getattr(scoring_model(ctx.reader), "prediction_horizon_days", None)
+    except Exception:  # noqa: BLE001 - a label must never fail a run
+        return None
+    return h if isinstance(h, int) and h > 0 else None
+
+
 def reason(ctx: BrainContext) -> c.Contribution:
     """The active model's score only. Replays skip it unless they carry an as-of model:
     the live model scores the latest bars, which would be look-ahead for a past date."""
@@ -128,6 +145,7 @@ def reason(ctx: BrainContext) -> c.Contribution:
         if scored is None:
             continue
         p, threshold, model = scored
+        horizon = _score_horizon(ctx)
         opinions.append(
             c.Opinion(
                 source="model",
@@ -136,9 +154,11 @@ def reason(ctx: BrainContext) -> c.Contribution:
                 confidence=min(1.0, abs(2 * p - 1)),
                 probability=p,
                 threshold=threshold,
+                horizon_days=horizon if horizon is not None else 15,
                 reasons=(
-                    f"The active model ({model}) scores this stock {p:.0%}; "
-                    f"its buy level is {threshold:.0%}.",
+                    f"The active model ({model}) scores this stock {pts(p)} out of 100"
+                    f"{f' on its {horizon}-day ranking' if horizon is not None else ''}; "
+                    f"its buy level is {pts(threshold)}. This is {RANK_NOTE}.",
                 ),
             )
         )
@@ -195,7 +215,7 @@ def decide(ctx: BrainContext) -> c.Contribution:
                     word=c.IdeaWord.WAIT,
                     confidence=p,
                     confidence_source="model",
-                    reasons=(f"Model score {p:.0%} is below the buy level {threshold:.0%}.",),
+                    reasons=(below_buy_level(p, threshold),),
                 )
             )
             continue
@@ -208,11 +228,17 @@ def decide(ctx: BrainContext) -> c.Contribution:
                     word=c.IdeaWord.WATCH,
                     confidence=p,
                     confidence_source="model",
-                    reasons=(f"Good score ({p:.0%}), but the risk check said no: {verdict.reason}",),
+                    reasons=(good_score_refused(p, verdict.reason),),
                 )
             )
             continue
         close = snap.close
+        note = plan_score_note(opinion.horizon_days, ctx.request.horizon_days)
+        plan_days = (
+            f"sold within {ctx.request.horizon_days} trading days at the latest."
+            if note
+            else f"up to {ctx.request.horizon_days} trading days."
+        )
         decisions.append(
             c.Decision(
                 symbol=symbol,
@@ -228,7 +254,7 @@ def decide(ctx: BrainContext) -> c.Contribution:
                 horizon_days=ctx.request.horizon_days,
                 reasons=(
                     *opinion.reasons,
-                    f"Plan: target +8%, stop -4%, up to {ctx.request.horizon_days} trading days.",
+                    f"Plan: target +8%, stop -4%, {plan_days}{note}",
                 ),
             )
         )

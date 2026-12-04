@@ -29,6 +29,7 @@ from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml.backup import backup_model_artifacts
 from swing_trade_ml.notifications import alert_policy, notifier
 from swing_trade_ml.services import engine, held_read, ingestion, portfolio, scan_readiness
+from swing_trade_ml.services.groww import brain_review as groww_brain_review
 from swing_trade_ml.services.groww import client as groww_client
 from swing_trade_ml.services.groww import sync as groww_sync
 from swing_trade_ml.services.groww.apply import groww_held_symbols
@@ -511,6 +512,26 @@ def job_groww_sync() -> None:
     except Exception as exc:  # noqa: BLE001
         # Only the kind of failure goes out: the text of a Groww error can carry account details.
         _report_error("groww_sync", _kind_only(exc))
+
+
+def job_groww_brain_review() -> None:
+    """16:05 IST weekdays: the Brain's holdings check on the owner's Groww holdings (#388 phase 2).
+
+    Display only: stored apart from every Brain run table, never an order, alert or row change.
+    Skipped when Groww is not configured or the owner account is not found."""
+    if not groww_client.is_configured():
+        log.info("job.groww_brain_review.skipped", reason="not_configured")
+        return
+    try:
+        with session_scope() as db:
+            user_id = groww_sync.owner_user_id(db)
+            if user_id is None:
+                log.warning("job.groww_brain_review.skipped", reason="owner_not_found")
+                return
+            written = groww_brain_review.review_holdings(db, user_id)
+            log.info("job.groww_brain_review.done", rows=written)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("groww_brain_review", _kind_only(exc))
 
 
 def _blocked_entries(db, since: datetime) -> list[dict[str, Any]]:

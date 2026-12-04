@@ -12,6 +12,7 @@ import LiveIdeaCard from '../beginner/LiveIdeaCard'
 import { usePlan } from '../../lib/plan'
 import { candlePoints } from '../chartSessions'
 import { StrategySignals } from '../StrategySignals'
+import { decisionScore } from '../scoreText'
 
 type Filter = 'ALL' | IdeaWord
 
@@ -36,7 +37,7 @@ function OpportunitiesBody() {
   const ideas = ideasFrom(run)
   const count = (w: IdeaWord) => ideas.filter((i) => finalWord(i) === w).length
   // Every idea score in the run, so each card can say "Rank 2 of 9 today" instead of a bare number.
-  const dayScores = ideas.map((d) => d.confidence)
+  const dayScores = ideas.map((d) => decisionScore(d))
 
   const rows = ideas.filter(
     (i) =>

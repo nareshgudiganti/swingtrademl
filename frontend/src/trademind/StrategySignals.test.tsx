@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Strategy, StrategySignal } from '../api/types'
 import { BANNED_CLAIMS } from './beginner/cardText'
-import { StrategySignals, signalOutcome } from './StrategySignals'
+import { StrategySignals, signalOutcome, signalScore } from './StrategySignals'
 
 const strategy = (id: number, name: string, type = 'ml_swing', active = true) =>
   ({ id, name, strategy_type: type, is_active: active, symbols: [], params: {} }) as unknown as Strategy
@@ -20,7 +20,7 @@ const signal = (id: number, symbol: string, over: Partial<StrategySignal> = {}):
     generated_at: '2026-10-22T10:00:00Z', ...over,
   }) as StrategySignal
 
-function render(open = false): string {
+function render(open = false, extra: StrategySignal[] = []): string {
   const c = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   c.setQueryData(['strategies'], [
     strategy(7, 'TradeMind brain', 'brain'),
@@ -30,6 +30,7 @@ function render(open = false): string {
   c.setQueryData(['strategySignals', 1, 'discover'], [
     signal(1, 'INFY'),
     signal(2, 'TCS', { signal_type: 'HOLD', confidence: 0.41, rejection_reason: 'Already holding this stock' }),
+    ...extra,
   ])
   return renderToString(
     <QueryClientProvider client={c}>
@@ -84,5 +85,27 @@ describe('Version 1 strategy signals in Discover', () => {
       'Not acted on: Model scored 41 below the bar',
     )
     expect(signalOutcome(signal(1, 'A', { advisory_only: true }))).toBe('Advice only')
+  })
+
+  // #325: on an EXIT the server stores `confidence` = 1 - score (conviction in getting out). The model score on the
+  // stock is `features.probability`; the list must show that, not 70 for a stock the model scores 30.
+  it('shows the own model score of the stock on an exit signal, not the inverted exit confidence', () => {
+    const exit = signal(3, 'WIPRO', { signal_type: 'EXIT', confidence: 0.7, features: { probability: 0.3 } })
+    expect(signalScore(exit)).toBe(0.3)
+    const html = render(true, [exit])
+    const row = html.split('data-signal="WIPRO"')[1]!.split('</tr>')[0]!
+    expect(text(row)).toContain('Model score 30')
+    expect(text(row)).not.toContain('Model score 70')
+  })
+
+  it('uses the confidence as it is when the signal carries no model score (brain signals, older rows)', () => {
+    expect(signalScore(signal(4, 'X', { confidence: 0.55, features: null }))).toBe(0.55)
+    expect(signalScore(signal(4, 'X', { signal_type: 'EXIT', confidence: 0.55, features: { atr_14: 3 } }))).toBe(0.55)
+    expect(signalScore(signal(4, 'X', { confidence: null, features: null }))).toBeNull()
+  })
+
+  it('a buy signal reconciles: the stored confidence and the model score give the same number', () => {
+    const buy = signal(5, 'Y', { confidence: 0.912, features: { probability: 0.9123 } })
+    expect(Math.round(signalScore(buy)! * 100)).toBe(Math.round(buy.confidence! * 100))
   })
 })

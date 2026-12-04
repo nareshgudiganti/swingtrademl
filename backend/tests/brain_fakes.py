@@ -7,6 +7,7 @@ fallbacks and constitution be tested without a database.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -15,6 +16,20 @@ from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.module import BrainModule, Manifest, Mode, ModuleRegistry, Step
 
 AS_OF = datetime(2026, 9, 29, 10, 20, tzinfo=UTC)
+
+# The registered model a live reader has loaded once it hands out scores (brain/reader.py model_probability).
+# The constitution (C13, #261 AC-23) holds a model-scored TRADE at WATCH when no model version can be named.
+FAKE_MODEL = SimpleNamespace(
+    id=1,
+    name="swing_classifier",
+    version="v1",
+    metrics={},
+    feature_names=["rsi_14"],
+    label_kind="endpoint",
+    prediction_horizon_days=5,
+    target_return_pct=0.02,
+    stop_return_pct=None,
+)
 
 
 def rising_closes(n: int = 260, start: float = 100.0) -> pd.Series:
@@ -34,8 +49,12 @@ class FakeReader:
         index_closes: pd.Series | None = None,
         halted: bool = False,
         holdings: tuple[c.Holding, ...] = (),
+        model=FAKE_MODEL,
     ) -> None:
         self.as_of = AS_OF
+        # What score_evidence.scoring_model reads from a live reader; model=None = the model file failed.
+        self._model = model
+        self._model_loaded = True
         self._symbols = tuple(symbols)
         self._closes = closes if closes is not None else dict.fromkeys(symbols, 100.0)
         self._probabilities = probabilities or {}
@@ -166,6 +185,30 @@ def normal_market_judge() -> type[BrainModule]:
         )
 
     return make_module("M10", Step.STATE, writes=("MarketState@1",), run=run)
+
+
+def name_the_scoring_model(monkeypatch, model=FAKE_MODEL) -> None:
+    """For tests whose fake module hands out source="model" scores on a real DatedReader that never loaded
+    a model: in a real run only the reason fallback writes such scores, and it loads the active model first.
+    Names a model so C13 (#261 AC-23, unknown model version → WATCH) does not hide what the test checks."""
+    from swing_trade_ml.brain import score_evidence
+
+    identity = score_evidence.model_identity(model)
+    monkeypatch.setattr(score_evidence, "scoring_model_record", lambda reader: identity)
+
+
+def threshold_decision_rules() -> type[BrainModule]:
+    """A stand-in for M08 that decides with the decide fallback's threshold map but is recorded as M08
+    answering. Tests about other parts (data, sizing, news, the risk gate) install it so the constitution's
+    C13 (#261 AC-23: no TRADE when the decision rules did not answer) does not hide what they check."""
+    from swing_trade_ml.brain import fallbacks
+
+    def run(view):
+        return c.Contribution(decisions=fallbacks.decide(view._ctx).decisions)
+
+    return make_module(
+        "M08", Step.DECIDE, reads=("Opinion@1", "RiskVerdict@1"), writes=("Decision@1",), run=run
+    )
 
 
 def registry(*module_classes) -> ModuleRegistry:

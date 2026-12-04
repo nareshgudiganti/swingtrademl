@@ -32,7 +32,15 @@ REQUIRED = {
 
 
 def _trace(**status_by_module: str) -> list[c.TraceEvent]:
-    used = {"M01": "used", "M10": "used", "M05": "shadow", "M06": "shadow", "M12": "shadow", "M13": "used"}
+    used = {
+        "M01": "used",
+        "M10": "used",
+        "M08": "used",
+        "M05": "shadow",
+        "M06": "shadow",
+        "M12": "shadow",
+        "M13": "used",
+    }
     used.update(status_by_module)
     return [c.TraceEvent(step="", module_id=m, status=s) for m, s in used.items()]
 

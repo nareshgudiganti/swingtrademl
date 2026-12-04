@@ -62,6 +62,9 @@ _CONSTITUTION_CODES = {
     constitution.DATA_NOT_CHECKED: "DATA_NOT_CHECKED",
     constitution.NOT_APPROVED: "NOT_APPROVED",
     constitution.BAD_PLAN: "BAD_PLAN",
+    constitution.MARKET_JUDGE_MISSING: "MARKET_NOT_JUDGED",
+    constitution.DECISION_RULES_MISSING: "DECISION_RULES_NOT_RUN",
+    constitution.MODEL_UNKNOWN: "MODEL_UNKNOWN",
 }
 # Constitution stop reasons that carry a detail after their opening words (constitution.py).
 _CONSTITUTION_PREFIXES = (
@@ -202,7 +205,8 @@ def _data_checks(ctx: BrainContext, symbol: str, mode: str) -> list[dict]:
 
 def _market_check(ctx: BrainContext, mode: str) -> dict:
     banner = ctx.banner
-    if banner is not None and banner.mode == MarketMode.NO_NEW_TRADES:
+    judged = constitution.market_judge_answered(ctx)  # C2 holds new trades when it did not (A4)
+    if judged and banner is not None and banner.mode == MarketMode.NO_NEW_TRADES:
         overall = ctx.quality.get("*")
         halted_by_rules = (
             not ctx.risk_gate_ran
@@ -219,7 +223,7 @@ def _market_check(ctx: BrainContext, mode: str) -> dict:
             reason=banner.headline,
             value=banner.mode.value,
         )
-    if banner is None or mode != "on":
+    if banner is None or mode != "on" or not judged:
         return _record(
             "market_state",
             required=True,
@@ -584,23 +588,43 @@ def decision_checks(
         records.append(_risk_check(ctx, symbol, modes.get("M07", "off")))
     # An idea below TRADE was held back; a holding word (EXIT, REDUCE, MONITOR) is the answer, not a block.
     held_back = decision.kind != "holding" and decision.word is not IdeaWord.TRADE
-    records.append(
-        _record(
-            "decision_rules",
-            required=True,
-            state=BLOCK if held_back else PASS,
-            module="M08",
-            mode=modes.get("M08", "on"),
-            reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol), ctx.situations, ctx.banner),
-            reason=decision.reasons[0] if decision.reasons else "",
-            value=decision.word.value,
+    rules_ran = constitution.decision_rules_answered(ctx)
+    if decision.kind != "holding" and not rules_ran:
+        # The decide fallback answered: the M08 rules never looked at this idea (A4, constitution C13).
+        records.append(
+            _record(
+                "decision_rules",
+                required=True,
+                state=UNAVAILABLE,
+                module="M08",
+                mode=modes.get("M08", "fallback"),
+                reason_code="DECISION_RULES_NOT_RUN",
+                reason=constitution.DECISION_RULES_MISSING,
+                value=decision.word.value,
+            )
         )
-    )
+    else:
+        records.append(_decision_rules_record(ctx, decision, symbol, modes, held_back))
     if decision.kind != "holding":
         records.extend(
             _optional_checks(ctx, decision, symbol, modes, policy, sector_gate_top_n, playbook_gate)
         )
     return [_finish(r, ctx, symbol, policy) for r in records]
+
+
+def _decision_rules_record(
+    ctx: BrainContext, decision: c.Decision, symbol: str, modes: dict[str, str], held_back: bool
+) -> dict:
+    return _record(
+        "decision_rules",
+        required=True,
+        state=BLOCK if held_back else PASS,
+        module="M08",
+        mode=modes.get("M08", "on"),
+        reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol), ctx.situations, ctx.banner),
+        reason=decision.reasons[0] if decision.reasons else "",
+        value=decision.word.value,
+    )
 
 
 def _finish(record: dict, ctx: BrainContext, symbol: str, policy: DecidePolicy) -> dict:

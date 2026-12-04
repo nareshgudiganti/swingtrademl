@@ -5,7 +5,7 @@ The trigger refuses any change to an evidence column once it holds a value, so a
 cannot be rewritten later. Outcome and overrule columns, which are written after the decision, stay editable.
 
 Revision ID: braindecevid01
-Revises: growwfills01
+Revises: scorerecipe01
 Create Date: 2026-12-04 15:00:00.000000+00:00
 """
 
@@ -18,7 +18,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "braindecevid01"
-down_revision: str | None = "growwfills01"
+down_revision: str | None = "scorerecipe01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

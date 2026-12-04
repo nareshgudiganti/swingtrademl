@@ -684,6 +684,34 @@ export interface Instrument {
   is_active: boolean
 }
 
+/** What is true about a favourite right now (server: services/favourite_state.py). The page shows `text` as given. */
+export type FavouriteStateName =
+  | 'not_a_share'
+  | 'waiting_for_data'
+  | 'insufficient_history'
+  | 'stale_data'
+  | 'unsupported_model'
+  | 'could_not_score'
+  | 'waiting_for_scan'
+  | 'analyzed'
+
+export interface FavouriteState {
+  state: FavouriteStateName
+  /** Plain-English sentence, ready to show. */
+  text: string
+  /** Session date of the score (YYYY-MM-DD); only when analyzed. */
+  as_of: string | null
+  /** The model's own number from 0 to 1; only when analyzed. Not a trade signal. */
+  score: number | null
+  model: string | null
+  horizon_days: number | null
+  bars: number
+  bars_needed: number
+  last_bar: string | null
+  /** True until the stock has a settled identity: shown as a small note, never blocks the state. */
+  identity_pending: boolean
+}
+
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
@@ -694,6 +722,8 @@ export interface MyWatchlistItem {
   note: string | null
   buy_price?: number | null
   quantity?: number | null
+  /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
+  favourite?: FavouriteState | null
 }
 
 export interface MyWatchlist {
@@ -736,7 +766,10 @@ export interface WatchTrackerItem {
   score_first: number | null
   scores: { date: string; score: number }[]
   closes: { date: string; close: number }[]
-  state: TrackerState  /** Where the quantity and price come from. Older servers omit these four fields. */
+  state: TrackerState
+  /** Same block as on the list (GET /me/watchlist). Older servers omit it. */
+  favourite?: FavouriteState | null
+  /** Where the quantity and price come from. Older servers omit these four fields. */
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null

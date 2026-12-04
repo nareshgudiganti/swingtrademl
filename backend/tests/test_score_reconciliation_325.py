@@ -127,7 +127,11 @@ def test_python_wording_rounds_ties_to_even_and_the_browser_rounds_them_up():
     """Confirmed (reproduction in the vitest file `scoreText.test.ts`): 46 of the 10,001 four-decimal values
     (0.46%) sit on an exact tie. Python's `f"{p:.0%}"`, `f"{p*100:.0f}"` and `round(p*100)` all agree with each
     other (half-even); `Math.round(p*100)` in the browser rounds up, so the Brain's stored line says 84% where the
-    stock trail draws 85."""
+    stock trail drew 85.
+
+    Fixed on the browser side (#325 P2): `scorePoints` in `frontend/src/trademind/scoreText.ts` now rounds the same
+    double half to even, so the screen shows 84 too (pinned by the vitest table generated from Python). The census
+    below is kept: it counts how many scores a half-up browser WOULD have shown differently."""
     ties = []
     for x in range(10_001):
         p = round(x / 10_000, 4)

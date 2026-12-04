@@ -222,8 +222,8 @@ export function ScoreChart({ trail, source = 'daily' }: { trail: TrailPoint[]; s
         <>
           <div className="sp-chart">
             {days.map((t, i) => (
-              <i key={t.date} style={{ height: `${Math.max(3, Math.round(t.score * 100))}%` }} title={`${t.date}: ${Math.round(t.score * 100)}`}>
-                {i === days.length - 1 && <em>{Math.round(t.score * 100)}</em>}
+              <i key={t.date} style={{ height: `${Math.max(3, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`}>
+                {i === days.length - 1 && <em>{scorePoints(t.score)}</em>}
               </i>
             ))}
           </div>

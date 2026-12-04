@@ -304,6 +304,10 @@ def start_scheduler() -> None:
     # set HORIZON_NIGHTLY_ENABLED. It reads predictions and writes horizon_records only; it never trades.
     add_horizon_nightly_job(scheduler)
 
+    # Scan record and per-horizon ranks for the final evening pass (disabled by default): the job exists only
+    # when the owner has set SCAN_RANK_WRITER_ENABLED. It reads horizon_records; writes scan_runs, horizon_ranks.
+    add_scan_rank_job(scheduler)
+
     # Leave out the jobs of any module that is switched off (core/modules.py). Every module is on by default,
     # so this removes nothing unless a module was switched off in this process. The horizon nightly job is not
     # named by any module (it is off by default), so the registry leaves it alone.
@@ -373,6 +377,19 @@ def add_lane_job(target: BackgroundScheduler) -> bool:
         return added
     except Exception as exc:  # noqa: BLE001
         log.error("lane_shadow.job_registration_failed", error_kind=type(exc).__name__)
+        return False
+
+
+def add_scan_rank_job(target: BackgroundScheduler) -> bool:
+    """Register the scan record and ranks job only if SCAN_RANK_WRITER_ENABLED is true. Never raises."""
+    try:
+        from swing_trade_ml.services import scan_rank_writer
+
+        added = scan_rank_writer.register(target)
+        log.info("scan_rank.job", registered=added)
+        return added
+    except Exception as exc:  # noqa: BLE001
+        log.error("scan_rank.job_registration_failed", error_kind=type(exc).__name__)
         return False
 
 

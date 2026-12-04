@@ -18,9 +18,9 @@ from `brain/portfolio_sim.entry_budget` (1% risk at the stop). Read-only reuse: 
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 
-from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
 from swing_trade_ml.core import research_config
 
 SETTLED_DRAWDOWN_HALT = 0.15
@@ -52,6 +52,24 @@ OPTIONAL_INPUTS: dict[str, str] = {
 }
 
 _CONFIG = research_config.active()
+
+
+def _load_default_policy():
+    """The Brain's `DEFAULT_POLICY`, read from its file without importing the `brain` package: importing
+    `swing_trade_ml.brain.*` loads the database layer, and this package must import none (an identity test pins it).
+    The policy file is plain dataclasses with no imports of its own, and is only read, never edited."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "brain" / "modules" / "m08_decide" / "policy.py"
+    spec = importlib.util.spec_from_file_location("_brain_m08_policy_readonly", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses looks its own module up in sys.modules
+    spec.loader.exec_module(module)
+    return module.DEFAULT_POLICY
+
+
+DEFAULT_POLICY = _load_default_policy()
 
 
 def version_name(horizon: int) -> str:

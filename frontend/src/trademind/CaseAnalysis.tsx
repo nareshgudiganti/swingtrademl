@@ -10,6 +10,7 @@ import { decisionScore, rankText, scorePoints, scoreRank, SCORE_HINT } from './s
 import { scoreVsPlan } from './scoreVsPlan'
 import { buyLevel, wordSay } from './stockParts'
 import { MARKET_PLAIN } from './vocab'
+import { noScoreText } from './noScoreReason'
 import { inr } from './ui'
 import { halfOutPrice, planDays, stopText, targetText } from './tradingRules'
 
@@ -107,7 +108,10 @@ export function CaseAnalysis({
         <div className="sp-card sp-card-flat sp-stack" data-testid="case-score">
           <h3 className="sp-h3">Where the score stands</h3>
           {f.score == null ? (
-            <p className="sp-small">No score was stored for this stock.</p>
+            <p className="sp-small">
+              No score was stored for this stock.
+              {noScoreText(d.no_score_reason) && <span data-testid="no-score-reason"> {noScoreText(d.no_score_reason)}</span>}
+            </p>
           ) : (
             <>
               <div className="sp-track" role="img" aria-label={`Score ${f.score} out of 100${f.level != null ? `, buy level ${f.level}` : ''}`}>

@@ -36,6 +36,16 @@ describe('the AI’s case', () => {
     expect(html).toContain('Not enough similar past cases')
   })
 
+  it('says why there is no score when the backend recorded a reason (#618)', () => {
+    const d = dec({ confidence: null, no_score_reason: { code: 'stale_bar', text: 'The latest daily prices are out of date.' } })
+    const html = renderToString(<CaseAnalysis decision={d} run={run([d])} />)
+    expect(html).toContain('No score was stored for this stock.')
+    expect(html).toContain('data-testid="no-score-reason"')
+    expect(html).toContain('The latest daily prices are out of date.')
+    const bare = renderToString(<CaseAnalysis decision={dec({ confidence: null })} run={run([d])} />)
+    expect(bare).not.toContain('no-score-reason')
+  })
+
   it('a WATCH says what would have to change, in the same four-card layout', () => {
     const d = dec({ word: 'WATCH', what_would_change: [{ key: 'k', text: 'More room would need to open up.' }] })
     const html = renderToString(<CaseAnalysis decision={d} run={run([d], 'DEFENSIVE')} />)

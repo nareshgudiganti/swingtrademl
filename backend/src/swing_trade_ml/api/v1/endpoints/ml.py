@@ -24,7 +24,6 @@ from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml import calibration as calibration_service
 from swing_trade_ml.ml import predict as predict_service
-from swing_trade_ml.services import watchlist_prediction
 from swing_trade_ml.ml import promotion
 from swing_trade_ml.ml import train as train_service
 from swing_trade_ml.ml.backup import registered_artifacts
@@ -38,6 +37,7 @@ from swing_trade_ml.schemas import (
     PredictionRunOut,
     TrainRequest,
 )
+from swing_trade_ml.services import watchlist_prediction
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 log = get_logger(__name__)
@@ -350,6 +350,35 @@ def stock_score_trail(
         "score_band": trail[-1]["band"] if trail else None,
         "last_score": trail[-1]["score"] if trail else None,
         "exit_confidence": exit_confidence_for(None),
+    }
+
+
+@router.get("/score-recipes/{symbol}", response_model=dict, dependencies=[Depends(require_owner)])
+def stock_score_recipes(db: DbSession, symbol: str, limit: int = Query(30, ge=1, le=120)) -> dict:
+    """Owner only (#616 row 8): how each recorded score of one stock was made, newest last, in plain English.
+
+    Rows written before recipes existed read "recipe not recorded". Read-only; nothing is scored here.
+    """
+    from swing_trade_ml.services.identity import ledger, resolve
+    from swing_trade_ml.services.recipe_text import recipe_text
+
+    security_id = resolve(db, symbol=symbol.upper())
+    if security_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown stock {symbol.upper()}")
+    rows = [r for r in ledger.history(db, security_id, view="latest") if r.status == "scored"][-limit:]
+    return {
+        "symbol": symbol.upper(),
+        "rows": [
+            {
+                "date": r.session_date.isoformat(),
+                "score": r.score,
+                "source": r.source,
+                "model": f"{r.model_name} {r.model_version}".strip() or None,
+                "recipe_id": r.recipe_id,
+                "recipe_text": recipe_text(r.recipe),
+            }
+            for r in rows
+        ],
     }
 
 

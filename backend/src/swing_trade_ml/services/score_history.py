@@ -303,6 +303,9 @@ def append_to_ledger(
                     log.warning("score_history.ledger_identity_conflict", error=str(exc))
                     continue  # left for review; the rest of the scan is recorded
                 scored_securities.add(security_id)
+                # Record only: the number above is untouched. The scan and the tracker both score through the
+                # classic strategy (Path A), so both carry its recipe (#616 row 6).
+                recipe = ledger.path_a_recipe(model, name, version)
                 result = ledger.append_score(
                     db,
                     security_id=security_id,
@@ -314,6 +317,7 @@ def append_to_ledger(
                     model_version=version,
                     model_id=None if model is None else model.id,
                     scan_key=f"{_key_prefix(source)}:{sessions[instrument_id].isoformat()}",
+                    recipe=recipe,
                 )
                 written += 1 if result.created else 0
                 if scan_session is not None and sessions[instrument_id] < scan_session:

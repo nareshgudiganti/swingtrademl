@@ -2322,3 +2322,16 @@ export interface IdeaReportQuery {
   /** Only stocks we hold or have sold (the server's default). False = every idea. */
   mine_only?: boolean
 }
+
+/** How each recorded score of one stock was made (GET /ml/score-recipes/{symbol}, owner only; #616 row 8). */
+export interface StockScoreRecipes {
+  symbol: string
+  rows: {
+    date: string
+    score: number
+    source: string
+    model: string | null
+    recipe_id: string | null
+    recipe_text: string
+  }[]
+}

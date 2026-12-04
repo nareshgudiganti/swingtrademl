@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -29,8 +29,55 @@ from swing_trade_ml.db.models.identity import (
     ScoreLedger,
 )
 
+# Only these two names, only to RECORD how a score was made, never to score (tests/test_scoring_parity_616.py).
+from swing_trade_ml.ml.scoring import LEGACY_PATH_B_GATE, OBV_SERVED, InputRecipe, feature_code_sha
+
 _SAME = 1e-12
 _ATTEMPTS = 4
+
+# --- recipes recorded by the writers (#616 row 6) -----------------------------------------------------------
+# These only DESCRIBE how the live scorers work today; nothing here scores anything. The numbers are the ones in
+# force in the scorers (pinned, so not edited here): Path A loads `min_bars_required() + 50` = 310 bars with a
+# gate of 260 (strategies/ml_swing.py, services/engine.py); Path C goes through ml/predict.py: 400 bars, gate 220.
+# How many bars were really used is not known at this point, so the window reads "<requested>/unrecorded".
+# Both are stamped at write time, so they use today's feature-code hash; a late import of an old run is refused
+# (see `append_from_brain_run`) rather than stamped with code it was not made with.
+_PATH_A_BARS = 310
+_PATH_A_GATE = 260
+_PATH_C_BARS = 400
+_BRAIN_STAMP_MAX_AGE = timedelta(days=2)
+
+
+def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dict[str, Any]:
+    """The recipe record for a score made by the v1 scan (or the tracker, which scores through the same strategy)."""
+    sha = ((getattr(model, "metrics", None) or {}).get("artifact_sha256")) if model is not None else None
+    return InputRecipe(
+        scorer="ml_swing.evaluate",
+        caller="A",
+        obv_basis=OBV_SERVED,
+        bar_window=f"{_PATH_A_BARS}/unrecorded",
+        min_bars_gate=_PATH_A_GATE,
+        model={
+            "id": None if model is None else model.id,
+            "name": model_name,
+            "version": model_version,
+            "artifact_sha16": sha[:16] if isinstance(sha, str) and sha else None,
+        },
+        feature_code_sha=feature_code_sha(),
+    ).to_dict()
+
+
+def path_c_recipe() -> dict[str, Any]:
+    """The recipe record for a score made inside a Brain run. The brain stores no model identity, so it is null."""
+    return InputRecipe(
+        scorer="predict.predict_instrument",
+        caller="C",
+        obv_basis=OBV_SERVED,
+        bar_window=f"{_PATH_C_BARS}/unrecorded",
+        min_bars_gate=LEGACY_PATH_B_GATE,
+        model={"id": None, "name": None, "version": None, "artifact_sha16": None},
+        feature_code_sha=feature_code_sha(),
+    ).to_dict()
 
 
 @dataclass(frozen=True)
@@ -65,8 +112,12 @@ def _latest(
     )
 
 
-def _same_value(row: ScoreLedger, score: float | None, status: str) -> bool:
+def _same_value(row: ScoreLedger, score: float | None, status: str, recipe_id: str | None = None) -> bool:
+    """Same status, same score (within _SAME) and, when the caller states a recipe, the same recipe. A caller
+    that states none has nothing new to say, so it never makes a revision on its own."""
     if row.status != status:
+        return False
+    if recipe_id is not None and row.recipe_id != recipe_id:
         return False
     if row.score is None or score is None:
         return row.score is None and score is None
@@ -89,17 +140,22 @@ def append_score(
     input_cutoff: datetime | None = None,
     run_ref: str | None = None,
     note: str | None = None,
+    recipe: dict[str, Any] | None = None,
 ) -> LedgerResult:
-    """Record one score once. A retry is a no-op; a changed value is the next revision."""
+    """Record one score once. A retry is a no-op; a changed value (or a changed recipe) is the next revision.
+
+    `recipe` is an `InputRecipe.to_dict()` (#616 row 6), stored as given; None keeps the columns NULL, which
+    reads "recipe not recorded"."""
     if status not in LEDGER_STATUSES:
         raise ValueError(f"unknown ledger status {status!r}")
     if source not in SOURCES:
         raise ValueError(f"unknown ledger source {source!r}")
     if status == LEDGER_SCORED and score is None:
         raise ValueError("a scored row needs a score; use append_missing for a gap")
+    recipe_id = recipe.get("recipe_id") if recipe else None
     for _ in range(_ATTEMPTS):
         latest = _latest(db, security_id, session_date, horizon_days, source, model_name, model_version)
-        if latest is not None and _same_value(latest, score, status):
+        if latest is not None and _same_value(latest, score, status, recipe_id):
             return LedgerResult(latest.id, latest.revision, False)
         values: dict[str, Any] = {
             "security_id": security_id,
@@ -117,6 +173,8 @@ def append_score(
             "input_cutoff": input_cutoff,
             "run_ref": run_ref,
             "note": note,
+            "recipe_id": recipe_id,
+            "recipe": recipe,
         }
         row_id = db.execute(
             pg_insert(ScoreLedger).values(**values).on_conflict_do_nothing().returning(ScoreLedger.id)
@@ -278,6 +336,10 @@ def append_from_brain_run(db: Session, run_id: str) -> int:
     if run is None or run.kind == "why":
         return 0
     session_date = run.as_of.astimezone(IST).date()
+    # Stamp only a run that has just happened: the recipe is read from today's code, and a late import of an
+    # old run would be a guess. Such rows stay "recipe not recorded" (D6).
+    started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=UTC)
+    recipe = path_c_recipe() if datetime.now(UTC) - started <= _BRAIN_STAMP_MAX_AGE else None
     written = 0
     for decision in db.scalars(select(BrainDecision).where(BrainDecision.run_id == run_id)):
         instrument = db.scalar(
@@ -304,7 +366,7 @@ def append_from_brain_run(db: Session, run_id: str) -> int:
         if decision.confidence is None:
             result = append_score(db, score=None, status=LEDGER_MISSING, note="brain gave no score; " + note, **common)
         else:
-            result = append_score(db, score=decision.confidence, note=note, **common)
+            result = append_score(db, score=decision.confidence, note=note, recipe=recipe, **common)
         written += 1 if result.created else 0
     return written
 

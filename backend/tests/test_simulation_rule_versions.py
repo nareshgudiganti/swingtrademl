@@ -22,6 +22,7 @@ from swing_trade_ml.simulation.ledger import (
 from swing_trade_ml.simulation.rules import (
     RULE_5D,
     RULE_15D,
+    RULE_BRAIN_PLAN,
     MixedRuleVersions,
     RuleLoosened,
     TradingRules,
@@ -268,3 +269,49 @@ def test_the_larger_balances_size_trades_the_same_way_under_both_rules(rules):
     ledger = run_portfolio(spec(balance=1_000_000), SESSIONS[:4], bars, buy_first(), rules)
     (fill,) = ledger.records[1].fills
     assert fill.qty == int(100_000 / fill.price)  # 1% risk at the 4% stop, capped by the ladder: unchanged
+
+
+# ---------------------------------------- brain-plan: the Brain's locked rule (#284 G1)
+
+
+def test_brain_plan_reads_default_policy():
+    from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+
+    rules = TradingRules.brain_plan()
+    assert rules.version == RULE_BRAIN_PLAN
+    assert rules.target == DEFAULT_POLICY.target_pct
+    assert rules.stop == DEFAULT_POLICY.stop_pct
+    assert rules.half_out == DEFAULT_POLICY.first_target_pct
+    assert rules.horizon_sessions == DEFAULT_POLICY.horizon_days
+    assert rules.horizon_label == "15D"
+
+
+def test_replay_scoring_equals_default_policy():
+    from swing_trade_ml.brain import replay_scoring
+    from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+
+    assert DEFAULT_POLICY.target_pct == replay_scoring.TARGET
+    assert DEFAULT_POLICY.stop_pct == replay_scoring.STOP
+    assert DEFAULT_POLICY.first_target_pct == replay_scoring.HALF_OUT
+    assert DEFAULT_POLICY.horizon_days == replay_scoring.HORIZON_BARS
+
+
+def test_brain_plan_not_research_only():
+    assert TradingRules.brain_plan().research_only is False
+
+
+def test_brain_plan_cannot_be_loosened():
+    with pytest.raises(RuleLoosened):
+        replace(TradingRules.brain_plan(), target=0.09)
+
+
+def test_rules_for_brain_plan():
+    from swing_trade_ml.simulation.runner import rules_for
+
+    for name in ("brain-plan", "brain-plan:v1", "brain-plan/v1"):
+        assert rules_for(name) == TradingRules.brain_plan()
+
+
+def test_15d_research_rule_unchanged():
+    assert TradingRules.plan_15d().research_only is True
+    assert TradingRules.plan_15d().version == RULE_15D

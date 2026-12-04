@@ -411,3 +411,29 @@ def test_five_ten_and_fifteen_day_rows_on_one_date_stay_in_three_separate_groups
         assert row["score"] == {5: 0.51, 10: 0.52, 15: 0.53}[g["horizon_days"]]
     only15 = client.get("/api/v1/ml/score-recipes/R6HORIZ?horizon_days=15", headers=HEADERS).json()["groups"]
     assert [g["horizon_days"] for g in only15] == [15]
+
+
+def test_recipe_endpoint_resolves_todays_symbol_and_refuses_the_old_one(client, db_session):
+    """Identity review hook (KEYED_MODULES in test_identity_cross_module).
+
+    It keys by security id and resolves the symbol as of today: today's symbol shows the stock's rows,
+    and the pre-rename symbol is not found."""
+    from identity_fixtures import seed_renamed_stock
+
+    renamed = seed_renamed_stock(db_session)
+    ledger.append_score(
+        db_session,
+        security_id=renamed.security_id,
+        session_date=FRIDAY,
+        source="v1_scan",
+        score=0.61,
+        horizon_days=5,
+        model_name="swing_classifier",
+        model_version="v3",
+    )
+    db_session.commit()
+    now = client.get(f"/api/v1/ml/score-recipes/{renamed.new_symbol}", headers=HEADERS)
+    assert now.status_code == 200
+    rows = [row for g in now.json()["groups"] for row in g["rows"]]
+    assert [row["score"] for row in rows] == [0.61]
+    assert client.get(f"/api/v1/ml/score-recipes/{renamed.old_symbol}", headers=HEADERS).status_code == 404

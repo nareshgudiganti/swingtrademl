@@ -99,6 +99,7 @@ import type {
   GrowwMatching,
   GrowwReconcile,
   GrowwHoldingHistory,
+  GrowwReport,
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
@@ -662,6 +663,16 @@ export const api = {
     form.append('file', file)
     form.append('token', token)
     return requestForm<ImportResult>('/groww/import/apply', form)
+  },
+  /** #688: realized profit and estimated charges by sale date (IST). Read-only. */
+  growwReport: (q: { period: string; start?: string; end?: string; link?: string }) => {
+    const p = new URLSearchParams({ period: q.period })
+    if (q.period === 'custom' && q.start && q.end) {
+      p.set('start', q.start)
+      p.set('end', q.end)
+    }
+    if (q.link && q.link !== 'all') p.set('link', q.link)
+    return get<GrowwReport>(`/groww/report?${p.toString()}`)
   },
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),

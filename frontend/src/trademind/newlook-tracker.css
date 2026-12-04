@@ -215,3 +215,11 @@
 .gt-imp { display: grid; gap: 8px; padding: 12px; }
 .gt-imp .gt-h3 { margin: 0; font-size: 1rem; }
 .gt-imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* #688 Reports & charges: closed until opened; cards reuse the tracker summary look. */
+.gt-rep { display: grid; gap: 10px; justify-items: start; width: 100%; }
+.gt-rep-body { display: grid; gap: 10px; width: 100%; }
+.gt-rep-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gt-rep-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.gt-rep-card { border: 1px solid var(--tm-line); border-radius: 10px; padding: 10px 12px; }
+.gt-rep-note { border-left: 3px solid var(--tm-amber); padding: 4px 10px; }
+.gt-rep-fills { margin: 4px 0 0; padding-left: 16px; }

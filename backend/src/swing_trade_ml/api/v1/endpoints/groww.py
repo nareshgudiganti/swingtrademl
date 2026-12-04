@@ -11,7 +11,7 @@ brain reads it.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -36,6 +36,7 @@ from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
 from swing_trade_ml.services.groww import importer as groww_importer
 from swing_trade_ml.services.groww import reconcile as groww_reconcile
+from swing_trade_ml.services.groww import report as groww_report
 from swing_trade_ml.services.groww import sync as groww_sync
 
 Owner = Annotated[Principal, Depends(require_real_account)]
@@ -230,6 +231,28 @@ def reconcile(db: DbSession, principal: Owner) -> dict:
     )
     pending = groww_apply.pending_sale_qty_for(db, linked)
     return groww_reconcile.reconcile(db, user_id=user_id, today=tracker.today_ist(), pending=pending)
+
+
+@router.get("/report")
+def report(
+    db: DbSession,
+    principal: Owner,
+    period: str = "30d",
+    start: date | None = None,
+    end: date | None = None,
+    link: str | None = None,
+) -> dict:
+    """#688: realized profit on the owner's Groww sales for a period (sale date, IST), with estimated charges.
+    `link` = linked | unlinked | unresolved narrows the list. Read-only."""
+    try:
+        first, last = groww_report.resolve_period(period, tracker.today_ist(), start, end)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick a valid period.") from None
+    if link not in (None, "", "all", *groww_report.LINK_STATES):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown link filter.")
+    return groww_report.build_report(
+        db, user_id=_user_id(db, principal), start=first, end=last, link=link, period_key=period
+    )
 
 
 @router.post("/matching/confirm-all")

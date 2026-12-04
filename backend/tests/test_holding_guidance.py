@@ -38,7 +38,7 @@ def position(**kw) -> hg.PositionFacts:
 
 
 def ctx(**kw) -> hg.GuidanceContext:
-    base = dict(policy=POLICY, exit_confidence=0.35, min_confidence=0.55, auto=True)  # noqa: C408
+    base = dict(policy=POLICY, exit_confidence=0.35, min_confidence=0.55, auto=True, score_floor_exits=True)  # noqa: C408
     base.update(kw)
     return hg.GuidanceContext(**base)
 
@@ -74,7 +74,7 @@ def test_score_floor_advisory_strategy_is_warning_only():
     g = run(c=ctx(auto=False))
     assert g.word == "MONITOR"  # D2 default: advisory score fall is a warning, not EXIT wording
     assert g.rule_id == "score_floor" and g.triggered
-    assert "alert-only" in g.reason
+    assert "by itself" in g.reason
 
 
 def test_score_fall_above_floor_is_only_a_warning_never_exit():
@@ -368,3 +368,63 @@ def test_defaults_are_named_constants():
     assert hg.PRICE_MAX_AGE_IN_SESSION_MINUTES == 30  # D4
     assert hg.OVERDUE_WORD == "MONITOR"  # D5
     assert hg.COMPARE_ACROSS_VERSIONS is False
+
+
+# ---- review fixes: advisory / other book / staged brain / timestamps ----
+
+
+@pytest.mark.parametrize(
+    "pos_kw, px, rule",
+    [({"stop_loss": 120.0}, 100.0, "stop"), ({"take_profit": 99.0}, 99.0, "target")],
+)
+def test_advisory_stop_and_target_wording_is_alert_only(pos_kw, px, rule):
+    g = run(pos=position(**pos_kw), px=price(px), c=ctx(auto=False))
+    assert (g.word, g.rule_id) == ("EXIT", rule)
+    assert "alert-only" in g.reason and "You decide" in g.reason
+    assert "sells the position" not in g.reason
+    auto = run(pos=position(**pos_kw), px=price(px))
+    assert "strategy sells the position" in auto.reason
+
+
+def test_advisory_time_wording_is_alert_only():
+    late = datetime(2027, 1, 7, 16, 0, tzinfo=IST)
+    px = price(99.0, datetime(2027, 1, 7, 15, 29, tzinfo=IST))
+    g = run(scores=trail((date(2027, 1, 7), 0.8, MODEL)), px=px, c=ctx(auto=False), now=late)
+    assert g.rule_id == "time" and "alert-only" in g.reason
+
+
+@pytest.mark.parametrize("c", [ctx(auto=False), ctx(other_book=True)])
+def test_advisory_or_other_book_scale_out_is_a_hint_not_reduce(c):
+    g = run(
+        pos=position(quantity=200), scores=trail((MON, 0.90, MODEL), (TUE, 0.80, MODEL)), px=price(106.0), c=c
+    )
+    assert g.word == "MONITOR" and g.rule_id == "scale_out"
+    assert "you may sell half" in g.reason
+
+
+def test_advisory_floor_warning_is_not_hidden_by_scale_out_hint():
+    g = run(pos=position(quantity=200), px=price(106.0), c=ctx(auto=False))
+    assert (g.word, g.rule_id) == ("MONITOR", "score_floor")
+
+
+def test_other_book_floor_does_not_exit():
+    g = run(c=ctx(other_book=True))
+    assert (g.word, g.rule_id) == ("MONITOR", "score_floor")
+
+
+def test_staged_brain_floor_does_not_exit():
+    g = run(c=ctx(score_floor_exits=False))
+    assert g.word == "MONITOR" and g.rule_id == "score_floor"
+
+
+def test_after_close_quote_from_before_the_close_is_stale():
+    g = run(px=price(99.0, datetime(2026, 12, 8, 14, 0, tzinfo=IST)))
+    assert g.word == "UNAVAILABLE" and g.field_states["price"] == "stale"
+
+
+def test_naive_timestamps_are_unavailable():
+    naive_now = datetime(2026, 12, 8, 16, 0)
+    g = run(now=naive_now)
+    assert g.word == "UNAVAILABLE" and g.field_states["timestamps"] == "bad_timestamp"
+    g = run(pos=position(entry_at=datetime(2026, 12, 7, 10, 0)))
+    assert g.word == "UNAVAILABLE" and g.to_dict()["plan_last_session"] is None

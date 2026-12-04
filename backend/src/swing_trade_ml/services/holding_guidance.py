@@ -51,6 +51,8 @@ SCORE_MAX_SESSIONS_BEHIND = 1
 #: D4: during market hours a quote older than this is stale; outside hours it must be from the last finished
 #: session or later.
 PRICE_MAX_AGE_IN_SESSION_MINUTES = 30
+#: D4: outside hours the quote must be from the last finished session's close, within this tolerance.
+PRICE_AFTER_CLOSE_TOLERANCE_MINUTES = 15
 #: D2: an advisory (alert-only) strategy whose score is at or below its floor shows a warning word, not EXIT.
 ADVISORY_SCORE_FLOOR_WORD = "MONITOR"
 #: D5: a position past its last plan session is flagged overdue with this word. No exit rule exists for it.
@@ -116,7 +118,14 @@ class PriceFact:
 class GuidanceContext:
     policy: ExitPolicy
     exit_confidence: float  # `exit_confidence_for(strategy)`
-    auto: bool  # True: the strategy sells by itself; False: advisory, alert only
+    #: True: the strategy places its own exit orders (auto); False: advisory, it only sends alerts.
+    auto: bool
+    #: True for a position in another book than the broker's mode: check_exits skips scale-out and orders
+    #: for it (it only alerts), so guidance must not say REDUCE/sell-by-itself for it. Treated like advisory.
+    other_book: bool = False
+    #: Callers set True ONLY for ml_swing-type strategies, the only ones whose probability <= exit level emits
+    #: an EXIT signal that is acted on (ml_swing.py). Staged Brain strategies do not exit on the floor.
+    score_floor_exits: bool = False
     min_confidence: float | None = None  # buy bar; None = the app's current one
     plan_sessions: int = DEFAULT_PLAN_SESSIONS
     exits_enabled: bool = True  # system_state.exits_enabled
@@ -134,7 +143,7 @@ class Guidance:
     session_number: int
     sessions_remaining: int
     plan_sessions: int
-    plan_last_session: date
+    plan_last_session: date | None
     next_check: datetime | None
     next_check_kind: str
     entry_score: float | None
@@ -164,7 +173,7 @@ class Guidance:
             "session_number": self.session_number,
             "sessions_remaining": self.sessions_remaining,
             "plan_sessions": self.plan_sessions,
-            "plan_last_session": self.plan_last_session.isoformat(),
+            "plan_last_session": self.plan_last_session.isoformat() if self.plan_last_session else None,
             "next_check": self.next_check.isoformat() if self.next_check else None,
             "next_check_kind": self.next_check_kind,
             "entry_score": self.entry_score,
@@ -211,7 +220,8 @@ def _price_state(px: PriceFact, now: datetime) -> str:
             now - px.as_of <= timedelta(minutes=PRICE_MAX_AGE_IN_SESSION_MINUTES)
         )
         return "ok" if fresh else "stale"
-    return "ok" if px.as_of.astimezone(ms.IST).date() >= expected_session(now) else "stale"
+    close = datetime.combine(expected_session(now), settings.market_close, tzinfo=ms.IST)
+    return "ok" if px.as_of >= close - timedelta(minutes=PRICE_AFTER_CLOSE_TOLERANCE_MINUTES) else "stale"
 
 
 def _score_state(latest: ScoreEntry | None, now: datetime) -> str:
@@ -268,6 +278,25 @@ def holding_guidance(
     ctx: GuidanceContext,
     now: datetime,
 ) -> Guidance:
+    if now.tzinfo is None or position.entry_at.tzinfo is None:
+        return Guidance(
+            word=UNAVAILABLE,
+            rule_id="validity_gate",
+            triggered=False,
+            reason="A timestamp has no timezone, so no guidance is given.",
+            session_number=0,
+            sessions_remaining=0,
+            plan_sessions=ctx.plan_sessions,
+            plan_last_session=None,
+            next_check=None,
+            next_check_kind="exit_check",
+            entry_score=None,
+            latest_score=None,
+            comparable="missing",
+            model_break_on=None,
+            field_states={"timestamps": "bad_timestamp"},
+            limits=("bad timestamp: entry time or now has no timezone",),
+        )
     today = now.astimezone(ms.IST).date()
     session = day_number(position.entry_at, today)
     plan = ctx.plan_sessions
@@ -366,6 +395,7 @@ def holding_guidance(
         what = "is not available" if price_state == "missing" else "is out of date"
         return make(UNAVAILABLE, "validity_gate", False, f"The latest price {what}, so no guidance is given.")
     px = float(price.price)
+    acts = ctx.auto and not ctx.other_book  # this position's exits are really placed by the bot
 
     # 2. Stop, target, time: the existing pure function, one source of truth (duck-typed position).
     facts = SimpleNamespace(
@@ -374,19 +404,20 @@ def holding_guidance(
     reason = exit_reason_for(facts, px, ctx.policy, now)
     if reason is not None:
         rule = _EXIT_REASON_RULE[reason]
-        text = {
-            "stop": f"Price {px:.2f} is at or below the stop-loss ({position.stop_loss}). "
-            "The stop sells the position.",
-            "target": f"Price {px:.2f} has reached the profit target ({position.take_profit}). "
-            "The target sells the position.",
-            "time": f"Held {ctx.policy.time_stop_days} calendar days or more. "
-            "The time limit sells the position.",
+        what = {
+            "stop": f"Price {px:.2f} is at or below the stop-loss ({position.stop_loss}).",
+            "target": f"Price {px:.2f} has reached the profit target ({position.take_profit}).",
+            "time": f"Held {ctx.policy.time_stop_days} calendar days or more: the time limit is reached.",
         }[rule]
+        if acts:
+            text = f"{what} The strategy sells the position at the next permitted order time."
+        else:
+            text = f"{what} This is alert-only: an alert is sent and nothing sells by itself. You decide."
         return make(EXIT, rule, True, text)
 
     # 3. Score floor (absolute; the only score-based sell that exists). Reads the latest fresh score only.
     floor_hit = usable_score is not None and usable_score <= ctx.exit_confidence
-    if floor_hit and ctx.auto:
+    if floor_hit and acts and ctx.score_floor_exits:
         return make(
             EXIT,
             "score_floor",
@@ -396,7 +427,8 @@ def holding_guidance(
             "permitted order time.",
         )
 
-    # 4. Scale-out: half out at the first target (the existing sizing function).
+    # 4. Scale-out: half out at the first target (the existing sizing function). Only auto positions in the
+    # broker's own book are scaled (check_exits skips the rest), so others get a hint at most.
     sell = 0
     if _valid_price(position.entry_price) and position.quantity:
         sell = scale_out_quantity(
@@ -406,7 +438,7 @@ def holding_guidance(
             quantity=position.quantity,
             already_scaled_out=position.scaled_out,
         )
-    if sell > 0:
+    if sell > 0 and acts:
         return make(
             REDUCE,
             "scale_out",
@@ -416,13 +448,22 @@ def holding_guidance(
             f"({sell} of {position.quantity} shares) and let the rest run.",
         )
 
-    if floor_hit:  # advisory strategy: nothing sells by itself
+    if floor_hit:  # nothing sells on the score here: advisory, other book, or a strategy with no score rule
         return make(
             ADVISORY_SCORE_FLOOR_WORD,
             "score_floor",
             True,
             f"Latest score {_pct(usable_score)} is at or below the exit level ({_pct(ctx.exit_confidence)}). "
-            "This is an alert-only strategy, so nothing sells by itself. Suggested: consider selling.",
+            "Nothing sells on the score by itself here. Suggested: consider selling.",
+        )
+
+    if sell > 0:  # advisory hint only
+        return make(
+            MONITOR,
+            "scale_out",
+            True,
+            f"Price has reached the first target (+{ctx.policy.scale_out_at_pct:.0%}). This is alert-only: "
+            f"you may sell half ({sell} of {position.quantity} shares) and let the rest run.",
         )
 
     # 5. Entry-relative score fall: a warning only, and only between comparable scores.

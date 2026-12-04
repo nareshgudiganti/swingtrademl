@@ -24,6 +24,9 @@ from swing_trade_ml.strategies.base import SignalDecision
 NOW = datetime(2026, 12, 2, 10, 30, tzinfo=UTC)
 FRESH = datetime(2026, 12, 1, 18, 30, tzinfo=UTC)  # 2 Dec IST midnight
 AWAITING = datetime(2026, 11, 30, 18, 30, tzinfo=UTC)  # 1 Dec IST midnight: due only by the next open
+# Wed 2 Dec 2026, 08:00 IST: before the open, so the expected session is 1 Dec and a 30 Nov bar is awaiting.
+PRE_OPEN = datetime(2026, 12, 2, 2, 30, tzinfo=UTC)
+PRE_AWAITING = datetime(2026, 11, 29, 18, 30, tzinfo=UTC)  # 30 Nov IST midnight
 STALE = datetime(2026, 11, 26, 18, 30, tzinfo=UTC)  # 27 Nov IST midnight: overdue
 
 
@@ -51,7 +54,8 @@ def test_ist_day_uses_the_ist_calendar_day_not_utc():
 
 def test_skip_reason_names_stale_and_missing_only():
     assert bar_gate.skip_reason(bar_gate.ist_day(FRESH), NOW) is None
-    assert bar_gate.skip_reason(bar_gate.ist_day(AWAITING), NOW) is None  # not yet due: not skipped
+    # Intraday / before the open an awaiting bar is not skipped; after the close it is late (below).
+    assert bar_gate.skip_reason(bar_gate.ist_day(PRE_AWAITING), PRE_OPEN) is None
     stale = bar_gate.skip_reason(bar_gate.ist_day(STALE), NOW)
     assert stale and "stale" in stale and "27 Nov" in stale
     missing = bar_gate.skip_reason(None, NOW)
@@ -62,7 +66,11 @@ def test_skip_reason_names_stale_and_missing_only():
 
 
 def _scan(
-    monkeypatch, frames: dict[int, pd.DataFrame], decisions: dict[int, SignalDecision], held=frozenset()
+    monkeypatch,
+    frames: dict[int, pd.DataFrame],
+    decisions: dict[int, SignalDecision],
+    held=frozenset(),
+    now: datetime = NOW,
 ):
     """One scan over instruments 1..n; returns (result, [(instrument id, signal) sent to execution])."""
     strategy = Strategy(
@@ -94,7 +102,7 @@ def _scan(
         return SimpleNamespace(was_executed=False)
 
     monkeypatch.setattr(engine, "process_decision", process)
-    result = engine.run_strategy(Mock(), strategy, now=NOW)
+    result = engine.run_strategy(Mock(), strategy, now=now)
     return result, sent, evaluated, scores
 
 
@@ -110,10 +118,43 @@ def test_a_fresh_bar_is_scored_as_before(monkeypatch):
     assert len(scores) == 1
 
 
-def test_an_awaiting_bar_is_not_skipped(monkeypatch):
-    result, sent, _, _ = _scan(monkeypatch, {1: _frame(AWAITING)}, {1: _buy()})
+def test_an_awaiting_bar_is_not_skipped_when_the_run_is_not_after_close(monkeypatch):
+    result, sent, _, _ = _scan(monkeypatch, {1: _frame(PRE_AWAITING)}, {1: _buy()}, now=PRE_OPEN)
     assert sent == [(1, SignalType.BUY)]
     assert result.skipped == []
+
+
+def test_intraday_run_with_yesterdays_bar_is_scored_as_before(monkeypatch):
+    mid_session = datetime(2026, 12, 2, 6, 30, tzinfo=UTC)  # 12:00 IST, market open
+    result, sent, _, _ = _scan(monkeypatch, {1: _frame(AWAITING)}, {1: _buy()}, now=mid_session)
+    assert sent == [(1, SignalType.BUY)]
+    assert result.skipped == []
+
+
+def test_after_close_a_late_bar_is_skipped_others_scored(monkeypatch):
+    result, sent, evaluated, scores = _scan(
+        monkeypatch, {1: _frame(AWAITING), 2: _frame(FRESH)}, {1: _buy(), 2: _buy(0.8)}
+    )
+    assert evaluated == [2] and sent == [(2, SignalType.BUY)]
+    assert [row[0] for row in scores] == [2]
+    assert len(result.skipped) == 1
+    assert "S1" in result.skipped[0] and "late" in result.skipped[0]
+
+
+def test_after_close_with_todays_bar_present_is_scored(monkeypatch):
+    result, sent, _, _ = _scan(monkeypatch, {1: _frame(FRESH)}, {1: _buy()})
+    assert sent == [(1, SignalType.BUY)] and result.skipped == []
+
+
+def test_a_held_stock_with_a_late_bar_gets_no_buy_or_hold_but_may_exit(monkeypatch):
+    hold = SignalDecision(SignalType.HOLD, 100.0, 0.5, features={"probability": 0.5})
+    for decision in (_buy(), hold):
+        _, sent, _, scores = _scan(monkeypatch, {1: _frame(AWAITING)}, {1: decision}, held={1})
+        assert sent == [] and scores == []
+    exit_ = SignalDecision(SignalType.EXIT, 100.0, 0.9, features={"probability": 0.1})
+    result, sent, _, scores = _scan(monkeypatch, {1: _frame(AWAITING)}, {1: exit_}, held={1})
+    assert sent == [(1, SignalType.EXIT)] and scores == []
+    assert "late" in result.skipped[0] and "Held" in result.skipped[0]
 
 
 def test_a_stale_bar_is_not_scored_and_the_reason_is_recorded(monkeypatch):
@@ -238,6 +279,31 @@ def test_watchlist_prediction_skips_stale_and_missing_and_records_why(db_session
     assert any("ZZZ353STALE" in r and "stale" in r for r in reasons)
     assert any("ZZZ353NONE" in r and "missing" in r for r in reasons)
     assert not any("ZZZ353FRESH" in r for r in reasons)
+
+
+def test_watchlist_prediction_after_close_skips_a_late_stock(db_session, monkeypatch):
+    fresh = _watchlisted(db_session, "ZZZ353F2", 353121, FRESH)
+    late = _watchlisted(db_session, "ZZZ353LATE", 353122, AWAITING)
+    db_session.commit()
+    monkeypatch.setattr(
+        watchlist_prediction,
+        "get_active_model",
+        lambda db, name: SimpleNamespace(id=1, name="m", label_kind="x"),
+    )
+    seen: list[int] = []
+    monkeypatch.setattr(
+        predict, "predict_instrument", lambda db, inst, model, interval="day": seen.append(inst.id)
+    )
+    reasons: list[str] = []
+    watchlist_prediction.predict_watchlist_fresh(db_session, persist=False, skipped=reasons, now=NOW)
+    assert fresh.id in seen and late.id not in seen
+    assert any("ZZZ353LATE" in r and "late" in r for r in reasons)
+    reasons.clear()
+    seen.clear()
+    watchlist_prediction.predict_watchlist_fresh(
+        db_session, persist=False, skipped=reasons, now=datetime(2026, 12, 2, 6, 30, tzinfo=UTC)
+    )
+    assert late.id in seen and not any("LATE" in r for r in reasons)  # intraday: unchanged
 
 
 def test_a_failing_freshness_check_skips_that_stock_and_the_batch_continues(db_session, monkeypatch):

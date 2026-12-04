@@ -263,6 +263,14 @@ def test_nothing_in_the_package_imports_scoring_yet():
 # --- recipe -----------------------------------------------------------------------------------------
 
 
+def _model(**kw) -> dict:
+    base: dict = dict(  # noqa: C408
+        id=2, name="swing_classifier", version="v7", horizon_days=15, artifact_sha16="0123456789abcdef"
+    )
+    base.update(kw)
+    return base
+
+
 def _recipe(**kw) -> InputRecipe:
     base: dict = dict(  # noqa: C408
         scorer=scoring.SCORER,
@@ -270,7 +278,7 @@ def _recipe(**kw) -> InputRecipe:
         obv_basis=scoring.OBV_SERVED,
         bar_window="400/400",
         min_bars_gate=260,
-        model={"id": 2, "name": "swing_classifier", "version": "v7", "artifact_sha16": "0123456789abcdef"},
+        model=_model(),
         feature_code_sha={
             "ml/features.py": "a" * 64,
             "ml/market_context.py": "b" * 64,
@@ -287,7 +295,13 @@ def test_recipe_id_is_16_hex_and_stable_under_key_order():
     r = _recipe()
     assert re.fullmatch(r"[0-9a-f]{16}", r.recipe_id)
     shuffled = _recipe(
-        model={"artifact_sha16": "0123456789abcdef", "version": "v7", "name": "swing_classifier", "id": 2},
+        model={
+            "artifact_sha16": "0123456789abcdef",
+            "horizon_days": 15,
+            "version": "v7",
+            "name": "swing_classifier",
+            "id": 2,
+        },
         feature_code_sha={
             "ml/sector_map.py": "c" * 64,
             "ml/features.py": "a" * 64,
@@ -311,30 +325,11 @@ def test_recipe_id_ignores_the_two_bar_fields():
         {"obv_basis": scoring.OBV_TRAINING},
         {"bar_window": "400/312"},
         {"min_bars_gate": 220},
-        {
-            "model": {
-                "id": 3,
-                "name": "swing_classifier",
-                "version": "v7",
-                "artifact_sha16": "0123456789abcdef",
-            }
-        },
-        {
-            "model": {
-                "id": 2,
-                "name": "swing_classifier",
-                "version": "v8",
-                "artifact_sha16": "0123456789abcdef",
-            }
-        },
-        {
-            "model": {
-                "id": 2,
-                "name": "swing_classifier",
-                "version": "v7",
-                "artifact_sha16": "fedcba9876543210",
-            }
-        },
+        {"model": _model(version="v8")},
+        {"model": _model(name="other")},
+        {"model": _model(artifact_sha16="fedcba9876543210")},
+        {"model": _model(horizon_days=5)},
+        {"model": _model(horizon_days=10)},
         {
             "feature_code_sha": {
                 "ml/features.py": "d" * 64,
@@ -346,6 +341,26 @@ def test_recipe_id_ignores_the_two_bar_fields():
 )
 def test_recipe_id_changes_when_any_recipe_field_changes(change):
     assert _recipe(**change).recipe_id != _recipe().recipe_id
+
+
+def test_recipe_id_ignores_the_database_row_id_but_the_id_is_still_stored():
+    a, b = _recipe(model=_model(id=2)), _recipe(model=_model(id=9001))
+    assert a.recipe_id == b.recipe_id
+    assert a.to_dict()["model"]["id"] == 2 and b.to_dict()["model"]["id"] == 9001
+
+
+def test_recipe_id_differs_for_5_10_and_15_day_horizons():
+    ids = {h: _recipe(model=_model(horizon_days=h)).recipe_id for h in (5, 10, 15)}
+    assert len(set(ids.values())) == 3
+    assert _recipe(model=_model(horizon_days=5)).to_dict()["model"]["horizon_days"] == 5
+
+
+def test_feature_code_sha_is_the_same_for_lf_crlf_and_lone_cr_endings():
+    lf = b"a = 1\nb = 2\n\nc = 3\n"
+    crlf, cr = lf.replace(b"\n", b"\r\n"), lf.replace(b"\n", b"\r")
+    assert scoring._sha256_normalised(lf) == scoring._sha256_normalised(crlf)
+    assert scoring._sha256_normalised(lf) == scoring._sha256_normalised(cr)
+    assert scoring._sha256_normalised(lf) != scoring._sha256_normalised(lf + b"x")
 
 
 def test_recipe_to_dict_is_json_safe_and_carries_id_and_every_field():

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import pytest
-from tests.test_scoring_parity_616 import _bundle, _context, _ohlcv
 
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.market import Candle, Instrument
@@ -11,8 +11,12 @@ from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.ml import market_context, predict, scoring
 from swing_trade_ml.ml.features import FEATURE_COLUMNS
 from swing_trade_ml.ml.scoring import NoScore, NoScoreReason, ScoreResult, score_stock
+from test_scoring_parity_616 import _bundle, _context, _ohlcv
 
 SYMBOL = "S616R1CO"
+# what market_context returns when a symbol or the watchlist is missing: no rows, right columns
+EMPTY_OHLCV = pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume"])
+EMPTY_BREADTH = pd.DataFrame(columns=["ts", "breadth_pct_above_sma50", "breadth_advance_pct"])
 
 
 @pytest.fixture()
@@ -93,7 +97,13 @@ def test_score_stock_equals_predict_instrument_and_carries_the_recipe(db_session
     r = res.recipe
     assert r.caller == "B" and r.bar_window == "400/400" and r.min_bars_gate == 260
     assert r.obv_basis == scoring.OBV_SERVED
-    assert r.model == {"id": world.model.id, "name": "m616", "version": "v1", "artifact_sha16": "ab" * 8}
+    assert r.model == {
+        "id": world.model.id,
+        "name": "m616",
+        "version": "v1",
+        "horizon_days": 15,
+        "artifact_sha16": "ab" * 8,
+    }
     assert r.scored_bar_ts == old.ts.isoformat()
     assert r.bar_final is True  # a 2020s bar is long settled
 
@@ -130,3 +140,20 @@ def test_score_stock_writes_nothing(db_session, world):
     before = db_session.query(Prediction).count()
     score_stock(db_session, world.inst, world.model)
     assert db_session.query(Prediction).count() == before
+
+
+@pytest.mark.parametrize("frame", ["index", "sector", "vix", "breadth"])
+def test_an_empty_market_context_frame_is_a_missing_input_not_an_exception(
+    db_session, world, monkeypatch, frame
+):
+    names = {
+        "index": ("load_index_candles", lambda db, interval, upto=None: EMPTY_OHLCV),
+        "sector": ("load_sector_candles", lambda db, s, interval, upto=None: EMPTY_OHLCV),
+        "vix": ("load_vix_candles", lambda db, interval, upto=None: EMPTY_OHLCV),
+        "breadth": ("load_market_breadth", lambda db, interval, upto=None: EMPTY_BREADTH),
+    }
+    attr, fn = names[frame]
+    monkeypatch.setattr(scoring, attr, fn)
+    out = score_stock(db_session, world.inst, world.model)
+    assert isinstance(out, NoScore) and out.reason is NoScoreReason.MISSING_INPUT
+    assert out.detail

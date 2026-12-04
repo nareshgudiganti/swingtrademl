@@ -13,6 +13,7 @@ import { ActionPill, Tag, inr } from '../ui'
 import { WhatWouldChange } from '../WhatWouldChange'
 import { NOTHING_STORED, whyNotTrade } from '../whyNotTrade'
 import './beginner.css'
+import { noScoreText } from '../noScoreReason'
 import { EXPERIMENTAL, MODEL_STATUS, NA, dayText, isCalibrated, withoutScorePercent } from './cardText'
 import MoneyAtStake from './MoneyAtStake'
 import type { BeginnerDecision, EventItem, MoneyAtStakeData, StockBriefData } from './types'
@@ -142,7 +143,7 @@ export default function IdeaCard({
 
       <div data-part="score">
         {decisionScore(d) == null ? (
-          <span>{`Model score: ${NA} — the model gave no score for this stock`}</span>
+          <span>{`Model score: ${NA} — ${noScoreText(d.no_score_reason) ?? 'the model gave no score for this stock'}`}</span>
         ) : (
           <span>{scoreLabelLong(decisionScore(d), dayScores)}</span>
         )}

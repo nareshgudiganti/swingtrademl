@@ -1259,6 +1259,8 @@ export interface BrainDecision {
    *  a score. Absent on an older backend (the number is then shown as before). */
   score_source?: string | null
   honest_score?: BrainHonestScore | null
+  /** Why there is no score (#618): set only when an idea/holding has none. Absent on an older backend. */
+  no_score_reason?: { code: string; text: string } | null
   evidence_text: string | null
   downgraded_from: string | null
   downgrade_reason: string | null

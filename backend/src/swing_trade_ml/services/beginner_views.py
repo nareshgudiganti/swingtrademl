@@ -405,6 +405,16 @@ def _plan_in_order(dec) -> bool:
     return stop < lo <= hi < target
 
 
+def _brief_no_score_reason(db: Session, dec, run) -> dict | None:
+    from swing_trade_ml.services import no_score_reason
+
+    if dec is None:
+        return no_score_reason.not_checked_by_brain()
+    if dec.kind in ("idea", "holding") and dec.confidence is None:
+        return no_score_reason.for_decision(db, dec.symbol, dec.reasons, run.as_of)
+    return None
+
+
 def stock_brief(db: Session, symbol: str, today: date) -> dict:
     """Six plain answers about one stock, from stored data only (never runs the brain).
 
@@ -446,6 +456,8 @@ def stock_brief(db: Session, symbol: str, today: date) -> dict:
         "symbol": symbol,
         "as_of": run.as_of.isoformat() if run else None,
         "q1_company": _company(db, inst),
+        # Display only (#618): why there is no score; None when the brain's decision carries one.
+        "no_score_reason": _brief_no_score_reason(db, dec, run),
     }
     if dec is None:
         if run is None:

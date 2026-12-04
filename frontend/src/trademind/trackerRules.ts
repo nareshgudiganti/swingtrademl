@@ -481,3 +481,35 @@ export function todayActions(items: WatchTrackerItem[]): {
 export function buyDateKnown(item: Pick<WatchTrackerItem, 'buy_date_known'>): boolean {
   return item.buy_date_known !== false
 }
+
+/** The Groww sync strip's colour (#666): green today, amber an earlier day, red failed, grey no keys. */
+export type SyncState = 'fresh' | 'old' | 'failed' | 'off' | 'never'
+
+export const SYNC_BADGE: Record<SyncState, string> = {
+  fresh: 'Up to date',
+  old: 'Old data',
+  failed: 'Failed',
+  off: 'Not set up',
+  never: 'Not synced',
+}
+
+const IST_MS = 5.5 * 3600 * 1000
+const istDay = (ms: number) => Math.floor((ms + IST_MS) / 86_400_000)
+
+type SyncFacts = { configured: boolean; last_status: string | null; last_success_at: string | null }
+
+/** `failedNow` = the Refresh just pressed failed. Missing keys win over any history. */
+export function syncState(g: SyncFacts, failedNow: boolean, nowMs: number = Date.now()): SyncState {
+  if (!g.configured) return 'off'
+  if (failedNow || g.last_status === 'failed' || g.last_status === 'partial') return 'failed'
+  const t = g.last_success_at ? new Date(g.last_success_at).getTime() : NaN
+  if (!Number.isFinite(t)) return 'never'
+  return istDay(t) === istDay(nowMs) ? 'fresh' : 'old'
+}
+
+/** "today, 17:26 IST" for a sync on today's IST date, else "2 Dec, 15:35 IST". */
+export function fmtSyncStamp(iso: string | null | undefined, nowMs: number = Date.now()): string | null {
+  const stamp = fmtIstStamp(iso)
+  if (!stamp || !iso) return stamp
+  return istDay(new Date(iso).getTime()) === istDay(nowMs) ? `today, ${stamp.split(', ')[1]}` : stamp
+}

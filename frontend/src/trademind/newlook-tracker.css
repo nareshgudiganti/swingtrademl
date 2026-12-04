@@ -218,3 +218,8 @@
 .gt-rep-card { border: 1px solid var(--tm-line); border-radius: 10px; padding: 10px 12px; }
 .gt-rep-note { border-left: 3px solid var(--tm-amber); padding: 4px 10px; }
 .gt-rep-fills { margin: 4px 0 0; padding-left: 16px; }
+/* #687 Trade Activity tab and report import */
+.gt-activity { display: grid; gap: 12px; }
+.gt-imp { display: grid; gap: 8px; padding: 12px; }
+.gt-imp .gt-h3 { margin: 0; font-size: 1rem; }
+.gt-imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

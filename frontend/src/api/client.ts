@@ -70,6 +70,7 @@ import type {
   TopPick,
   DetailedPosition,
   StockScoreTrail,
+  StockScoreRecipes,
   BrainScoreTrail,
   EquityPoint,
   FinanceCalculationSummary,
@@ -135,6 +136,7 @@ import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
 import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
+import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 
@@ -617,6 +619,7 @@ export const api = {
   predict: (persist = true) => post<PredictionRun[]>(`/ml/predict?persist=${persist}`),
   // The history behind the accuracy stat: every prediction the bot has ever
   // made, symbol-resolved, with the outcome once its horizon has elapsed.
+  stockScoreRecipes: (symbol: string) => get<StockScoreRecipes>(`/ml/score-recipes/${encodeURIComponent(symbol)}`),
   stockScoreTrail: (symbol: string) => get<StockScoreTrail>(`/ml/score-trail/${encodeURIComponent(symbol)}`),
   predictions: (limit = 100) => get<Prediction[]>(`/ml/predictions?limit=${limit}`),
   // "What if we judged this model on X days instead?" — read-only re-score
@@ -647,6 +650,19 @@ export const api = {
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
   /** #685: each Groww holding next to the tracker, and why they differ. Read-only. */
   growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
+  /** #687: Trade Activity, and the report backfill (preview writes nothing; apply needs the preview's token). */
+  growwTrades: () => get<{ items: GrowwTrade[] }>('/groww/trades'),
+  growwImportPreview: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return requestForm<ImportResult>('/groww/import/preview', form)
+  },
+  growwImportApply: (file: File, token: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('token', token)
+    return requestForm<ImportResult>('/groww/import/apply', form)
+  },
   /** #688: realized profit and estimated charges by sale date (IST). Read-only. */
   growwReport: (q: { period: string; start?: string; end?: string; link?: string }) => {
     const p = new URLSearchParams({ period: q.period })

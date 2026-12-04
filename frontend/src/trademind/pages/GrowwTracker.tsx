@@ -59,6 +59,7 @@ import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
 import { GrowwReconcilePanel } from '../GrowwReconcilePanel'
 import { GrowwReportsPanel } from '../GrowwReports' // #688
 import { GrowwSyncStrip } from '../GrowwSyncStrip'
+import GrowwTradeActivity from '../GrowwTradeActivity'
 import { PRICE_UNAVAILABLE } from '../../lib/priceUnavailable'
 import '../newlook-w2.css'
 import '../newlook-tracker.css'
@@ -111,6 +112,8 @@ export default function GrowwTracker() {
   const [panelOpen, setPanelOpen] = useState(true)
   // 'sold' shows the Sold records instead of the stocks being followed.
   const [view, setView] = useState<'following' | 'sold'>('following')
+  // #687 / #688: Holdings (the table below), Trade Activity, or Reports & charges.
+  const [tab, setTab] = useState<'holdings' | 'trades' | 'reports'>('holdings')
   const soldQ = useQuery({ queryKey: SOLD_KEY, queryFn: api.myWatchlistSoldList, retry: false, staleTime: 30_000 })
   // The stock whose Edit form is open (one at a time). Opening it also picks the stock.
   const [editSym, setEditSym] = useState<string | null>(null)
@@ -168,7 +171,26 @@ export default function GrowwTracker() {
 
       <p className="tm-dim tmn-small">Paper trading only. Nothing here places an order.</p>
 
-      {data === undefined ? (
+      {/* Only the Groww owner (the server sends the groww key) gets the tabs: the routes behind them are owner only. */}
+      {data?.groww && (
+      <div className="gt-bar" role="group" aria-label="Groww Tracker views" data-testid="groww-tabs">
+        <button type="button" className="gt-chip" aria-pressed={tab === 'holdings'} onClick={() => setTab('holdings')}>
+          Holdings
+        </button>
+        <button type="button" className="gt-chip" aria-pressed={tab === 'trades'} onClick={() => setTab('trades')} data-testid="tab-trades">
+          Trade Activity
+        </button>
+        <button type="button" className="gt-chip" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')} data-testid="tab-reports">
+          Reports &amp; charges
+        </button>
+      </div>
+      )}
+
+      {tab === 'trades' && data?.groww ? (
+        <GrowwTradeActivity />
+      ) : tab === 'reports' && data?.groww ? (
+        <GrowwReportsPanel totals={data.totals} startOpen />
+      ) : data === undefined ? (
         <QueryNotice q={q} what="your Groww tracker" />
       ) : (
         <>
@@ -176,8 +198,6 @@ export default function GrowwTracker() {
           {data.groww && <GrowwSyncStrip groww={data.groww} priceDate={data.as_of} />}
           {data.groww?.configured && <GrowwMatchingPanel />}
           {data.groww?.configured && data.groww.last_success_at && <GrowwReconcilePanel />}
-          {/* #688 Reports & charges: minimal hook; #687's tab bar can move this under its own tab. */}
-          {data.groww?.configured && <GrowwReportsPanel totals={data.totals} />}
           {!soldView && summary && (
             <section className="gt-sum" aria-label="Your Groww stocks in total" data-testid="tracker-summary">
               <div>

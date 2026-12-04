@@ -24,7 +24,7 @@ def test_a_full_run_gives_a_trade_with_zone_levels_size_and_evidence():
     d = ctx.decisions["ABC"]
     assert d.word is IdeaWord.TRADE and d.qty == 12
     assert d.target == 108.0 and d.stop == 96.0 and d.entry_low is not None
-    assert "No similar-case record yet" in d.evidence_text
+    assert "Similar-case check is not switched on yet" in d.evidence_text
     assert any(e.module_id == "M08" and e.status == "used" for e in ctx.trace)
 
 

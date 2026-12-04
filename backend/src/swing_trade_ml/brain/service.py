@@ -3,6 +3,7 @@ back. The API, the CLI and the scheduled jobs all go through here."""
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from dataclasses import asdict
@@ -124,20 +125,40 @@ def run_brain(
     # Only a run over the whole stock list may replace today's earlier runs; a
     # run for a few stocks never hides the full nightly run from Performance.
     full_list = kind != "intraday" and not symbols
+    # X5 (#261 S3): the steps that finished, kept so a failed run still says how far it got.
+    steps_done: list[dict] = []
+
+    def _step(done: int, total: int, step: str) -> None:
+        steps_done.append(
+            {
+                "step": step,
+                "module_id": "",
+                "status": "finished",
+                "reason": f"step {done} of {total}",
+                "ms": 0,
+                "version": "",
+            }
+        )
+        if on_step is not None:
+            on_step(done, total, step)
+
+    ctx = None
     try:
         # A savepoint around the run: if the database fails mid-run (Postgres
         # then refuses every further statement in the transaction), rolling
         # back to it leaves the session usable to record the failure below.
         with db.begin_nested():
-            ctx = execute(request, reader, registry, modes, on_step=on_step)
+            ctx = execute(request, reader, registry, modes, on_step=_step)
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         with db.begin_nested():
             _store(db, ctx, registry, modes, elapsed_ms, full_list=full_list)
         db.commit()
     except Exception as exc:
         # Modules cannot break a run, but the database, the reader or the
-        # storing can. Keep the failure so the console and health see it.
-        _record_failure(db, request, exc, int((time.perf_counter() - started) * 1000))
+        # storing can. Keep the failure so the console and health see it, with the
+        # full module trace when the run finished and only the storing failed (X5).
+        trace = [_jsonable(asdict(e)) for e in ctx.trace] if ctx is not None else steps_done
+        _record_failure(db, request, exc, int((time.perf_counter() - started) * 1000), trace=trace)
         raise
     if kind == "nightly" and live:
         _sync_episodes(db, reader, registry, modes)
@@ -195,16 +216,52 @@ def _run_row(db: Session, request: c.RunRequest) -> BrainRun:
     row.as_of = request.as_of
     row.book = request.book
     row.live = request.live
+    _link_retry(db, request, row)  # after the row is complete: its lookup must not flush a half-filled row
     return row
 
 
-def _record_failure(db: Session, request: c.RunRequest, exc: Exception, ms: int) -> None:
+def _link_retry(db: Session, request: c.RunRequest, row: BrainRun) -> None:
+    """X5 (#261 S3): a live nightly run records the failed run of the same IST day and book it follows, in
+    `request["retry_of"]`, so the console can show what the retry replaced. Never fails the run."""
+    if not (request.live and request.kind == "nightly") or (row.request or {}).get("retry_of"):
+        return
+    try:
+        start, end = _ist_day_bounds(request.as_of)
+        # A lookup only: never write the row being built as a side effect, and in its own savepoint so a
+        # failing query cannot leave the run's transaction unusable.
+        with db.no_autoflush, db.begin_nested():
+            failed = db.execute(
+                select(BrainRun.id)
+                .where(
+                    BrainRun.kind == "nightly",
+                    BrainRun.book == request.book,
+                    BrainRun.live.is_(True),
+                    BrainRun.status == "failed",
+                    BrainRun.id != request.run_id,
+                    BrainRun.as_of >= start,
+                    BrainRun.as_of < end,
+                )
+                .order_by(BrainRun.started_at.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+    except Exception as exc:  # noqa: BLE001 — a link is a note, not part of the run
+        log.warning("brain.retry_link.failed", run_id=request.run_id, error=str(exc))
+        return
+    if failed is not None:
+        row.request = {**(row.request or {}), "retry_of": failed}
+
+
+def _record_failure(
+    db: Session, request: c.RunRequest, exc: Exception, ms: int, *, trace: list | None = None
+) -> None:
     try:
         row = _run_row(db, request)
         row.status = "failed"
         row.error = f"{type(exc).__name__}: {exc}"
         row.ms = ms
         row.finished_at = datetime.now(UTC)
+        if trace:
+            row.trace = trace  # X5: which steps ran before the failure
         db.commit()
     except Exception as record_exc:  # noqa: BLE001 — never hide the original error
         log.error("brain.run.failure_not_recorded", run_id=request.run_id, error=str(record_exc))
@@ -294,6 +351,14 @@ def _store(
     if full_list:
         _supersede_earlier(db, req)
     carried = _todays_overrules(db, req) if req.live else {}
+    evidence_by_key = _decision_evidence(ctx, run.context) if settings.BRAIN_DECISION_EVIDENCE else {}
+    if evidence_by_key:
+        from swing_trade_ml.brain.evidence import check_counts
+
+        run.context = {
+            **run.context,
+            "check_counts": check_counts(e["checks"] for e in evidence_by_key.values()),
+        }
     for d in ctx.decisions.values():
         row = BrainDecision(
             run_id=req.run_id,
@@ -312,6 +377,7 @@ def _store(
             reasons=list(d.reasons),
             downgraded_from=d.downgraded_from.value if d.downgraded_from else None,
             downgrade_reason=d.downgrade_reason,
+            **evidence_by_key.get((d.symbol, d.kind), {}),
         )
         _carry_overrule(row, carried.get((d.symbol, d.kind)))
         db.add(row)
@@ -322,6 +388,58 @@ def _store(
 
         opened = {h.symbol: h.opened_on for h in ctx.holdings if h.opened_on is not None}
         save_points(db, req.book, opened, list(ctx.tracks.values()), req.as_of.astimezone(IST).date())
+
+
+def _decision_evidence(ctx: BrainContext, run_context: dict) -> dict[tuple[str, str], dict]:
+    """#261 S3: the evidence columns for each decision, keyed by (symbol, kind). Built once, from the finished
+    context, by the pure builder (brain/evidence.py). A display/audit record: if anything goes wrong it is
+    logged and nothing is stored, so it can never fail or change a run."""
+    try:
+        from swing_trade_ml.brain import evidence
+        from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+
+        score_model = (run_context.get("data_manifest") or {}).get("score_model")
+        out: dict[tuple[str, str], dict] = {}
+        for d in ctx.decisions.values():
+            checks = evidence.decision_checks(
+                ctx,
+                d,
+                score_model=score_model,
+                policy=DEFAULT_POLICY,
+                sector_gate_top_n=settings.BRAIN_SECTOR_GATE_TOP_N,
+                playbook_gate=settings.BRAIN_PLAYBOOK_GATE,
+            )
+            # Plain JSON only (numbers, text, lists, maps): anything else becomes text, so the save can never
+            # fail on a value the database cannot store.
+            checks = json.loads(json.dumps(checks, default=str))
+            by_name = {r["check"]: r for r in checks}
+            opinion = by_name.get("model_opinion") or {}
+            identity = by_name.get("prediction_identity") or {}
+            model = identity.get("value") if identity.get("state") == evidence.PASS else None
+            model = model if isinstance(model, dict) and "version" in model else {}
+            cutoff = opinion.get("inputs_as_of") or (by_name.get("data_freshness") or {}).get("inputs_as_of")
+            out[(d.symbol, d.kind)] = {
+                "checks": checks,
+                "primary_reason_code": (by_name.get("decision_rules") or {}).get("reason_code"),
+                "prediction_id": f"{ctx.request.run_id}:{d.kind}:{d.symbol}",
+                "model_id": model.get("model_id"),
+                "model_name": model.get("name"),
+                "model_version": model.get("version"),
+                "prediction_horizon_days": (opinion.get("value") or {}).get("horizon_days"),
+                "input_cutoff": _ist_midnight(cutoff),
+                "evidence_version": evidence.EVIDENCE_VERSION,
+            }
+        return out
+    except Exception as exc:  # noqa: BLE001 — an audit record never fails a run
+        log.warning("brain.evidence.not_recorded", run_id=ctx.request.run_id, error=str(exc))
+        return {}
+
+
+def _ist_midnight(day: str | None) -> datetime | None:
+    """A bar's IST date as the timestamp candles use (IST midnight); None when unknown."""
+    if not day:
+        return None
+    return datetime.combine(date.fromisoformat(day), datetime.min.time(), tzinfo=IST)
 
 
 def _ist_day_bounds(when: datetime) -> tuple[datetime, datetime]:
@@ -562,6 +680,7 @@ def modules_dropped(run: BrainRun | None) -> list[dict]:
             "reason": e.get("reason", ""),
         }
         for e in run.trace or []
-        if isinstance(e, dict) and e.get("module_id") not in (None, "fallback")
+        if isinstance(e, dict)
+        and e.get("module_id") not in (None, "fallback")
         and e.get("status") in ("fallback", "rejected")
     ]

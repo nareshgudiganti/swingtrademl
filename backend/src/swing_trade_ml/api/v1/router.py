@@ -41,6 +41,7 @@ from swing_trade_ml.api.v1.endpoints import (
     notifications,
     ops,
     orders,
+    paper_observatory,
     plans,
     portfolio,
     real_report,
@@ -127,6 +128,8 @@ api_router.include_router(brain_changes.router, dependencies=optional("brain"))
 api_router.include_router(brain_golive.router, dependencies=optional("brain"))
 api_router.include_router(brain_idea_report.router, dependencies=optional("brain"))
 api_router.include_router(brain_observatory.router, dependencies=optional("brain"))
+# Paper Trading Observatory (#284): the stored paper simulation, owner only, read only.
+api_router.include_router(paper_observatory.router, dependencies=protected)
 api_router.include_router(brain_shadow.router, dependencies=optional("brain"))
 api_router.include_router(experiments.router, dependencies=protected)
 api_router.include_router(h05.router, dependencies=optional("research_lanes"))

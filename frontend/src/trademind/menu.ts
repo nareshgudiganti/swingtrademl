@@ -71,6 +71,7 @@ export const SECTIONS: Section[] = [
       { to: '/trademind/setup', label: 'Setup' },
       { to: '/trademind/alerts', label: 'Alerts' },
       { to: '/trademind/observatory', label: 'Observatory' },
+      { to: '/trademind/paper-observatory', label: 'Paper Observatory' },
       { to: '/trademind/jobs', label: 'Jobs' },
       { to: '/trademind/invites', label: 'Invites' },
       // The admin console: people, Free/Pro, gifts, change log. Asks for a two-step code; the server enforces it.

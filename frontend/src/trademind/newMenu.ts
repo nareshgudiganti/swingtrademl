@@ -44,6 +44,7 @@ export const NAV: NavItem[] = [
     pages: [
       { to: '/trademind/learn', label: 'Learning & trial' },
       { to: '/trademind/observatory', label: 'Observatory', ownerOnly: true },
+      { to: '/trademind/paper-observatory', label: 'Paper Observatory', ownerOnly: true },
     ],
   },
   { id: 'history', label: 'History', pages: [{ to: '/trademind/records', label: 'History' }] },

@@ -2333,3 +2333,20 @@ button.tm-avatar {
   left: 0;
   z-index: 3;
 }
+
+/* Paper Trading Observatory (#284): label / value list. */
+.tm-dl {
+  display: grid;
+  grid-template-columns: minmax(140px, max-content) 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.tm-dl dt {
+  color: var(--tm-dim, #6b7280);
+}
+
+.tm-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

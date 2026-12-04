@@ -26,6 +26,7 @@ from swing_trade_ml.db.models import (
 from swing_trade_ml.db.models.market import Candle
 from swing_trade_ml.simulation import runner, source, store
 from test_p0_end_to_end import MODEL_5D, MODEL_15D, SESSIONS, world  # noqa: F401 - `world` is a fixture
+from test_simulation_brain_group import market  # noqa: F401 - `market` is a fixture
 
 SIM_MODELS = (SimRun, SimPortfolio, SimNotApplied, SimDay, SimFill, SimExit, SimBlock, SimMark)
 RUN = "runner-test"
@@ -370,3 +371,259 @@ def test_a_universe_of_symbols_is_resolved_on_the_first_session_and_unknown_symb
             runner.resolve_universe(db, bad, first)
     with pytest.raises(runner.RunnerError, match="NOSUCHSTOCK"):
         runner.resolve_universe(db, "NOSUCHSTOCK", first)
+
+
+# ------------------------------------------------------- #284 Task 7: brain-plan and 5D dry runs, one universe
+
+BRAIN_FROM, BRAIN_TO = date(2026, 9, 23), date(2026, 9, 25)  # the golden-day market's last three sessions
+BRAIN_MODEL = "f5g_brain_model"
+ISOLATED = ("horizon_records", "positions", "orders", "signals", "ml_models")
+
+
+def _brain_model(db, *, version="v1", train_end=datetime(2026, 6, 30, tzinfo=IST)):
+    from swing_trade_ml.db.models import MLModel
+
+    row = MLModel(
+        name=BRAIN_MODEL,
+        version=version,
+        algorithm="stub",
+        status="TRAINED",
+        model_role="prod",
+        train_end=train_end,
+        prediction_horizon_days=5,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+@pytest.fixture()
+def brain_world(db_session, market):  # noqa: F811 - `market` is the golden-day fixture
+    """The golden-day market (3 GOLD stocks, NIFTY, INDIA VIX) with an identity per GOLD stock, one named model
+    trained well before the window, and its stored score of 0.9 for every stock on every session."""
+    from swing_trade_ml.db.models import Prediction
+    from swing_trade_ml.services.identity import PROVIDER_KITE_TOKEN, writer
+
+    db = db_session
+    sids: dict[str, int] = {}
+    for symbol, instrument_id in sorted(market.items()):
+        inst = db.get(Instrument, instrument_id)
+        sid = writer.create_security(db, name=f"{symbol} Ltd")
+        writer.set_symbol(db, sid, symbol, date(2000, 1, 1))
+        writer.add_alias(db, sid, PROVIDER_KITE_TOKEN, str(inst.instrument_token))
+        sids[symbol] = sid
+    model = _brain_model(db)
+    for day in runner.trading_sessions(BRAIN_FROM, BRAIN_TO):
+        ts = datetime.fromisoformat(day).replace(tzinfo=IST)
+        for instrument_id in market.values():
+            db.add(
+                Prediction(
+                    model_id=model.id,
+                    instrument_id=instrument_id,
+                    ts=ts,
+                    predicted_class=1,
+                    probability=0.9,
+                    price_at_prediction=100.0,
+                    features={},
+                )
+            )
+    db.flush()
+    return {"db": db, "sids": sids, "model": source.ModelRef(BRAIN_MODEL, "v1"), "model_id": model.id}
+
+
+def _brain_run(bw, **kw):
+    args = {
+        "run_key": "f5g-p1",
+        "start": BRAIN_FROM,
+        "end": BRAIN_TO,
+        "model": bw["model"],
+        "universe": sorted(bw["sids"].values()),
+        "rule_version": "brain-plan",
+        "setups": ("setup-19",),
+        "release": False,
+    }
+    args.update(kw)
+    return runner.run_brain_plan(bw["db"], **args)
+
+
+def _isolated_counts(db) -> dict[str, int]:
+    from sqlalchemy import text
+
+    return {t: db.execute(text(f"select count(*) from {t}")).scalar_one() for t in ISOLATED}
+
+
+def test_select_specs_runs_a_small_subset_with_the_validation_portfolio():
+    from swing_trade_ml.simulation.cohorts import build_matrix
+    from swing_trade_ml.simulation.identity import Policy
+
+    specs = build_matrix()
+    assert runner.select_specs(specs) == specs  # default: all 100
+    two = runner.select_specs(specs, portfolios=2)
+    assert len(two) == 7 and sum(not s.counts_in_comparison for s in two) == 1
+    assert {s.setup_key for s in two if s.counts_in_comparison} == {"setup-01", "setup-02"}
+    one = runner.select_specs(specs, setups=["setup-19"])
+    assert len(one) == 4
+    assert {s.policy for s in one if s.counts_in_comparison} == set(Policy)
+    (validation,) = [s for s in one if not s.counts_in_comparison]
+    assert validation.setup_key == "setup-19" and validation.policy is Policy.BRAIN_FILTERED
+    for bad in ({"portfolios": 0}, {"portfolios": 34}, {"setups": ["setup-99"]}, {"setups": []}):
+        with pytest.raises(runner.RunnerError):
+            runner.select_specs(specs, **bad)
+
+
+def test_brain_plan_dry_run_one_universe_honest_modes_and_nothing_stored(brain_world, monkeypatch, tmp_path):
+    import json
+
+    from swing_trade_ml.simulation.identity import Policy
+    from swing_trade_ml.simulation.rules import OPTIONAL_INPUTS
+
+    db = brain_world["db"]
+    monkeypatch.setattr(store, "persist_run", lambda *a, **k: pytest.fail("a dry run must not persist"))
+    sims, isolated = _count(db), _isolated_counts(db)
+    path = tmp_path / "p1.json"
+    report = _brain_run(brain_world, report_path=path)
+
+    # nothing stored, customer tables unchanged
+    assert _count(db) == sims and _isolated_counts(db) == isolated
+    assert report.persisted is False
+    assert report.isolation["unchanged"] is True and report.isolation["before"] == report.isolation["after"]
+
+    # the run's identity
+    assert report.policy_version == "brain-plan:v1" and report.holding_period_sessions == 15
+    assert report.model["id"] == brain_world["model_id"] and report.model["train_end"] == "2026-06-30"
+    assert report.model["role"] == "prod" and report.prediction_horizon_days == 5
+    assert report.window == {"first_session": "2026-09-23", "last_session": "2026-09-25", "sessions": 3}
+    assert report.leakage_check["passed"] is True
+
+    # 4 portfolios: setup-19 under each group, plus the validation portfolio on the Brain path
+    assert report.portfolios["total"] == 4 and report.portfolios["compared"] == 3
+    assert report.portfolios["validation"] == 1
+
+    # one declared universe for all three groups
+    universe = sorted(brain_world["sids"].values())
+    assert report.universe == universe
+    shas = {g["universe_sha256"] for g in report.groups.values()}
+    assert len(shas) == 1 and set(report.groups) == {p.value for p in Policy}
+    for ledger in report.ledgers.values():
+        for rec in ledger.records:
+            assert {f.security_id for f in rec.fills} | {b.security_id for b in rec.blocks} <= set(universe)
+
+    # market modes: not applied to Momentum and Model-only, the mode history governs the Brain group
+    assert report.groups["momentum"]["market_modes"] == "not applied (does not use the Brain banner)"
+    assert report.groups["model_only"]["market_modes"] == "not applied (does not use the Brain banner)"
+    assert (
+        report.groups["brain_filtered"]["market_modes"]
+        == "applied (recorded, else derived; unknown = no new trades)"
+    )
+    for ledger in report.ledgers.values():
+        if ledger.spec.policy is Policy.BRAIN_FILTERED:
+            assert OPTIONAL_INPUTS["market_modes"] not in ledger.not_applied
+        else:
+            assert OPTIONAL_INPUTS["market_modes"] in ledger.not_applied
+            assert {r.market_mode for r in ledger.records} == {""}
+    assert sum(report.mode_source_counts.values()) == 3
+    assert sum(report.banner_disagreement.values()) == 2  # two decision days on the compared Brain portfolio
+
+    # provenance: every stored score is counted, nothing is claimed original
+    assert report.provenance_counts == {"unverified": 9}
+
+    # comparison figures leave the validation portfolio out
+    assert set(report.figures) == {p.value for p in Policy}
+    assert all(f["portfolios"] == 1 for f in report.figures.values())
+    assert report.validation["persona_key"] and report.validation["setup_key"] == "setup-19"
+    assert report.validation["counts_in_comparison"] is False
+
+    # blocks are split by cause
+    for causes in report.blocks_by_cause.values():
+        assert {"brain_word", "risk_gate", "account_rules"} <= set(causes)
+    brain_blocks = report.blocks_by_cause["brain_filtered"]
+    assert brain_blocks["risk_gate"] >= 1  # the Brain's DEFENSIVE gate holds the third stock back
+    assert report.blocks_by_cause["model_only"]["brain_word"] == 0
+
+    # limitations, integrity, reproducibility, timings
+    text = " ".join(report.limitations)
+    assert "Development database: diagnostics only." in report.limitations
+    assert "survivor bias" in text and "deployable" in text
+    assert report.integrity["ok"] is True and report.integrity["portfolio_days"] == 12
+    assert report.integrity["equity_mismatches"] == 0 and report.integrity["negative_cash"] == 0
+    assert report.reproducibility["identical"] is True
+    assert {"momentum", "model_only", "brain_filtered"} <= set(report.timings["groups_s"])
+    assert report.timings["brain_portfolio_days"] == 4  # 2 Brain portfolios x 2 decision days
+
+    # JSON, written where asked
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data == json.loads(json.dumps(report.to_dict())) and "ledgers" not in data
+
+
+def test_p1_and_p3_are_separate_reports_and_mixing_them_is_refused(brain_world):
+    from swing_trade_ml.simulation.ledger import compare_by_policy
+    from swing_trade_ml.simulation.rules import MixedRuleVersions
+
+    p1 = _brain_run(brain_world, check_reproducible=False)
+    p3 = _brain_run(brain_world, run_key="f5g-p3", rule_version="hz-rules-v1/5D", check_reproducible=False)
+    assert (p1.policy_version, p3.policy_version) == ("brain-plan:v1", "hz-rules-v1:5D")
+    assert p3.holding_period_sessions == 5 and p1.run_key != p3.run_key
+    mixed = {**{f"p1:{k}": v for k, v in p1.ledgers.items()}, **{f"p3:{k}": v for k, v in p3.ledgers.items()}}
+    with pytest.raises(MixedRuleVersions):
+        compare_by_policy(mixed)
+    with pytest.raises(MixedRuleVersions):
+        runner.combine_figures([p1, p3])
+    assert runner.combine_figures([p1]) == p1.figures
+    with pytest.raises(runner.RunnerError, match="research-only"):
+        _brain_run(brain_world, rule_version="hz-rules-v1/15D")
+
+
+def test_a_window_touching_train_end_is_refused_before_any_work(brain_world, monkeypatch):
+    from swing_trade_ml.simulation import modes, predictions
+
+    db = brain_world["db"]
+    monkeypatch.setattr(predictions, "read_scores", lambda *a, **k: pytest.fail("no work before the check"))
+    monkeypatch.setattr(modes, "modes_for_sessions", lambda *a, **k: pytest.fail("no work before the check"))
+    _brain_model(db, version="leaky", train_end=datetime(2026, 9, 23, tzinfo=IST))
+    with pytest.raises(predictions.TrainingLeakError):
+        _brain_run(brain_world, model=source.ModelRef(BRAIN_MODEL, "leaky"))
+    _brain_model(db, version="unknown-end", train_end=None)
+    with pytest.raises(predictions.TrainingLeakError):
+        _brain_run(brain_world, model=source.ModelRef(BRAIN_MODEL, "unknown-end"))
+
+
+def test_the_command_runs_a_policy_and_writes_the_report(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_resolve(db, spec, on):
+        seen["universe"] = (spec, on)
+        return (11, 12)
+
+    def fake_run(db, **kw):
+        seen.update(kw)
+        return runner.DryRunReport(run_key=kw["run_key"], policy_version="brain-plan:v1")
+
+    monkeypatch.setattr(runner, "resolve_universe", fake_resolve)
+    monkeypatch.setattr(runner, "run_brain_plan", fake_run)
+    path = tmp_path / "report.json"
+    argv = ["--run-key", "p1", "--from", "2026-12-01", "--to", "2026-12-04", "--model", "m@v1"]
+    code = runner.main(
+        [
+            *argv,
+            "--policy",
+            "brain-plan",
+            "--universe",
+            "A,B",
+            "--portfolios",
+            "1",
+            "--setup",
+            "setup-19",
+            "--report",
+            str(path),
+        ]
+    )
+    assert code == 0
+    assert seen["rule_version"] == "brain-plan" and seen["universe"] == (11, 12)
+    assert seen["portfolios"] == 1 and seen["setups"] == ["setup-19"] and seen["report_path"] == str(path)
+    assert seen["model"] == source.ModelRef("m", "v1")
+    with pytest.raises(SystemExit):  # a policy run needs its one universe
+        runner.main([*argv, "--policy", "brain-plan"])
+    with pytest.raises(SystemExit):  # only the two Feature 5 policies
+        runner.main([*argv, "--policy", "hz-rules-v1/15D", "--universe", "A"])
+    url = "postgresql+psycopg://u@localhost/swing_trade_ml"
+    assert runner.main([*argv, "--policy", "brain-plan", "--universe", "A"], database_url=url) == 2

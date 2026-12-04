@@ -23,6 +23,20 @@ the app's existing momentum rule (`simulation/momentum.py`: the 5 strongest 20-b
 own DECLARED universe (`momentum_universe`, required, no default, stored on the run row), each pick carrying its rule
 reference in place of a horizon record; picks can instead be passed in.
 
+Feature 5 (#284) policy runs, IN MEMORY only (`run_brain_plan`, nothing stored, no migration):
+
+    python -m swing_trade_ml.simulation.runner --run-key f5-p1 --from 2026-11-02 --to 2026-11-27 \
+        --model NAME@VERSION --policy brain-plan --universe FILE_OR_SYMBOLS [--portfolios N] [--setup setup-19] \
+        [--report p1.json]
+
+`--policy brain-plan` is the customer-facing Brain plan (P1, primary); `--policy hz-rules-v1/5D` the 5D research policy
+(P3, secondary, its own run key). All three groups use the one `--universe` on every session, the named model's stored
+predictions (`simulation/predictions.py`; a window not strictly after its training end is refused before any work),
+next-open fills, costs and ladder limits. Momentum and Model-only get no market modes (listed as not applied); the
+Brain group runs the real Brain per portfolio (`simulation/brain_group.py`) under the mode history. The JSON report
+(`DryRunReport`) holds figures per group, blocks by cause, limitations, integrity, a repeat check and customer-table
+counts before and after.
+
 The command line is admin-only and refuses to run unless DATABASE_URL names a database ending in `_test`, or the
 explicit flag --allow-non-test-database is given (to be passed by the owner, later). There is no job and no schedule.
 """
@@ -281,6 +295,564 @@ def run_and_persist(
     )
 
 
+# ------------------------------------------------------------------- #284: brain-plan and 5D dry runs (in memory)
+
+POLICY_CHOICES = ("brain-plan", "hz-rules-v1/5D", "hz-rules-v1:5D")  # P1 (primary) and P3 (secondary), spec 3
+MODES_NOT_APPLIED = "not applied (does not use the Brain banner)"
+MODES_APPLIED = "applied (recorded, else derived; unknown = no new trades)"
+DIAGNOSTICS_ONLY = "Development database: diagnostics only."
+# Spec section 9, recorded on every run.
+REPLAY_LIMITATIONS: tuple[str, ...] = (
+    "M04 situation recognition is absent on derived market-mode days (a derived NORMAL may have been DEFENSIVE live).",
+    "Regime deployable ceiling (services/deployable.py) is not simulated.",
+    "The Brain's reserved slot and per-strategy slot share are not simulated.",
+    "Historical watchlist membership is not available; today's list is used (survivor bias).",
+    "Data corrected after a day is read as corrected.",
+    "Shadow modules (M05, M06, M12 in production) use their fallbacks, as live.",
+    "Liquidity, cap tier and avoid-list inputs: applied only where point-in-time data exists, otherwise listed as not applied.",
+    DIAGNOSTICS_ONLY,
+)
+RUN_NOTES: tuple[str, ...] = (
+    "Dry run: nothing was stored (the sim_* store cannot yet hold prediction-sourced picks; storing them needs an "
+    "approved migration).",
+    "Prediction ids of Brain picks are kept in memory only (BrainDay.prediction_ids), not in the report rows.",
+    "Momentum and Model-only do not use the Brain banner: market mode is listed as not applied for them.",
+)
+_ISOLATED_TABLES = ("horizon_records", "positions", "orders", "signals", "ml_models")
+_MONEY_EPS = 1e-6
+
+
+@dataclass(frozen=True)
+class DryRunReport:
+    """The in-memory result of `run_brain_plan`. `to_dict()` is JSON-serialisable; `ledgers` and `brain_days` stay
+    in memory (they are what the figures were computed from) and are never written."""
+
+    run_key: str
+    policy_version: str
+    config_version: str = ""
+    research_only: bool = False
+    model: dict[str, Any] = field(default_factory=dict)
+    prediction_horizon_days: int | None = None
+    holding_period_sessions: int | None = None
+    window: dict[str, Any] = field(default_factory=dict)
+    universe: list[int] = field(default_factory=list)
+    leakage_check: dict[str, Any] = field(default_factory=dict)
+    portfolios: dict[str, Any] = field(default_factory=dict)
+    groups: dict[str, dict[str, Any]] = field(default_factory=dict)
+    provenance_counts: dict[str, int] = field(default_factory=dict)
+    sessions_without_scores: list[str] = field(default_factory=list)
+    mode_source_counts: dict[str, int] = field(default_factory=dict)
+    banner_disagreement: dict[str, int] = field(default_factory=dict)
+    figures: dict[str, dict[str, Any]] = field(default_factory=dict)
+    validation: dict[str, Any] = field(default_factory=dict)
+    blocks_by_cause: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dropped_modules: dict[str, dict[str, Any]] = field(default_factory=dict)
+    limitations: list[str] = field(default_factory=list)
+    facts: list[str] = field(default_factory=list)
+    integrity: dict[str, Any] = field(default_factory=dict)
+    reproducibility: dict[str, Any] = field(default_factory=dict)
+    isolation: dict[str, Any] = field(default_factory=dict)
+    timings: dict[str, Any] = field(default_factory=dict)
+    persisted: bool = False
+    label: str = "diagnostics"
+    ledgers: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    brain_days: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        from dataclasses import fields
+
+        return {
+            f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("ledgers", "brain_days")
+        }
+
+    def to_json(self) -> str:
+        import json
+
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+
+    def summary(self) -> str:
+        lines = [
+            f"dry run {self.run_key!r} ({self.policy_version}), {self.window.get('sessions', 0)} sessions "
+            f"{self.window.get('first_session')} to {self.window.get('last_session')}; label: {self.label}",
+            f"model: {self.model.get('name')}:{self.model.get('version')} (predicts {self.prediction_horizon_days} "
+            f"sessions; holding period {self.holding_period_sessions} sessions)",
+            f"portfolios: {self.portfolios.get('total', 0)} ({self.portfolios.get('compared', 0)} compared, "
+            f"{self.portfolios.get('validation', 0)} validation); universe: {len(self.universe)} stocks",
+            f"market mode days: {self.mode_source_counts}; Brain banner vs governing mode: {self.banner_disagreement}",
+            f"provenance: {self.provenance_counts}",
+        ]
+        for policy, figures in self.figures.items():
+            lines.append(f"{policy}: {figures}")
+        lines.append(f"blocks by cause: {self.blocks_by_cause}")
+        lines.append(
+            f"integrity ok: {self.integrity.get('ok')}; reproducible: {self.reproducibility.get('identical')}; "
+            f"customer tables unchanged: {self.isolation.get('unchanged')}"
+        )
+        lines.append(f"timings: {self.timings}")
+        lines.extend(f"limitation: {text}" for text in self.limitations)
+        return "\n".join(lines)
+
+
+def write_report(report: DryRunReport, path: Any) -> None:
+    from pathlib import Path
+
+    Path(path).write_text(report.to_json() + "\n", encoding="utf-8")
+
+
+def select_specs(
+    specs: Sequence[PortfolioSpec], *, portfolios: int | None = None, setups: Sequence[str] | None = None
+) -> tuple[PortfolioSpec, ...]:
+    """A small subset of the matrix: the matched setups named in `setups` (default: every setup, in key order), cut to
+    the first `portfolios` of them. Each chosen setup keeps all three groups; the validation portfolio is always kept.
+    `portfolios` counts matched SETUPS (3 portfolios each), as the owner's "small subset first" idea asks."""
+    from swing_trade_ml.simulation.cohorts import matched_groups
+
+    groups = matched_groups(specs)
+    if setups is not None:
+        chosen = list(dict.fromkeys(setups))
+        if not chosen:
+            raise RunnerError("name at least one setup")
+        unknown = [key for key in chosen if key not in groups]
+        if unknown:
+            raise RunnerError(f"unknown setup(s): {', '.join(unknown)}")
+    else:
+        chosen = sorted(groups)
+    if portfolios is not None:
+        if not 1 <= portfolios <= len(chosen):
+            raise RunnerError(f"--portfolios must be from 1 to {len(chosen)} matched setups")
+        chosen = chosen[:portfolios]
+    keep = set(chosen)
+    return tuple(s for s in specs if not s.counts_in_comparison or s.setup_key in keep)
+
+
+def combine_figures(reports: Sequence[DryRunReport]) -> dict[str, dict[str, Any]]:
+    """The per-policy figures of one run. Several reports are only combined when they share one rule version (and one
+    model); a P1 report next to a P3 report raises `MixedRuleVersions`, never a blended number."""
+    from swing_trade_ml.simulation.rules import require_one_version
+
+    if not reports:
+        raise RunnerError("no report to combine")
+    require_one_version({r.policy_version for r in reports})
+    if len({(r.model.get("id"), r.run_key) for r in reports}) != 1:
+        raise RunnerError("figures of different runs or models are never combined")
+    return reports[0].figures
+
+
+def _table_counts(db: Any) -> dict[str, int]:
+    from sqlalchemy import text
+
+    return {t: int(db.execute(text(f"select count(*) from {t}")).scalar_one()) for t in _ISOLATED_TABLES}
+
+
+def _universe_sha(ids: Sequence[int]) -> str:
+    import hashlib
+
+    return hashlib.sha256(",".join(str(i) for i in sorted(ids)).encode()).hexdigest()
+
+
+def _block_cause(reason: str) -> tuple[str, str]:
+    """(cause, label) of a ledger block reason: the Brain's word, its risk gate, or an account rule."""
+    from swing_trade_ml.simulation.brain_group import BLOCK_BRAIN_WORD, BLOCK_RISK_GATE
+
+    if reason.startswith("held_back: "):
+        inner = reason[len("held_back: ") :]
+        for cause in (BLOCK_BRAIN_WORD, BLOCK_RISK_GATE):
+            if inner.startswith(cause + ":"):
+                return cause, inner.split(":")[1].strip()
+        return "account_rules", "held_back"
+    return "account_rules", reason.split(":")[0].strip()
+
+
+def _blocks(ledgers: Sequence[Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"brain_word": 0, "risk_gate": 0, "account_rules": {}}
+    labels: dict[str, dict[str, int]] = {"brain_word": {}, "risk_gate": {}}
+    for ledger in ledgers:
+        for record in ledger.records:
+            for block in record.blocks:
+                cause, label = _block_cause(block.reason)
+                if cause == "account_rules":
+                    out[cause][label] = out[cause].get(label, 0) + 1
+                else:
+                    out[cause] += 1
+                    labels[cause][label] = labels[cause].get(label, 0) + 1
+    out["by_label"] = labels
+    return out
+
+
+def _integrity(ledgers: Mapping[str, Any]) -> dict[str, Any]:
+    days = mismatches = negative = cash_flow = 0
+    for ledger in ledgers.values():
+        cash = float(ledger.spec.balance_inr)
+        for record in ledger.records:
+            days += 1
+            held = sum(p.value for p in record.positions)
+            if abs(record.cash + held - record.equity) > _MONEY_EPS * max(1.0, abs(record.equity)):
+                mismatches += 1
+            if record.cash < -_MONEY_EPS:
+                negative += 1
+            cash += sum(e.proceeds for e in record.exits) - sum(f.cost for f in record.fills)
+        if abs(cash - ledger.final_cash) > _MONEY_EPS * max(1.0, abs(cash)):
+            cash_flow += 1
+    return {
+        "portfolio_days": days,
+        "equity_mismatches": mismatches,
+        "negative_cash": negative,
+        "cash_flow_mismatches": cash_flow,
+        "ok": not (mismatches or negative or cash_flow),
+    }
+
+
+def _dry_run(
+    db: Any,
+    *,
+    run_key: str,
+    sessions: Sequence[str],
+    rules: TradingRules,
+    info: Any,
+    universe: tuple[int, ...],
+    specs: Sequence[PortfolioSpec],
+    module_modes: Mapping | None,
+    derive_modes: bool,
+    buy_level: float | None,
+    release: bool,
+) -> DryRunReport:
+    """One whole in-memory run (see `run_brain_plan`). Reads only."""
+    import time
+    from collections import Counter
+
+    from swing_trade_ml.simulation import brain_group as bg
+    from swing_trade_ml.simulation import modes as modes_mod
+    from swing_trade_ml.simulation import momentum as momentum_rule
+    from swing_trade_ml.simulation import predictions, source
+    from swing_trade_ml.simulation.ledger import compare_by_policy, run_portfolio
+    from swing_trade_ml.simulation.rules import config_version_of
+
+    started = time.perf_counter()
+    groups_s: dict[str, float] = {p.value: 0.0 for p in Policy}
+    clock = time.perf_counter()
+    scores = predictions.read_scores(db, info, sessions, universe)
+    scores_s = time.perf_counter() - clock
+    clock = time.perf_counter()
+    history = modes_mod.modes_for_sessions(db, sessions, derive=derive_modes)
+    modes_s = time.perf_counter() - clock
+    level = bg.replay_buy_level() if buy_level is None else float(buy_level)
+    if module_modes is None:
+        from swing_trade_ml.brain import service
+
+        module_modes = service.load_modes(db)
+
+    # One declared universe per session, for every group. The Brain names stocks by symbol, read on that day.
+    symbols_on: dict[str, dict[int, str]] = {}
+    for s in sessions:
+        day = date.fromisoformat(s)
+        symbols_on[s] = {sid: sym for sid in universe if (sym := source.symbol_on(db, sid, day))}
+    brain_universe = {s: tuple(sorted(by_id.values())) for s, by_id in symbols_on.items()}
+    sector_of = bg._sector_bucket
+    last_symbols = symbols_on[sessions[-1]]
+
+    def sectored(picks):
+        from dataclasses import replace
+
+        return [replace(c, sector=sector_of(c.symbol) if c.symbol else None) for c in picks]
+
+    bars = source.bars_from_candles(db, universe, sessions)
+    closes = source.closes_from_candles(db, universe, sessions[0], sessions[-1])
+    ranked = momentum_rule.momentum_result(closes, sessions, symbols=last_symbols, universe=universe)
+    momentum_decisions = {s: sectored(p) for s, p in ranked.decisions.items()}
+    model_decisions = {
+        s: bg.model_only_candidates(scores.get(s, {}), level, sector_of=sector_of) for s in sessions
+    }
+
+    ledgers: dict[str, Any] = {}
+    brain_days: dict[str, list] = {}
+    cache: dict = {}
+    registry = bg.cached_registry(cache, modes=module_modes)
+    brain_portfolio_days = 0
+    for spec in specs:
+        clock = time.perf_counter()
+        if spec.policy is Policy.BRAIN_FILTERED:
+            ledger, days = bg.run_brain_portfolio(
+                db,
+                spec,
+                sessions,
+                bars,
+                scores,
+                history,
+                rules,
+                registry=registry,
+                module_modes=module_modes,
+                universe=brain_universe,
+                buy_level=level,
+                sector_of=sector_of,
+                model=info,
+                release=release,
+            )
+            brain_days[spec.persona_key] = days
+            brain_portfolio_days += len(days)
+        else:
+            picks = momentum_decisions if spec.policy is Policy.MOMENTUM else model_decisions
+            ledger = run_portfolio(spec, sessions, bars, picks, rules, market_modes=None)
+        ledgers[spec.persona_key] = ledger
+        group = "validation" if not spec.counts_in_comparison else spec.policy.value
+        groups_s[group] = groups_s.get(group, 0.0) + time.perf_counter() - clock
+
+    compared = {k: v for k, v in ledgers.items() if v.spec.counts_in_comparison}
+    validation = [v for v in ledgers.values() if not v.spec.counts_in_comparison]
+    figures = {p.value: dict(f) for p, f in compare_by_policy(ledgers).items()}
+
+    disagreement = {"agree": 0, "disagree": 0, "unknown": 0}
+    dropped: dict[str, dict[str, Any]] = {}
+    for key, days in brain_days.items():
+        if ledgers[key].spec.counts_in_comparison:
+            for k, v in bg.mode_disagreement(days).items():
+                disagreement[k] += v
+        for day in days:
+            for module_id, why in day.dropped.items():
+                entry = dropped.setdefault(module_id, {"portfolio_days": 0, "reasons": []})
+                entry["portfolio_days"] += 1
+                if why not in entry["reasons"]:
+                    entry["reasons"].append(why)
+    for entry in dropped.values():
+        entry["reasons"] = sorted(entry["reasons"])[:5]
+
+    def group_info(policy: Policy, used: Sequence[int], picks: int) -> dict[str, Any]:
+        return {
+            "market_modes": MODES_APPLIED if policy is Policy.BRAIN_FILTERED else MODES_NOT_APPLIED,
+            "universe_size": len(used),
+            "universe_sha256": _universe_sha(used),
+            "portfolios": sum(1 for s in specs if s.policy is policy and s.counts_in_comparison),
+            "picks": picks,
+        }
+
+    brain_ids = sorted({sid for by_id in symbols_on.values() for sid in by_id})
+    groups = {
+        Policy.MOMENTUM.value: {
+            **group_info(Policy.MOMENTUM, universe, sum(len(p) for p in momentum_decisions.values())),
+            "ranked": len(ranked.ranked),
+            "not_ranked": {str(k): v for k, v in sorted(ranked.not_ranked.items())},
+        },
+        Policy.MODEL_ONLY.value: group_info(
+            Policy.MODEL_ONLY, universe, sum(len(p) for p in model_decisions.values())
+        ),
+        Policy.BRAIN_FILTERED.value: group_info(
+            Policy.BRAIN_FILTERED,
+            brain_ids,
+            sum(len(d.approved) for k, days in brain_days.items() if k in compared for d in days),
+        ),
+    }
+
+    not_applied: dict[str, set[str]] = {}
+    for ledger in ledgers.values():
+        group = ledger.spec.policy.value if ledger.spec.counts_in_comparison else "validation"
+        for text in ledger.not_applied:
+            not_applied.setdefault(text, set()).add(group)
+    limitations = [*REPLAY_LIMITATIONS, *history.limitations(), *RUN_NOTES]
+    limitations += [
+        f"Not applied ({', '.join(sorted(who))}): {text}" for text, who in sorted(not_applied.items())
+    ]
+    if len(brain_ids) != len(universe):
+        limitations.append(
+            f"{len(universe) - len(brain_ids)} declared stock(s) had no symbol on any session and were left out of "
+            "the Brain's list"
+        )
+    for module_id, entry in sorted(dropped.items()):
+        limitations.append(
+            f"{module_id} answered with its fallback on {entry['portfolio_days']} portfolio-day(s): "
+            + "; ".join(entry["reasons"])
+        )
+    facts = []
+    if rules.version.startswith("brain-plan") and info.prediction_horizon_days != rules.horizon_sessions:
+        facts.append(
+            f"The live Brain applies its {rules.horizon_sessions}-day plan to a {info.prediction_horizon_days}-session "
+            "model score; the simulation reproduces that mismatch and does not fix it."
+        )
+    total_s = time.perf_counter() - started
+    validation_info: dict[str, Any] = {}
+    if validation:
+        (v,) = validation
+        days = brain_days.get(v.spec.persona_key, [])
+        validation_info = {
+            "persona_key": v.spec.persona_key,
+            "setup_key": v.spec.setup_key,
+            "policy": v.spec.policy.value,
+            "counts_in_comparison": False,
+            "fills": v.fill_count,
+            "exits": v.exit_count,
+            "blocked": v.block_count,
+            "final_equity": v.final_equity,
+            "banner_disagreement": bg.mode_disagreement(days),
+            "blocks_by_cause": _blocks([v]),
+        }
+    return DryRunReport(
+        run_key=run_key,
+        policy_version=rules.version,
+        config_version=config_version_of(rules.version),
+        research_only=rules.research_only,
+        model={
+            "id": info.id,
+            "name": info.name,
+            "version": info.version,
+            "role": info.role,
+            "prediction_horizon_days": info.prediction_horizon_days,
+            "train_end": info.train_end.isoformat() if info.train_end else None,
+        },
+        prediction_horizon_days=info.prediction_horizon_days,
+        holding_period_sessions=rules.horizon_sessions,
+        window={"first_session": sessions[0], "last_session": sessions[-1], "sessions": len(sessions)},
+        universe=list(universe),
+        leakage_check={
+            "passed": True,
+            "train_end": info.train_end.isoformat(),
+            "first_session": sessions[0],
+            "rule": "the first session must be strictly after the model's training end",
+        },
+        portfolios={
+            "total": len(ledgers),
+            "compared": len(compared),
+            "validation": len(validation),
+            "setups": sorted({s.setup_key for s in specs if s.counts_in_comparison}),
+        },
+        groups=groups,
+        provenance_counts=dict(
+            sorted(Counter(sc.provenance for by in scores.values() for sc in by.values()).items())
+        ),
+        sessions_without_scores=[s for s in sessions if not scores.get(s)],
+        mode_source_counts=history.counts(),
+        banner_disagreement=disagreement,
+        figures=figures,
+        validation=validation_info,
+        blocks_by_cause={
+            p.value: _blocks([v for v in compared.values() if v.spec.policy is p]) for p in Policy
+        },
+        dropped_modules=dropped,
+        limitations=limitations,
+        facts=facts,
+        integrity=_integrity(ledgers),
+        timings={
+            "groups_s": {k: round(v, 3) for k, v in groups_s.items()},
+            "scores_s": round(scores_s, 3),
+            "modes_s": round(modes_s, 3),
+            "brain_portfolio_days": brain_portfolio_days,
+            "brain_s_per_portfolio_day": round(
+                (groups_s[Policy.BRAIN_FILTERED.value] + groups_s.get("validation", 0.0))
+                / brain_portfolio_days,
+                3,
+            )
+            if brain_portfolio_days
+            else None,
+            "total_s": round(total_s, 3),
+        },
+        ledgers=ledgers,
+        brain_days=brain_days,
+    )
+
+
+def _without_timings(report: DryRunReport) -> dict[str, Any]:
+    data = report.to_dict()
+    data.pop("timings", None)
+    data.pop("reproducibility", None)
+    data.pop("isolation", None)
+    return data
+
+
+def run_brain_plan(
+    db: Any,
+    *,
+    run_key: str,
+    start: date,
+    end: date,
+    model: ModelRef | str,
+    universe: Sequence[int],
+    rule_version: str = "brain-plan",
+    portfolios: int | None = None,
+    setups: Sequence[str] | None = None,
+    specs: Sequence[PortfolioSpec] | None = None,
+    module_modes: Mapping | None = None,
+    derive_modes: bool = True,
+    buy_level: float | None = None,
+    check_reproducible: bool = True,
+    report_path: Any = None,
+    release: bool = True,
+    dry_run: bool = True,
+) -> DryRunReport:
+    """The customer-facing Brain policy run (P1, "brain-plan") or the 5D research run (P3, "hz-rules-v1/5D") over the
+    100-portfolio matrix (or a small subset: `portfolios` matched setups and/or named `setups`; the validation
+    portfolio, setup-19 on the Brain path, is always run and never compared), IN MEMORY.
+
+    All three groups share one declared `universe` (security ids) on every session, the same rule version, the same
+    named model's stored scores (Model-only and Brain), next-open fills, costs and ladder limits. Momentum and
+    Model-only get no market modes (listed as not applied); the Brain group is governed by the mode history.
+
+    Order: the rule and the model are resolved and the training-leak check runs BEFORE any other read; then customer
+    table counts are taken, the run is computed, (by default) computed again from scratch to prove it repeats, and
+    the counts are taken again. Nothing is persisted: `dry_run=False` is refused until the store can hold
+    prediction-sourced picks (an approved migration). With `report_path` the JSON report is written there."""
+    from swing_trade_ml.simulation import predictions
+
+    if not dry_run:
+        raise RunnerError("only dry runs exist for now: storing these picks needs an approved migration")
+    if not run_key or not run_key.strip():
+        raise RunnerError("a run key is required")
+    if end < start:
+        raise RunnerError("the window ends before it starts")
+    sessions = trading_sessions(start, end)
+    if len(sessions) < 2:
+        raise RunnerError(
+            "the window needs at least two trading sessions (decide at a close, buy at the next open)"
+        )
+    _check_sessions(sessions)
+    rules = rules_for(rule_version)
+    ref = model if isinstance(model, ModelRef) else parse_model(str(model))
+    info = predictions.resolve_model(db, ref)
+    predictions.check_cutoff(info, date.fromisoformat(sessions[0]))  # refuse before any work
+    ids = declared_universe(list(universe))
+    chosen = select_specs(
+        tuple(specs) if specs is not None else build_matrix(), portfolios=portfolios, setups=setups
+    )
+
+    before = _table_counts(db)
+    kw = {
+        "run_key": run_key,
+        "sessions": sessions,
+        "rules": rules,
+        "info": info,
+        "universe": ids,
+        "specs": chosen,
+        "module_modes": module_modes,
+        "derive_modes": derive_modes,
+        "buy_level": buy_level,
+        "release": release,
+    }
+    report = _dry_run(db, **kw)
+    reproducibility: dict[str, Any] = {"checked": False, "identical": None}
+    if check_reproducible:
+        import time
+
+        clock = time.perf_counter()
+        again = _dry_run(db, **kw)
+        reproducibility = {
+            "checked": True,
+            "identical": _without_timings(again) == _without_timings(report),
+            "repeat_s": round(time.perf_counter() - clock, 3),
+        }
+    after = _table_counts(db)
+    from dataclasses import replace
+
+    report = replace(
+        report,
+        reproducibility=reproducibility,
+        isolation={
+            "tables": list(_ISOLATED_TABLES),
+            "before": before,
+            "after": after,
+            "unchanged": before == after,
+        },
+    )
+    if report_path is not None:
+        write_report(report, report_path)
+    return report
+
+
 # ------------------------------------------------------------------------------------------- admin command line
 
 
@@ -337,7 +909,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--momentum-universe",
-        required=True,
         help="the stocks Momentum ranks: a file of symbols, or a comma list; resolved on the first session, an unknown "
         "symbol refuses the run. There is no default",
     )
@@ -349,6 +920,28 @@ def _parser() -> argparse.ArgumentParser:
         "--dry-run", action="store_true", help="run and report, then roll back: nothing is kept"
     )
     parser.add_argument(
+        "--policy",
+        choices=POLICY_CHOICES,
+        help="run a Feature 5 policy IN MEMORY (brain-plan = the customer-facing Brain plan, hz-rules-v1/5D = the 5D "
+        "research policy) with one declared --universe for all three groups; nothing is stored",
+    )
+    parser.add_argument(
+        "--universe",
+        help="with --policy: the one stock list every group uses, a file of symbols or a comma list (required)",
+    )
+    parser.add_argument(
+        "--portfolios",
+        type=int,
+        help="with --policy: run only the first N matched setups (3 portfolios each) plus the validation portfolio",
+    )
+    parser.add_argument(
+        "--setup",
+        dest="setups",
+        action="append",
+        help="with --policy: run only this matched setup (repeat for several), e.g. setup-19",
+    )
+    parser.add_argument("--report", help="with --policy: write the JSON dry-run report to this path")
+    parser.add_argument(
         "--allow-non-test-database",
         action="store_true",
         help="run against a database that is not named *_test (owner only, later)",
@@ -357,7 +950,15 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None, *, database_url: str | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.policy is not None:
+        if not args.universe:
+            parser.error("--policy needs --universe (one declared stock list for all three groups)")
+        if len(args.models) != 1:
+            parser.error("--policy runs exactly one named --model")
+    elif not args.momentum_universe:
+        parser.error("--momentum-universe is required")
     url = database_url or os.environ.get("DATABASE_URL")
     if url is None:
         from swing_trade_ml.core.config import settings
@@ -372,6 +973,8 @@ def main(argv: Sequence[str] | None = None, *, database_url: str | None = None) 
         from swing_trade_ml.db.session import SessionLocal
 
         db = SessionLocal()
+        if args.policy is not None:
+            return _main_policy(db, args, models[0], sessions)
         try:
             universe = resolve_universe(
                 db, args.momentum_universe, date.fromisoformat(sessions[0]) if sessions else args.start
@@ -399,6 +1002,35 @@ def main(argv: Sequence[str] | None = None, *, database_url: str | None = None) 
         return 2
     print(report.summary())
     print("dry run: nothing was kept" if args.dry_run else "stored")
+    return 0
+
+
+def _main_policy(db: Any, args: argparse.Namespace, model: ModelRef, sessions: Sequence[str]) -> int:
+    """`--policy`: an in-memory run; the session is always rolled back and closed (nothing is kept)."""
+    try:
+        if not sessions:
+            raise RunnerError("no trading session between --from and --to")
+        universe = resolve_universe(db, args.universe, date.fromisoformat(sessions[0]))
+        report = run_brain_plan(
+            db,
+            run_key=args.run_key,
+            start=args.start,
+            end=args.end,
+            model=model,
+            universe=universe,
+            rule_version=args.policy,
+            portfolios=args.portfolios,
+            setups=args.setups,
+            report_path=args.report,
+        )
+    except (RunnerError, ValueError) as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        db.rollback()
+        db.close()
+    print(report.summary())
+    print("dry run: nothing was stored" + (f"; report written to {args.report}" if args.report else ""))
     return 0
 
 

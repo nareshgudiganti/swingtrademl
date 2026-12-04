@@ -12,8 +12,6 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from swing_trade_ml.brain import market_mode_history as mmh
-
 SOURCES = ("recorded", "derived", "unknown")
 
 
@@ -26,10 +24,14 @@ class ModeHistory:
         return {s: sum(1 for v in self.sources.values() if v == s) for s in SOURCES}
 
     def limitations(self) -> tuple[str, ...]:
-        return tuple(mmh.DERIVED_LIMITS) if self.counts()["derived"] else ()
+        from swing_trade_ml.brain.market_mode_history import DERIVED_LIMITS
+
+        return tuple(DERIVED_LIMITS) if self.counts()["derived"] else ()
 
 
 def modes_for_sessions(db: Any, sessions: Sequence[str], *, derive: bool = True) -> ModeHistory:
+    from swing_trade_ml.brain import market_mode_history as mmh
+
     days = {s: date.fromisoformat(s) for s in sessions}
     found = mmh.history_for(db, list(days.values()), derive=derive)
     modes: dict[str, str] = {}

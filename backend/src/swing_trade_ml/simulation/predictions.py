@@ -23,8 +23,6 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import select
-
 from swing_trade_ml.core.market_session import IST, SESSION_FINAL
 from swing_trade_ml.simulation.source import ModelRef, symbol_on
 
@@ -63,6 +61,8 @@ class StoredScore:
 
 
 def resolve_model(db: Any, model: ModelRef) -> ModelInfo:
+    from sqlalchemy import select
+
     from swing_trade_ml.db.models import MLModel
 
     query = select(MLModel).where(MLModel.name == model.name)
@@ -101,6 +101,8 @@ def _input_cutoff(session: date) -> datetime:
 def read_scores(
     db: Any, info: ModelInfo, sessions: Sequence[str], universe: Sequence[int]
 ) -> dict[str, dict[int, StoredScore]]:
+    from sqlalchemy import select
+
     from swing_trade_ml.db.models import Prediction
     from swing_trade_ml.services.identity import consumers
 
@@ -156,6 +158,8 @@ def read_scores(
 
 
 def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
+    from sqlalchemy import select
+
     from swing_trade_ml.db.models import Prediction
     from swing_trade_ml.db.models.trading import Signal
 

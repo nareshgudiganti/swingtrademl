@@ -61,21 +61,33 @@ def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dic
             "id": None if model is None else model.id,
             "name": model_name,
             "version": model_version,
+            "horizon_days": None if model is None else model.prediction_horizon_days,
             "artifact_sha16": sha[:16] if isinstance(sha, str) and sha else None,
         },
         feature_code_sha=feature_code_sha(),
     ).to_dict()
 
 
-def path_c_recipe() -> dict[str, Any]:
-    """The recipe record for a score made inside a Brain run. The brain stores no model identity, so it is null."""
+def path_c_recipe(identity: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The recipe record for a score made inside a Brain run.
+
+    `identity` is the model the run itself recorded (`brain.score_evidence.run_model_identity`). With none recorded
+    the model fields stay null ("model not recorded"): the active model is never guessed."""
+    identity = identity or {}
+    sha = identity.get("artifact_sha256")
     return InputRecipe(
         scorer="predict.predict_instrument",
         caller="C",
         obv_basis=OBV_SERVED,
         bar_window=f"{_PATH_C_BARS}/unrecorded",
         min_bars_gate=LEGACY_PATH_B_GATE,
-        model={"id": None, "name": None, "version": None, "artifact_sha16": None},
+        model={
+            "id": identity.get("model_id"),
+            "name": identity.get("name"),
+            "version": identity.get("version"),
+            "horizon_days": identity.get("horizon_days"),
+            "artifact_sha16": sha[:16] if isinstance(sha, str) and sha else None,
+        },
         feature_code_sha=feature_code_sha(),
     ).to_dict()
 
@@ -96,7 +108,11 @@ def _latest(
     model_name: str,
     model_version: str,
 ) -> ScoreLedger | None:
-    horizon = ScoreLedger.horizon_days.is_(None) if horizon_days is None else ScoreLedger.horizon_days == horizon_days
+    horizon = (
+        ScoreLedger.horizon_days.is_(None)
+        if horizon_days is None
+        else ScoreLedger.horizon_days == horizon_days
+    )
     return db.scalar(
         select(ScoreLedger)
         .where(
@@ -280,7 +296,9 @@ def history(
     for row in rows:
         key = (row.session_date, row.horizon_days, row.source, row.model_name, row.model_version)
         kept = best.get(key)
-        if kept is None or (row.revision < kept.revision if view == "first" else row.revision > kept.revision):
+        if kept is None or (
+            row.revision < kept.revision if view == "first" else row.revision > kept.revision
+        ):
             best[key] = row
     return sorted(best.values(), key=lambda r: (r.session_date, r.id))
 
@@ -305,7 +323,9 @@ def session_state(
     # The horizon is required: one row per stock would let a 15-day score hide a 5-day gap. `None` asks for the rows
     # whose horizon is not known; pass a model name to tell two models of one horizon apart.
     query = query.where(
-        ScoreLedger.horizon_days.is_(None) if horizon_days is None else ScoreLedger.horizon_days == horizon_days
+        ScoreLedger.horizon_days.is_(None)
+        if horizon_days is None
+        else ScoreLedger.horizon_days == horizon_days
     )
     if source is not None:
         query = query.where(ScoreLedger.source == source)
@@ -339,11 +359,19 @@ def append_from_brain_run(db: Session, run_id: str) -> int:
     # Stamp only a run that has just happened: the recipe is read from today's code, and a late import of an
     # old run would be a guess. Such rows stay "recipe not recorded" (D6).
     started = run.started_at if run.started_at.tzinfo else run.started_at.replace(tzinfo=UTC)
-    recipe = path_c_recipe() if datetime.now(UTC) - started <= _BRAIN_STAMP_MAX_AGE else None
+    from swing_trade_ml.brain.score_evidence import run_model_identity
+
+    # Only what the run recorded in its own manifest (run_model_identity could also read reason text and
+    # look a model up by name; that is evidence for a different question, so it is not used to stamp).
+    manifest_model = ((run.context or {}).get("data_manifest") or {}).get("score_model")
+    identity = run_model_identity(db, run, decisions=()) if isinstance(manifest_model, dict) else None
+    recipe = path_c_recipe(identity) if datetime.now(UTC) - started <= _BRAIN_STAMP_MAX_AGE else None
     written = 0
     for decision in db.scalars(select(BrainDecision).where(BrainDecision.run_id == run_id)):
         instrument = db.scalar(
-            select(Instrument).where(Instrument.exchange == "NSE", Instrument.tradingsymbol == decision.symbol)
+            select(Instrument).where(
+                Instrument.exchange == "NSE", Instrument.tradingsymbol == decision.symbol
+            )
         )
         if instrument is None:
             continue
@@ -364,7 +392,9 @@ def append_from_brain_run(db: Session, run_id: str) -> int:
             "run_ref": run_id,
         }
         if decision.confidence is None:
-            result = append_score(db, score=None, status=LEDGER_MISSING, note="brain gave no score; " + note, **common)
+            result = append_score(
+                db, score=None, status=LEDGER_MISSING, note="brain gave no score; " + note, **common
+            )
         else:
             result = append_score(db, score=decision.confidence, note=note, recipe=recipe, **common)
         written += 1 if result.created else 0

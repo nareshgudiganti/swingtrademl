@@ -1,4 +1,3 @@
-
 """#616 rows 6 and 8: every new score_ledger row says how its score was made, and the owner can read that.
 
 Row 6 only RECORDS the recipe. It never changes how a score is computed. Old rows stay NULL ("recipe not
@@ -61,6 +60,7 @@ def _expected_path_a(model: MLModel | None, name: str, version: str) -> InputRec
             "id": None if model is None else model.id,
             "name": name,
             "version": version,
+            "horizon_days": None if model is None else model.prediction_horizon_days,
             "artifact_sha16": None,
         },
         feature_code_sha=scoring.feature_code_sha(),
@@ -74,7 +74,7 @@ def _a_recipe(**kw) -> dict:
         obv_basis=scoring.OBV_SERVED,
         bar_window="310/unrecorded",
         min_bars_gate=260,
-        model={"id": 1, "name": "m", "version": "v1", "artifact_sha16": None},
+        model={"id": 1, "name": "m", "version": "v1", "horizon_days": 5, "artifact_sha16": None},
         feature_code_sha=scoring.feature_code_sha(),
     )
     base.update(kw)
@@ -134,6 +134,7 @@ def test_a_scan_score_is_stamped_with_the_path_a_recipe(db_session):
     )
     assert row.recipe["feature_code_sha"] == scoring.feature_code_sha()
     assert row.recipe["model"]["id"] == model.id
+    assert row.recipe["model"]["horizon_days"] == 5
 
 
 def test_stamping_changes_no_score(db_session):
@@ -174,7 +175,9 @@ def test_a_rescore_with_the_same_number_and_recipe_writes_nothing_new(db_session
 # --- Path C: the brain run import -----------------------------------------------------------------------
 
 
-def _brain_run(db, run_id: str, symbol: str, *, started: datetime | None = None) -> None:
+def _brain_run(
+    db, run_id: str, symbol: str, *, started: datetime | None = None, context: dict | None = None
+) -> None:
     run = BrainRun(
         id=run_id,
         kind="nightly",
@@ -182,6 +185,7 @@ def _brain_run(db, run_id: str, symbol: str, *, started: datetime | None = None)
         book="paper",
         live=True,
         status="done",
+        context=context,
     )
     if started is not None:
         run.started_at = started
@@ -212,7 +216,7 @@ def test_a_fresh_brain_run_is_stamped_with_the_path_c_recipe(db_session):
         obv_basis=scoring.OBV_SERVED,
         bar_window="400/unrecorded",
         min_bars_gate=scoring.LEGACY_PATH_B_GATE,
-        model={"id": None, "name": None, "version": None, "artifact_sha16": None},
+        model={"id": None, "name": None, "version": None, "horizon_days": None, "artifact_sha16": None},
         feature_code_sha=scoring.feature_code_sha(),
     )
     assert row.recipe_id == expected.recipe_id
@@ -251,12 +255,20 @@ def test_backfilled_old_history_stays_not_recorded(db_session):
 
 
 def test_recipe_text_in_plain_english():
-    rec = _a_recipe(model={"id": 4, "name": "swing_classifier", "version": "v3", "artifact_sha16": None})
+    rec = _a_recipe(
+        model={
+            "id": 4,
+            "name": "swing_classifier",
+            "version": "v3",
+            "horizon_days": 5,
+            "artifact_sha16": None,
+        }
+    )
     assert recipe_text(rec) == "Scored by the classic bot, 310 days of prices, model swing_classifier v3"
     brain = _a_recipe(
         caller="C",
         bar_window="400/unrecorded",
-        model={"id": None, "name": None, "version": None, "artifact_sha16": None},
+        model={"id": None, "name": None, "version": None, "horizon_days": None, "artifact_sha16": None},
     )
     assert recipe_text(brain) == "Scored by the TradeMind brain, 400 days of prices, model not recorded"
 
@@ -268,13 +280,22 @@ def test_old_rows_read_recipe_not_recorded():
 def test_the_owner_endpoint_shows_each_score_with_its_recipe_text(client, db_session):
     inst = _instrument(db_session, "R6API")
     sid = writer.ensure_for_instrument(db_session, inst)
-    rec = _a_recipe(model={"id": 4, "name": "swing_classifier", "version": "v3", "artifact_sha16": None})
+    rec = _a_recipe(
+        model={
+            "id": 4,
+            "name": "swing_classifier",
+            "version": "v3",
+            "horizon_days": 5,
+            "artifact_sha16": None,
+        }
+    )
     ledger.append_score(
         db_session,
         security_id=sid,
         session_date=FRIDAY,
         source="v1_scan",
         score=0.6,
+        horizon_days=5,
         model_name="swing_classifier",
         model_version="v3",
         recipe=rec,
@@ -285,7 +306,9 @@ def test_the_owner_endpoint_shows_each_score_with_its_recipe_text(client, db_ses
     db_session.commit()
     r = client.get("/api/v1/ml/score-recipes/R6API", headers=HEADERS)
     assert r.status_code == 200, r.text
-    rows = {x["date"]: x for x in r.json()["rows"]}
+    body = r.json()
+    assert [g["horizon_days"] for g in body["groups"]] == [5, None]
+    rows = {x["date"]: x for g in body["groups"] for x in g["rows"]}
     assert (
         rows["2026-11-20"]["recipe_text"]
         == "Scored by the classic bot, 310 days of prices, model swing_classifier v3"
@@ -298,3 +321,93 @@ def test_the_owner_endpoint_shows_each_score_with_its_recipe_text(client, db_ses
 
 def test_the_recipe_endpoint_is_not_open_to_anonymous_callers(client):
     assert client.get("/api/v1/ml/score-recipes/ANY").status_code in (401, 403)
+
+
+# --- F-R2: the brain recipe reads the model the run recorded --------------------------------------------
+
+
+def test_a_brain_run_with_a_recorded_model_stamps_that_model_and_a_swap_changes_the_recipe_id(db_session):
+    _instrument(db_session, "R6BRMOD")
+    _instrument(db_session, "R6BRMOD2")
+    ctx = lambda v: {  # noqa: E731
+        "data_manifest": {
+            "score_model": {
+                "model_id": 9,
+                "name": "swing_classifier",
+                "version": v,
+                "artifact_sha256": "ab" * 32,
+                "horizon_days": 15,
+            }
+        }
+    }
+    _brain_run(db_session, "r6-m1", "R6BRMOD", context=ctx("v3"))
+    _brain_run(db_session, "r6-m2", "R6BRMOD2", context=ctx("v4"))
+    ledger.append_from_brain_run(db_session, "r6-m1")
+    ledger.append_from_brain_run(db_session, "r6-m2")
+    (r1,) = _rows(db_session, "R6BRMOD")
+    (r2,) = _rows(db_session, "R6BRMOD2")
+    assert r1.recipe["model"] == {
+        "id": 9,
+        "name": "swing_classifier",
+        "version": "v3",
+        "horizon_days": 15,
+        "artifact_sha16": "ab" * 8,
+    }
+    assert r1.recipe_id != r2.recipe_id, "a model swap must be visible in the recipe id"
+    assert recipe_text(r1.recipe).endswith("model swing_classifier v3")
+
+
+def test_a_brain_run_with_no_recorded_model_keeps_the_model_null_and_does_not_guess_the_active_one(
+    db_session,
+):
+    db_session.add(
+        MLModel(name="activeguess", version="v9", algorithm="x", prediction_horizon_days=15, status="active")
+    )
+    db_session.flush()
+    _instrument(db_session, "R6BRNONE")
+    _brain_run(db_session, "r6-none", "R6BRNONE")
+    ledger.append_from_brain_run(db_session, "r6-none")
+    (row,) = _rows(db_session, "R6BRNONE")
+    assert row.recipe["model"] == {
+        "id": None,
+        "name": None,
+        "version": None,
+        "horizon_days": None,
+        "artifact_sha16": None,
+    }
+    assert recipe_text(row.recipe).endswith("model not recorded")
+
+
+# --- F-D1: no cross-horizon mixing ----------------------------------------------------------------------
+
+
+def test_five_ten_and_fifteen_day_rows_on_one_date_stay_in_three_separate_groups(client, db_session):
+    inst = _instrument(db_session, "R6HORIZ")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    for h, score in ((5, 0.51), (10, 0.52), (15, 0.53)):
+        ledger.append_score(
+            db_session,
+            security_id=sid,
+            session_date=FRIDAY,
+            source="v1_scan",
+            score=score,
+            horizon_days=h,
+            model_name=f"m{h}",
+            model_version="v1",
+            recipe=_a_recipe(
+                model={"id": h, "name": f"m{h}", "version": "v1", "horizon_days": h, "artifact_sha16": None}
+            ),
+        )
+    db_session.commit()
+    r = client.get("/api/v1/ml/score-recipes/R6HORIZ", headers=HEADERS)
+    assert r.status_code == 200, r.text
+    groups = r.json()["groups"]
+    assert [g["horizon_days"] for g in groups] == [5, 10, 15]
+    assert [g["label"] for g in groups] == ["5-day scores", "10-day scores", "15-day scores"]
+    for g in groups:
+        assert len(g["rows"]) == 1
+        (row,) = g["rows"]
+        assert row["horizon_days"] == g["horizon_days"]
+        assert row["score"] == {5: 0.51, 10: 0.52, 15: 0.53}[g["horizon_days"]]
+    only15 = client.get("/api/v1/ml/score-recipes/R6HORIZ?horizon_days=15", headers=HEADERS).json()["groups"]
+    assert [g["horizon_days"] for g in only15] == [15]

@@ -354,10 +354,18 @@ def stock_score_trail(
 
 
 @router.get("/score-recipes/{symbol}", response_model=dict, dependencies=[Depends(require_owner)])
-def stock_score_recipes(db: DbSession, symbol: str, limit: int = Query(30, ge=1, le=120)) -> dict:
-    """Owner only (#616 row 8): how each recorded score of one stock was made, newest last, in plain English.
+def stock_score_recipes(
+    db: DbSession,
+    symbol: str,
+    limit: int = Query(30, ge=1, le=120),
+    horizon_days: int | None = Query(None, ge=1, le=60),
+) -> dict:
+    """Owner only (#616 row 8): how each recorded score of one stock was made, in plain English.
 
-    Rows written before recipes existed read "recipe not recorded". Read-only; nothing is scored here.
+    The answer is grouped by horizon (5-day, 10-day, 15-day, and one group for rows whose horizon was not
+    recorded): scores of different horizons answer different questions and are never in one list. `limit` is
+    per group, newest last. Pass `horizon_days` to get one group only. Rows written before recipes existed
+    read "recipe not recorded". Read-only; nothing is scored here.
     """
     from swing_trade_ml.services.identity import ledger, resolve
     from swing_trade_ml.services.recipe_text import recipe_text
@@ -365,21 +373,32 @@ def stock_score_recipes(db: DbSession, symbol: str, limit: int = Query(30, ge=1,
     security_id = resolve(db, symbol=symbol.upper())
     if security_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown stock {symbol.upper()}")
-    rows = [r for r in ledger.history(db, security_id, view="latest") if r.status == "scored"][-limit:]
-    return {
-        "symbol": symbol.upper(),
-        "rows": [
+    by_horizon: dict[int | None, list] = {}
+    for r in ledger.history(db, security_id, horizon_days=horizon_days, view="latest"):
+        if r.status == "scored":
+            by_horizon.setdefault(r.horizon_days, []).append(r)
+    groups = []
+    for h in sorted(by_horizon, key=lambda k: (k is None, k or 0)):
+        groups.append(
             {
-                "date": r.session_date.isoformat(),
-                "score": r.score,
-                "source": r.source,
-                "model": f"{r.model_name} {r.model_version}".strip() or None,
-                "recipe_id": r.recipe_id,
-                "recipe_text": recipe_text(r.recipe),
+                "horizon_days": h,
+                "label": f"{h}-day scores" if h is not None else "Scores with no recorded horizon",
+                "rows": [
+                    {
+                        "id": r.id,
+                        "date": r.session_date.isoformat(),
+                        "horizon_days": r.horizon_days,
+                        "score": r.score,
+                        "source": r.source,
+                        "model": f"{r.model_name} {r.model_version}".strip() or None,
+                        "recipe_id": r.recipe_id,
+                        "recipe_text": recipe_text(r.recipe),
+                    }
+                    for r in by_horizon[h][-limit:]
+                ],
             }
-            for r in rows
-        ],
-    }
+        )
+    return {"symbol": symbol.upper(), "groups": groups}
 
 
 @router.get("/predictions", response_model=list[PredictionOut])

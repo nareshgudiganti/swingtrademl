@@ -2326,12 +2326,19 @@ export interface IdeaReportQuery {
 /** How each recorded score of one stock was made (GET /ml/score-recipes/{symbol}, owner only; #616 row 8). */
 export interface StockScoreRecipes {
   symbol: string
-  rows: {
-    date: string
-    score: number
-    source: string
-    model: string | null
-    recipe_id: string | null
-    recipe_text: string
+  /** One group per horizon (5, 10, 15 days, or null = horizon not recorded). Never mixed in one list. */
+  groups: {
+    horizon_days: number | null
+    label: string
+    rows: {
+      id: number
+      date: string
+      horizon_days: number | null
+      score: number
+      source: string
+      model: string | null
+      recipe_id: string | null
+      recipe_text: string
+    }[]
   }[]
 }

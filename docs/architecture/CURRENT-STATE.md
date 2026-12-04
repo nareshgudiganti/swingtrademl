@@ -59,12 +59,12 @@ confirmed from a document or git history is marked **unverified**. Nothing here 
 | Item | State on 2026-11-10 (source: matrix; not re-checked 2026-11-21) |
 |---|---|
 | Phase B protocol | **Signed 2026-11-09** (merge `fee8d98`, PR #172); annotated tag `phase-b-completion-v1` points at it. Gates G1-G14 passed on branch `phase-b-run`. |
-| Phase B runs B1, B2, B3 | **B1 not run yet** (ledger has 0 candidate rows). All three due by **2026-12-04**. |
-| Amendment 3 (`sl-protocol-v1.1`, ranking only) | **Unsigned.** Needs D1-D10 decisions, a signed marker file and tag before **2026-12-05**. |
+| Phase B runs B1, B2, B3 | **Expired unrun (2026-12-04 IST).** 0 of 3 candidates ran; the deadline (`PHASE_B_DEADLINE`, 23:59:59 IST) was not met. See the 2026-12-04 row in `docs/brain/EXPOSURE-LEDGER.md`. |
+| Amendment 3 (`sl-protocol-v1.1`, ranking only) | **Not signed; lapsed.** Its 2026-12-05 date passed with the Phase B expiry. A future 15D lab needs a new amendment the owner approves. |
 | SX5 sector challenger protocol | **Unsigned**, due by 2026-11-30. Built and tested on synthetic data only, never trained; training needs a separate written owner authorisation and cannot start before 2026-12-04. |
 | 5D (h05 lane, models 2, 16, 17) | Run 1 **in progress** (2 Nov to 28 Jan 2027); INCONCLUSIVE until about 40 matured days. Runs 2 and 3 are started by hand after 2027-01-28. |
-| 10D | **Failed** (td-protocol-v1, about -0.34% per trade) and **deferred**; no v2, no retrain, no 10D slot. |
-| 15D selection lab (S0/S1/S2, S0M/S1M/S2M) | Tooling done; **starts 2026-12-05** at the earliest, after the Phase B record and a signed, tagged Amendment 3. Runner refuses earlier. Shadow lanes off. |
+| 10D | **Failed** (td-protocol-v1, about -0.34% per trade) and **deferred**; no v2, no retrain, no 10D slot without a new hypothesis and an owner-approved protocol. The owner decision is recorded in the 2026-12-04 row of `docs/brain/EXPOSURE-LEDGER.md`. |
+| 15D selection lab (S0/S1/S2, S0M/S1M/S2M) | **Not started.** The Phase B record it needed never existed, so the start guard still refuses and was not bypassed. Any future 15D lab needs a separately approved amendment. Tooling stays built; shadow lanes off. Tickets #224 and #225 are parked by the owner. See the 2026-12-04 row in `docs/brain/EXPOSURE-LEDGER.md`. |
 | Activation guard (design steps 4-7) | Not approved, nothing built. Passing tests never authorises activation. |
 | HINDUNILVR / BAJAJELEC | Excluded from Phase B (owner decision 2026-11-07, final). |
 
@@ -95,8 +95,8 @@ See `docs/OPERATIONS-AND-LAUNCH.md`.
 
 ## Next exact tasks (owner; from the matrix)
 
-1. Run B1, B2, B3 from the clean `phase-b-run` worktree by 2026-12-04.
-2. Decide Amendment 3 D1-D10; sign, merge, tag `sl-protocol-v1.1` before 2026-12-05.
+1. ~~Run B1, B2, B3 by 2026-12-04.~~ Expired unrun on 2026-12-04 (see the ledger). Nothing to run now.
+2. ~~Decide and sign Amendment 3 (`sl-protocol-v1.1`) before 2026-12-05.~~ Not signed: no signed marker file and no tag exist, and its date passed with the Phase B expiry. Any future 15D lab needs a new amendment the owner approves (see the 2026-12-04 row in `docs/brain/EXPOSURE-LEDGER.md`, PR #656).
 3. Sign the SX5 protocol by 2026-11-30 (training separately authorised, 2026-12-04 or later).
 4. Set up the off-site backup (`docs/BACKUP-OFFSITE.md`).
 5. Daily and weekly checks: `docs/OPERATIONS-AND-LAUNCH.md`.

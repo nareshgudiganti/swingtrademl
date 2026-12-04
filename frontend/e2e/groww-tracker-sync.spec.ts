@@ -136,7 +136,7 @@ async function growwWorld(page: Page, role: Role, over: Partial<World> = {}): Pr
 const sold = (w: World) => w.calls.filter((c) => /\/sold$/.test(c.path))
 
 test.describe('Groww Tracker sync: the owner', () => {
-  test('first screen: synced time, matching panel, refresh, not-held row, confirm a sale', async ({ page }) => {
+  test('first screen: synced time, matching panel, refresh, not-held row, pending sale', async ({ page }) => {
     const world = await growwWorld(page, 'owner')
     await openPage(page, PATH)
 
@@ -167,18 +167,12 @@ test.describe('Groww Tracker sync: the owner', () => {
     await expect(strip).toContainText('Done. 3 holdings from Groww.')
     expect(world.calls.filter((c) => c.path === '/groww/sync')).toHaveLength(1)
 
-    // A stock Groww no longer lists is marked, and the linked row shows the missing shares with Confirm sale.
+    // A stock Groww no longer lists is marked. Shares Groww shows as gone with no Groww trade to price them stay
+    // pending: no price is typed or guessed (#630, D1 A modified), and no sale is sent.
     await expect(page.getByText('Not held').first()).toBeVisible()
-    await expect(page.getByText('Groww shows 6 fewer shares')).toBeVisible()
-    await page.getByTestId('confirm-sale-ALPHA').click()
-    const detail = page.getByTestId('tracker-detail')
-    await expect(detail).toHaveAttribute('data-symbol', 'ALPHA')
-    await expect(detail.getByLabel('Shares sold for ALPHA')).toHaveValue('6')
-    await detail.getByLabel('Sell price for ALPHA').fill('120')
-    await detail.getByRole('button', { name: 'Save sale' }).click()
-    await expect.poll(() => sold(world).length).toBe(1)
-    expect(sold(world)[0]!.body).toMatchObject({ sell_price: 120, quantity: 6 })
-    await expect(page.getByText('Groww shows 6 fewer shares')).toHaveCount(0)
+    await expect(page.getByTestId('sale-pending-ALPHA')).toContainText('6 shares sold, price not known yet')
+    await expect(page.getByTestId('confirm-sale-ALPHA')).toHaveCount(0)
+    expect(sold(world)).toHaveLength(0)
   })
 
   test('a refresh the server turns down shows its plain reason, not a blank', async ({ page }) => {
@@ -293,8 +287,8 @@ test.describe('Groww Tracker sync: a second owner (the server sends no groww key
 test.describe('Groww Tracker sync: a 360 px phone', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
-  test('the owner can read the strip, matching panel and confirm a sale without sideways page scrolling', async ({ page }) => {
-    const world = await growwWorld(page, 'owner')
+  test('the owner can read the strip, matching panel and a pending sale without sideways page scrolling', async ({ page }) => {
+    await growwWorld(page, 'owner')
     await openPage(page, PATH)
     const strip = page.getByTestId('groww-strip')
     await expect(strip).toBeVisible()
@@ -310,15 +304,9 @@ test.describe('Groww Tracker sync: a 360 px phone', () => {
     expect(box!.x + box!.width).toBeLessThanOrEqual(360)
     expect(box!.height).toBeGreaterThanOrEqual(28)
 
-    await page.getByTestId('confirm-sale-ALPHA').click()
-    const detail = page.getByTestId('tracker-detail')
-    await expect(detail.getByLabel('Shares sold for ALPHA')).toHaveValue('6')
-    const input = await detail.getByLabel('Sell price for ALPHA').boundingBox()
-    expect(input!.x).toBeGreaterThanOrEqual(0)
-    expect(input!.x + input!.width).toBeLessThanOrEqual(360)
-    await detail.getByLabel('Sell price for ALPHA').fill('120')
-    await detail.getByRole('button', { name: 'Save sale' }).click()
-    await expect.poll(() => sold(world).length).toBe(1)
+    const pendingBadge = await page.getByTestId('sale-pending-ALPHA').boundingBox()
+    expect(pendingBadge).not.toBeNull()
+    expect(pendingBadge!.x).toBeGreaterThanOrEqual(0)
   })
 
   test('a non-owner on a phone sees the plain tracker with no Groww controls', async ({ page }) => {

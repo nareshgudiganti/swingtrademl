@@ -219,9 +219,11 @@ def test_the_h05_ledger_has_no_column_that_points_at_a_brain_decision():
     }
 
 
-def test_a_failed_run_keeps_no_stage_trace_for_the_steps_that_did_run(db_session, one_stock, monkeypatch):
-    """Retries: a run that fails while storing is recorded with its error only; the stages that had run
-    are lost, and the retry is a new run id with nothing linking it to the failed one."""
+def test_a_failed_run_keeps_its_error_and_the_stages_that_ran_but_no_decisions(
+    db_session, one_stock, monkeypatch
+):
+    """Retries: a run that fails while storing is recorded with its error and, since #261 S3 (X5), the
+    stages that had run; no decision row is kept."""
 
     def boom(*_a, **_k):
         raise RuntimeError("database went away")
@@ -231,7 +233,7 @@ def test_a_failed_run_keeps_no_stage_trace_for_the_steps_that_did_run(db_session
         service.run_brain(db_session, kind="nightly", as_of=AS_OF, symbols=["V278ABC"], run_id="v278-failed")
     failed = db_session.get(BrainRun, "v278-failed")
     assert failed.status == "failed" and "database went away" in failed.error
-    assert not failed.trace  # control: confirms today's behaviour
+    assert failed.trace  # X5 fixed by #261 S3 (was: no trace at all)
     assert (
         db_session.scalars(select(BrainDecision).where(BrainDecision.run_id == "v278-failed")).first() is None
     )

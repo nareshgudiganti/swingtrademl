@@ -1434,7 +1434,7 @@ export interface BrainRun extends BrainRunSummary {
 export interface BrainTraceEvent {
   step: string
   module_id: string
-  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected'
+  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected' | 'finished' // finished: failed run's steps (X5)
   reason: string
   ms: number
   version: string

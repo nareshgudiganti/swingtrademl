@@ -3,6 +3,7 @@ back. The API, the CLI and the scheduled jobs all go through here."""
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from dataclasses import asdict
@@ -129,7 +130,14 @@ def run_brain(
 
     def _step(done: int, total: int, step: str) -> None:
         steps_done.append(
-            {"step": step, "module_id": "", "status": "finished", "reason": f"step {done} of {total}"}
+            {
+                "step": step,
+                "module_id": "",
+                "status": "finished",
+                "reason": f"step {done} of {total}",
+                "ms": 0,
+                "version": "",
+            }
         )
         if on_step is not None:
             on_step(done, total, step)
@@ -219,7 +227,9 @@ def _link_retry(db: Session, request: c.RunRequest, row: BrainRun) -> None:
         return
     try:
         start, end = _ist_day_bounds(request.as_of)
-        with db.no_autoflush:  # a lookup only: never write the row being built as a side effect
+        # A lookup only: never write the row being built as a side effect, and in its own savepoint so a
+        # failing query cannot leave the run's transaction unusable.
+        with db.no_autoflush, db.begin_nested():
             failed = db.execute(
                 select(BrainRun.id)
                 .where(
@@ -399,6 +409,9 @@ def _decision_evidence(ctx: BrainContext, run_context: dict) -> dict[tuple[str, 
                 sector_gate_top_n=settings.BRAIN_SECTOR_GATE_TOP_N,
                 playbook_gate=settings.BRAIN_PLAYBOOK_GATE,
             )
+            # Plain JSON only (numbers, text, lists, maps): anything else becomes text, so the save can never
+            # fail on a value the database cannot store.
+            checks = json.loads(json.dumps(checks, default=str))
             by_name = {r["check"]: r for r in checks}
             opinion = by_name.get("model_opinion") or {}
             identity = by_name.get("prediction_identity") or {}

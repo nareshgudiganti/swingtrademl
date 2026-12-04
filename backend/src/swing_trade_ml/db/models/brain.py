@@ -111,9 +111,9 @@ class BrainDecision(Base):
     checks: Mapped[list | None] = mapped_column(JSONB)  # brain/evidence.py decision_checks
     primary_reason_code: Mapped[str | None] = mapped_column(String(40))
     secondary_reason_codes: Mapped[list | None] = mapped_column(JSONB)  # S4 (deferred): stays NULL
-    prediction_id: Mapped[str | None] = mapped_column(String(96))  # "<run_id>:<kind>:<symbol>"
+    prediction_id: Mapped[str | None] = mapped_column(String(160))  # "<run_id>:<kind>:<symbol>"
     model_id: Mapped[int | None] = mapped_column(Integer)  # plain id: the row outlives the model row
-    model_name: Mapped[str | None] = mapped_column(String(64))
+    model_name: Mapped[str | None] = mapped_column(String(128))  # = ml_models.name
     model_version: Mapped[str | None] = mapped_column(String(64))
     # The score's own horizon (5 for the 5-day models); `horizon_days` above stays the plan horizon (A6).
     prediction_horizon_days: Mapped[int | None] = mapped_column(SmallInteger)

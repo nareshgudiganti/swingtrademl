@@ -234,3 +234,60 @@ def test_the_trigger_refuses_changing_stored_evidence_but_allows_outcomes(schema
     # A row stored before S2 (evidence NULL) may still get its evidence once.
     connection.execute(text("INSERT INTO brain_decisions (run_id, symbol, word) VALUES ('r', 'XYZ', 'WAIT')"))
     connection.execute(text("UPDATE brain_decisions SET evidence_version = 1 WHERE symbol = 'XYZ'"))
+
+
+# --- review fixes (4 Dec): nothing the evidence holds can fail a run's save
+
+
+def test_the_text_columns_fit_their_sources():
+    cols = BrainDecision.__table__.columns
+    assert cols["model_name"].type.length >= 128  # ml_models.name is String(128)
+    assert cols["prediction_id"].type.length >= 160  # run id (40) + kind + symbol (64) + separators
+
+
+def test_an_unusual_value_in_a_check_cannot_fail_the_run(db_session, stock, monkeypatch):
+    from decimal import Decimal
+
+    import numpy as np
+
+    monkeypatch.setattr(settings, "BRAIN_DECISION_EVIDENCE", True)
+    real = evidence.decision_checks
+
+    def odd(*a, **k):
+        records = real(*a, **k)
+        records[0] = {
+            **records[0],
+            "value": {"n": np.float64(0.5), "d": Decimal("1.5"), "day": date(2026, 9, 25)},
+        }
+        return records
+
+    monkeypatch.setattr(evidence, "decision_checks", odd)
+    run = _run(db_session, "ev261-odd")
+    assert run.status == "done"
+    assert all(d.checks is not None for d in _decisions(db_session, run.id))
+
+
+def test_a_failed_runs_steps_carry_the_usual_trace_fields(db_session, stock, monkeypatch):
+    from swing_trade_ml.brain import runner
+
+    real_execute = runner.execute
+
+    def half_run(request, reader, registry, modes, on_step=None):
+        on_step(1, 8, "perceive")
+        raise RuntimeError("reader broke")
+
+    monkeypatch.setattr(service, "execute", half_run)
+    with pytest.raises(RuntimeError):
+        service.run_brain(db_session, kind="nightly", as_of=AS_OF, symbols=["EV261A"], run_id="ev261-half")
+    monkeypatch.setattr(service, "execute", real_execute)
+    trace = db_session.get(BrainRun, "ev261-half").trace
+    assert trace == [
+        {
+            "step": "perceive",
+            "module_id": "",
+            "status": "finished",
+            "reason": "step 1 of 8",
+            "ms": 0,
+            "version": "",
+        }
+    ]

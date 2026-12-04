@@ -18,8 +18,8 @@ Faults covered: missing prices, stale prices, Kite down, a module crashing, the
 risk gate missing or failing, and modules returning garbage (NaN, out of range).
 
 Drills that found the system getting bolder are marked xfail(strict=True) with a
-"BUG:" reason. They are documented, not fixed: the forward trial is frozen
-(tests/test_trial_freeze.py), so logic changes need the owner's approval.
+"BUG:" reason. They were documented, not fixed, while the forward trial was frozen;
+fixing one changes decision logic, so it still needs the owner's approval.
 
 The pure drills use the in-memory reader from brain_fakes; the database drills use
 the real M01 data gateway, the real M07 risk gate and the real M08 decision engine

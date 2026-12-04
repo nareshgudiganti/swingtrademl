@@ -11,7 +11,9 @@ session's close the real M00-M17 Brain is run on THAT portfolio's account, throu
   one the replay reader uses (`replay_buy_level`);
 - `pit_replay.execute_with_holdings` runs the Brain inside a savepoint that is rolled back, so nothing is written;
 - the TRADE ideas the risk gate approved become the next session's picks; ideas at or above the buy level that the
-  Brain held back go to the ledger as blocked picks with the Brain's own reason (`Candidate.block_reason`).
+  Brain held back go to the ledger as blocked picks with the cause and the Brain's reason (`Candidate.block_reason`,
+  `BLOCK_BRAIN_WORD` / `BLOCK_RISK_GATE`). Approved picks carry M07's order as their ledger score, so the ledger buys
+  them in the risk gate's order (as `pit_replay.record_from`); the stored model score stays on `BrainDay.model_scores`.
 
 Market mode (spec 4.6): the Brain group's buys are governed by `ModeHistory.modes` (recorded, else derived); a
 session with neither is absent there and buys nothing (NO_NEW_TRADES). The replayed Brain's own banner is kept on
@@ -39,7 +41,13 @@ from datetime import date
 from typing import Any
 
 from swing_trade_ml.simulation.cohorts import PortfolioSpec
-from swing_trade_ml.simulation.ledger import Bars, Candidate, PortfolioLedger, PortfolioStepper
+from swing_trade_ml.simulation.ledger import (
+    Bars,
+    Candidate,
+    LedgerInputError,
+    PortfolioLedger,
+    PortfolioStepper,
+)
 from swing_trade_ml.simulation.modes import ModeHistory
 from swing_trade_ml.simulation.predictions import StoredScore
 from swing_trade_ml.simulation.rules import MODE_NO_NEW_TRADES, MODE_NORMAL, TradingRules
@@ -275,14 +283,19 @@ def __getattr__(name: str) -> Any:
 # --- shared modules, computed once per session and held-symbol set ------------------------------------
 
 
-def _cached_module(cls, cache: dict):
+def modes_fingerprint(modes: Mapping | None) -> tuple[tuple[str, str], ...]:
+    """A stable, hashable fingerprint of the Brain's module modes (module id -> on/shadow/off)."""
+    return tuple(sorted((str(k), str(getattr(v, "value", v))) for k, v in (modes or {}).items()))
+
+
+def _cached_module(cls, cache: dict, modes_fp: tuple):
     from swing_trade_ml.brain.reader import IST
 
     mid = cls.manifest.id
 
     def run(self, view):
         session = view.request.as_of.astimezone(IST).date().isoformat()
-        key = (session, mid, frozenset(h.symbol for h in view.holdings))
+        key = (session, mid, frozenset(h.symbol for h in view.holdings), modes_fp)
         universe = tuple(view.request.universe)
         hit = cache.get(key)
         if hit is None:
@@ -305,32 +318,50 @@ def _cached_module(cls, cache: dict):
     return type(f"Cached{cls.__name__}", (cls,), {"run": run, "__doc__": cls.__doc__})
 
 
-def cached_registry(cache: dict, base=None):
+def cached_registry(cache: dict, base=None, *, modes: Mapping | None = None):
     """`pit_replay.pit_registry(base)` with each SHARED module wrapped so its contribution is computed once per
-    `(session, module_id, frozenset(held symbols))` and reused. Account modules are left exactly as they are. One
-    `cache` belongs to one run (one stock list per session); a different list for a cached key is refused."""
+    `(session, module_id, frozenset(held symbols), modes_fingerprint(modes))` and reused. Account modules are left
+    exactly as they are. One `cache` belongs to one run (one stock list per session); a different list for a cached
+    key is refused. The registry is bound to `modes`: `brain_day` refuses to run it with different module modes."""
     import swing_trade_ml.brain.modules  # noqa: F401  (registers M01-M15)
     from swing_trade_ml.brain.module import REGISTRY, ModuleRegistry
     from swing_trade_ml.brain.pit_replay import pit_registry
 
+    fp = modes_fingerprint(modes)
     reg = ModuleRegistry()
     for cls in pit_registry(REGISTRY if base is None else base).all():
-        reg.register(_cached_module(cls, cache) if cls.manifest.id in SHARED_MODULES else cls)
+        reg.register(_cached_module(cls, cache, fp) if cls.manifest.id in SHARED_MODULES else cls)
+    reg.bound_modes = fp  # checked by brain_day
     return reg
 
 
 # --- one Brain day on one portfolio ------------------------------------------------------------------
 
 
+# Why a held-back idea was not bought, as the first field of its ledger block reason (after the ledger's own
+# "held_back: " prefix), so the cause is read without parsing free text:
+#   "brain_word: <WORD>: <reason>"  the Brain's own word kept it out (WATCH / WAIT / AVOID, or a downgrade);
+#   "risk_gate: <RULE>: <reason>"   M07 refused it (its own rules or LedgerAccount.check's ledger refusal).
+BLOCK_BRAIN_WORD = "brain_word"
+BLOCK_RISK_GATE = "risk_gate"
+
+
 @dataclass(frozen=True)
 class HeldBack:
-    """An idea the Brain did not approve for buying, with its reason."""
+    """An idea the Brain did not approve for buying, with its cause and reason."""
 
     security_id: int | None
     symbol: str
     word: str  # the Brain's final word (WATCH/WAIT/AVOID, or TRADE the risk gate refused)
     reason: str
     score: float | None = None  # the stored model score, when the run has one
+    cause: str = BLOCK_BRAIN_WORD  # BLOCK_BRAIN_WORD | BLOCK_RISK_GATE
+    rule: str | None = None  # M07's rule code when cause is BLOCK_RISK_GATE
+
+    @property
+    def block_reason(self) -> str:
+        label = self.rule if self.cause == BLOCK_RISK_GATE else self.word
+        return f"{self.cause}: {label}: {self.reason}"
 
 
 @dataclass(frozen=True)
@@ -343,7 +374,12 @@ class BrainDay:
     dropped: dict[str, str] = field(default_factory=dict)  # modules whose fallback answered, and why
     holding_reviews: dict[str, str] = field(default_factory=dict)  # held symbol -> HOLD/MONITOR/REDUCE/EXIT
     prediction_ids: dict[int, int] = field(default_factory=dict)  # security id -> stored prediction id
+    # security id -> stored model score, for approved and blocked picks. An approved pick's Candidate.score is its
+    # risk-gate order key ((n - i) / n, as pit_replay.record_from), so the ledger buys in M07's order.
+    model_scores: dict[int, float] = field(default_factory=dict)
     seen: dict = field(default_factory=dict)  # the account the Brain saw (no-look-ahead evidence)
+    # The mode that governed the next open's buys and where it came from. Kept here only (the ledger records the
+    # mode itself on each SessionRecord); storing the source is a later, approval-gated storage task.
     governing_mode: str | None = None  # ModeHistory's mode for this session (None = unknown)
     mode_source: str | None = None  # recorded | derived | unknown
 
@@ -352,16 +388,21 @@ class BrainDay:
         return (*self.approved, *self.blocked)
 
 
-def _held_back_reason(decision, verdict) -> str:
+def _held_back_reason(decision, verdict) -> tuple[str, str | None, str]:
+    """(cause, M07 rule or None, reason)."""
     if verdict is not None and not verdict.allowed:
-        return f"{verdict.rule}: {verdict.reason}" if verdict.rule else verdict.reason
+        return BLOCK_RISK_GATE, verdict.rule or "REFUSED", verdict.reason
     if decision is None:
-        return "The Brain made no decision on this stock."
+        return BLOCK_BRAIN_WORD, None, "The Brain made no decision on this stock."
+    if (
+        decision.word.value == "TRADE"
+    ):  # a TRADE word with no approving verdict: the gate did not let it through
+        return BLOCK_RISK_GATE, "NOT_APPROVED", "The risk gate did not approve this idea."
     if decision.downgrade_reason:
-        return decision.downgrade_reason
+        return BLOCK_BRAIN_WORD, None, decision.downgrade_reason
     if decision.reasons:
-        return decision.reasons[0]
-    return f"The Brain said {decision.word.value}."
+        return BLOCK_BRAIN_WORD, None, decision.reasons[0]
+    return BLOCK_BRAIN_WORD, None, f"The Brain said {decision.word.value}."
 
 
 def _day_from(
@@ -374,42 +415,43 @@ def _day_from(
     ideas = {s: d for s, d in ctx.decisions.items() if d.kind == "idea"}
     trades = {s for s, d in ideas.items() if d.word is c.IdeaWord.TRADE}
     order = [s for s, v in ctx.verdicts.items() if v.allowed and s in trades]
+    chosen = set(order)
 
-    approved: list[Candidate] = []
     held_back: list[HeldBack] = []
+    # A TRADE with no stored score cannot happen (no model opinion, no TRADE); if it does, stay out.
     for s in order:
-        stored = by_symbol.get(s)
-        # A TRADE with no stored score cannot happen (no model opinion, no TRADE); if it does, stay out.
-        if stored is None:
+        if s not in by_symbol:
             held_back.append(HeldBack(None, s, "TRADE", "No stored score for this stock in the run."))
-            continue
-        approved.append(Candidate(stored.security_id, s, stored.score, sector=sector_of(s)))
+    order = [s for s in order if s in by_symbol]
+    n = len(order)
+    approved = [
+        Candidate(by_symbol[s].security_id, s, (n - i) / n, sector=sector_of(s)) for i, s in enumerate(order)
+    ]
     considered = sorted(set(ideas) | (set(by_symbol) - held))
     for s in considered:
-        if s in order:
+        if s in chosen:
             continue
         d, stored = ideas.get(s), by_symbol.get(s)
         word = d.word.value if d is not None else "NONE"
+        cause, rule, reason = _held_back_reason(d, ctx.verdicts.get(s))
         held_back.append(
             HeldBack(
                 stored.security_id if stored else None,
                 s,
                 word,
-                _held_back_reason(d, ctx.verdicts.get(s)),
+                reason,
                 stored.score if stored else None,
+                cause=cause,
+                rule=rule,
             )
         )
     blocked = tuple(
-        Candidate(
-            h.security_id, h.symbol, h.score, sector=sector_of(h.symbol), block_reason=f"{h.word}: {h.reason}"
-        )
+        Candidate(h.security_id, h.symbol, h.score, sector=sector_of(h.symbol), block_reason=h.block_reason)
         for h in held_back
         if h.security_id is not None and h.score is not None and h.score >= buy_level
     )
-    pids = {
-        by_symbol[x].security_id: by_symbol[x].prediction_id
-        for x in [*(a.symbol for a in approved), *(b.symbol for b in blocked)]
-    }
+    traced = [by_symbol[x] for x in [*(a.symbol for a in approved), *(b.symbol for b in blocked)]]
+    pids = {t.security_id: t.prediction_id for t in traced}
     return BrainDay(
         session=session,
         banner=ctx.banner.mode.value if ctx.banner else MODE_NO_NEW_TRADES,
@@ -423,6 +465,7 @@ def _day_from(
         },
         holding_reviews={s: d.word.value for s, d in ctx.decisions.items() if d.kind == "holding"},
         prediction_ids=pids,
+        model_scores={t.security_id: t.score for t in traced},
         seen={
             "as_of": account.as_of.isoformat() if account.as_of else None,
             **{k: round(v, 2) if isinstance(v, float) else v for k, v in account.numbers().items()},
@@ -454,11 +497,15 @@ def brain_day(
     """Run the whole Brain after `session`'s close on `account` (stepped to that close). `scores` are the run's
     stored scores for that session (security id -> StoredScore); `modes` are the Brain's module modes
     (`brain.service.load_modes`); `universe` is the day's declared stock list (default: the replay reader's
-    snapshot); `model` is the run's model identity (`ModelInfo`, default `StoredScoresModel`). Read-only: the run happens inside a savepoint that is rolled back (as `pit_replay.run_brain_day`)."""
+    snapshot); `model` is the run's model identity (`ModelInfo`, default `StoredScoresModel`).
+    Read-only: the run happens inside a savepoint that is rolled back (as `pit_replay.run_brain_day`)."""
     from swing_trade_ml.brain import contracts as c
     from swing_trade_ml.brain.pit_replay import execute_with_holdings
     from swing_trade_ml.brain.replay_week import as_of_end_of_ist_day
 
+    bound = getattr(registry, "bound_modes", None)
+    if bound is not None and bound != modes_fingerprint(modes):
+        raise ValueError("this cached registry was built for other module modes; build one per run's modes")
     if account.as_of is None or account.as_of.isoformat() != session:
         raise ValueError(f"the account is at {account.as_of}, not at the close of {session}")
     level = replay_buy_level() if buy_level is None else float(buy_level)
@@ -533,11 +580,15 @@ def run_brain_portfolio(
     rules = rules or TradingRules.brain_plan()
     level = replay_buy_level() if buy_level is None else float(buy_level)
     if registry is None:
-        registry = cached_registry({} if cache is None else cache)
+        registry = cached_registry({} if cache is None else cache, modes=module_modes)
     stepper = PortfolioStepper(spec, sessions, bars, rules)
     account = LedgerAccount(stepper)
     days: list[BrainDay] = []
     pending: Sequence[Candidate] = ()
+    if universe is not None:
+        missing = [s for s in sessions[spec.start_offset : -1] if s not in universe]
+        if missing:
+            raise LedgerInputError(f"no declared stock list for sessions {missing}")
     for index, session in enumerate(sessions):
         if index <= spec.start_offset:
             stepper.step((), "", MODE_NORMAL)
@@ -554,7 +605,7 @@ def run_brain_portfolio(
             scores.get(session, {}),
             registry=registry,
             modes=module_modes,
-            universe=None if universe is None else universe.get(session, ()),
+            universe=None if universe is None else universe[session],
             buy_level=level,
             sector_of=sector_of,
             model=model,

@@ -184,6 +184,113 @@ def test_recorded_banner_governs_disagreement_counted(monkeypatch):
     }
 
 
+def _fake_ctx(decisions: dict, verdicts: list):
+    """The parts of a finished BrainContext that `_day_from` reads."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain import contracts as c
+
+    return SimpleNamespace(
+        decisions={
+            s: c.Decision(symbol=s, kind="idea", word=c.IdeaWord(w), reasons=(why,))
+            for s, (w, why) in decisions.items()
+        },
+        verdicts={v.symbol: v for v in verdicts},
+        trace=[],
+        banner=None,
+    )
+
+
+def _stepped(bars, rules=None):
+    st = PortfolioStepper(_spec(), SESSIONS, bars, rules or TradingRules.brain_plan())
+    st.step((), "", "NORMAL")
+    return bg.LedgerAccount(st)
+
+
+def test_the_ledger_buys_in_the_risk_gates_order():
+    """M07 approves A (lower model score) before B; with one buy allowed a day the ledger buys A, not B. The model
+    scores stay on the BrainDay trace."""
+    from dataclasses import replace
+
+    from swing_trade_ml.brain import contracts as c
+
+    bars = _flat_bars([1, 2])
+    rules = replace(TradingRules.brain_plan(), max_new_per_day=1)
+    acc = _stepped(bars, rules)
+    scores = {1: _score(1, "A", SESSIONS[0], 0.70, 11), 2: _score(2, "B", SESSIONS[0], 0.95, 12)}
+    ctx = _fake_ctx(
+        {"A": ("TRADE", "gate first"), "B": ("TRADE", "gate second")},
+        [c.RiskVerdict("A", True, max_qty=10), c.RiskVerdict("B", True, max_qty=10)],
+    )
+    day = bg._day_from(SESSIONS[0], ctx, acc, scores, 0.6, lambda s: None)
+    assert [x.symbol for x in day.approved] == ["A", "B"]
+    assert [x.score for x in day.approved] == [1.0, 0.5]  # pit_replay.record_from's (n - i) / n keys
+    assert day.model_scores == {1: 0.70, 2: 0.95} and day.prediction_ids == {1: 11, 2: 12}
+    rec = acc.stepper.step(day.picks(), SESSIONS[0], "NORMAL")
+    assert [f.symbol for f in rec.fills] == ["A"]
+    assert [(b.symbol, b.reason) for b in rec.blocks] == [("B", "over_daily_limit")]
+
+
+def test_block_reasons_name_their_cause():
+    """A risk-gate refusal (including one from LedgerAccount.check) and a Brain word are told apart by prefix."""
+    from swing_trade_ml.brain import contracts as c
+    from swing_trade_ml.brain.modules.m07_risk.allocator import Candidate as RiskCandidate
+
+    assert (bg.BLOCK_BRAIN_WORD, bg.BLOCK_RISK_GATE) == ("brain_word", "risk_gate")
+    bars = _flat_bars([1, 2, 3])
+    acc = _stepped(bars)
+    acc.stepper.step([Candidate(1, "HELD", 0.9)], SESSIONS[0], "NORMAL")
+    acc.security_of.update({"HELD": 1})
+    refused = acc.check(RiskCandidate("HELD", 100.0, 0.7, None, 1), acc.stepper.cash)
+    assert not refused.allowed and refused.rule == "ALREADY_OPEN"
+    scores = {
+        2: _score(2, "GATE", SESSIONS[1], 0.9, 22),
+        3: _score(3, "WORD", SESSIONS[1], 0.8, 23),
+    }
+    ctx = _fake_ctx(
+        {"GATE": ("WATCH", "risk check said no"), "WORD": ("WAIT", "trend is weak")},
+        [c.RiskVerdict("GATE", False, rule=refused.rule, reason=refused.reason)],
+    )
+    day = bg._day_from(SESSIONS[1], ctx, acc, scores, 0.6, lambda s: None)
+    by = {b.symbol: b.block_reason for b in day.blocked}
+    assert by["GATE"] == f"risk_gate: ALREADY_OPEN: {refused.reason}"
+    assert by["WORD"] == "brain_word: WAIT: trend is weak"
+    causes = {h.symbol: (h.cause, h.rule) for h in day.held_back}
+    assert causes == {"GATE": ("risk_gate", "ALREADY_OPEN"), "WORD": ("brain_word", None)}
+
+
+def test_a_session_missing_from_the_universe_is_refused(monkeypatch):
+    from swing_trade_ml.simulation.ledger import LedgerInputError
+
+    monkeypatch.setattr(bg, "brain_day", lambda *a, **k: pytest.fail("the Brain must not run"))
+    hist = ModeHistory(modes=dict.fromkeys(SESSIONS, "NORMAL"), sources=dict.fromkeys(SESSIONS, "recorded"))
+    with pytest.raises(LedgerInputError, match=SESSIONS[1]):
+        bg.run_brain_portfolio(
+            None,
+            _spec(),
+            SESSIONS,
+            _flat_bars([1]),
+            {},
+            hist,
+            TradingRules.brain_plan(),
+            module_modes={},
+            buy_level=0.6,
+            universe={SESSIONS[0]: ("S1",)},
+        )
+
+
+def test_a_cached_registry_is_bound_to_its_module_modes():
+    shadow, on = {"M05": "shadow"}, {"M05": "on"}
+    assert bg.modes_fingerprint(shadow) != bg.modes_fingerprint(on)
+    assert bg.modes_fingerprint({"M05": "on", "M01": "on"}) == bg.modes_fingerprint(
+        {"M01": "on", "M05": "on"}
+    )
+    reg = bg.cached_registry({}, modes=shadow)
+    assert reg.bound_modes == bg.modes_fingerprint(shadow)
+    with pytest.raises(ValueError, match="module modes"):
+        bg.brain_day(None, SESSIONS[0], None, {}, registry=reg, modes=on)
+
+
 def test_no_frozen_file_changed():
     """This branch changes no file listed in tests/trial_freeze.json (M07, M08, market_mode.py ...)."""
     from trial_freeze import frozen_paths
@@ -341,12 +448,15 @@ def test_the_cache_gives_the_same_day_as_no_cache(db_session, market):
         SESSIONS[1],
         _holding(db_session, market, 250_000),
         scores,
-        registry=bg.cached_registry(cache),
+        registry=bg.cached_registry(cache, modes=module_modes),
         **kw,
     )
     assert cache and {k[1] for k in cache} <= bg.SHARED_MODULES
+    assert {k[3] for k in cache} == {bg.modes_fingerprint(module_modes)}
     other = _holding(db_session, market, 2_500_000)
-    cached = bg.brain_day(db_session, SESSIONS[1], other, scores, registry=bg.cached_registry(cache), **kw)
+    cached = bg.brain_day(
+        db_session, SESSIONS[1], other, scores, registry=bg.cached_registry(cache, modes=module_modes), **kw
+    )
     plain = bg.brain_day(db_session, SESSIONS[1], other, scores, registry=pit_registry(), **kw)
     assert first.banner == cached.banner
     assert (cached.banner, cached.approved, cached.held_back, cached.holding_reviews) == (
@@ -363,13 +473,14 @@ def test_held_stock_outside_universe_reviewed(db_session, market):
 
     acc = _holding(db_session, market, 1_000_000, symbol="GOLDDOWN")
     universe = ("GOLDUP", "GOLDFLAT")
+    module_modes = service.load_modes(db_session)
     day = bg.brain_day(
         db_session,
         SESSIONS[1],
         acc,
         _scores(market)[SESSIONS[1]],
-        registry=bg.cached_registry({}),
-        modes=service.load_modes(db_session),
+        registry=bg.cached_registry({}, modes=module_modes),
+        modes=module_modes,
         universe=universe,
         release=False,
     )
@@ -406,11 +517,12 @@ def test_brain_holds_back_what_model_only_buys(db_session, market):
     day = days[0]
     assert day.banner == "DEFENSIVE" and len(day.approved) == 2
     (held,) = [h for h in day.held_back if h.security_id in model_only]
-    assert held.word != "TRADE" and "defensive" in held.reason.lower()
+    assert held.cause == bg.BLOCK_RISK_GATE and held.rule == "DEFENSIVE_LIMIT"
+    assert "defensive" in held.reason.lower()
     assert day.prediction_ids[held.security_id] == scores[SESSIONS[0]][held.security_id].prediction_id
     assert {c.security_id for c in ledger.records[1].fills} == {c.security_id for c in day.approved}
     (block,) = [b for b in ledger.records[1].blocks if b.security_id == held.security_id]
-    assert block.reason.startswith("held_back: ") and held.reason in block.reason
+    assert block.reason == f"held_back: risk_gate: DEFENSIVE_LIMIT: {held.reason}"
     assert block.record_id is None and block.rule_ref is None
     assert bg.mode_disagreement(days) == {"agree": 0, "disagree": 2, "unknown": 0}
 
@@ -444,3 +556,31 @@ def test_no_customer_tables_written(db_session, market):
     )
     assert len(days) == 2 and len(ledger.records) == 3
     assert counts() == before
+
+
+def test_no_module_commits_during_a_brain_day(db_session, market, monkeypatch):
+    """A real Brain day never calls commit: a module that committed would escape the rolled-back savepoint. Every
+    commit during the run is recorded and refused."""
+    from swing_trade_ml.brain import service
+
+    module_modes = service.load_modes(db_session)
+    acc = _holding(db_session, market, 1_000_000)
+    calls: list = []
+
+    def refuse(*a, **k):
+        calls.append(a)
+        raise AssertionError("commit during a simulated Brain day")
+
+    monkeypatch.setattr(db_session, "commit", refuse)
+    day = bg.brain_day(
+        db_session,
+        SESSIONS[1],
+        acc,
+        _scores(market)[SESSIONS[1]],
+        registry=bg.cached_registry({}, modes=module_modes),
+        modes=module_modes,
+        universe=_universe(market),
+        release=False,
+    )
+    assert calls == [] and day.holding_reviews == {"GOLDUP": day.holding_reviews["GOLDUP"]}
+    assert not day.dropped, day.dropped

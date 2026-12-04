@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 import pandas as pd
 from sqlalchemy import func, literal, select, tuple_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from swing_trade_ml.db.models.brain import (
     BrainAlert,
@@ -97,7 +97,7 @@ def word_rows(db: Session, run_ids: list[str]) -> list[tuple[str, str, str, int]
 def decisions(
     db: Session, run_id: str, after_id: int | None, limit: int, symbol: str | None
 ) -> list[BrainDecision]:
-    q = select(BrainDecision).where(BrainDecision.run_id == run_id)
+    q = select(BrainDecision).options(defer(BrainDecision.checks)).where(BrainDecision.run_id == run_id)
     if after_id is not None:
         q = q.where(BrainDecision.id > after_id)
     if symbol:

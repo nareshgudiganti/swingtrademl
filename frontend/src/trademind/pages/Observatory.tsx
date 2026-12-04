@@ -254,6 +254,14 @@ function ObservatoryPage() {
               <>
                 <h3 data-testid="obs-recorded-heading">{r.recording.card}</h3>
                 <ul>{r.recording.not_recorded.map((x) => <li key={x}>{x}</li>)}</ul>
+                {r.check_counts && (
+                  <table data-testid="obs-check-counts">
+                    <thead><tr><th>Check</th><th>Passed</th><th>Blocked</th><th>No data</th></tr></thead>
+                    <tbody>{Object.entries(r.check_counts).map(([k, v]) => (
+                      <tr key={k}><td>{k.replace(/_/g, ' ')}</td><td>{v.PASS}</td><td>{v.BLOCK}</td><td>{v.UNAVAILABLE}</td></tr>
+                    ))}</tbody>
+                  </table>
+                )}
               </>
             ) : (
               <>
@@ -349,6 +357,15 @@ function ObservatoryPage() {
                 <h4>Module opinions, risk verdict, sector used</h4>
                 <p className="tm-dim">{stock.data.not_recorded.opinions}</p>
                 <p className="tm-dim" data-testid="obs-influence">{INFLUENCE}</p>
+                <h4>Checks behind this decision</h4>
+                {stock.data.evidence.state === 'recorded' ? (
+                  <table data-testid="obs-evidence">
+                    <thead><tr><th>Check</th><th>Result</th><th>Why</th></tr></thead>
+                    <tbody>{stock.data.evidence.checks.map((c) => (
+                      <tr key={c.check}><td>{c.check.replace(/_/g, ' ')}{c.required ? ' (required)' : ''}</td><td>{c.state}</td><td>{c.reason}</td></tr>
+                    ))}</tbody>
+                  </table>
+                ) : <p className="tm-dim" data-testid="obs-evidence">Not recorded for this decision.</p>}
                 <h4>Model inputs at decision time</h4>
                 {stock.data.features.state === 'observed'
                   ? <p>Close ₹{stock.data.features.close} on {stock.data.features.bar_date}</p>

@@ -2322,3 +2322,38 @@ export interface IdeaReportQuery {
   /** Only stocks we hold or have sold (the server's default). False = every idea. */
   mine_only?: boolean
 }
+
+// ---- Groww holding score history (#686): GET /groww/history/{symbol}, owner only, read only ----
+export interface GrowwHistoryModel {
+  score: number
+  name: string
+  version: string | null
+  horizon_days: number | null
+  source: 'daily_marks' | 'stock_scores'
+}
+export interface GrowwHistorySession {
+  session_date: string
+  plan_day: number | null
+  missing: boolean
+  brain: { word: string; market_mode: string | null } | null
+  model: GrowwHistoryModel | null
+  delta: number | null
+  new_segment: boolean
+  action: { text: string; reason: string | null } | null
+}
+export interface GrowwHoldingHistory {
+  holding: {
+    item_id: number
+    symbol: string
+    isin: string | null
+    start_date: string
+    start_known: boolean
+    held: boolean
+    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null }
+  } | null
+  instrument: { id: number; symbol: string; name: string | null } | null
+  analysis_available: boolean
+  coverage_start: string | null
+  latest: { session_date: string; brain: { word: string } | null; model: GrowwHistoryModel | null } | null
+  sessions: GrowwHistorySession[]
+}

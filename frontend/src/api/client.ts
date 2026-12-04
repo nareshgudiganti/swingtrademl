@@ -97,6 +97,7 @@ import type {
   SoldRecord,
   WatchTracker,
   GrowwMatching,
+  GrowwHoldingHistory,
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
@@ -642,6 +643,8 @@ export const api = {
   growwSync: () => post<GrowwSyncResult>('/groww/sync'),
   growwStatus: () => get<GrowwStatus>('/groww/status'),
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
+  /** One Groww holding's Brain word and model score for each session since it started (#686). */
+  growwHistory: (symbol: string) => get<GrowwHoldingHistory>(`/groww/history/${encodeURIComponent(symbol)}`),
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),
   growwConfirmAll: () => post<unknown>('/groww/matching/confirm-all'),

@@ -24,7 +24,6 @@ from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml import calibration as calibration_service
 from swing_trade_ml.ml import predict as predict_service
-from swing_trade_ml.services import watchlist_prediction
 from swing_trade_ml.ml import promotion
 from swing_trade_ml.ml import train as train_service
 from swing_trade_ml.ml.backup import registered_artifacts
@@ -38,6 +37,7 @@ from swing_trade_ml.schemas import (
     PredictionRunOut,
     TrainRequest,
 )
+from swing_trade_ml.services import watchlist_prediction
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 log = get_logger(__name__)
@@ -350,6 +350,94 @@ def stock_score_trail(
         "score_band": trail[-1]["band"] if trail else None,
         "last_score": trail[-1]["score"] if trail else None,
         "exit_confidence": exit_confidence_for(None),
+    }
+
+
+@router.get("/score-recipes/{symbol}", response_model=dict, dependencies=[Depends(require_owner)])
+def stock_score_recipes(
+    db: DbSession,
+    symbol: str,
+    limit: int = Query(30, ge=1, le=120),
+    horizon_days: int | None = Query(None, ge=1, le=60),
+) -> dict:
+    """Owner only (#616 row 8): how each recorded score of one stock was made, in plain English.
+
+    The answer is grouped by horizon (5-day, 10-day, 15-day, and one group for rows whose horizon was not
+    recorded): scores of different horizons answer different questions and are never in one list. `limit` is
+    per group, newest last. Pass `horizon_days` to get one group only. Rows written before recipes existed
+    read "recipe not recorded". Read-only; nothing is scored here.
+    """
+    from datetime import datetime
+
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.services.identity import ledger, resolve
+    from swing_trade_ml.services.recipe_text import recipe_text
+
+    # The owner types today's symbol, so resolve it as of today (IST); a pre-rename symbol is not found.
+    security_id = resolve(db, symbol=symbol.upper(), on_date=datetime.now(IST).date())
+    if security_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown stock {symbol.upper()}")
+    by_horizon: dict[int | None, list] = {}
+    for r in ledger.history(db, security_id, horizon_days=horizon_days, view="latest"):
+        if r.status == "scored":
+            by_horizon.setdefault(r.horizon_days, []).append(r)
+    groups = []
+    for h in sorted(by_horizon, key=lambda k: (k is None, k or 0)):
+        groups.append(
+            {
+                "horizon_days": h,
+                "label": f"{h}-day scores" if h is not None else "Scores with no recorded horizon",
+                "rows": [
+                    {
+                        "id": r.id,
+                        "date": r.session_date.isoformat(),
+                        "horizon_days": r.horizon_days,
+                        "score": r.score,
+                        "source": r.source,
+                        "model": f"{r.model_name} {r.model_version}".strip() or None,
+                        "recipe_id": r.recipe_id,
+                        "recipe_text": recipe_text(r.recipe),
+                    }
+                    for r in by_horizon[h][-limit:]
+                ],
+            }
+        )
+    return {"symbol": symbol.upper(), "groups": groups}
+
+
+@router.get("/thresholds", response_model=dict)
+def v1_thresholds(db: DbSession) -> dict:
+    """The buy and exit levels the v1 bot really uses (#616 row 3, mismatch M7).
+
+    Read-only. Lets the classic Dashboard show the bot's own numbers instead of
+    copies. Uses the active auto ml_swing strategy row when there is one, else
+    the strategy's own defaults, exactly as the strategy reads them.
+    """
+    from swing_trade_ml.db.models.trading import Strategy
+    from swing_trade_ml.ml import real_question
+    from swing_trade_ml.services.exit_policy import exit_confidence_for
+    from swing_trade_ml.strategies.ml_swing import MLSwingStrategy
+
+    row = db.execute(
+        select(Strategy)
+        .where(
+            Strategy.strategy_type == "ml_swing",
+            Strategy.is_active.is_(True),
+            Strategy.execution_mode == "auto",
+        )
+        .order_by(Strategy.id)
+        .limit(1)
+    ).scalar_one_or_none()
+    params = {**MLSwingStrategy.default_params, **((row.params if row else None) or {})}
+    buy_bar = float(params.get("min_confidence") or real_question.min_confidence())
+    boost = float(params["bear_market_confidence_boost"])
+    return {
+        "buy_bar": buy_bar,
+        "downtrend_boost": boost,
+        "downtrend_buy_bar": round(buy_bar + boost, 10),
+        "exit_confidence": exit_confidence_for(row),
+        "watch_gap": 0.10,
+        "strong_gap": 0.10,
     }
 
 

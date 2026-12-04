@@ -907,6 +907,16 @@ export interface Prediction {
   evaluated_at: string | null
 }
 
+/** GET /ml/thresholds: the buy and exit levels the v1 bot really uses. */
+export interface MlThresholds {
+  buy_bar: number
+  downtrend_boost: number
+  downtrend_buy_bar: number
+  exit_confidence: number
+  watch_gap: number
+  strong_gap: number
+}
+
 export interface MarketRegime {
   regime: 'bullish' | 'bearish' | 'unknown'
   volatility_level: 'elevated' | 'normal' | 'low' | 'unknown'
@@ -1434,7 +1444,7 @@ export interface BrainRun extends BrainRunSummary {
 export interface BrainTraceEvent {
   step: string
   module_id: string
-  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected'
+  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected' | 'finished' // finished: failed run's steps (X5)
   reason: string
   ms: number
   version: string
@@ -1791,8 +1801,17 @@ export interface ObsRunDetail {
   words: { idea: Record<string, number>; holding: Record<string, number>; ideas_total: number; holdings_total: number }
   universe_relation: { state: string; universe?: number; ideas: number; holdings: number; allowed?: number[]; why?: string }
   recording: { card: string; phase: string; not_recorded: string[]; versions: string }
+  check_counts: Record<string, Record<'PASS' | 'BLOCK' | 'UNAVAILABLE' | 'SKIPPED', number>> | null
   redacted_fields: string[]
 }
+export interface ObsEvidenceCheck { check: string; required: boolean; state: string; reason: string | null }
+export type ObsEvidence =
+  | { state: 'not_recorded' }
+  | {
+      state: 'recorded'; checks: ObsEvidenceCheck[]; primary_reason_code: string | null
+      prediction_id: string | null; model_name: string | null; model_version: string | null
+      prediction_horizon_days: number | null; input_cutoff: string | null
+    }
 export interface ObsStockBrief { id: number; symbol: string; kind: string; word: string; confidence: number | null; score_source: string | null }
 export interface ObsStocks { items: ObsStockBrief[]; next_cursor: { after_id: number } | null }
 export interface ObsStockDetail {
@@ -1807,6 +1826,7 @@ export interface ObsStockDetail {
     } | null
   }
   features: { state: string; why?: string; close?: number; atr_14?: number | null; bar_date?: string }
+  evidence: ObsEvidence
   stale: { listed_stale?: boolean; note?: string; state?: string }
   tracker: { book?: string; label: string; rows: { day: string; day_n: number; ret: number; status: string; reason: string }[] }
   instrument: { label: string; current: { exchange: string; instrument_token: number }[] }
@@ -2356,4 +2376,24 @@ export interface GrowwHoldingHistory {
   coverage_start: string | null
   latest: { session_date: string; brain: { word: string } | null; model: GrowwHistoryModel | null } | null
   sessions: GrowwHistorySession[]
+}
+
+/** How each recorded score of one stock was made (GET /ml/score-recipes/{symbol}, owner only; #616 row 8). */
+export interface StockScoreRecipes {
+  symbol: string
+  /** One group per horizon (5, 10, 15 days, or null = horizon not recorded). Never mixed in one list. */
+  groups: {
+    horizon_days: number | null
+    label: string
+    rows: {
+      id: number
+      date: string
+      horizon_days: number | null
+      score: number
+      source: string
+      model: string | null
+      recipe_id: string | null
+      recipe_text: string
+    }[]
+  }[]
 }

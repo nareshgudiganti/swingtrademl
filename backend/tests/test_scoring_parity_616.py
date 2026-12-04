@@ -245,11 +245,18 @@ def test_scoring_py_imports_neither_predict_nor_ml_swing():
     assert not any(m.startswith("swing_trade_ml.strategies") for m in mods)
 
 
+# Row 6 (#616): the ledger writer imports only InputRecipe / feature_code_sha / two constants to RECORD how a
+# score was made, never to score. Paths A, B and C must still not import scoring (rows 9-11, after 29 Jan 2027).
+RECORD_ONLY_IMPORTERS = {"services/identity/ledger.py"}
+
+
 def test_nothing_in_the_package_imports_scoring_yet():
-    """Rows 1-2 wire nothing in. Rows 9-11 (after 29 Jan 2027) are the PRs that change this test."""
+    """Only the ledger writer imports it, to record. Rows 9-11 (after 29 Jan 2027) are the PRs that change this."""
     offenders = []
     for path in PKG.rglob("*.py"):
         if path.name == "scoring.py" and path.parent.name == "ml":
+            continue
+        if path.relative_to(PKG).as_posix() in RECORD_ONLY_IMPORTERS:
             continue
         text = path.read_text(encoding="utf-8")
         if re.search(

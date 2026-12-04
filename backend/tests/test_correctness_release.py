@@ -137,7 +137,7 @@ def test_scan_exits_first_then_stable_rank_in_strategy_mode(monkeypatch, confirm
     impl = SimpleNamespace(min_bars_required=lambda: 1, evaluate=lambda df, i, db: decisions[i.id])
     monkeypatch.setattr(engine, 'get_strategy', lambda *a: impl)
     monkeypatch.setattr(engine, 'eligible_instruments', lambda *a: items)
-    monkeypatch.setattr(engine, 'load_candles', lambda *a, **kw: pd.DataFrame({'close': [100]}))
+    monkeypatch.setattr(engine, 'load_candles', lambda *a, **kw: pd.DataFrame({'ts': [pd.Timestamp.now(tz='UTC')], 'close': [100]}))
     calls = []
     def count(db, mode, strategy_id=None):
         assert mode == 'live'

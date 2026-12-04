@@ -61,13 +61,17 @@ _FEATURE_CODE_FILES = ("ml/features.py", "ml/market_context.py", "ml/sector_map.
 _feature_code_cache: dict[str, str] | None = None
 
 
+def _sha256_normalised(raw: bytes) -> str:
+    """sha256 after turning CRLF and lone CR into LF (same method as the h05 pin, plus lone CR)."""
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
+
+
 def feature_code_sha() -> dict[str, str]:
     """Line-ending-normalised sha256 of the files that build the inputs. Computed once per process."""
     global _feature_code_cache
     if _feature_code_cache is None:
         _feature_code_cache = {
-            rel: hashlib.sha256((_PACKAGE / rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-            for rel in _FEATURE_CODE_FILES
+            rel: _sha256_normalised((_PACKAGE / rel).read_bytes()) for rel in _FEATURE_CODE_FILES
         }
     return dict(_feature_code_cache)
 
@@ -101,7 +105,10 @@ class InputRecipe:
     """How a score was made. `recipe_id` is the equality test for "same recipe".
 
     `scored_bar_ts` and `bar_final` describe the bar, not the recipe, so they are stored but are not part
-    of `recipe_id`.
+    of `recipe_id`. Neither is `model["id"]`: it is a database row id, different on local and prod for the
+    same model, so it is stored but `recipe_id` is built from portable fields only (model name, version,
+    horizon_days, artifact_sha16 and the non-model fields). `horizon_days` keeps 5D, 10D and 15D recipes
+    apart without joining the mutable `ml_models` row.
     """
 
     scorer: str
@@ -109,7 +116,8 @@ class InputRecipe:
     obv_basis: str
     bar_window: str  # "<requested>/<used>", e.g. "400/400"
     min_bars_gate: int
-    model: dict[str, Any]  # {"id": int, "name": str, "version": str, "artifact_sha16": str | None}
+    # {"id": int, "name": str, "version": str, "horizon_days": int, "artifact_sha16": str | None}
+    model: dict[str, Any]
     feature_code_sha: dict[
         str, str
     ]  # {"ml/features.py": hex64, "ml/market_context.py": ..., "ml/sector_map.py": ...}
@@ -120,6 +128,7 @@ class InputRecipe:
         d = asdict(self)
         d.pop("scored_bar_ts")
         d.pop("bar_final")
+        d["model"] = {k: v for k, v in d["model"].items() if k != "id"}  # DB row id is not portable
         return d
 
     @property
@@ -156,6 +165,9 @@ def score_frame(
     stocks get a score, not about how a score is computed.
     """
     feature_names: list[str] = list(bundle["feature_names"])
+    for name, frame in zip(ContextFrames._fields, context, strict=True):
+        if frame.empty:  # build_features would raise on the merge; a missing frame is a missing input
+            return NoScore(NoScoreReason.MISSING_INPUT, f"market context frame '{name}' is empty")
     featured = build_features(candles, context.index, context.sector, context.vix, context.breadth)
     row = featured.iloc[[-1]]
     x = row[feature_names]
@@ -262,6 +274,7 @@ def score_stock(
             "id": model.id,
             "name": model.name,
             "version": model.version,
+            "horizon_days": int(model.prediction_horizon_days),
             "artifact_sha16": _artifact_sha16(model),
         },
         feature_code_sha=feature_code_sha(),

@@ -1,7 +1,12 @@
 {
   "Finance": { "*": { "status": "separate_app", "decision": "owner 2026-10-04: Personal Finance stays a separate app" } },
   "Dashboard": {
-    "predict": { "status": "decide", "task": "oa15", "note": "POST /ml/predict?persist=true behind the 'full model-ranked watchlist' (Advanced). It generates and stores predictions. Owner decides whether the classic ranked list is needed beyond Opportunities." }
+    "predict": { "status": "decide", "task": "oa15", "note": "POST /ml/predict?persist=true behind the 'full model-ranked watchlist' (Advanced). It generates and stores predictions. Owner decides whether the classic ranked list is needed beyond Opportunities." },
+    "mlThresholds": { "status": "keep", "note": "#616 rows 3-4: the classic Dashboard reads its real exit levels from GET /ml/thresholds; TradeMind shows the same levels on the stock page (CaseAnalysis) only as a note" }
+  },
+  "Dashboard.levels.test": {
+    "predict": { "status": "decide", "task": "oa15", "note": "test file for the classic Dashboard; mocks the same POST /ml/predict call as Dashboard (see Dashboard.predict)" },
+    "mlThresholds": { "status": "keep", "note": "test file for the classic Dashboard; mocks GET /ml/thresholds (#616 rows 3-4)" }
   },
   "Models": {
     "activateModel": { "status": "decide", "task": "oa15", "note": "chooses which trained model the live system uses; TradeMind Setup is view-only. NOT assumed v2: the classic Models page stays until the owner decides." },

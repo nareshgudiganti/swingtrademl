@@ -381,14 +381,9 @@ def test_reject_and_accept_record_who_decided_from_the_credential(client, db_ses
     r = client.post(
         f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS
     ).json()
-    assert r["decided_by"] == "somebody-else"  # confirmed: reject trusts the body
+    assert r["decided_by"] == "api-key"  # X6 fixed (PR #640): reject uses the login too
 
 
-@pytest.mark.xfail(
-    strict=False,
-    # fixed by PR #640 (Feature 4 X6): non-strict so merge order does not matter; remove after both merge
-    reason="#278: reject and revert-buy-level take the actor name from the request body, not the credential",
-)
 def test_reject_should_record_the_credential_not_a_name_sent_in_the_body(client, db_session):
     a = store.create(
         db_session,
@@ -401,11 +396,6 @@ def test_reject_should_record_the_credential_not_a_name_sent_in_the_body(client,
     assert r["decided_by"] == "api-key"
 
 
-@pytest.mark.xfail(
-    strict=False,
-    # fixed by PR #640 (Feature 4 X6): non-strict so merge order does not matter; remove after both merge
-    reason="#278: revert-buy-level takes the actor name from the request body, not the credential",
-)
 def test_revert_should_record_the_credential_not_a_name_sent_in_the_body(client, db_session):
     r = client.post(
         "/api/v1/brain/proposals/buy-level/revert", json={"by": "somebody-else"}, headers=HEADERS

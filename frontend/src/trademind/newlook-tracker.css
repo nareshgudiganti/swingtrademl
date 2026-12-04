@@ -209,3 +209,9 @@
 .gt-rc-fills { --rc: var(--tm-blue); }
 .gt-rc-check { --rc: var(--tm-red); }
 .gt-rc-unmatched { --rc: var(--tm-amber); }
+
+/* #687 Trade Activity tab and report import */
+.gt-activity { display: grid; gap: 12px; }
+.gt-imp { display: grid; gap: 8px; padding: 12px; }
+.gt-imp .gt-h3 { margin: 0; font-size: 1rem; }
+.gt-imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

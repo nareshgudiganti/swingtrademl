@@ -143,6 +143,8 @@ PINNED_MIGRATIONS = frozenset(
         "20261204_1200_groww_fills.py",  # Groww fills and daily marks (#630): no ml_models write
         "20261204_1300_score_recipe.py",  # #616 score recipe + prediction revisions: no ml_models write
         "20261204_1500_brain_decision_evidence.py",  # decision evidence (#261 S2): no ml_models write
+        "20261204_1400_groww_backfill.py",  # #687 Groww trade backfill: no ml_models write
+        "20261204_1600_devint_merge_heads.py",  # dev-integration only: joins #661 and #687
     }
 )
 

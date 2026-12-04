@@ -617,6 +617,8 @@ def _dry_run(
     compared = {k: v for k, v in ledgers.items() if v.spec.counts_in_comparison}
     validation = [v for v in ledgers.values() if not v.spec.counts_in_comparison]
     figures = {p.value: dict(f) for p, f in compare_by_policy(ledgers).items()}
+    for policy, fig in figures.items():
+        fig.update(_drawdown_figures([v for v in compared.values() if v.spec.policy.value == policy]))
 
     disagreement = {"agree": 0, "disagree": 0, "unknown": 0}
     dropped: dict[str, dict[str, Any]] = {}
@@ -667,6 +669,7 @@ def _dry_run(
     missing_scores = [s for s in sessions if not scores.get(s)]
     limitations = [
         *REPLAY_LIMITATIONS,
+        bg.NO_BUDGET_LIMITATION,
         *history.limitations(),
         *RUN_NOTES,
         # spec 4.7: the checks made before the replay, stored with the run
@@ -716,6 +719,7 @@ def _dry_run(
             "exits": v.exit_count,
             "blocked": v.block_count,
             "final_equity": v.final_equity,
+            "max_drawdown": ledger_max_drawdown(v),
             "banner_disagreement": bg.mode_disagreement(days),
             "blocks_by_cause": _blocks([v]),
         }
@@ -783,6 +787,69 @@ def _dry_run(
         mode_sources=dict(history.sources),
         momentum_not_ranked=dict(ranked.not_ranked),
     )
+
+
+def ledger_max_drawdown(ledger: Any) -> float:
+    """The worst peak-to-trough fall of one portfolio's daily closing equity, as a fraction >= 0 (the starting
+    balance is the first peak). Same rule as the Paper Trading Observatory's `paper_observatory.max_drawdown`."""
+    peak, worst = float(ledger.spec.balance_inr), 0.0
+    for record in ledger.records:
+        peak = max(peak, record.equity)
+        if peak > 0:
+            worst = max(worst, (peak - record.equity) / peak)
+    return worst
+
+
+def _drawdown_figures(ledgers: Sequence[Any]) -> dict[str, Any]:
+    """Max drawdown of each compared portfolio of one group (persona key -> fraction), and the group's worst and
+    median. The validation portfolio is never passed in."""
+    from statistics import median
+
+    by_portfolio = {
+        ledger.spec.persona_key: ledger_max_drawdown(ledger)
+        for ledger in sorted(ledgers, key=lambda x: x.spec.persona_key)
+    }
+    values = list(by_portfolio.values())
+    return {
+        "max_drawdown_worst": max(values) if values else None,
+        "max_drawdown_median": median(values) if values else None,
+        "max_drawdown_by_portfolio": by_portfolio,
+    }
+
+
+_MAX_DIFFERENCES = 20
+
+
+def report_differences(a: Any, b: Any, path: str = "", out: list[str] | None = None) -> list[str]:
+    """The paths (for example "figures.momentum.mean_return" or "dropped_modules.M12") where two reports' compared
+    data differ, at most `_MAX_DIFFERENCES` of them; empty when they are identical."""
+    out = [] if out is None else out
+    if len(out) >= _MAX_DIFFERENCES:
+        return out
+    if isinstance(a, DryRunReport) and isinstance(b, DryRunReport):
+        return report_differences(_without_timings(a), _without_timings(b), path, out)
+    if isinstance(a, dict) and isinstance(b, dict):
+        for key in sorted(set(a) | set(b), key=str):
+            sub = f"{path}.{key}" if path else str(key)
+            if key not in a or key not in b:
+                out.append(f"{sub} (only in the {'first' if key in a else 'repeat'} run)")
+            else:
+                report_differences(a[key], b[key], sub, out)
+            if len(out) >= _MAX_DIFFERENCES:
+                break
+        return out
+    if isinstance(a, list | tuple) and isinstance(b, list | tuple):
+        if len(a) != len(b):
+            out.append(f"{path or '<report>'} (length {len(a)} vs {len(b)})")
+            return out
+        for i, (x, y) in enumerate(zip(a, b, strict=True)):
+            report_differences(x, y, f"{path}[{i}]", out)
+            if len(out) >= _MAX_DIFFERENCES:
+                break
+        return out
+    if a != b:
+        out.append(path or "<report>")
+    return out
 
 
 def _without_timings(report: DryRunReport) -> dict[str, Any]:
@@ -872,9 +939,12 @@ def run_brain_plan(
 
         clock = time.perf_counter()
         again = _dry_run(db, **kw)
+        identical = _without_timings(again) == _without_timings(report)
         reproducibility = {
             "checked": True,
-            "identical": _without_timings(again) == _without_timings(report),
+            "identical": identical,
+            # where the repeat differed (empty when identical), so a mismatch can be traced to its figure or field
+            "differences": [] if identical else report_differences(report, again),
             "repeat_s": round(time.perf_counter() - clock, 3),
         }
     from dataclasses import replace

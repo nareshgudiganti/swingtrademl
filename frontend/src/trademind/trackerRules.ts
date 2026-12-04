@@ -3,7 +3,7 @@
 // never recomputed here. Every number can be null: show a dash, never NaN.
 
 import { ApiError } from '../api/client'
-import type { SoldRecord, TrackerState, WatchTrackerItem } from '../api/types'
+import type { SoldRecord, TrackerAction, TrackerState, WatchTrackerItem } from '../api/types'
 import { levels } from './pages/positionLevels'
 import { halfText, stopText, targetText } from './tradingRules'
 
@@ -435,4 +435,49 @@ export function soldSummary(items: readonly SoldRecord[]): SoldSummary {
     // With one ranked sale there is no "worst": it would only repeat the best.
     worst: ranked > 1 ? worst : null,
   }
+}
+
+// ---- What to do today (#630) ---------------------------------------------------------------------------
+
+const ACTION_WORD: Record<TrackerAction['kind'], string> = {
+  sell_all: 'Sell all',
+  sell_rest: 'Sell the rest',
+  sell_half: 'Sell half',
+  watch: 'Watch',
+  hold: 'Hold',
+}
+const ACTION_RANK: Record<TrackerAction['kind'], number> = { sell_all: 0, sell_rest: 1, sell_half: 2, watch: 3, hold: 4 }
+
+/** "Sell half", "Watch"… for an action from the server. */
+export function actionWord(a: TrackerAction): string {
+  return ACTION_WORD[a.kind]
+}
+
+/** "Sell half · 12 shares" or "Watch" (no share count when nothing is to be sold). */
+export function actionText(a: TrackerAction): string {
+  if (a.shares <= 0) return actionWord(a)
+  return `${actionWord(a)} · ${a.shares.toLocaleString('en-IN')} ${a.shares === 1 ? 'share' : 'shares'}`
+}
+
+/** The "What to do today" list: held stocks with something to do, most urgent first, and the ones to hold. */
+export function todayActions(items: WatchTrackerItem[]): {
+  act: { item: WatchTrackerItem; action: TrackerAction }[]
+  hold: string[]
+} {
+  const act: { item: WatchTrackerItem; action: TrackerAction }[] = []
+  const hold: string[] = []
+  for (const item of items) {
+    const a = item.action
+    if (!a) continue
+    if (a.kind === 'hold') hold.push(item.symbol)
+    else act.push({ item, action: a })
+  }
+  act.sort((x, y) => ACTION_RANK[x.action.kind] - ACTION_RANK[y.action.kind] || x.item.symbol.localeCompare(y.item.symbol))
+  hold.sort()
+  return { act, hold }
+}
+
+/** False only when the server says the buy date is unknown (a Groww stock first seen without a buy fill). */
+export function buyDateKnown(item: Pick<WatchTrackerItem, 'buy_date_known'>): boolean {
+  return item.buy_date_known !== false
 }

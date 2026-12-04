@@ -254,6 +254,13 @@ describe('the brain steps for one stock', () => {
     expect(s.map((x) => x.line).join(' ')).not.toMatch(/\d+%\s*chance/i)
   })
 
+  it('the not-recorded line makes no promise the brain does not keep (Feature 4 X7)', () => {
+    // The brain still saves only the reasons up to the step that stopped a stock (#261 is not built), so the line
+    // must not say every step is saved, nor name a date that has passed.
+    expect(NOT_RECORDED).toMatch(/^Not recorded/)
+    expect(NOT_RECORDED).not.toMatch(/every step|7 Nov/i)
+  })
+
   it('a TRADE passes the safety check and has no stop', () => {
     const d = dec('GOOD', 'TRADE', 0.9, { reasons: ['Strong trend'] })
     expect(stopOf(d)).toBeNull()

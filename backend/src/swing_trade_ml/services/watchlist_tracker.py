@@ -93,6 +93,61 @@ def state(ret: float | None, days: int, score_first: float | None, score_today: 
     return "ok"
 
 
+STOP_PCT = -4.0
+FULL_TARGET_PCT = 8.0
+HALF_OUT_PCT = 5.0
+
+# action kinds (#630, "What to do today")
+SELL_ALL = "sell_all"
+SELL_REST = "sell_rest"
+SELL_HALF = "sell_half"
+WATCH = "watch"
+HOLD = "hold"
+
+
+def next_action(
+    *,
+    ret: float | None,
+    day_number: int | None,
+    quantity: float | None,
+    half_sold: bool,
+    brain_word: str | None,
+    score_first: float | None,
+    score_today: float | None,
+) -> dict:
+    """What to do with one holding today (#630, owner decisions D2 A and D7 A). Display only.
+
+    The plan's own rules come first (-4% stop, +8% target, half out at +5%, day 15 of 15); then the Brain's
+    word (EXIT / REDUCE / MONITOR). A falling 5-day model score only ever says "watch": it never on its own
+    says sell. `day_number` is None when the buy date is unknown, which pauses the day-15 rule (D4 D)."""
+    qty = int(quantity) if quantity is not None and quantity > 0 else 0
+    half = qty // 2 if qty > 1 else qty
+
+    def out(kind: str, shares: int, reason: str) -> dict:
+        return {"kind": kind, "shares": shares, "reason": reason}
+
+    if ret is not None and ret <= STOP_PCT:
+        return out(SELL_ALL, qty, f"Down {abs(ret):.1f}%, past the 4% stop")
+    if ret is not None and ret >= FULL_TARGET_PCT:
+        return out(SELL_REST if half_sold else SELL_ALL, qty, f"Up {ret:.1f}%, reached the 8% target")
+    if ret is not None and ret >= HALF_OUT_PCT and not half_sold:
+        return out(SELL_HALF, half, f"Up {ret:.1f}%, past 5%: take half off")
+    if day_number is not None and day_number >= HORIZON_DAYS:
+        return out(SELL_ALL, qty, f"Day {HORIZON_DAYS} of {HORIZON_DAYS}: the plan's time is up")
+    if brain_word == "EXIT":
+        return out(SELL_ALL, qty, "The Brain says EXIT")
+    if brain_word == "REDUCE":
+        return out(SELL_HALF, half, "The Brain says REDUCE") if not half_sold else out(
+            WATCH, 0, "The Brain says REDUCE; half is already sold"
+        )
+    if brain_word == "MONITOR":
+        return out(WATCH, 0, "The Brain says MONITOR")
+    if score_first is not None and score_today is not None and score_today - score_first <= WEAK_SCORE_DROP:
+        fell = score_first - score_today
+        return out(WATCH, 0, f"5-day model score fell {fell:.0f} points since you bought")
+    return out(HOLD, 0, "Inside the stop and the target")
+
+
 def build_item(
     *,
     symbol: str,
@@ -104,8 +159,12 @@ def build_item(
     scores: list[tuple[date, float]],
     quantity: float | None = None,
     today: date | None = None,
+    buy_date_known: bool = True,
 ) -> dict:
-    """One tracker row. `candles`/`scores` are (IST date, value), oldest first."""
+    """One tracker row. `candles`/`scores` are (IST date, value), oldest first.
+
+    With `buy_date_known` False (a Groww stock first seen without a buy fill, #630 D4 D) the day count is
+    not real: `day_number` is None and the day-15 "time" state is paused."""
     added = ist_date(added_at)
     entry, source, after = pick_entry(added, buy_price, candles)
     last = candles[-1][1] if candles else None
@@ -135,15 +194,16 @@ def build_item(
         "return_pct": ret,
         "today_pct": today_pct(candles),
         "days_done": days,
-        # The day it is on: the day you added it is Day 1.
-        "day_number": min(days + 1, HORIZON_DAYS),
+        # The day it is on: the day you added it is Day 1. None when the buy date is unknown.
+        "day_number": min(days + 1, HORIZON_DAYS) if buy_date_known else None,
+        "buy_date_known": buy_date_known,
         "score_today": s_today,
         "score_prev": s_prev,
         "score_delta": (s_today - s_prev) if s_today is not None and s_prev is not None else None,
         "score_first": s_first,
         "scores": [{"date": d.isoformat(), "score": s} for d, s in sc],
         "closes": [{"date": d.isoformat(), "close": c} for d, c in after],
-        "state": state(ret, days, s_first, s_today),
+        "state": state(ret, days if buy_date_known else 0, s_first, s_today),
     }
 
 

@@ -64,6 +64,13 @@ class DataGateway(BrainModule):
             else None
         )
 
+        vix_bars = reader.recent_bars("INDIA VIX")
+        vix = (
+            assess_bars("INDIA VIX", vix_bars, expected, set(), as_of=view.request.as_of)
+            if not vix_bars.empty
+            else None
+        )
+
         feeds_behind: dict[str, int | None] = {}
         for name, latest in reader.feed_latest().items():
             feeds_behind[name] = (
@@ -72,7 +79,7 @@ class DataGateway(BrainModule):
                 else max(0, trading_days_between(latest, expected) - FEED_TOLERANCE_DAYS)
             )
 
-        overall = summarise(stocks, benchmark, feeds_behind)
+        overall = summarise(stocks, benchmark, feeds_behind, vix)
         records = [*stocks, overall]
         if benchmark is not None:
             records.append(benchmark)

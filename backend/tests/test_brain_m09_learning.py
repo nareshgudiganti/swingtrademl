@@ -1202,9 +1202,33 @@ def test_api_revert_buy_level(client, db_session):
     assert body["kind"] == "buy_level"
     assert body["title"] == "Go back to the default buy level"
     assert body["status"] == "accepted"
-    assert body["decided_by"] == "owner"
+    assert body["decided_by"] == "api-key"  # Feature 4 X6: who reverted comes from the credential
     assert body["change"] == {"buy_level": None}
     assert store.accepted_buy_level(db_session) is None
+
+
+def test_api_reject_records_the_credential_not_a_name_in_the_body(client, db_session):
+    """Feature 4 X6 (#278): like accept (#328), reject records who did it from the login, so the audit name
+    cannot be set by whatever the request body says."""
+    proposal = store.create(db_session, _buy_level_draft(0.65))
+    db_session.commit()
+
+    url = f"/api/v1/brain/proposals/{proposal.id}/reject"
+    r = client.post(url, json={"by": "someone-else"}, headers=HEADERS)
+
+    assert r.status_code == 200
+    assert r.json()["status"] == "dismissed" and r.json()["decided_by"] == "api-key"
+
+
+def test_api_revert_records_the_credential_not_a_name_in_the_body(client, db_session):
+    """Feature 4 X6 (#278): the buy-level revert records the login, not a name from the body."""
+    proposal = store.create(db_session, _buy_level_draft(0.65))
+    db_session.commit()
+    client.post(f"/api/v1/brain/proposals/{proposal.id}/accept", json={}, headers=HEADERS)
+
+    r = client.post("/api/v1/brain/proposals/buy-level/revert", json={"by": "someone-else"}, headers=HEADERS)
+
+    assert r.status_code == 200 and r.json()["decided_by"] == "api-key"
 
 
 def _same_day_twice() -> pd.DataFrame:

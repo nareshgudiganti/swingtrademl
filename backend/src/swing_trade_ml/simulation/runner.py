@@ -132,8 +132,6 @@ def rules_for(rule_version: str, *, allow_research: bool = False) -> TradingRule
     """The trade rule of a version such as "hz-rules-v1/5D" (or "hz-rules-v1:5D"). Unknown versions and research
     versions without permission are refused."""
     name = rule_version.strip().replace("/", ":")
-    if name != "brain-plan" and name not in DEFINITIONS:
-        raise RunnerError(f"unknown rule version {rule_version!r}; known: {', '.join(sorted(DEFINITIONS))}")
     if name == "brain-plan":
         name = RULE_BRAIN_PLAN
     if name not in DEFINITIONS:

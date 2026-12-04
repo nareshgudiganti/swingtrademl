@@ -34,7 +34,7 @@ from typing import Any
 
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import CASH_TOLERANCE, PortfolioLedger
-from swing_trade_ml.simulation.rules import TradingRules, require_one_version
+from swing_trade_ml.simulation.rules import TradingRules, config_version_of, require_one_version
 
 SCHEMA_VERSION = 1
 
@@ -114,7 +114,7 @@ def _check_records(db: Any, ledgers: Mapping[str, PortfolioLedger], rules: Tradi
     from swing_trade_ml.simulation import source
 
     horizon = int(rules.horizon_label.rstrip("D"))
-    config_version = rules.version.split(":")[0]
+    config_version = config_version_of(rules.version)
     items = [
         (ledger.spec.persona_key, record.session, item)
         for ledger in ledgers.values()
@@ -187,7 +187,7 @@ def persist_run(
     _validate(run_key, ledgers, rules)
     _check_records(db, ledgers, rules)
     horizon = int(rules.horizon_label.rstrip("D"))
-    config_version = rules.version.split(":")[0]
+    config_version = config_version_of(rules.version)
     dates = sorted({date.fromisoformat(r.session) for ledger in ledgers.values() for r in ledger.records})
     first, last = (dates[0], dates[-1]) if dates else (None, None)
     policy_of = {key: ledger.spec.policy.value for key, ledger in ledgers.items()}

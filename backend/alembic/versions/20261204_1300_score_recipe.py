@@ -5,7 +5,8 @@ Adds, and changes nothing that exists:
 * `score_ledger.recipe_id` (indexed) and `score_ledger.recipe` (jsonb), both nullable. Old rows stay NULL, which
   reads "recipe not recorded" (decision D6). No backfill.
 * `prediction_revisions`: append-only log of every different score of the same bar (decision D2, Option R). A
-  database trigger refuses UPDATE, DELETE and TRUNCATE. Not a hypertable.
+  database trigger refuses UPDATE, DELETE and TRUNCATE. Not a hypertable. Each row carries `horizon_days`
+  (copied from the model at write time), so its horizon never depends on the mutable `ml_models` row.
 * A trigger on `predictions` that refuses to change probability, predicted_class, price_at_prediction or features
   on a row whose `evaluated_at` is set (decision D2b). The outcome columns can still be written.
 
@@ -50,7 +51,9 @@ UPGRADE_SQL = [
         scored_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
         supersedes_id       BIGINT REFERENCES prediction_revisions (id) ON DELETE RESTRICT,
         bar_final           BOOLEAN,
-        CONSTRAINT ck_prediction_revisions_revision CHECK (revision >= 1)
+        horizon_days        SMALLINT    NOT NULL,
+        CONSTRAINT ck_prediction_revisions_revision CHECK (revision >= 1),
+        CONSTRAINT ck_prediction_revisions_horizon_days CHECK (horizon_days >= 1)
     )
     """,
     "CREATE UNIQUE INDEX uq_prediction_revisions_key ON prediction_revisions (model_id, instrument_id, ts, revision)",

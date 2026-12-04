@@ -111,17 +111,29 @@ def test_revision_table_is_append_only_and_unique_per_bar_and_revision(schema):
     _run(connection, _mig().upgrade)
     ins = (
         "INSERT INTO prediction_revisions (model_id, instrument_id, ts, revision, predicted_class, probability, "
-        "price_at_prediction) VALUES (1, 1, '2026-12-01', {r}, 1, 0.5, 100)"
+        "price_at_prediction, horizon_days) VALUES (1, 1, '2026-12-01', {r}, 1, 0.5, 100, 15)"
     )
     connection.execute(text(ins.format(r=1)))
     _refused(connection, ins.format(r=1), "uq_prediction_revisions_key")
     _refused(connection, ins.format(r=0), "ck_prediction_revisions_revision")
+    _refused(
+        connection,
+        ins.format(r=2).replace(", 100, 15)", ", 100, 0)"),
+        "ck_prediction_revisions_horizon_days",
+    )
+    _refused(
+        connection,
+        ins.format(r=2)
+        .replace(", price_at_prediction, horizon_days)", ", price_at_prediction)")
+        .replace(", 100, 15)", ", 100)"),
+        "horizon_days",
+    )
     _refused(connection, "UPDATE prediction_revisions SET probability = 0.1", "append-only")
     _refused(connection, "DELETE FROM prediction_revisions", "append-only")
     _refused(connection, "TRUNCATE prediction_revisions", "append-only")
     _refused(
         connection,
-        "INSERT INTO prediction_revisions (model_id, instrument_id, ts, revision, predicted_class, probability, price_at_prediction) VALUES (99, 1, now(), 1, 1, 0.5, 1)",
+        "INSERT INTO prediction_revisions (model_id, instrument_id, ts, revision, predicted_class, probability, price_at_prediction, horizon_days) VALUES (99, 1, now(), 1, 1, 0.5, 1, 15)",
         "foreign key",
     )
 

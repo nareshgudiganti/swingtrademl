@@ -38,7 +38,9 @@ def _recipe_id(recipe: dict[str, Any] | None) -> str | None:
     return str(value) if value else None
 
 
-def _revision_from_row(row: Prediction, revision: int, supersedes_id: int | None) -> PredictionRevision:
+def _revision_from_row(
+    row: Prediction, revision: int, supersedes_id: int | None, horizon_days: int
+) -> PredictionRevision:
     """A revision that records exactly what a `predictions` row holds (recipe not recorded)."""
     return PredictionRevision(
         model_id=row.model_id,
@@ -51,6 +53,7 @@ def _revision_from_row(row: Prediction, revision: int, supersedes_id: int | None
         features=row.features,
         label_kind=row.label_kind,
         supersedes_id=supersedes_id,
+        horizon_days=horizon_days,
     )
 
 
@@ -70,6 +73,7 @@ def store_prediction(
         "label_kind": model.label_kind,
     }
     recipe_id = _recipe_id(recipe)
+    horizon = model.prediction_horizon_days  # copied now: the model row can change later
     if bar_final is None and recipe and isinstance(recipe.get("bar_final"), bool):
         bar_final = recipe["bar_final"]  # InputRecipe.to_dict() carries it
     key = {"model_id": model.id, "instrument_id": result.instrument_id, "ts": result.ts}
@@ -80,7 +84,13 @@ def store_prediction(
     if inserted is not None:
         db.add(
             PredictionRevision(
-                **key, revision=1, **new, recipe_id=recipe_id, recipe=recipe, bar_final=bar_final
+                **key,
+                revision=1,
+                **new,
+                recipe_id=recipe_id,
+                recipe=recipe,
+                bar_final=bar_final,
+                horizon_days=horizon,
             )
         )
         return StoreOutcome.INSERTED
@@ -111,7 +121,7 @@ def store_prediction(
         if same_score and recipe_id is None:
             return StoreOutcome.UNCHANGED  # nothing to add to a row that pre-dates the log
         # The row pre-dates the log: seed revision 1 from what it holds now, before anything changes it.
-        seed = _revision_from_row(row, 1, None)
+        seed = _revision_from_row(row, 1, None, horizon)
         db.add(seed)
         db.flush()
         revisions = [seed]
@@ -129,6 +139,7 @@ def store_prediction(
             recipe=recipe,
             supersedes_id=latest.id,
             bar_final=bar_final,
+            horizon_days=horizon,
         )
     )
     if same_score:

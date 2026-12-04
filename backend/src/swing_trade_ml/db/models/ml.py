@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -177,8 +178,12 @@ class PredictionRevision(Base):
         ForeignKey("prediction_revisions.id", ondelete="RESTRICT")
     )
     bar_final: Mapped[bool | None] = mapped_column(Boolean)
+    # Copied from the model at write time: ml_models.prediction_horizon_days is mutable, so a revision must
+    # carry its own horizon. No 5/10/15 CHECK: older models may hold other values.
+    horizon_days: Mapped[int] = mapped_column(SmallInteger)
 
     __table_args__ = (
         Index("uq_prediction_revisions_key", "model_id", "instrument_id", "ts", "revision", unique=True),
         CheckConstraint("revision >= 1", name="revision"),
+        CheckConstraint("horizon_days >= 1", name="horizon_days"),
     )

@@ -1,7 +1,8 @@
 # CLAUDE.md — Swing Trade Bot / TradeMind
 
 Read this first in every session. Then read `docs/ai/DEV-QUEUE.md`, `docs/ai/HANDOFF.md` and
-`docs/architecture/CURRENT-STATE.md`. The queue and handoff are local files in the main checkout
+`docs/architecture/CURRENT-STATE.md`, and check them against GitHub (see "Choosing work": GitHub wins when they
+disagree). The queue and handoff are local files in the main checkout
 (`D:/machine learning/swing-trade-bot`): never push them. When the owner says "Resume TradeMind development",
 follow the resume steps at the top of the queue. Resuming approves no merge, deploy or production change.
 
@@ -133,7 +134,8 @@ items for new code; never claim they exist.
   picked. Create issues only with `bash scripts/gh-new-issue.sh`.
 - **Never select a "Not now" issue**, and never move one out of Not now without the owner's explicit approval.
 - **Never select a dependency-blocked or gated issue** while its dependency is unresolved (an open "blocked by" link, or
-  "Gated" in the title; for example #273, #274 and #342 wait for h05 run 1 to complete).
+  "Gated" in the title, such as the issues that wait for h05 run 1 to complete), unless the owner says so; the claim
+  script then takes `CLAIM_GATED_OK=1`.
 - **Several sessions run at once.** Before starting a parent feature's work, check who is active on it (latest issue
   comments, the claim on the board, other sessions) and coordinate; do not edit another feature's owned files or status.
 

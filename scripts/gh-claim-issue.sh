@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Claim an issue before working on it, so parallel sessions never build the same thing twice.
 # Usage: bash scripts/gh-claim-issue.sh <issue-number> [who]
-# Refuses (exit 3) when the issue is closed, already In Progress / Review / Done on the board, already has an
+# Refuses (exit 3) when the issue is closed, already In Progress / Review / Done / Not now on the board, blocked by
+# an open issue (GitHub "blocked by"), gated in its title without CLAIM_GATED_OK=1, already has an
 # open or merged PR, or has a same-titled twin issue that is being worked on or was fixed. Otherwise moves it
 # to In Progress on board 2 and comments who claimed it.
 set -euo pipefail
@@ -24,6 +25,19 @@ board_status() {  # board 2 status of issue $1, empty if not on the board
 }
 status=$(board_status "$n")
 case "$status" in In\ Progress|Review|Done) refuse "#$n is already '$status' on the board." ;; esac
+# "Not now" is the owner's call: only the owner moves an issue out of it on the board. No override here.
+[ "$status" != "Not now" ] || refuse "#$n is 'Not now' on the board. Only the owner can move it back; pick another issue."
+
+# Dependency-blocked: an OPEN issue in GitHub's "blocked by" list.
+blockers=$(gh api "repos/$repo/issues/$n/dependencies/blocked_by" \
+  -q '.[] | select(.state=="open") | "#\(.number)"' 2>/dev/null || true)
+[ -z "$blockers" ] || refuse "#$n is blocked by open $(echo "$blockers" | tr '\n' ' ')- finish those first."
+
+# Gated in its title, e.g. "Bug (Gated, post-h05)": the gate is not a GitHub link, so the title is the signal.
+# Claim only with the owner's go-ahead: CLAIM_GATED_OK=1 bash scripts/gh-claim-issue.sh <n> "<who>".
+if [[ "$title" == *"(Gated"* ]] && [ "${CLAIM_GATED_OK:-}" != "1" ]; then
+  refuse "#$n is gated ('$title'). Claim it only with the owner's go-ahead (CLAIM_GATED_OK=1)."
+fi
 
 prs=$(gh api "repos/$repo/issues/$n/timeline" --paginate \
   -q '.[] | select(.event=="cross-referenced" and .source.issue.pull_request != null)

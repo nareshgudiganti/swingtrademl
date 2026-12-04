@@ -381,7 +381,7 @@ def test_reject_and_accept_record_who_decided_from_the_credential(client, db_ses
     r = client.post(
         f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS
     ).json()
-    assert r["decided_by"] == "api-key"  # X6 fixed (PR #640): reject uses the login too
+    assert r["decided_by"] == "api-key"  # fixed by #640 (X6): reject records the credential, not the body
 
 
 def test_reject_should_record_the_credential_not_a_name_sent_in_the_body(client, db_session):

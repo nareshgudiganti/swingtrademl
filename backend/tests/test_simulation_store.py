@@ -479,3 +479,33 @@ def test_a_replay_that_omits_stored_blocks_marks_exits_or_whole_days_is_refused(
             store.persist_run(db, RUN, {key: short}, rules)
         assert _count(db) == before, what
     assert store.persist_run(db, RUN, {key: with_exit}, rules).total_created == 0
+
+
+# ------------------------------------------------------------------------------------------ brain-plan rule (#284)
+
+
+def test_source_refuses_a_brain_plan_rule_instead_of_matching_nothing(sim):
+    with pytest.raises(source.HorizonSourceError, match="brain-plan:v1"):
+        source.read_records(sim["db"], TradingRules.brain_plan(), models=[MODEL_5D])
+
+
+def test_a_brain_plan_run_is_recorded_under_its_own_rule_version(sim):
+    db = sim["db"]
+    rules = TradingRules.brain_plan()
+    specs = [s for s in sim["specs"] if s.policy is Policy.MOMENTUM]
+    decisions = source.decisions_by_policy(
+        db,
+        sim["rules"],
+        models=[MODEL_5D],
+        momentum=_momentum(sim["by_symbol"], sim["ids"]),
+        sessions=SESSIONS,
+    )
+    ledgers = run_cohort(specs, SESSIONS, sim["bars"], decisions, rules)
+    store.persist_run(db, "run-brain-plan", ledgers, rules)
+    run = db.scalar(select(SimRun).where(SimRun.run_key == "run-brain-plan"))
+    assert (run.rule_version, run.research_only, run.research_config_version, run.horizon_days) == (
+        "brain-plan:v1",
+        False,
+        "brain-plan:v1",
+        15,
+    )

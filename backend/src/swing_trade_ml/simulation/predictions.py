@@ -13,9 +13,8 @@ only); no eligibility code is touched.
   `model_id` equals the model's id AND whose `features["prediction_id"]` equals this prediction's id. No
   writer records that key today (signals carry no prediction id, predictions have no created_at), so for
   current data `original_stored` is unreachable and every row is `unverified`; that is the honest result.
-  A 4-place
-  probability match (what ml_swing really records) is kept only as `StoredScore.signal_match`, corroborating
-  evidence, not proof. A Brain run time never qualifies and no timestamp is ever inferred.
+  A 4-place probability match (what ml_swing really records) is kept only as `StoredScore.signal_match`,
+  corroborating evidence, not proof. A Brain run time never qualifies and no timestamp is ever inferred.
 """
 
 from __future__ import annotations
@@ -162,26 +161,31 @@ def read_scores(
             session_cutoff=_session_cutoff(day),
             provenance="unverified",
         )
-        score = replace(score, signal_match=signal_matches(db, score, info))
-        out.setdefault(day.isoformat(), {})[sid] = replace(score, provenance=classify(db, score, info))
+        signals = _signals(db, score, row.instrument_id)  # one query per score, shared by both checks
+        score = replace(score, signal_match=signal_matches(db, score, info, signals=signals))
+        out.setdefault(day.isoformat(), {})[sid] = replace(
+            score, provenance=classify(db, score, info, signals=signals)
+        )
     return out
 
 
-def _signals(db: Any, score: StoredScore):
+def _signals(db: Any, score: StoredScore, instrument_id: int | None = None) -> list:
     from sqlalchemy import select
 
     from swing_trade_ml.db.models import Prediction
     from swing_trade_ml.db.models.trading import Signal
 
-    prediction = db.get(Prediction, score.prediction_id)
-    if prediction is None:
-        return []
+    if instrument_id is None:
+        prediction = db.get(Prediction, score.prediction_id)
+        if prediction is None:
+            return []
+        instrument_id = prediction.instrument_id
     session = date.fromisoformat(score.session)
     next_midnight = datetime.combine(session + timedelta(days=1), time(0), tzinfo=IST)
     return list(
         db.scalars(
             select(Signal).where(
-                Signal.instrument_id == prediction.instrument_id,
+                Signal.instrument_id == instrument_id,
                 Signal.generated_at > score.session_cutoff,
                 Signal.generated_at < next_midnight,
             )
@@ -189,10 +193,10 @@ def _signals(db: Any, score: StoredScore):
     )
 
 
-def signal_matches(db: Any, score: StoredScore, info: ModelInfo) -> bool:
+def signal_matches(db: Any, score: StoredScore, info: ModelInfo, *, signals: list | None = None) -> bool:
     """Corroborating evidence only: a same-session live signal of this model agrees to 4 decimals."""
     expected = round(score.score, _SIGNAL_PROBABILITY_PLACES)
-    for signal in _signals(db, score):
+    for signal in _signals(db, score) if signals is None else signals:
         features = signal.features or {}
         if features.get("model") != f"{info.name}:{info.version}":
             continue
@@ -207,9 +211,9 @@ def signal_matches(db: Any, score: StoredScore, info: ModelInfo) -> bool:
     return False
 
 
-def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
+def classify(db: Any, score: StoredScore, info: ModelInfo, *, signals: list | None = None) -> str:
     """`original_stored` only with the exact link: model_id == model id and features[LINK_KEY] == its id."""
-    for signal in _signals(db, score):
+    for signal in _signals(db, score) if signals is None else signals:
         if signal.model_id == info.id and (signal.features or {}).get(LINK_KEY) == score.prediction_id:
             return "original_stored"
     return "unverified"

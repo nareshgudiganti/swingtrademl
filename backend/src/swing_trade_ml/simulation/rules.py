@@ -62,7 +62,11 @@ def _load_default_policy():
     from pathlib import Path
 
     path = Path(__file__).resolve().parents[1] / "brain" / "modules" / "m08_decide" / "policy.py"
+    if not path.is_file():
+        raise RuntimeError(f"the Brain decision policy file is missing: {path}")
     spec = importlib.util.spec_from_file_location("_brain_m08_policy_readonly", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"the Brain decision policy file could not be loaded: {path}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses looks its own module up in sys.modules
     spec.loader.exec_module(module)
@@ -106,6 +110,14 @@ DEFINITIONS[RULE_BRAIN_PLAN] = (
     "15D",
     False,
 )
+
+
+def config_version_of(version: str) -> str:
+    """The research config a rule version belongs to: "hz-rules-v1" for "hz-rules-v1:5D". The Brain plan is not a
+    research config, so it is recorded under its own full version, "brain-plan:v1"."""
+    return version if version == RULE_BRAIN_PLAN else version.split(":")[0]
+
+
 DEFAULT_RULE = RULE_5D  # the existing approved 5D paper rule
 
 # Kept for code that spoke of "the settled rules" (the 15-day plan).

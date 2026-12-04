@@ -48,6 +48,24 @@ def test_failed_runs_and_data():
     assert not w.check_data_fresh({"data": {"fresh": None}})["ok"]
 
 
+def test_stale_data_names_its_cause_such_as_india_vix():
+    """Feature 4 (after X3, PR #645): a stale India VIX stops new trades with zero stocks behind, so the
+    line must say what is stale instead of only "0 stock(s) behind"."""
+    vix = "India VIX data is not fresh (the newest bar is 26 Nov)"
+    out = w.check_data_fresh({"data": {"fresh": False, "issues": [vix]}, "stale_count": 0})
+    assert not out["ok"]
+    assert vix in out["detail"] and "0 stock" not in out["detail"]
+
+
+def test_stale_data_keeps_the_stock_count_when_stocks_are_behind():
+    out = w.check_data_fresh(
+        {"data": {"fresh": False, "issues": ["4 of 12 stocks are stale"]}, "stale_count": 4}
+    )
+    assert "4 of 12 stocks are stale" in out["detail"] and "4 stock(s) behind" in out["detail"]
+    plain = w.check_data_fresh({"data": {"fresh": False}, "stale_count": 3})
+    assert plain["detail"] == "Price data is stale (3 stock(s) behind)."  # no issues recorded: unchanged
+
+
 def test_feeds_recent_old_and_missing():
     feeds = [
         {"name": "delivery", "latest": FRI.isoformat()},

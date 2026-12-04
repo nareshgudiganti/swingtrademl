@@ -35,6 +35,38 @@ def invested_amount(entry: float | None, quantity: float | None) -> float | None
     return entry * quantity
 
 
+def current_value(last: float | None, quantity: float | None) -> float | None:
+    """#685: the holding at the same close the open P&L uses, so value = invested + P&L."""
+    if last is None or quantity is None or quantity <= 0:
+        return None
+    return last * quantity
+
+
+def totals(rows: list[dict], price_date: str | None) -> dict:
+    """#685: invested, value and open P&L of the HELD rows priced on `price_date`, so every rupee is valued at
+    one close. Rows on an older close or with no price are counted, not added (mixing dates would mislead)."""
+    held = [r for r in rows if r.get("held")]
+    valued = [r for r in held if r.get("current_value") is not None]
+    same = [r for r in valued if r.get("price_date") == price_date]
+    invested = sum(r["invested"] or 0.0 for r in same) if same else None
+    value = sum(r["current_value"] for r in same) if same else None
+    pnl = value - invested if same else None
+    return {
+        "price_date": price_date,
+        "invested": invested,
+        "value": value,
+        "pnl": pnl,
+        "pnl_pct": (pnl / invested * 100) if same and invested else None,
+        "priced": len(same),
+        "older_price": len(valued) - len(same),
+        "no_price": len(held) - len(valued),
+    }
+
+
+NO_CLOSE_YET = "No closing price for this stock yet"
+NOT_MATCHED = "Not matched to an NSE stock yet"
+
+
 def profit_amount(entry: float | None, last: float | None, quantity: float | None) -> float | None:
     if entry is None or last is None or quantity is None or entry < 0 or quantity <= 0:
         return None
@@ -191,6 +223,9 @@ def build_item(
         "entry_price": entry,
         "entry_source": source,
         "last_price": last,
+        "price_date": candles[-1][0].isoformat() if candles else None,
+        "current_value": current_value(last, quantity),
+        "price_missing": NO_CLOSE_YET if last is None else None,
         "return_pct": ret,
         "today_pct": today_pct(candles),
         "days_done": days,

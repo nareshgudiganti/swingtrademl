@@ -3,7 +3,7 @@
 // never recomputed here. Every number can be null: show a dash, never NaN.
 
 import { ApiError } from '../api/client'
-import type { SoldRecord, TrackerAction, TrackerState, WatchTrackerItem } from '../api/types'
+import type { SoldRecord, TrackerAction, TrackerState, TrackerTotals, WatchTrackerItem } from '../api/types'
 import { levels } from './pages/positionLevels'
 import { halfText, stopText, targetText } from './tradingRules'
 
@@ -512,4 +512,38 @@ export function fmtSyncStamp(iso: string | null | undefined, nowMs: number = Dat
   const stamp = fmtIstStamp(iso)
   if (!stamp || !iso) return stamp
   return istDay(new Date(iso).getTime()) === istDay(nowMs) ? `today, ${stamp.split(', ')[1]}` : stamp
+}
+
+/** #685: what the last good Groww sync brought in, for the strip; null before any good sync. */
+export function fillsText(g: {
+  holdings_count?: number | null
+  fills_status?: string | null
+  fills_count?: number | null
+}): string | null {
+  if (g.holdings_count == null) return null
+  const holdings = `${g.holdings_count} ${g.holdings_count === 1 ? 'holding' : 'holdings'}`
+  if (g.fills_status === 'failed') return `${holdings} · today's trades could not be read`
+  if (g.fills_status !== 'ok') return holdings
+  if (!g.fills_count) return `${holdings} · no trades today`
+  return `${holdings} · today's trades read (${g.fills_count} ${g.fills_count === 1 ? 'fill' : 'fills'})`
+}
+
+export const RECONCILE_LABEL: Record<'match' | 'fills' | 'check' | 'unmatched', string> = {
+  match: 'Same as Groww',
+  fills: "Today's trades explain it",
+  check: 'Check this',
+  unmatched: 'Not matched',
+}
+
+const stocks = (n: number, verb: [string, string]) => `${n} ${n === 1 ? `stock ${verb[0]}` : verb[1]}`
+
+/** #685: which close the totals use, and which held stocks are left out (never mixed in at another date). */
+export function totalsNote(t: Pick<TrackerTotals, 'price_date' | 'older_price' | 'no_price'> & Partial<TrackerTotals>): string {
+  const head = t.price_date ? `Valued at the ${fmtDayMonth(t.price_date)} close.` : 'No closing prices yet.'
+  const parts: string[] = []
+  if (t.older_price) parts.push(stocks(t.older_price, ['has an older close', 'have an older close']))
+  if (t.no_price) parts.push(parts.length ? `${t.no_price} ${t.no_price === 1 ? 'has' : 'have'} no price` : stocks(t.no_price, ['has no price', 'have no price']))
+  if (!parts.length) return head
+  const one = t.older_price + t.no_price === 1
+  return `${head} ${parts.join(' and ')}, so ${one ? 'it is' : 'they are'} not added.`
 }

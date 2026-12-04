@@ -30,8 +30,11 @@ from swing_trade_ml.db.models.groww import (
     GrowwSync,
 )
 from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
+from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
+from swing_trade_ml.services.groww import reconcile as groww_reconcile
 from swing_trade_ml.services.groww import sync as groww_sync
 
 Owner = Annotated[Principal, Depends(require_real_account)]
@@ -88,6 +91,11 @@ def status_payload(db: Session) -> dict:
         "last_status": latest.status if latest else None,
         "last_attempt_at": iso(latest.started_at) if latest else None,
         "last_sync_id": latest.id if latest else None,
+        # #685: what the last good sync brought in. A failed sync after it keeps these (the prior good
+        # snapshot is still what the tracker shows).
+        "holdings_count": success.holdings_count if success else None,
+        "fills_status": success.fills_status if success else None,
+        "fills_count": success.fills_count if success else None,
     }
 
 
@@ -204,6 +212,23 @@ def matching(db: DbSession) -> dict:
         for sym, r in clashes
     ]
     return {"items": items, "without_isin": len(all_rows) - len(rows)}
+
+
+@router.get("/reconcile")
+def reconcile(db: DbSession, principal: Owner) -> dict:
+    """#685: each Groww holding next to what the tracker shows, and why they differ. Read-only."""
+    user_id = _user_id(db, principal)
+    linked = list(
+        db.scalars(
+            select(UserWatchlistItem).where(
+                UserWatchlistItem.user_id == user_id,
+                UserWatchlistItem.removed_at.is_(None),
+                UserWatchlistItem.groww_isin.is_not(None),
+            )
+        )
+    )
+    pending = groww_apply.pending_sale_qty_for(db, linked)
+    return groww_reconcile.reconcile(db, user_id=user_id, today=tracker.today_ist(), pending=pending)
 
 
 @router.post("/matching/confirm-all")

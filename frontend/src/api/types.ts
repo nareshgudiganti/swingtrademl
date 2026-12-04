@@ -950,6 +950,16 @@ export interface Prediction {
   evaluated_at: string | null
 }
 
+/** GET /ml/thresholds: the buy and exit levels the v1 bot really uses. */
+export interface MlThresholds {
+  buy_bar: number
+  downtrend_boost: number
+  downtrend_buy_bar: number
+  exit_confidence: number
+  watch_gap: number
+  strong_gap: number
+}
+
 export interface MarketRegime {
   regime: 'bullish' | 'bearish' | 'unknown'
   volatility_level: 'elevated' | 'normal' | 'low' | 'unknown'

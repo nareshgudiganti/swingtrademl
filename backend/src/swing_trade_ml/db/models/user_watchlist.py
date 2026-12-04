@@ -11,7 +11,19 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from swing_trade_ml.db.base import Base, TimestampMixin, utcnow
@@ -36,6 +48,14 @@ class UserWatchlistItem(Base, TimestampMixin):
     groww_isin: Mapped[str | None] = mapped_column(String(16))
     held_state: Mapped[str] = mapped_column(String(16), default="unknown", server_default="unknown")
     groww_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # False when `added_at` is only the day a Groww sync first saw the stock (no buy fill): the page shows
+    # "buy date unknown" and the day-15 exit is paused (#630, D4 D).
+    buy_date_known: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # The recommendation this buy followed (#630, D6): the latest Brain TRADE idea and the latest BUY
+    # signal for the stock in the 5 trading days up to the buy date. rec_state: followed | own_pick | unknown.
+    rec_brain_decision_id: Mapped[int | None] = mapped_column(BigInteger)
+    rec_signal_id: Mapped[int | None] = mapped_column(BigInteger)
+    rec_state: Mapped[str | None] = mapped_column(String(12))
     # The stock's permanent identity (#389). Null until linked by the owner-approved backfill; nothing reads it yet.
     security_id: Mapped[int | None] = mapped_column(
         ForeignKey("securities.id", ondelete="RESTRICT", name="fk_user_watchlist_items_security_id"), index=True

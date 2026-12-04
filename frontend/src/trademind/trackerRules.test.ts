@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { WatchTrackerItem } from '../api/types'
 import {
+  actionText,
   barPosition,
+  buyDateKnown,
   buildPatch,
   deltaView,
   filterItems,
@@ -21,6 +23,7 @@ import {
   sortItems,
   stopTarget,
   whatToDo,
+  todayActions,
 } from './trackerRules'
 
 const item = (symbol: string, state: WatchTrackerItem['state'], over: Partial<WatchTrackerItem> = {}): WatchTrackerItem => ({
@@ -161,5 +164,31 @@ describe('edit form helpers', () => {
     const r = buildPatch(old, { ...formFromItem(old), quantity: '4' }, '2026-11-09')
     expect(r.errors).toEqual({})
     expect(r.patch).toEqual({ quantity: 4 })
+  })
+})
+
+describe('what to do today (#630)', () => {
+  const a = (kind: 'sell_all' | 'sell_rest' | 'sell_half' | 'watch' | 'hold', shares = 0) => ({ kind, shares, reason: 'r' })
+  it('lists the urgent first and folds the holds into one line', () => {
+    const items = [
+      { symbol: 'PAYTM', action: a('watch') },
+      { symbol: 'CAMS', action: a('hold') },
+      { symbol: 'MANAPPURAM', action: a('sell_half', 12) },
+      { symbol: 'IDEA', action: a('sell_all', 500) },
+      { symbol: 'GONE', action: null },
+    ] as unknown as WatchTrackerItem[]
+    const out = todayActions(items)
+    expect(out.act.map((x) => x.item.symbol)).toEqual(['IDEA', 'MANAPPURAM', 'PAYTM'])
+    expect(out.hold).toEqual(['CAMS'])
+  })
+  it('says how many shares, and none for watch', () => {
+    expect(actionText(a('sell_half', 12))).toBe('Sell half · 12 shares')
+    expect(actionText(a('sell_all', 1))).toBe('Sell all · 1 share')
+    expect(actionText(a('watch'))).toBe('Watch')
+  })
+  it('only an explicit false makes the buy date unknown', () => {
+    expect(buyDateKnown({ buy_date_known: false })).toBe(false)
+    expect(buyDateKnown({ buy_date_known: true })).toBe(true)
+    expect(buyDateKnown({})).toBe(true)
   })
 })

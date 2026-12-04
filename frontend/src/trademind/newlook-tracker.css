@@ -64,6 +64,22 @@
 .tm-new .gt-state.s-target { background: var(--gt-good-soft); color: var(--gt-good); }
 .tm-new .gt-state.s-time, .tm-new .gt-state.s-weak { background: var(--gt-warn-soft); color: var(--gt-warn); }
 .tm-new .gt-state.s-ok { background: var(--tm-bg); color: var(--tm-dim); }
+/* #630: the action word in the "Do this" column and the "What to do today" box */
+.tm-new .gt-state.a-sell_all { background: var(--gt-bad-soft); color: var(--gt-bad); }
+.tm-new .gt-state.a-sell_rest, .tm-new .gt-state.a-sell_half { background: var(--gt-good-soft); color: var(--gt-good); }
+.tm-new .gt-state.a-watch { background: var(--gt-warn-soft); color: var(--gt-warn); }
+.tm-new .gt-state.a-hold { background: var(--tm-bg); color: var(--tm-dim); }
+.tm-new .gt-today { display: grid; gap: 0.6rem; }
+.tm-new .gt-today-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.4rem 1rem; }
+.tm-new .gt-today-head h3 { margin: 0; }
+.tm-new .gt-today-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.55rem; }
+.tm-new .gt-today-card { display: grid; gap: 0.2rem; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: var(--tm-card, transparent); border: 1px solid var(--tm-line); border-left: 4px solid var(--tm-line);
+  border-radius: 10px; padding: 0.55rem 0.75rem; }
+.tm-new .gt-today-card.a-sell_all { border-left-color: var(--gt-bad); }
+.tm-new .gt-today-card.a-sell_rest, .tm-new .gt-today-card.a-sell_half { border-left-color: var(--gt-good); }
+.tm-new .gt-today-card.a-watch { border-left-color: var(--gt-warn); }
+.tm-new .gt-today-card:focus-visible { outline: 2px solid var(--tm-accent, currentColor); outline-offset: 2px; }
 
 .tm-new .gt-prog { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gt-bad-soft) 0 33.3%, var(--tm-line) 33.3% 75%, var(--gt-good-soft) 75% 100%); }
 .tm-new .gt-prog i { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; background: var(--tm-text); transform: translateX(-2px); }

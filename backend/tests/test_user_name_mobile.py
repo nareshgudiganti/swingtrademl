@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["growwfills01"]  # Groww fills (#630) sit on the company filings tables (#420)
+    assert heads == ["braindecevid01"]  # Brain decision evidence (#261 S2) sits on the Groww fills (#630)
+    assert script.get_revision("braindecevid01").down_revision == "growwfills01"
     assert script.get_revision("growwfills01").down_revision == "cofilings01"
     assert script.get_revision("cofilings01").down_revision == "growwreview01"
     assert script.get_revision("growwreview01").down_revision == "growwsync01"

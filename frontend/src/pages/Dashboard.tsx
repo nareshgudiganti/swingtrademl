@@ -19,7 +19,7 @@ import {
   formatSignedPercent,
   pnlClass,
 } from '../lib/format'
-import { scoreOutOf100, signalScore } from '../trademind/scoreText'
+import { scoreOutOf100, scorePoints, signalScore } from '../trademind/scoreText'
 
 const EXIT_KIND: Record<string, { Icon: typeof CheckCircleIcon; tone: 'pos' | 'neg'; label: string }> = {
   STOP_LOSS_HIT: { Icon: CircleXIcon, tone: 'neg', label: 'stop-loss triggered' },
@@ -699,8 +699,8 @@ export default function Dashboard() {
         ) : (
           <>
             <span className="muted" style={{ display: 'block', margin: '0.75rem 0' }}>
-              Every symbol the large-cap model scores, ranked by confidence. Buy bar right now:{' '}
-              <strong style={{ color: 'var(--text)' }}>{formatPercent(buyBar, 0)}</strong>
+              Every symbol the large-cap model scores, ranked by model score. Buy bar right now (a score out of 100):{' '}
+              <strong style={{ color: 'var(--text)' }}>{scorePoints(buyBar)}</strong>
               {bearMarket ? ' — raised because NIFTY is currently in a downtrend.' : ''}
               {' '}Click a row for the full technical breakdown.
             </span>
@@ -782,7 +782,7 @@ export default function Dashboard() {
               </div>
               <div className="detail-stat">
                 <div className="tech-label">Buy bar</div>
-                <div className="detail-stat-value">{formatPercent(buyBar, 0)}</div>
+                <div className="detail-stat-value">{scorePoints(buyBar)} out of 100</div>
               </div>
             </div>
             <div className="section-label">Technical readout</div>

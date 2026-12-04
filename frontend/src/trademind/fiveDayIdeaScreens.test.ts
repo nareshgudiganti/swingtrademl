@@ -99,12 +99,12 @@ describe('one idea reads the same on Today, Stock Detail and AI Analysis', () =>
     expect(shownWord({ ...RESTORED, overruled_word: 'AVOID' } as BrainDecision)).toBe('AVOID')
   })
 
-  it('the day-by-day score line rounds exactly like the headline score for every score from 0 to 1', () => {
-    // stockParts.tsx and HeldRead.tsx round the trail with Math.round(x * 100); the headline uses scorePoints.
-    for (let i = 0; i <= 1000; i++) {
-      const x = i / 1000
-      expect(Math.round(x * 100), `score ${x}`).toBe(scorePoints(x))
+  it('the day-by-day score line and the headline score share one rounding (#325 M2)', () => {
+    // Every score on screen goes through scorePoints (half to even, like the server text), never Math.round(x * 100).
+    for (const file of ['stockParts.tsx', 'HeldRead.tsx', 'pages/StockAnalysis.tsx', 'ScoreTrail.tsx', 'portfolioRules.ts']) {
+      expect(read(file), `${file} rounds a score itself`).not.toMatch(/Math\.round\([^\n]*(score|now)[^\n]*\* 100\)/)
     }
+    expect(scorePoints(0.845)).toBe(84)
   })
 
   it('Today, Stock Detail, AI Analysis and the stock analysis page all read the idea from the latest run', () => {

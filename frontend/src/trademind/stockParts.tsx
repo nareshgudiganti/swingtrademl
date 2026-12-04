@@ -18,7 +18,7 @@ import { ideaChange, ordinal, useChanges, type IdeaChange } from './changes'
 import { useSymbolCaps } from './cap'
 import { closeDateText } from './closeDate'
 import { finalWord, ROOM_NOTE, shownWord } from './live'
-import { scorePoints, scoreRank, withoutScorePercent, SCORE_HINT } from './scoreText'
+import { scoreMove, scorePoints, scoreRank, withoutScorePercent, SCORE_HINT } from './scoreText'
 import { dayLabel } from './pricesAge'
 import { halfOutPrice, halfText } from './tradingRules'
 import { inr } from './ui'
@@ -377,7 +377,7 @@ export function Glance({
   const week = daily.slice(-5)
   const first = week[0]?.score
   const latest = week.at(-1)?.score
-  const delta = first != null && latest != null ? Math.round((latest - first) * 100) : null
+  const delta = scoreMove(first, latest)
   const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => x.confidence)
   const rank = d.kind === 'idea' ? scoreRank(d.confidence, scores) : null
   const moved = idea?.placesMoved ?? null
@@ -398,7 +398,7 @@ export function Glance({
         {week.length >= 2 ? (
           <div className="sp-bars" aria-label="Strength score over the last days">
             {week.map((t) => (
-              <i key={t.date} style={{ height: `${Math.max(6, Math.round(t.score * 100))}%` }} title={`${t.date}: ${Math.round(t.score * 100)}`} />
+              <i key={t.date} style={{ height: `${Math.max(6, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`} />
             ))}
           </div>
         ) : (
@@ -554,7 +554,7 @@ export function ScoreMonitor({
               const before = days[i - 1]
               // A move only means something between two days of the SAME KNOWN model.
               const same = comparableDays(before, t)
-              const move = same ? Math.round((t.score - before!.score) * 100) : null
+              const move = same ? scoreMove(before!.score, t.score) : null
               const gap = before ? daysBetween(before.date, t.date) > 3 : false
               return (
                 <li
@@ -566,7 +566,7 @@ export function ScoreMonitor({
                   title={modelLabel(t.model)}
                 >
                   <span className="sp-small">{dayMonth(t.date)}</span>
-                  <strong>{Math.round(t.score * 100)}</strong>
+                  <strong>{scorePoints(t.score)}</strong>
                   {before && !same ? (
                     <span className="sp-small" data-testid="score-monitor-break">
                       model changed: {modelLabel(t.model)}
@@ -587,14 +587,14 @@ export function ScoreMonitor({
       )}
       {today && !brainLine && (
         <p className="sp-small" data-testid="score-monitor-brain">
-          <b>Brain’s score today: {Math.round(today.score * 100)}</b> · 5-day model score · {modelLabel(today.model)}. It is
+          <b>Brain’s score today: {scorePoints(today.score)}</b> · 5-day model score · {modelLabel(today.model)}. It is
           shown on its own: it is not a point on the daily line above, and the two are not compared.
         </p>
       )}
       {brainLine && otherShown && (
         <p className="sp-small" data-testid="score-monitor-other">
           <b>Why another number can differ:</b> a second model, built for {sizeWords(otherShown.model)}, also checks this
-          stock every day. It gave {Math.round(otherShown.score * 100)} on {dayMonth(otherShown.date)}. That is a different
+          stock every day. It gave {scorePoints(otherShown.score)} on {dayMonth(otherShown.date)}. That is a different
           model, so its number is not the brain’s score. The brain’s decision uses only the brain’s score above.
         </p>
       )}
@@ -982,7 +982,7 @@ export function trendText(week: TrailPoint[]): string | null {
   let run = 0
   for (let i = week.length - 1; i > 0 && week[i]!.score > week[i - 1]!.score; i--) run++
   if (run >= 2) return `▲ up ${run} days in a row`
-  const delta = Math.round((week[week.length - 1]!.score - week[0]!.score) * 100)
+  const delta = scoreMove(week[0]!.score, week[week.length - 1]!.score) ?? 0
   if (delta >= 2) return `▲ up ${delta} points over ${week.length} days`
   if (delta <= -2) return `▼ down ${Math.abs(delta)} points over ${week.length} days`
   return 'steady over the last days'
@@ -1007,7 +1007,7 @@ export function IdeaFigures({ d }: { d: BrainDecision }) {
   const pts = scorePoints(d.confidence)
   const first = week[0]?.score
   const latest = week.at(-1)?.score
-  const delta = first != null && latest != null ? Math.round((latest - first) * 100) : 0
+  const delta = scoreMove(first, latest) ?? 0
   return (
     <span className="spf" data-testid="idea-figures">
       <span className="spf-col">

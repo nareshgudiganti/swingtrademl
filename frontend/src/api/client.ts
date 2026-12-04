@@ -134,6 +134,7 @@ import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
 import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
+import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 
@@ -646,6 +647,19 @@ export const api = {
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
   /** #685: each Groww holding next to the tracker, and why they differ. Read-only. */
   growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
+  /** #687: Trade Activity, and the report backfill (preview writes nothing; apply needs the preview's token). */
+  growwTrades: () => get<{ items: GrowwTrade[] }>('/groww/trades'),
+  growwImportPreview: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return requestForm<ImportResult>('/groww/import/preview', form)
+  },
+  growwImportApply: (file: File, token: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('token', token)
+    return requestForm<ImportResult>('/groww/import/apply', form)
+  },
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),
   growwConfirmAll: () => post<unknown>('/groww/matching/confirm-all'),

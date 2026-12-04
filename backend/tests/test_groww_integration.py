@@ -1231,7 +1231,10 @@ def test_a_buy_before_the_holdings_list_shows_it_is_added_with_its_real_date_onc
 def test_a_buy_after_a_brain_trade_idea_is_linked_to_that_idea(lab):
     stock(lab.db, "STK6")
     stock(lab.db, "STK1")  # something else held: an empty holdings answer still waits for the owner
-    run = BrainRun(id="run-630", kind="nightly", as_of=datetime.now(UTC) - timedelta(days=1), book="paper")
+    published = datetime.now(UTC) - timedelta(days=1)  # out before the buy (#687: advice must predate the trade)
+    run = BrainRun(
+        id="run-630", kind="nightly", as_of=published, book="paper", started_at=published, finished_at=published
+    )
     lab.db.add(run)
     lab.db.flush()
     idea = BrainDecision(run_id=run.id, symbol="STK6", kind="idea", word="TRADE")

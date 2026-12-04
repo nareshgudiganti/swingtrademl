@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["scorerecipe01"]  # score recipe + prediction revisions (#616) sit on Groww fills (#630)
+    assert heads == ["growwbackfill01"]  # trade backfill (#687) sits on score recipe (#616)
+    assert script.get_revision("growwbackfill01").down_revision == "scorerecipe01"
     assert script.get_revision("scorerecipe01").down_revision == "growwfills01"
     assert script.get_revision("growwfills01").down_revision == "cofilings01"
     assert script.get_revision("cofilings01").down_revision == "growwreview01"

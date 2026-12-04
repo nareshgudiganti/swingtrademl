@@ -568,5 +568,9 @@ def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(db_session, 
 
     monkeypatch.setattr(jobs, "session_scope", scope)
     monkeypatch.setattr(jobs.notifier, "notify_daily_summary", fake_notify)
+    # Since #602 the summary waits for the day's scan on a trading day (run_followup; tested in
+    # test_prediction_readiness_316b and the scan-readiness tests). With the real clock this step sent nothing
+    # from late afternoon on trading days. Pin the job's clock to a Saturday: no session, so it runs at once.
+    monkeypatch.setattr(jobs, "_now_ist", lambda: datetime(2026, 12, 5, 12, 0, tzinfo=IST))
     jobs.job_daily_summary()
     assert len(sent) == 1 and sent[0][1] == "paper"

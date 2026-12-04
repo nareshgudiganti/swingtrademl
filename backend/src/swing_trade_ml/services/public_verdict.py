@@ -71,6 +71,7 @@ _AFTER_STRONGER = re.compile(r"^After stronger ideas in this run, the (.+?) leav
 
 #: Same words as the brain's market modes.
 NORMAL = "NORMAL"
+NO_NEW_TRADES = "NO_NEW_TRADES"
 
 
 def is_capacity_reason(reason: str) -> bool:
@@ -113,6 +114,8 @@ def stock_verdict(
 ) -> StockVerdict:
     """The stock-level word: the stored word unless the capacity-only proof holds (see module doc)."""
     same = StockVerdict(word, False)
+    if banner_mode == NO_NEW_TRADES:
+        return same  # the screen's banner says no new trades: never show TRADE under it
     if kind != "idea" or word != "WATCH" or downgraded_from != "TRADE" or overruled_word:
         return same
     if not is_capacity_reason(downgrade_reason or ""):

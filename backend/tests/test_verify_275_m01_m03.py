@@ -87,12 +87,6 @@ def test_control_a_clean_last_bar_is_fresh():
     assert quality.fresh and quality.score == 1.0
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: M01 scores a bar whose close is NaN as fresh with full marks "
-    "(quality.py comparisons with NaN are all False), so a NaN NIFTY or stock bar passes the data check.",
-)
 def test_a_nan_close_on_the_newest_bar_is_not_fresh():
     bars, last = _bars(NAN)
     quality = assess_bars("X", bars, last, set())
@@ -104,12 +98,6 @@ def test_control_a_crash_on_the_last_day_means_no_new_trades():
     assert state.mode is c.MarketMode.NO_NEW_TRADES
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: the judge drops NaN closes (judge.py `_last`/`_day_change`), so a NaN close on the crash "
-    "day hides the crash and the mode becomes bolder (NO_NEW_TRADES -> DEFENSIVE or better).",
-)
 def test_a_nan_close_on_a_crash_day_is_never_bolder_than_the_crash():
     base = _inputs(breadth=0.65, last_index_move=-0.05)
     index = base.index_close.copy()
@@ -140,12 +128,6 @@ def test_control_stale_nifty_makes_the_market_unfresh(db_session, market):  # no
     assert not overall.fresh and any("NIFTY" in i for i in overall.issues)
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: a week-old India VIX reaches the market judge (reader.vix_closes) and M01 says nothing "
-    "(module.py checks NIFTY, stocks and side feeds only). VIX has a vote in the market mode.",
-)
 def test_a_week_old_india_vix_is_reported_by_the_data_check(db_session, market):  # noqa: F811
     _drop_after(db_session, "INDIA VIX", date(2026, 9, 18))
     ctx = _m01_run(db_session)

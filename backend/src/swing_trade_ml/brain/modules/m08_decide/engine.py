@@ -115,11 +115,24 @@ def _evidence(f: IdeaFacts, qty: int, policy: DecidePolicy) -> str:
         ).strip()
     if o is not None and o.probability is not None:
         return (
-            "No similar-case record yet, so the chance of reaching the target first is not known. "
+            f"{_no_record_text(r, policy)} So the chance of reaching the target first is not known. "
             f"The model scores this stock {pts(o.probability)} out of 100 against a buy level of "
             f"{pts(o.threshold or 0)}; that score ranks stocks, it is not a probability."
         )
-    return "No similar-case record yet."
+    return _no_record_text(r, policy)
+
+
+def _no_record_text(r: c.Recall | None, policy: DecidePolicy) -> str:
+    """Wording only: say why the similar-case record is not used (check off, or too few cases found)."""
+    if r is None:
+        return "Similar-case check is not switched on yet."
+    if r.n_similar >= policy.min_similar_cases:
+        return "Similar-case record is incomplete, so it is not used."
+    plural = "case" if r.n_similar == 1 else "cases"
+    return (
+        f"{r.n_similar} similar past {plural} found; at least {policy.min_similar_cases} "
+        "are needed before the brain uses them."
+    )
 
 
 def _draft_idea(f: IdeaFacts, policy: DecidePolicy) -> c.Decision:

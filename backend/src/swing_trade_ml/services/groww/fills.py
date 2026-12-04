@@ -137,12 +137,14 @@ def store_fills(db: Session, sync_id: int | None, raw_fills: Iterable[Any]) -> i
         values = parse_fill(raw)
         if values is None:
             continue
-        result = db.execute(
+        # RETURNING, not rowcount: the driver reports -1 for an insert with ON CONFLICT DO NOTHING.
+        new_id = db.scalar(
             pg_insert(GrowwFill)
             .values(first_sync_id=sync_id, **values)
             .on_conflict_do_nothing(constraint="uq_groww_fills_trade_id")
+            .returning(GrowwFill.id)
         )
-        added += result.rowcount or 0
+        added += new_id is not None
     return added
 
 

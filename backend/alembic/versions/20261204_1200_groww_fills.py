@@ -76,8 +76,11 @@ def upgrade() -> None:
     op.add_column("user_watchlist_items", sa.Column("rec_brain_decision_id", sa.BigInteger))
     op.add_column("user_watchlist_items", sa.Column("rec_signal_id", sa.BigInteger))
     op.add_column("user_watchlist_items", sa.Column("rec_state", sa.String(12)))
-    # Rows a sync created before this revision got the sync day as their buy date: it was never a real date.
-    op.execute("UPDATE user_watchlist_items SET buy_date_known = false WHERE source = 'groww'")
+    # Rows a sync created before this revision got the sync day as their buy date: it was never a real date,
+    # so which recommendation the buy followed is unknown too.
+    op.execute(
+        "UPDATE user_watchlist_items SET buy_date_known = false, rec_state = 'unknown' WHERE source = 'groww'"
+    )
 
 
 def downgrade() -> None:

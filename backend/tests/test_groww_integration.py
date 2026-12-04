@@ -1150,6 +1150,8 @@ def test_8_to_6_sold_today_repeated_refresh_and_snapshot_catch_up(lab):
         assert pending(lab, "STK3") is None and pending(lab, "STK7") is None
         assert rows_of(lab)["STK3"]["quantity"] == 0
     assert lab.db.scalar(select(func.count()).select_from(GrowwFill)) == 3
+    counts = [s.fills_count for s in lab.db.scalars(select(GrowwSync).order_by(GrowwSync.id))]
+    assert counts == [0, 3, 0, 0]  # new fills per sync: three the first time, none on a repeat
     assert _quantity_changes(lab, "STK3") == 1  # 10 -> 0 once, not once per refresh
 
     # Next morning, before settlement: holdings still list all eight, today's order list is empty.

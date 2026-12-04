@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain_golive import BrainApproval, BrainStageChange
+from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_golive.compare import (
     NEEDED_FINISHED,
@@ -104,7 +105,7 @@ def current_stage(db: Session) -> str:
     return row.stage if row is not None and row.stage in STAGES else "shadow"  # fail closed
 
 
-def set_stage(db: Session, stage: str, by: str, reason: str) -> BrainStageChange:
+def set_stage(db: Session, stage: str, by: str, reason: str, actor: User | None = None) -> BrainStageChange:
     if stage not in STAGES:
         raise StageRefusedError(f"{stage} is not a stage. Choose shadow, approval or auto.")
     reason = reason.strip()
@@ -130,9 +131,40 @@ def set_stage(db: Session, stage: str, by: str, reason: str) -> BrainStageChange
     _settle_approvals(db, stage, now, by)
     row = BrainStageChange(stage=stage, previous_stage=now, changed_by=by, reason=reason)
     db.add(row)
+    db.flush()
+    _audit_stage_change(db, row, actor)
     db.commit()
     db.refresh(row)
     return row
+
+
+def _audit_stage_change(db: Session, row: BrainStageChange, actor: User | None) -> None:
+    """One audit_log row per stage change (#417), in the same transaction as the change. Moving forward
+    needs the row (no record, no change). Going back to practice is the cautious direction, so if its
+    row cannot be written the rollback still happens."""
+    from swing_trade_ml.core.logging import get_logger
+    from swing_trade_ml.services import audit
+
+    def write() -> None:
+        audit.record(
+            db,
+            "brain.stage_change",
+            actor=actor,
+            actor_label=row.changed_by,
+            target_type="brain_stage",
+            target_id=row.id,
+            before={"stage": row.previous_stage},
+            after={"stage": row.stage, "reason": row.reason},
+        )
+
+    if row.stage != "shadow":
+        write()
+        return
+    try:
+        with db.begin_nested():
+            write()
+    except Exception:  # noqa: BLE001 - a rollback to practice must never fail over its audit row
+        get_logger(__name__).exception("brain_golive.stage_audit_failed", stage=row.stage)
 
 
 SWITCHED_OFF_REASON = "Brain strategy switched off"

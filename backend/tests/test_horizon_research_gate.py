@@ -111,7 +111,9 @@ def test_only_known_owner_only_files_read_lane_records():
         p for p in _importers(("swing_trade_ml.brain.horizons",)) if not p.startswith("brain/horizons/")
     }
     # Only the 5-session nightly job (off by default) may call the workflow, and it runs only the 5-session one.
-    assert outside == {"services/horizon_nightly.py"}, (
+    # The scan rank writer (#260, off by default) imports only the pure same-horizon guard (brain/horizons/guard.py),
+    # never a workflow, so it cannot turn one horizon's score into another's.
+    assert outside == {"services/horizon_nightly.py", "services/scan_rank_writer.py"}, (
         f"live code imports the horizon workflows: {sorted(outside)}"
     )
 
@@ -138,7 +140,12 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     table_importers = _importers(("swing_trade_ml.db.models.horizon",)) - {"services/horizon_records.py"}
     # #385: the owner-only admin model overview reads each model's last record date and research flag (no picks, no
     # scores), behind the admin console's owner + two-step guard (test_admin_console_every_route.py).
-    assert table_importers <= {"db/models/__init__.py", "services/admin_model_overview.py"}, sorted(
+    assert table_importers <= {
+        "db/models/__init__.py",
+        "services/admin_model_overview.py",
+        # #260: the scan rank writer (off by default) ranks 5D/10D/15D records, each only from a model of that horizon
+        "services/scan_rank_writer.py",
+    }, sorted(
         table_importers
     )
 

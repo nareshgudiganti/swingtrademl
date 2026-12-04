@@ -35,6 +35,7 @@ IDENTITY_PACKAGE = "services/identity/"
 KEYED_MODULES = {
     "services/horizon_nightly.py",
     "services/horizon_records.py",
+    "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
     "services/score_history.py",
     "simulation/ledger.py",
     "simulation/momentum.py",  # picks by security id; behaviour checked in test_simulation_momentum.py (ids, ties, declared universe)

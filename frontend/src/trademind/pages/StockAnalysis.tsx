@@ -14,7 +14,7 @@ import { changeHeadline, rankLine } from '../changes'
 import { useSymbolCaps } from '../cap'
 import { ROOM_NOTE, stockSituations, useLatestRun } from '../live'
 import { barsFrom } from '../live-stock'
-import { scorePoints, SCORE_HINT } from '../scoreText'
+import { decisionScore, scorePoints, SCORE_HINT } from '../scoreText'
 import { BrainGate, Candles, inr } from '../ui'
 import { wordLabel } from '../vocab'
 import {
@@ -222,8 +222,8 @@ export function ScoreChart({ trail, source = 'daily' }: { trail: TrailPoint[]; s
         <>
           <div className="sp-chart">
             {days.map((t, i) => (
-              <i key={t.date} style={{ height: `${Math.max(3, Math.round(t.score * 100))}%` }} title={`${t.date}: ${Math.round(t.score * 100)}`}>
-                {i === days.length - 1 && <em>{Math.round(t.score * 100)}</em>}
+              <i key={t.date} style={{ height: `${Math.max(3, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`}>
+                {i === days.length - 1 && <em>{scorePoints(t.score)}</em>}
               </i>
             ))}
           </div>
@@ -241,7 +241,7 @@ export function ScoreChart({ trail, source = 'daily' }: { trail: TrailPoint[]; s
 
 function WhatAISees({ decision: d, run }: { decision: BrainDecision; run: BrainRun }) {
   const sit = stockSituations(run, d.symbol).find((s) => s.label && s.label !== 'unlabelled')
-  const pts = scorePoints(d.confidence)
+  const pts = scorePoints(decisionScore(d))
   const level = buyLevel(d)
   const tr = d.honest_score?.track_record
   const hasRecord = !!(tr?.enough_evidence && tr.n != null && tr.hit_rate != null)

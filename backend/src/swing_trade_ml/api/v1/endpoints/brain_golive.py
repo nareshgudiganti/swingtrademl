@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from swing_trade_ml.api.deps import DbSession, PrincipalDep, actor_name
 from swing_trade_ml.api.v1.endpoints.brain import _brain_switched_on
+from swing_trade_ml.db.models.brain_golive import BrainApproval
 from swing_trade_ml.services.brain_golive import approvals, compare, stage
 
 router = APIRouter(prefix="/brain", tags=["brain"], dependencies=[Depends(_brain_switched_on)])
@@ -72,7 +73,9 @@ def change_stage(payload: StageChange, db: DbSession, principal: PrincipalDep) -
     """The owner's switch. Going back to practice (shadow) is always allowed.
     `payload.by` is accepted for old clients but ignored: the record names the signed-in caller."""
     try:
-        stage.set_stage(db, payload.stage, by=actor_name(principal), reason=payload.reason)
+        stage.set_stage(
+            db, payload.stage, by=actor_name(principal), reason=payload.reason, actor=principal.user
+        )
     except stage.StageRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
     return stage.stage_overview(db)
@@ -105,6 +108,37 @@ def list_approvals(
     return [approvals.approval_out(a) for a in approvals.list_approvals(db, status, limit)]
 
 
+def _audit_decision(
+    db, principal, approval_id: int, kind: str, before: str | None, out: dict, reason: str
+) -> None:
+    """One audit row for the owner's approve/reject (#417). The decision (and any order) has already
+    happened and committed, so the row is best effort: failing to write it never turns a done decision
+    into an error the owner might retry."""
+    from swing_trade_ml.core.logging import get_logger
+    from swing_trade_ml.services import audit
+
+    try:
+        with db.begin_nested():
+            audit.record(
+                db,
+                f"brain.approval_{kind}",
+                actor=principal.user,
+                actor_label=actor_name(principal),
+                target_type="brain_approval",
+                target_id=approval_id,
+                before={"status": before},
+                after={"status": out.get("status"), "symbol": out.get("symbol"), "reason": reason},
+            )
+        db.commit()
+    except Exception:  # noqa: BLE001
+        get_logger(__name__).exception("brain_golive.approval_audit_failed", approval_id=approval_id)
+
+
+def _status_of(db, approval_id: int) -> str | None:
+    row = db.get(BrainApproval, approval_id)
+    return row.status if row is not None else None
+
+
 def _decide(action) -> dict:
     try:
         return approvals.approval_out(action())
@@ -119,10 +153,16 @@ def approve(approval_id: int, payload: ApprovalDecision, db: DbSession, principa
     """The owner's OK. Buys at once while the market is open; otherwise waits
     for the next open, where every check runs again (status "waiting")."""
     by = actor_name(principal)
-    return _decide(lambda: approvals.approve(db, approval_id, by=by, note=payload.note))
+    before = _status_of(db, approval_id)
+    out = _decide(lambda: approvals.approve(db, approval_id, by=by, note=payload.note))
+    _audit_decision(db, principal, approval_id, "approve", before, out, payload.note)
+    return out
 
 
 @router.post("/approvals/{approval_id}/reject")
 def reject(approval_id: int, payload: ApprovalRejection, db: DbSession, principal: PrincipalDep) -> dict:
     by = actor_name(principal)
-    return _decide(lambda: approvals.reject(db, approval_id, by=by, reason=payload.reason))
+    before = _status_of(db, approval_id)
+    out = _decide(lambda: approvals.reject(db, approval_id, by=by, reason=payload.reason))
+    _audit_decision(db, principal, approval_id, "reject", before, out, payload.reason)
+    return out

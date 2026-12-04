@@ -4,6 +4,7 @@
 // never instead of them, and days with no reading are simply left out.
 
 import type { DetailedPosition } from '../api/types'
+import { scorePoints } from './scoreText'
 import { Tag } from './ui'
 
 type Trail = Pick<DetailedPosition, 'entry_confidence' | 'last_confidence' | 'score_trail' | 'score_band' | 'score_from_trail'>
@@ -14,7 +15,7 @@ const BAND: Record<string, { label: string; tone: 'green' | 'amber' | 'red'; col
   weak: { label: 'Weak', tone: 'red', color: 'var(--tm-red)' },
 }
 
-const score = (v: number) => Math.round(v * 100)
+const score = (v: number) => scorePoints(v) ?? 0
 const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 

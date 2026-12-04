@@ -6,6 +6,7 @@ import { api } from '../../api/client'
 import type { DetailedPosition } from '../../api/types'
 import { CapFlag } from '../cap'
 import { SellList } from '../HeldRead'
+import { scorePoints } from '../scoreText'
 import { SortTh, useSort } from '../sort'
 import { Card, inr, signed, StockLogo, toneClass } from '../ui'
 import StockLink from '../StockLink'
@@ -403,7 +404,7 @@ const STATE_RANK: Record<LevelState, number> = {
 /** Today's strength score out of 100, same source as the score trail. */
 function modelScore(p: DetailedPosition): number | null {
   const v = p.score_from_trail ? (p.score_trail?.[p.score_trail.length - 1]?.score ?? null) : p.last_confidence
-  return v == null ? null : Math.round(v * 100)
+  return scorePoints(v)
 }
 
 function OpenTable({

@@ -3,18 +3,18 @@
   "feature": {
     "issue": 218,
     "title": "Feature 1: Model creation",
-    "state": "engineering_complete",
+    "state": "engineering_complete_validation_pending",
     "url": "https://github.com/nareshgudiganti/swingtrademl/issues/218"
   },
-  "updated_at": "2026-12-02T19:55:00+05:30",
-  "source": "GitHub project 2 board snapshot plus lead review",
+  "updated_at": "2026-12-04T18:00:00+05:30",
+  "source": "GitHub issues and closure reviews of 4 Dec 2026 (origin/main 0f32e9cb); no production reads",
   "summary": {
-    "total": 27,
-    "done": 13,
-    "awaiting_owner": 0,
-    "in_progress": 0,
-    "blocked": 10,
-    "not_started": 3,
+    "total": 33,
+    "done": 12,
+    "awaiting_owner": 5,
+    "in_progress": 2,
+    "blocked": 9,
+    "not_started": 4,
     "superseded": 1
   },
   "owner_decisions": [
@@ -29,9 +29,18 @@
       "question": "Create two missing issues: pin library versions in the prod image; drift monitoring alarms beyond model 2?",
       "recommended": "Yes",
       "answer": "Yes: created as #525 and #526, both built and merged (#549, #550)."
+    },
+    {
+      "id": "C1",
+      "question": "Close #325 and #341 on revised scope?",
+      "recommended": "Yes",
+      "answer": "Approved by the owner, 4 Dec 2026 (scope transfers recorded; M4 stays an unresolved correctness issue)."
     }
   ],
-  "open_pull_requests": [],
+  "open_pull_requests": [
+    601,
+    602
+  ],
   "stories": [
     {
       "issue": 219,
@@ -44,14 +53,14 @@
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/219",
       "engineering": "done",
       "effectiveness": "failed",
-      "effectiveness_note": "3 candidates, all ECONOMIC FAIL, SELECTION INCONCLUSIVE (results doc)"
+      "effectiveness_note": "Completed research with a NEGATIVE result: 3 candidates, all ECONOMIC FAIL, SELECTION INCONCLUSIVE. Not a validated model."
     },
     {
       "issue": 220,
       "title": "Task: Compare one 5-day model with models per scan pattern",
       "board_status": "Backlog",
-      "state": "blocked",
-      "blocked_by": "Paused by owner 25 Nov 2026 after the #219 result",
+      "state": "not_started",
+      "blocked_by": "Deferred by owner (paused 25 Nov, completion mode 4 Dec); research slot preserved",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/220",
@@ -64,7 +73,7 @@
       "title": "5D model validation — Mid cap",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Paused by owner 25 Nov 2026 after the #219 result",
+      "blocked_by": "Deferred by owner; forward evidence only from h05 run 1 (ends 28 Jan 2027)",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/221",
@@ -77,7 +86,7 @@
       "title": "5D model validation — Small cap",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Paused by owner 25 Nov 2026 after the #219 result",
+      "blocked_by": "Deferred by owner; forward evidence only from h05 run 1 (ends 28 Jan 2027)",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/222",
@@ -90,7 +99,7 @@
       "title": "10D model research — Large cap",
       "board_status": "Backlog",
       "state": "not_started",
-      "blocked_by": "Future 10D research, research-only through R5",
+      "blocked_by": "Deferred by owner (4 Dec 2026): research start cancelled, completion mode",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/223",
@@ -103,7 +112,7 @@
       "title": "15D model lab — Large cap",
       "board_status": "Backlog",
       "state": "not_started",
-      "blocked_by": "Future 15D lab, not before 5 Dec 2026",
+      "blocked_by": "Deferred by owner (4 Dec 2026): research start cancelled, completion mode",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/224",
@@ -116,7 +125,7 @@
       "title": "15D model lab — Mid cap",
       "board_status": "Backlog",
       "state": "not_started",
-      "blocked_by": "Future 15D lab, not before 5 Dec 2026",
+      "blocked_by": "Deferred by owner (4 Dec 2026): research start cancelled, completion mode",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/225",
@@ -142,7 +151,7 @@
       "title": "Historical replay for 5D, 10D and 15D candidates",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Waits for a candidate that passes",
+      "blocked_by": "Carried by Feature 18 (#302), transferred 21 Nov 2026; waits for a candidate that passes",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/262",
@@ -218,13 +227,13 @@
     {
       "issue": 272,
       "title": "03 · Verify model inputs before implementation",
-      "board_status": "Backlog",
-      "state": "blocked",
-      "blocked_by": "obv_slope fix waits for the h05 trial to end",
-      "pull_request": null,
-      "evidence": "docs/model-audit/2026-11-24-score-trace-and-obv-slope.md",
+      "board_status": "Done",
+      "state": "done",
+      "blocked_by": null,
+      "pull_request": "#595, #607 (merged)",
+      "evidence": "docs/model-audit/2026-11-24-score-trace-and-obv-slope.md. Closed 3 Dec 2026. Remedies (obv_slope serving fix, warm-up 220 vs 252/272) are h05-locked until 28 Jan 2027. #607 D1-A research: no edge (negative result).",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/272",
-      "engineering": "blocked",
+      "engineering": "done",
       "effectiveness": "not_applicable",
       "effectiveness_note": null
     },
@@ -233,7 +242,7 @@
       "title": "04 · Implement and validate approved model candidates",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "No candidate has passed",
+      "blocked_by": "Blocked until an owner-approved candidate satisfies its protocol; none exists (C1-C3 economic FAIL, D1-A no edge)",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/273",
@@ -246,13 +255,13 @@
       "title": "05 · Validate frozen candidates in forward testing",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Waits for the h05 trial to end and a passing candidate",
+      "blocked_by": "Interim page is engineering evidence only. Final validation depends on h05 run 1 completing (28 Jan 2027)",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/274",
       "engineering": "blocked",
       "effectiveness": "untested",
-      "effectiveness_note": null
+      "effectiveness_note": "Interim only; every verdict is INCONCLUSIVE until the run closes"
     },
     {
       "issue": 279,
@@ -283,35 +292,35 @@
     {
       "issue": 325,
       "title": "Investigate V1/V2 score and label mismatches",
-      "board_status": "Backlog",
-      "state": "blocked",
-      "blocked_by": "Touches frozen brain files; after the h05 trial",
-      "pull_request": null,
-      "evidence": null,
+      "board_status": "Review",
+      "state": "awaiting_owner",
+      "blocked_by": "Closing as revised scope complete; owner approved scope transfer 4 Dec 2026",
+      "pull_request": "#600, #606, #612, #615, #623 (merged)",
+      "evidence": "docs/model-audit/2026-12-03-325-score-reconciliation.md. Remaining: M9 + rest of M5 -> #619; M4, M7, M8, M10 -> #616; rest of P6 -> #618. M4 (prediction row overwritten on re-score) is an unresolved data-correctness and reproducibility issue, not cosmetic.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/325",
-      "engineering": "blocked",
+      "engineering": "done",
       "effectiveness": "not_applicable",
       "effectiveness_note": null
     },
     {
       "issue": 328,
       "title": "Design model data feed and training lifecycle",
-      "board_status": "Review",
+      "board_status": "Done",
       "state": "done",
       "blocked_by": null,
-      "pull_request": "#523, #529, #551 (all merged)",
-      "evidence": "Slices 1, 2a, 2b merged (#496, #504, #513, #514). Promotion safeguard #523 and model cards #529 merged 27 Nov 2026 00:17 IST; approval form #551 merged 2 Dec 2026 19:49 IST. Model promotion stays disabled; M06 stays off.",
+      "pull_request": "#496, #513, #514, #523, #529, #551, #597 (merged)",
+      "evidence": "Slices 1, 2a, 2b merged (#496, #504, #513, #514). Promotion safeguard #523 and model cards #529 merged 27 Nov 2026 00:17 IST; approval form #551 merged 2 Dec 2026 19:49 IST. Model promotion stays disabled; M06 stays off. NOT complete: serving-time model artifact sha256 verification is outstanding and h05-blocked (ml/predict.py, DatedReader.model_bundle), until after 28 Jan 2027.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/328",
       "engineering": "done",
       "effectiveness": "not_applicable",
-      "effectiveness_note": "Lifecycle tooling; does not make a model better"
+      "effectiveness_note": "Lifecycle tooling; does not make a model better. Serving-time sha256 check outstanding (h05-blocked)"
     },
     {
       "issue": 329,
       "title": "Design backtest, accelerated replay and forward validation",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Waits for a candidate that passes",
+      "blocked_by": "Carried by Feature 18 (#302), transferred 21 Nov 2026; waits for a candidate that passes",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/329",
@@ -324,7 +333,7 @@
       "title": "Bug (Gated, post-h05): h05 protocol text vs code - cost total, matured-day count, random-five pool order",
       "board_status": "Backlog",
       "state": "blocked",
-      "blocked_by": "Gated until after the h05 trial",
+      "blocked_by": "Depends on actual h05 completion (28 Jan 2027); #599 was reverted by #614",
       "pull_request": null,
       "evidence": null,
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/342",
@@ -362,35 +371,216 @@
       "issue": 525,
       "title": "Pin production Python dependencies for reproducible model serving",
       "board_status": "Review",
-      "state": "done",
-      "blocked_by": null,
-      "pull_request": "#549 (merged)",
-      "evidence": "Merged 27 Nov 2026 00:17 IST. Changes the Docker image/compose; first real test is the next production deploy (needs owner approval).",
+      "state": "awaiting_owner",
+      "blocked_by": "Live check: installed library versions in the running production container vs backend/constraints.txt (owner may approve a production read)",
+      "pull_request": "#549 (merged), deployed 3 Dec 2026 (run 47121935187)",
+      "evidence": "Implemented and deployed. Not acceptance-verified: running library versions not yet verified.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/525",
       "engineering": "done",
       "effectiveness": "not_applicable",
-      "effectiveness_note": null
+      "effectiveness_note": null,
+      "production_verification": "deployed_not_verified"
     },
     {
       "issue": 526,
       "title": "Model drift alarm and weekly prediction-reliability report",
       "board_status": "Review",
-      "state": "done",
-      "blocked_by": null,
-      "pull_request": "#550 (merged)",
-      "evidence": "Merged 27 Nov 2026 00:17 IST. Changes the Docker image/compose; first real test is the next production deploy (needs owner approval).",
+      "state": "awaiting_owner",
+      "blocked_by": "First weekly reliability report: Sunday 6 Dec 2026, 10:15 IST. Multi-model drift is deferred until after 28 Jan 2027",
+      "pull_request": "#550 (merged), deployed 3 Dec 2026 (run 47121935187)",
+      "evidence": "Implemented and deployed. Not acceptance-verified: first report not yet produced.",
       "url": "https://github.com/nareshgudiganti/swingtrademl/issues/526",
       "engineering": "done",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null,
+      "production_verification": "deployed_not_verified"
+    },
+    {
+      "issue": 341,
+      "title": "Bug: 5D score paired with a 15D plan and shown as a % chance",
+      "board_status": "Review",
+      "state": "awaiting_owner",
+      "blocked_by": "Closing on an accepted scope adjustment (owner, 4 Dec 2026)",
+      "pull_request": "#598 (merged 4 Dec 2026 12:13 IST)",
+      "evidence": "Score reworded as a 5-day ranking, not a chance. Original requirement NOT fully met: the Brain run still stores horizon 15 for a 5-day score (strict xfail backend/tests/test_horizon_385_mixup.py:44, A6 limitation). v1 '% chance' text moved to #619.",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/341",
+      "engineering": "done",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": "Wording change only; no model change",
+      "production_verification": "deploy_pending"
+    },
+    {
+      "issue": 353,
+      "title": "Stale-candle scoring: skip stocks without a finished bar",
+      "board_status": "Review",
+      "state": "awaiting_owner",
+      "blocked_by": "PR #601 awaiting owner approval and merge",
+      "pull_request": "#601 (open)",
+      "evidence": "Skips stale or missing bars only; a bar exactly one session behind is still scored (weaker than the original #353 text).",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/353",
+      "engineering": "in_progress",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null,
+      "production_verification": "not_deployed"
+    },
+    {
+      "issue": 316,
+      "title": "Candle readiness follow-ups (part A wording, part B retry)",
+      "board_status": "Review",
+      "state": "in_progress",
+      "blocked_by": "Part B PR #602 is stacked on #601",
+      "pull_request": "#603 (part A, merged); #602 (part B, open)",
+      "evidence": "Part A merged; part B waits for #601.",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/316",
+      "engineering": "in_progress",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null,
+      "production_verification": "part_a_deploy_pending"
+    },
+    {
+      "issue": 616,
+      "title": "One scoring path, stored input recipe, write-once scores (from #325)",
+      "board_status": "Backlog",
+      "state": "blocked",
+      "blocked_by": "h05 run 1 ends 28 Jan 2027; owner decision on any migration",
+      "pull_request": "#624 (plan, merged)",
+      "evidence": "Carries M4 (unresolved data-correctness and reproducibility issue), M7, M8, M10.",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/616",
+      "engineering": "not_started",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null
+    },
+    {
+      "issue": 618,
+      "title": "Show why a stock has no score (from #325)",
+      "board_status": "Backlog",
+      "state": "in_progress",
+      "blocked_by": "Warm-up minimum fix (220 vs 252/272) is h05-locked",
+      "pull_request": "#626 (merged)",
+      "evidence": "Part done in #626; rest of P6 remains.",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/618",
+      "engineering": "in_progress",
+      "effectiveness": "not_applicable",
+      "effectiveness_note": null,
+      "production_verification": "deploy_pending"
+    },
+    {
+      "issue": 619,
+      "title": "Reword v1 '% chance' text (from #325 and #341)",
+      "board_status": "Backlog",
+      "state": "blocked",
+      "blocked_by": "Frozen files: owner decision and approval script",
+      "pull_request": null,
+      "evidence": "Carries M9 and the rest of M5 (backend position text).",
+      "url": "https://github.com/nareshgudiganti/swingtrademl/issues/619",
+      "engineering": "not_started",
       "effectiveness": "not_applicable",
       "effectiveness_note": null
     }
   ],
   "engineering_readiness": {
     "state": "complete",
-    "note": "ENGINEERING MILESTONE COMPLETE — TRIAL-BLOCKED WORK AND RESEARCH PENDING. Built and merged: evidence and protocol, model records, model cards in every training workflow, promotion safeguard (owner approval + evidence, off by default), approval form, pinned libraries, drift alarm and weekly reliability report. Remaining stories are blocked by the 5-day trial freeze (#272, #274, #325, #342), wait for a passing model (#262, #273, #329), are not before 5 Dec (#224, #225), or are parked by the owner (#220-#222)."
+    "note": "ENGINEERING COMPLETE, VALIDATION PENDING (draft status: valid once #601 and #602 are merged and the deploy plus smoke tests are done). Production verification is not finished and no model is validated."
   },
   "model_effectiveness": {
-    "state": "not_proven",
-    "note": "No model has shown a reliable edge. Models 2/16/17 are weak (out-of-sample AUC about 0.50-0.54). The #219 candidates (C1-C3) all lost money after costs; under the +2%/-4%/5-session rule the average large-cap stock loses about 0.45% per trade. A successfully created model is not a reliable model."
-  }
+    "state": "failed",
+    "note": "Negative results: #219 C1-C3 and #607 D1-A all lost money after costs or showed no edge. No model is validated. h05 final verdict due after 28 Jan 2027."
+  },
+  "status_dimensions": {
+    "engineering_implementation": {
+      "state": "complete",
+      "note": "Built and merged: evidence and protocol, model records, model cards, promotion safeguards, approval form, pinned libraries, drift alarm and weekly report, score reconciliation (#325 revised scope), score wording (#341). Open engineering PRs: #601 (#353) and #602 (#316 B)."
+    },
+    "production_verification": {
+      "state": "pending",
+      "note": "Production runs fdf8c3d7 (3 Dec 2026 20:49 IST); later merges are not deployed. Still to do: #601 approval and merge, #602, owner-approved deploy after 16:30 IST plus smoke tests, #525 running-library check, #526 first weekly report on Sunday 6 Dec 2026 at 10:15 IST."
+    },
+    "scientific_model_validation": {
+      "state": "negative_or_inconclusive",
+      "note": "Not passed. #219 and #607 are completed research with NEGATIVE results (all candidates economic FAIL, no edge). Models 2/16/17 are frozen benchmarks only. h05 forward run 1 is still collecting (ends 28 Jan 2027); #274 interim page is engineering evidence only. No training, promotion or live replacement."
+    },
+    "deferred_requirements": {
+      "state": "recorded",
+      "note": "See deferred_requirements list."
+    }
+  },
+  "model_safeguards": {
+    "in_place": [
+      "Owner approval with checkable evidence",
+      "Approval expires after 7 days",
+      "Approval used once, with a spend lock",
+      "Promotion switch default OFF",
+      "M06 stays in shadow mode"
+    ],
+    "known_limitations": [
+      "Activation does not compare the new model's horizon with the model it replaces (strict xfail backend/tests/test_add_model_connector_259.py g2)",
+      "A model row with no horizon is stored as 15 days (strict xfail backend/tests/test_add_model_connector_259.py g3)"
+    ],
+    "note": "Recorded only; no fixes made."
+  },
+  "deferred_requirements": [
+    {
+      "item": "#341 A6: stored decision horizon for a 5-day score stays 15",
+      "where": "backend/tests/test_horizon_385_mixup.py:44 (strict xfail)",
+      "after": "owner decision A6"
+    },
+    {
+      "item": "#325 M9 + rest of M5 (v1 '% chance' text)",
+      "where": "#619",
+      "after": "owner approval script (frozen files)"
+    },
+    {
+      "item": "#325 M4 (prediction rewritten on re-score; unresolved data-correctness and reproducibility issue), M7, M8, M10",
+      "where": "#616",
+      "after": "h05 end 28 Jan 2027; migration decision"
+    },
+    {
+      "item": "#325 rest of P6 (no-score reasons)",
+      "where": "#618",
+      "after": "h05 end for warm-up fix"
+    },
+    {
+      "item": "#328 serving-time sha256 verification of model artifacts",
+      "where": "ml/predict.py, DatedReader.model_bundle",
+      "after": "h05 end 28 Jan 2027"
+    },
+    {
+      "item": "#526 drift for every active model",
+      "where": "#526",
+      "after": "h05 end 28 Jan 2027"
+    },
+    {
+      "item": "#272 remedies: obv_slope serving fix, warm-up minimum",
+      "where": "#272 report",
+      "after": "h05 end 28 Jan 2027"
+    },
+    {
+      "item": "#274 final validation, #342 protocol changes, frozen serving changes",
+      "where": "#274, #342",
+      "after": "actual h05 completion (run 1 ends 28 Jan 2027)"
+    },
+    {
+      "item": "#220-#225 research",
+      "where": "#220-#225",
+      "after": "deferred by owner; one research slot preserved"
+    },
+    {
+      "item": "#273 implement approved candidates",
+      "where": "#273",
+      "after": "an approved candidate that satisfies its protocol"
+    },
+    {
+      "item": "#262 and #329 historical replay",
+      "where": "Feature 18 (#302)",
+      "after": "a candidate that passes"
+    }
+  ],
+  "pending_owner_actions": [
+    "Approve and merge #601 (#353), then #602 (#316 B)",
+    "Approve deploy (after 16:30 IST on a weekday or any time at the weekend), including Restore-drill upgrade check for migration cofilings01 (#617); then run smoke tests",
+    "Close #341 and #325 with the accepted scope adjustments",
+    "#525: approve a production read of installed library versions",
+    "#526: check the first weekly reliability report, Sunday 6 Dec 2026, 10:15 IST",
+    "Final approval to close Feature 1 (#218)"
+  ]
 }

@@ -6,6 +6,7 @@ import { useState } from 'react'
 
 import type { DetailedPosition, Trade } from '../api/types'
 import StockLink from './StockLink'
+import { scoreMove, scorePoints } from './scoreText'
 import { Tag } from './ui'
 
 export type Suggestion = NonNullable<DetailedPosition['suggestion']>
@@ -136,7 +137,7 @@ export function scoreNow(p: DetailedPosition): number | null {
 export function scoreChange(p: DetailedPosition): number | null {
   const trail = p.score_trail ?? []
   if (trail.length < 2) return null
-  return Math.round(trail[trail.length - 1]!.score * 100) - Math.round(trail[trail.length - 2]!.score * 100)
+  return scoreMove(trail[trail.length - 2]!.score, trail[trail.length - 1]!.score)
 }
 
 export function ScoreToday({ p }: { p: DetailedPosition }) {
@@ -145,7 +146,7 @@ export function ScoreToday({ p }: { p: DetailedPosition }) {
   const change = scoreChange(p)
   return (
     <span className="tm-num" title="How strongly the model likes this stock today, out of 100. Change is since the last daily check.">
-      <span className="tm-strong">{Math.round(now * 100)}</span>
+      <span className="tm-strong">{scorePoints(now)}</span>
       {change != null && change !== 0 && (
         <span className={change > 0 ? 'tm-pos' : 'tm-neg'} style={{ marginLeft: '0.35rem' }}>
           {change > 0 ? '▲' : '▼'}

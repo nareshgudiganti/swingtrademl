@@ -958,6 +958,8 @@ class HaltRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     by: str = "dashboard"
+    # Why entries are being allowed again; optional so a resume is never refused over a missing note.
+    reason: str | None = Field(None, max_length=500)
 
 
 class DisableExitsRequest(BaseModel):

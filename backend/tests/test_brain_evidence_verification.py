@@ -144,7 +144,7 @@ def test_the_weak_signal_and_negative_result_reasons_quote_the_numbers_the_rules
         ({"opinion": None}, IdeaWord.WAIT, "No opinion", "no_opinion"),
         (
             {"opinion": c.Opinion(source="model", symbol="ABC", stance=-0.1, confidence=0.1, probability=0.45, threshold=0.6, reasons=("x",))},
-            IdeaWord.WAIT, "45%", "below_buy_level",
+            IdeaWord.WAIT, "Model score 45 is below", "below_buy_level",
         ),
         (
             {"opinion": c.Opinion(source="combined", symbol="ABC", stance=-0.2, confidence=0.2, probability=0.4, threshold=0.55, calibrated=True, reasons=("x",))},
@@ -508,23 +508,36 @@ def test_a_defensive_suggestion_from_a_market_situation_becomes_the_banner_headl
 # ------------------------------------------------------------------------------- the 15-day label on 5-day scores (#385)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP (#385): the plan line always says 15 trading days, whatever horizon the score was trained for",
-)
-def test_385_the_plan_line_states_the_horizon_the_score_was_trained_for():
-    """Intended: a score trained for 5 days is not presented as a 15-day plan. Today every plan says 15."""
+def test_385_the_plan_line_says_the_score_is_the_5_day_models_and_the_plan_is_the_brains_15_day_one():
+    """#341 (label only): a score trained for 5 days is not presented as a 15-day plan or as the chance of hitting it."""
     opinion = c.Opinion(source="model", symbol="ABC", stance=0.5, confidence=0.8, probability=0.8, threshold=0.6, horizon_days=5, reasons=("x",))
     d = decide_idea(_idea(opinion=opinion), POLICY)
-    assert not any("up to 15 trading days" in r for r in d.reasons), d.reasons
+    plan = next(r for r in d.reasons if r.startswith("Plan: buy around"))
+    assert "up to 15 trading days" not in plan, plan
+    assert "5-day model" in plan and "15 trading days" in plan and "not the chance" in plan, plan
+    assert d.horizon_days == 15  # label only: the stamped horizon is unchanged (see the A6 xfail in test_verify_238)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP (#385): no Brain opinion is given its model's horizon, so the field stays at its default of 15",
-)
+def test_341_a_plan_from_a_15_day_score_keeps_its_plain_plan_line():
+    d = decide_idea(_idea(opinion=c.Opinion(source="model", symbol="ABC", stance=0.5, confidence=0.8, probability=0.8, threshold=0.6, horizon_days=15, reasons=("x",))), POLICY)
+    plan = next(r for r in d.reasons if r.startswith("Plan: buy around"))
+    assert plan.endswith("up to 15 trading days.")
+
+
+def test_341_the_no_record_line_gives_the_raw_score_as_a_ranking_number_never_a_percent():
+    opinion = c.Opinion(source="model", symbol="ABC", stance=0.5, confidence=0.8, probability=0.84, threshold=0.6, horizon_days=5, reasons=("x",))
+    d = decide_idea(_idea(opinion=opinion), POLICY)
+    assert "84" in d.evidence_text and "84%" not in d.evidence_text and "60%" not in d.evidence_text
+    assert "ranks stocks" in d.evidence_text and "not a probability" in d.evidence_text
+
+
+def test_341_a_below_the_buy_level_wait_reads_as_a_ranking_number_not_a_percent():
+    opinion = c.Opinion(source="model", symbol="ABC", stance=0.1, confidence=0.1, probability=0.55, threshold=0.6, horizon_days=5, reasons=("x",))
+    d = decide_idea(_idea(opinion=opinion), POLICY)
+    assert d.word is IdeaWord.WAIT
+    assert d.reasons == ("Model score 55 is below the buy level 60 (a ranking, not a chance).",)
+
+
 def test_385_opinions_in_the_brain_are_given_their_models_horizon():
     offenders = []
     for path in (SRC / "brain").rglob("*.py"):
@@ -533,3 +546,80 @@ def test_385_opinions_in_the_brain_are_given_their_models_horizon():
             if is_opinion and any(k.arg == "horizon_days" for k in node.keywords):
                 offenders.append(path.relative_to(SRC).as_posix())
     assert offenders != []
+
+
+# ------------------------------------------------------------------------------- #341: the fallback's wording
+
+
+class _ScoringReader:
+    live = True
+    _model_loaded = True
+
+    def __init__(self, horizon):
+        self._model = type("M", (), {"prediction_horizon_days": horizon})()
+
+    def model_probability(self, symbol):
+        return 0.84, 0.6, "swing_classifier v2"
+
+
+def _fallback_ctx(horizon, universe=("AAA",)):
+    from datetime import UTC, datetime
+
+    req = c.RunRequest(run_id="r341", kind="nightly", as_of=datetime(2026, 12, 1, 12, 0, tzinfo=UTC), universe=universe, live=True)
+    return BrainContext(request=req, reader=_ScoringReader(horizon))
+
+
+def test_341_the_fallback_names_the_5_day_model_and_shows_the_score_as_a_ranking_not_a_percent():
+    from swing_trade_ml.brain import fallbacks
+
+    op = fallbacks.reason(_fallback_ctx(5)).opinions[0]
+    line = op.reasons[0]
+    assert line.startswith("The active model (swing_classifier v2) scores this stock ")  # the prefix other code reads
+    assert "%" not in line and "84 out of 100" in line and "5-day" in line and "not a chance" in line
+    assert "buy level is 60" in line
+    assert op.horizon_days == 5 and op.probability == 0.84 and op.threshold == 0.6  # the score value is untouched
+
+
+def test_341_the_fallback_makes_no_horizon_claim_when_the_model_horizon_is_unknown():
+    from swing_trade_ml.brain import fallbacks
+
+    op = fallbacks.reason(_fallback_ctx(None)).opinions[0]
+    assert "-day" not in op.reasons[0] and "%" not in op.reasons[0]
+    assert op.horizon_days == 15  # the contract default, unchanged
+
+
+def test_341_the_fallback_trade_plan_says_the_score_is_a_ranking_and_the_plan_is_the_brains():
+    from swing_trade_ml.brain import fallbacks
+
+    ctx = _fallback_ctx(5)
+    ctx.opinions.extend(fallbacks.reason(ctx).opinions)
+    ctx.snapshots["AAA"] = c.Snapshot(symbol="AAA", as_of="2026-12-01", close=100.0)
+    ctx.verdicts["AAA"] = c.RiskVerdict(symbol="AAA", allowed=True, max_qty=5)
+    d = fallbacks.decide(ctx).decisions[0]
+    assert d.word is IdeaWord.TRADE and d.confidence == 0.84 and (d.target, d.stop, d.horizon_days) == (108.0, 96.0, 15)
+    plan = d.reasons[-1]
+    assert plan.startswith("Plan: target +8%, stop -4%") and "5-day model" in plan and "not the chance" in plan
+    assert "up to 15 trading days" not in plan
+
+
+def test_341_the_fallback_wait_and_watch_lines_have_no_percent_score():
+    from swing_trade_ml.brain import fallbacks
+
+    ctx = _fallback_ctx(5)
+    ctx.snapshots["AAA"] = c.Snapshot(symbol="AAA", as_of="2026-12-01", close=100.0)
+    ctx.opinions.append(c.Opinion(source="model", symbol="AAA", stance=0.0, confidence=0.1, probability=0.55, threshold=0.6, reasons=("x",)))
+    assert fallbacks.decide(ctx).decisions[0].reasons == ("Model score 55 is below the buy level 60 (a ranking, not a chance).",)
+    ctx2 = _fallback_ctx(5)
+    ctx2.snapshots["AAA"] = c.Snapshot(symbol="AAA", as_of="2026-12-01", close=100.0)
+    ctx2.opinions.append(c.Opinion(source="model", symbol="AAA", stance=0.6, confidence=0.8, probability=0.84, threshold=0.6, reasons=("x",)))
+    ctx2.verdicts["AAA"] = c.RiskVerdict(symbol="AAA", allowed=False, max_qty=0, reason="sector full")
+    line = fallbacks.decide(ctx2).decisions[0].reasons[0]
+    assert line == "Good score (84, a ranking, not a chance), but the risk check said no: sector full"
+
+
+def test_341_the_below_buy_level_reader_knows_both_the_new_and_the_old_stored_line():
+    from swing_trade_ml.services.what_would_change import is_below_buy_level
+
+    assert is_below_buy_level(["Model score 55 is below the buy level 60 (a ranking, not a chance)."])
+    assert is_below_buy_level(["Model score 55% is below the buy level 60%."])  # runs stored before #341
+    assert not is_below_buy_level(["Model score 70 is fine."])

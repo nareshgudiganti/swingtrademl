@@ -16,7 +16,7 @@ import { BrainGate, Card, CheckItem, Icon, Seg, Tabs, Tag, inr, signed, toneClas
 import { PositionBand } from '../PositionBand'
 import { Confirm } from '../Confirm'
 import ScoreTrail from '../ScoreTrail'
-import { SCORE_HINT, scoreLabel, withoutScorePercent } from '../scoreText'
+import { SCORE_HINT, decisionScore, scoreLabel, withoutScorePercent } from '../scoreText'
 import { halfText, plan } from '../tradingRules'
 import { hasPrice, priceText, retPct, returnText } from './PositionParts'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
@@ -276,10 +276,10 @@ function PositionsBody() {
           </>
         )}
         <WordTag word={finalWord(selected)} />
-        {selected.confidence != null && (
+        {decisionScore(selected) != null && (
           <Term k="model_score">
             <span title={SCORE_HINT}>
-              <Tag tone="violet">{scoreLabel(selected.confidence)}</Tag>
+              <Tag tone="violet">{scoreLabel(decisionScore(selected))}</Tag>
             </span>
           </Term>
         )}

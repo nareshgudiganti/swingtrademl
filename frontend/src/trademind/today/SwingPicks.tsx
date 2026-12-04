@@ -19,7 +19,7 @@ import type { BrainDecision, BrainRun, Candle } from '../../api/types'
 import { formatDateTime } from '../../lib/format'
 import { usePlan } from '../../lib/plan'
 import { EXPERIMENTAL } from '../beginner/cardText'
-import { withoutScorePercent } from '../scoreText'
+import { decisionScore, scorePoints, withoutScorePercent } from '../scoreText'
 import { HorizonFlags, holdText } from '../horizonFlags'
 import { chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
 import { HorizonSelector, HorizonUnavailable } from '../HorizonSelector'
@@ -54,7 +54,7 @@ const MIN_SCORES = [
 const firstTarget = () => plan().halfPct / 100
 
 const money = (n: number | null | undefined) => (n == null ? '—' : `₹${inr(n)}`)
-const score = (d: BrainDecision) => (d.confidence != null ? Math.round(d.confidence * 100) : null)
+const score = (d: BrainDecision) => scorePoints(decisionScore(d))
 
 function entryMid(d: BrainDecision): number | null {
   if (d.entry_low != null && d.entry_high != null) return (d.entry_low + d.entry_high) / 2

@@ -16,7 +16,48 @@ export const SCORE_NOTE = 'a ranking number, not a chance of profit'
 /** The score as a whole number from 0 to 100, or null when there is none. */
 export function scorePoints(score: number | null | undefined): number | null {
   if (score == null || !Number.isFinite(score)) return null
-  return Math.round(Math.max(0, Math.min(1, score)) * 100)
+  // Same rule as the server text (Python round(x * 100), half to even, on the same double): 0.845 is 84, not 85.
+  const v = Math.max(0, Math.min(1, score)) * 100
+  const floor = Math.floor(v)
+  const rest = v - floor
+  if (rest < 0.5) return floor
+  if (rest > 0.5) return floor + 1
+  return floor % 2 === 0 ? floor : floor + 1
+}
+
+/** Change between two 0-1 scores in points: the difference of the two numbers shown on screen. */
+export function scoreMove(from: number | null | undefined, to: number | null | undefined): number | null {
+  const a = scorePoints(from)
+  const b = scorePoints(to)
+  return a === null || b === null ? null : b - a
+}
+
+/** The model's own score (0-1) for a version 1 signal row. A version 1 EXIT stores `confidence` as `1 - score`
+ *  (conviction in getting out), so the score is read from `features.probability` (or the row's `model_score`),
+ *  which every version 1 signal carries. A row without it (brain signals, older rows) keeps its confidence. */
+export function signalScore(s: {
+  confidence: number | null
+  model_score?: number | null
+  features?: { probability?: number } | null
+}): number | null {
+  for (const own of [s.features?.probability, s.model_score]) {
+    if (typeof own === 'number' && Number.isFinite(own)) return own
+  }
+  return s.confidence
+}
+
+/** What a brain decision's `confidence` is worth showing as: the model score when `score_source` says it is one
+ *  ("model" or "combined"), null ("no score") when the source is empty, because then it is another opinion's
+ *  conviction, not a score. An older backend that does not send `score_source` keeps its number as before. */
+export function decisionScore(d: { confidence: number | null; score_source?: string | null }): number | null {
+  if (d.score_source === undefined) return d.confidence
+  return d.score_source === 'model' || d.score_source === 'combined' ? d.confidence : null
+}
+
+/** A 0-1 ranking score as the 0-100 number the rest of the app uses: "84 out of 100". "—" when there is none. */
+export function scoreOutOf100(score: number | null | undefined): string {
+  const p = scorePoints(score)
+  return p === null ? '—' : `${p} out of 100`
 }
 
 export type ScoreRank = { rank: number; of: number }

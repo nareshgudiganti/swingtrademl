@@ -17,9 +17,11 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from swing_trade_ml.api.deps import SELF_SERVICE_NEEDS_PERSON, DbSession, Principal, get_principal
 from swing_trade_ml.db.base import utcnow
@@ -28,11 +30,12 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
-from swing_trade_ml.services import score_history
+from swing_trade_ml.services import favourite_state, score_history
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
 
 router = APIRouter(prefix="/me/watchlist", tags=["my-watchlist"])
+log = structlog.get_logger(__name__)
 
 #: At most this many stocks on one person's list at a time (removed ones do not count).
 MAX_ITEMS = 50
@@ -71,6 +74,9 @@ class WatchlistItemOut(BaseModel):
     note: str | None
     buy_price: float | None = None
     quantity: float | None = None
+    #: What is true about this stock now (services/favourite_state.py): state, plain text, score if any.
+    #: Only for stocks on the list now; left out when it could not be worked out. Never a trade word.
+    favourite: dict | None = None
 
 
 class WatchlistOut(BaseModel):
@@ -135,14 +141,33 @@ def _names(db: DbSession, symbols: list[str]) -> dict[str, str | None]:
     return dict(rows)
 
 
-def _out(item: UserWatchlistItem, name: str | None) -> WatchlistItemOut:
+def _out(item: UserWatchlistItem, name: str | None, favourite: dict | None = None) -> WatchlistItemOut:
     return WatchlistItemOut(
         symbol=item.symbol, name=name, added_at=item.added_at,
         removed_at=item.removed_at,
         note=item.note,
         buy_price=item.buy_price,
         quantity=item.quantity,
+        favourite=favourite,
     )
+
+
+def _states(db: DbSession, rows: list[UserWatchlistItem]) -> dict[str, dict]:
+    """The favourite state of each active row. A failure leaves them out: no state beats a wrong one."""
+    try:
+        return favourite_state.read_states(db, rows)
+    except Exception as exc:  # noqa: BLE001 - display only
+        log.warning("my_watchlist.favourite_states_failed", error=str(exc))
+        db.rollback()
+        return {}
+
+
+#: Daily-bar company shares are typed EQ; index rows (benchmark, sector indices, VIX) are typed INDEX.
+_NOT_A_SHARE = "That is an index, not a company share."
+
+
+def _is_share(inst: Instrument) -> bool:
+    return inst.instrument_type in (None, "EQ")
 
 
 def _mine(db: DbSession, me: User, symbol: str) -> UserWatchlistItem | None:
@@ -164,7 +189,9 @@ def my_watchlist(db: DbSession, me: Me) -> WatchlistOut:
         ).scalars()
     )
     names = _names(db, [r.symbol for r in rows])
-    return WatchlistOut(items=[_out(r, names.get(r.symbol)) for r in rows], limit=MAX_ITEMS)
+    states = _states(db, rows)
+    items = [_out(r, names.get(r.symbol), states.get(r.symbol)) for r in rows]
+    return WatchlistOut(items=items, limit=MAX_ITEMS)
 
 
 @router.get("/search", response_model=list[InstrumentHit])
@@ -184,6 +211,7 @@ def search_stocks(db: DbSession, me: Me, q: str = Query(min_length=1, max_length
         .where(
             Instrument.exchange == EXCHANGE,
             Instrument.is_active.is_(True),
+            or_(Instrument.instrument_type.is_(None), Instrument.instrument_type == "EQ"),
             starts | Instrument.name.ilike(f"%{like}%", escape="\\"),
         )
         .order_by(priority, Instrument.tradingsymbol)
@@ -199,9 +227,11 @@ def add_stock(body: WatchlistAdd, db: DbSession, me: Me) -> WatchlistItemOut:
     inst = _instrument(db, symbol)
     if inst is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{symbol} is not a stock we know on the NSE.")
+    if not _is_share(inst):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _NOT_A_SHARE)
     item = _mine(db, me, symbol)
     if item is not None and item.removed_at is None:
-        return _out(item, inst.name)  # already on the list: nothing to do
+        return _out(item, inst.name, _states(db, [item]).get(symbol))  # already on the list: nothing to do
     count = db.execute(
         select(func.count())
         .select_from(UserWatchlistItem)
@@ -214,14 +244,26 @@ def add_stock(body: WatchlistAdd, db: DbSession, me: Me) -> WatchlistItemOut:
     note = body.note.strip() if body.note and body.note.strip() else None
     if item is None:
         item = UserWatchlistItem(user_id=me.id, symbol=symbol, added_at=utcnow(), note=note)
-        db.add(item)
+        try:
+            with db.begin_nested():  # a savepoint: losing a race must not poison the rest of the request
+                db.add(item)
+                db.flush()
+        except IntegrityError:
+            # Two first-time adds of the same stock at once: the other one won. It is on the list: done.
+            item = _mine(db, me, symbol)
+            if item is None:
+                raise
+            if item.removed_at is None:
+                return _out(item, inst.name, _states(db, [item]).get(symbol))
+            item.removed_at = None
+            item.note = note
     else:
         item.removed_at = None
         item.added_at = utcnow()
         item.note = note
     db.commit()
     db.refresh(item)
-    return _out(item, inst.name)
+    return _out(item, inst.name, _states(db, [item]).get(symbol))
 
 
 @router.delete("/{symbol}", response_model=WatchlistItemOut)
@@ -282,6 +324,32 @@ def _with_groww(out: dict, db: DbSession, principal: Principal) -> dict:
     return out
 
 
+def _brain_reviews(db: DbSession, principal: Principal, rows: list[UserWatchlistItem]) -> dict | None:
+    """The newest Brain review per row (#388 phase 2), for the Groww account owner only; None for
+    anyone else (the key is then left out of every item)."""
+    from swing_trade_ml.api.v1.endpoints.groww import is_groww_owner
+    from swing_trade_ml.db.models.groww_review import GrowwBrainReview
+
+    if not (principal.can_see_real_account and is_groww_owner(db, principal)):
+        return None
+    newest = (
+        select(GrowwBrainReview)
+        .where(GrowwBrainReview.item_id.in_([r.id for r in rows]))
+        .order_by(GrowwBrainReview.item_id, GrowwBrainReview.session_date.desc())
+        .distinct(GrowwBrainReview.item_id)
+    )
+    return {r.item_id: r for r in db.execute(newest).scalars()}
+
+
+def _review_out(review) -> dict:
+    return {
+        "word": review.word,
+        "reasons": list(review.reasons or []),
+        "session_date": review.session_date.isoformat(),
+        "market_mode": review.market_mode,
+    }
+
+
 @router.get("/tracker")
 def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     """Read-only tracker over the caller's ACTIVE stocks (newest first). Display only."""
@@ -326,6 +394,8 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         for iid, rows in by_stock.items()
     }
     items = []
+    states = _states(db, rows)
+    reviews = _brain_reviews(db, principal, rows)
     # Pending sales for every linked row: one read of the sales and one of the history, not one per row.
     pending = groww_apply.pending_sale_qty_for(db, [r for r in rows if _groww_linked(r)])
     for r in rows:
@@ -343,8 +413,13 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         )
         item["source"] = r.source
         item["held_state"] = r.held_state
+        item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)
         item["pending_sale_qty"] = pending.get(r.id) if _groww_linked(r) else None
+        if reviews is not None:
+            review = reviews.get(r.id)
+            fits = review is not None and review.buy_date == tracker.ist_date(r.added_at)
+            item["brain_review"] = _review_out(review) if fits else None
         items.append(item)
     last_dates = [c[-1][0] for c in candles.values() if c]
     out = {

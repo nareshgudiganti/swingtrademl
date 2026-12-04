@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import modelsSource from '../pages/Models.tsx?raw'
 import type { MLModel } from '../api/types'
 import {
+  ApproveButton,
   ModelApprovalForm,
   buildApprovalBody,
   expectedSha,
@@ -70,5 +71,24 @@ describe('model approval form (#328)', () => {
   it('replaces the bare Activate click on the Models screen', () => {
     expect(modelsSource).toContain('<ModelApprovalForm')
     expect(modelsSource).not.toContain('api.activateModel(id)')
+  })
+})
+
+describe('approve button visibility (#592)', () => {
+  const markup = (canApprove: boolean, status = 'INACTIVE') =>
+    renderToStaticMarkup(<ApproveButton model={{ status } as MLModel} canApprove={canApprove} onClick={() => {}} />)
+
+  it('shows the button to the designated owner for a non-active model', () => {
+    expect(markup(true)).toContain('Approve and activate')
+  })
+  it('hides it from everyone else', () => {
+    expect(markup(false)).toBe('')
+  })
+  it('hides it for an already-active model even for the owner', () => {
+    expect(markup(true, 'ACTIVE')).toBe('')
+  })
+  it('the Models screen wires it to the owner signal', () => {
+    expect(modelsSource).toContain('<ApproveButton')
+    expect(modelsSource).toContain('canApprove={canSeeRealAccount}')
   })
 })

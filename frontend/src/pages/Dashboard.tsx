@@ -19,6 +19,7 @@ import {
   formatSignedPercent,
   pnlClass,
 } from '../lib/format'
+import { scoreOutOf100, scorePoints, signalScore } from '../trademind/scoreText'
 
 const EXIT_KIND: Record<string, { Icon: typeof CheckCircleIcon; tone: 'pos' | 'neg'; label: string }> = {
   STOP_LOSS_HIT: { Icon: CircleXIcon, tone: 'neg', label: 'stop-loss triggered' },
@@ -462,7 +463,7 @@ export default function Dashboard() {
                       entryPrice: p.entry_price,
                       stopLoss: p.stop_loss,
                       takeProfit: p.take_profit,
-                      confidence: p.last_confidence ?? p.entry_confidence,
+                      confidence: p.score_from_trail ? null : (p.last_confidence ?? p.entry_confidence),
                       note,
                     })
                   }
@@ -647,7 +648,7 @@ export default function Dashboard() {
                       <>
                         <div style={{ fontWeight: 700, fontSize: '1rem' }}>{pick.tradingsymbol}</div>
                         <div style={{ fontSize: '0.82rem', marginTop: '0.2rem' }}>
-                          <span style={{ fontWeight: 650 }}>{formatPercent(pick.confidence!, 0)}</span>{' '}
+                          <span style={{ fontWeight: 650 }}>{scoreOutOf100(signalScore(pick))}</span>{' '}
                           <span className={statusTone}>{statusText}</span>
                         </div>
                       </>
@@ -698,8 +699,8 @@ export default function Dashboard() {
         ) : (
           <>
             <span className="muted" style={{ display: 'block', margin: '0.75rem 0' }}>
-              Every symbol the large-cap model scores, ranked by confidence. Buy bar right now:{' '}
-              <strong style={{ color: 'var(--text)' }}>{formatPercent(buyBar, 0)}</strong>
+              Every symbol the large-cap model scores, ranked by model score. Buy bar right now (a score out of 100):{' '}
+              <strong style={{ color: 'var(--text)' }}>{scorePoints(buyBar)}</strong>
               {bearMarket ? ' — raised because NIFTY is currently in a downtrend.' : ''}
               {' '}Click a row for the full technical breakdown.
             </span>
@@ -714,9 +715,9 @@ export default function Dashboard() {
                       <th className="num">Price</th>
                       <th
                         className="num"
-                        title="How sure the model is about this call, 0-100%. Higher isn't a guarantee — it's a relative ranking against other candidates."
+                        title="The model's score for this stock, out of 100. Higher isn't a guarantee — it's a relative ranking against other candidates."
                       >
-                        Confidence
+                        Model score
                       </th>
                       <th>Status</th>
                       <th>Action</th>
@@ -734,7 +735,7 @@ export default function Dashboard() {
                           <td className="num">{formatCurrency(r.price)}</td>
                           <td className="num">
                             <span className="conf-cell">
-                              <span>{formatPercent(r.probability, 1)}</span>
+                              <span>{scoreOutOf100(r.probability)}</span>
                               <ConfidenceBar probability={r.probability} buyBar={buyBar} />
                             </span>
                           </td>
@@ -776,12 +777,12 @@ export default function Dashboard() {
                 <div className="detail-stat-value">{formatCurrency(selectedRankedRow.price)}</div>
               </div>
               <div className="detail-stat">
-                <div className="tech-label">Confidence</div>
-                <div className="detail-stat-value">{formatPercent(selectedRankedRow.probability, 1)}</div>
+                <div className="tech-label">Model score</div>
+                <div className="detail-stat-value">{scoreOutOf100(selectedRankedRow.probability)}</div>
               </div>
               <div className="detail-stat">
                 <div className="tech-label">Buy bar</div>
-                <div className="detail-stat-value">{formatPercent(buyBar, 0)}</div>
+                <div className="detail-stat-value">{scorePoints(buyBar)} out of 100</div>
               </div>
             </div>
             <div className="section-label">Technical readout</div>

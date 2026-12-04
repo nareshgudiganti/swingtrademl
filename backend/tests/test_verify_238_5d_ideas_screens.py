@@ -221,14 +221,10 @@ def test_the_decision_is_scored_by_a_five_session_model_and_the_screens_label_th
     assert "5-day model score" in text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP (#385): the decision step stamps policy.horizon_days (15) on every TRADE idea (m08_decide/engine.py:177) and ignores "
-    "the horizon of the opinion it was built from, so an idea scored by a 5-session model leaves the engine saying 15",
-)
-def test_the_horizon_the_brain_stamps_on_an_idea_is_the_horizon_of_the_score_behind_it():
-    """Derived from the real decision step (not from a stored row): the opinion says its score is a 5-session one."""
+def test_a_5_session_score_keeps_the_brains_15_day_plan_horizon_by_owner_decision():
+    """Owner decision A6, 3 Dec 2026: the decision keeps the Brain's 15-day plan horizon even when the score behind it is
+    a 5-session one; the wording (#341) says the score is the 5-day model's ranking, separate from the 15-day plan.
+    Derived from the real decision step (not from a stored row)."""
     from swing_trade_ml.brain import contracts as c
     from swing_trade_ml.brain.contracts import MarketMode
     from swing_trade_ml.brain.modules.m08_decide.engine import IdeaFacts, decide_idea
@@ -250,7 +246,8 @@ def test_the_horizon_the_brain_stamps_on_an_idea_is_the_horizon_of_the_score_beh
     )
     decision = decide_idea(facts, DecidePolicy())
     assert decision.word.value == "TRADE" and decision.confidence == 0.84  # control: the idea really was drafted from that opinion
-    assert decision.horizon_days == opinion.horizon_days
+    assert opinion.horizon_days == 5
+    assert decision.horizon_days == 15  # the plan horizon, by owner decision A6 (not the score's 5)
 
 
 def test_the_api_passes_the_stored_horizon_through_so_the_label_comes_from_the_brain_not_the_screen(client, world):

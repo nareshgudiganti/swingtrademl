@@ -485,23 +485,57 @@ def test_c6_m01_flags_a_twelve_day_old_bar_and_a_stock_with_no_bars():
     assert (none.score, none.fresh, none.issues) == (0.0, False, ("No price data for this stock.",))
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason=(
-        "gap c7 (remaining part, sealed-trial gated): /status now uses the one freshness contract, which waits "
-        "for the day's bar until the next open; Brain M01 still calls it 1 day behind from 15:40 (#316/#353)"
-    ),
-)
-def test_c7_m01_and_the_freshness_contract_agree_on_a_bar_awaited_at_four_pm():
+def _one_bar(day):
+    return pd.DataFrame(
+        {"day": [day], "open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0], "volume": [1000]}
+    )
+
+
+def test_c7_m01_wording_follows_the_contract_but_the_decision_stays_strict():
+    """#316 part A (owner option A): an awaiting bar reads "waiting", yet M01 still scores it as behind."""
     from swing_trade_ml.core.bar_freshness import BarStatus, assess
 
     after_close = datetime(2026, 12, 1, 16, 0, tzinfo=IST)  # a trading Tuesday, after the 15:40 ingest
     newest = date(2026, 11, 30)  # Monday's bar is on file; Tuesday's has not arrived yet
-    bars = pd.DataFrame(
-        {"day": [newest], "open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0], "volume": [1000]}
-    )
-    contract_usable = assess(newest, after_close).status in (BarStatus.CURRENT, BarStatus.AWAITING)
-    assert assess_bars("X", bars, expected_bar_day(after_close), set(), min_bars=1).fresh == contract_usable
+    assert assess(newest, after_close).status is BarStatus.AWAITING
+    strict = assess_bars("X", _one_bar(newest), expected_bar_day(after_close), set(), min_bars=1)
+    worded = assess_bars("X", _one_bar(newest), expected_bar_day(after_close), set(), min_bars=1, as_of=after_close)
+    assert (worded.score, worded.fresh) == (strict.score, strict.fresh) and worded.fresh is False
+    assert worded.issues[0].startswith("Waiting for today's price") and "old" not in worded.issues[0]
+    assert "old" in strict.issues[0]
+
+
+def test_c7_wording_turns_to_behind_once_the_bar_is_due():
+    from swing_trade_ml.core.bar_freshness import BarStatus, assess
+
+    newest = date(2026, 11, 30)
+    for now, awaiting in (
+        (datetime(2026, 12, 2, 8, 0, tzinfo=IST), True),  # before Wednesday's open
+        (datetime(2026, 12, 2, 9, 30, tzinfo=IST), False),  # Tuesday's bar is overdue
+        (datetime(2026, 12, 2, 16, 0, tzinfo=IST), False),
+    ):
+        assert (assess(newest, now).status is BarStatus.AWAITING) == awaiting
+        got = assess_bars("X", _one_bar(newest), expected_bar_day(now), set(), min_bars=1, as_of=now)
+        strict = assess_bars("X", _one_bar(newest), expected_bar_day(now), set(), min_bars=1)
+        assert (got.score, got.fresh) == (strict.score, strict.fresh) and got.fresh is False
+        assert got.issues[0].startswith("Waiting") == awaiting, now
+
+
+def test_c7_stale_and_missing_wording_is_unchanged_with_as_of():
+    now = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    old = assess_bars("X", _one_bar(date(2026, 11, 19)), expected_bar_day(now), set(), min_bars=1, as_of=now)
+    assert old.fresh is False and any("trading days old" in i for i in old.issues)
+    none = assess_bars("X", _one_bar(date(2026, 11, 19)).iloc[0:0], expected_bar_day(now), set(), as_of=now)
+    assert none.fresh is False and none.score == 0.0
+
+
+def test_c7_wording_is_judged_at_the_runs_as_of_not_the_wall_clock():
+    newest = date(2026, 11, 30)
+    early = datetime(2026, 12, 1, 16, 0, tzinfo=IST)
+    late = datetime(2026, 12, 3, 16, 0, tzinfo=IST)
+    a = assess_bars("X", _one_bar(newest), expected_bar_day(early), set(), min_bars=1, as_of=early)
+    b = assess_bars("X", _one_bar(newest), expected_bar_day(late), set(), min_bars=1, as_of=late)
+    assert a.issues[0].startswith("Waiting") and "old" in b.issues[0]
 
 
 # ====================================================================================== (d) the v1 scan path

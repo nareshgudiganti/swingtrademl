@@ -84,6 +84,15 @@
         "brain/fallbacks.py",
         "brain/modules/m08_decide/engine.py"
       ]
+    },
+    {
+      "date": "2026-12-04",
+      "commit": "45a4f238",
+      "why": "Owner confirmed 2026-12-03 the trial is over and approved building #316 part A (re-recorded on main after #598)",
+      "files": [
+        "brain/modules/m01_quality/module.py",
+        "brain/modules/m01_quality/quality.py"
+      ]
     }
   ],
   "files": {
@@ -95,8 +104,8 @@
     "brain/module.py": "cef01e1220ce9f5a",
     "brain/modules/__init__.py": "e96df03782a22a49",
     "brain/modules/m01_quality/__init__.py": "e3b0c44298fc1c14",
-    "brain/modules/m01_quality/module.py": "c127f7ebcaf6bbf1",
-    "brain/modules/m01_quality/quality.py": "b7aeddd8c32b4d2d",
+    "brain/modules/m01_quality/module.py": "454cd8cafc7f3f39",
+    "brain/modules/m01_quality/quality.py": "ce6a6e070fbb5005",
     "brain/modules/m02_perception/__init__.py": "e3b0c44298fc1c14",
     "brain/modules/m02_perception/module.py": "24846baf99356394",
     "brain/modules/m02_perception/snapshot.py": "1035b2c177589022",

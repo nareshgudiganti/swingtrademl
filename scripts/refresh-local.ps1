@@ -70,16 +70,22 @@ if (Test-Path $stateFile) { $recorded = (Get-Content $stateFile -Raw | ConvertFr
 Push-Location $mainLocal
 try {
     if ($recorded -and $recorded -ne $deps) {
-        Write-Host 'Package lists changed: rebuilding the images (slow, ~25 minutes).' -ForegroundColor Yellow
-        Invoke-Checked 'docker compose build' { docker compose build --quiet api frontend }
+        Write-Host 'Package lists changed: rebuilding the API image (slow, ~25 minutes).' -ForegroundColor Yellow
+        Invoke-Checked 'docker compose build api' { docker compose build --quiet api }
     }
     @{ deps = $deps } | ConvertTo-Json | Set-Content -Encoding UTF8 $stateFile
+
+    # The screens image is rebuilt every time: its packages are cached, so only the app's own files are copied in
+    # (about a minute). Mounting them instead made every page take 40-60 seconds on Docker for Windows.
+    Write-Host 'Rebuilding the screens (about a minute)...'
+    Invoke-Checked 'docker compose build frontend' { docker compose build --quiet frontend }
 
     # 4. Migrations with the API stopped, then start on the new code.
     Invoke-Checked 'stop api' { docker compose stop api }
     Invoke-Checked 'alembic upgrade' { docker compose run --rm --no-deps api python -m alembic upgrade head }
-    Invoke-Checked 'docker compose up' { docker compose up -d --no-build api frontend }
-    Invoke-Checked 'restart' { docker compose restart api frontend }
+    Invoke-Checked 'docker compose up' { docker compose up -d --no-build --force-recreate frontend }
+    Invoke-Checked 'docker compose up api' { docker compose up -d --no-build api }
+    Invoke-Checked 'restart api' { docker compose restart api }
 } finally {
     Pop-Location
 }
@@ -87,6 +93,9 @@ try {
 Write-Host 'Waiting for the API to start...'
 if (-not (Wait-Http 'http://localhost:8000/api/v1/health' 900)) {
     throw "The API did not answer within 15 minutes:  cd '$mainLocal'; docker compose logs api"
+}
+if (-not (Wait-Http 'http://localhost:5173/' 180)) {
+    Write-Warning "The screens did not answer within 3 minutes:  cd '$mainLocal'; docker compose logs frontend"
 }
 $took = [int]((Get-Date) - $started).TotalSeconds
 Write-Host ''

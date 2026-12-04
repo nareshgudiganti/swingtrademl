@@ -401,6 +401,42 @@ def stock_score_recipes(
     return {"symbol": symbol.upper(), "groups": groups}
 
 
+@router.get("/thresholds", response_model=dict)
+def v1_thresholds(db: DbSession) -> dict:
+    """The buy and exit levels the v1 bot really uses (#616 row 3, mismatch M7).
+
+    Read-only. Lets the classic Dashboard show the bot's own numbers instead of
+    copies. Uses the active auto ml_swing strategy row when there is one, else
+    the strategy's own defaults, exactly as the strategy reads them.
+    """
+    from swing_trade_ml.db.models.trading import Strategy
+    from swing_trade_ml.ml import real_question
+    from swing_trade_ml.services.exit_policy import exit_confidence_for
+    from swing_trade_ml.strategies.ml_swing import MLSwingStrategy
+
+    row = db.execute(
+        select(Strategy)
+        .where(
+            Strategy.strategy_type == "ml_swing",
+            Strategy.is_active.is_(True),
+            Strategy.execution_mode == "auto",
+        )
+        .order_by(Strategy.id)
+        .limit(1)
+    ).scalar_one_or_none()
+    params = {**MLSwingStrategy.default_params, **((row.params if row else None) or {})}
+    buy_bar = float(params.get("min_confidence") or real_question.min_confidence())
+    boost = float(params["bear_market_confidence_boost"])
+    return {
+        "buy_bar": buy_bar,
+        "downtrend_boost": boost,
+        "downtrend_buy_bar": round(buy_bar + boost, 10),
+        "exit_confidence": exit_confidence_for(row),
+        "watch_gap": 0.10,
+        "strong_gap": 0.10,
+    }
+
+
 @router.get("/predictions", response_model=list[PredictionOut])
 def list_predictions(
     db: DbSession,

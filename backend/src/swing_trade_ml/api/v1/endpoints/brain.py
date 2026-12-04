@@ -365,9 +365,15 @@ def get_run(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(
 
 
 @router.post("/decisions/{decision_id}/overrule")
-def overrule(decision_id: int, payload: OverruleCreate, db: DbSession) -> dict:
+def overrule(
+    decision_id: int,
+    payload: OverruleCreate,
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> dict:
     try:
-        d = service.overrule(db, decision_id, payload.word, payload.reason, payload.by)
+        # Feature 4 X6: who overruled comes from the credential, never from the body.
+        d = service.overrule(db, decision_id, payload.word, payload.reason, actor_name(principal))
     except service.UnknownDecisionError as exc:
         raise HTTPException(404, str(exc)) from exc
     except service.OverruleRefusedError as exc:

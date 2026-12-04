@@ -30,9 +30,12 @@ Per decision (idea or holding), written once by `brain/service.py` `_store` in t
 
 Per run, in `brain_runs.context` (no new column):
 
-- `policy`: `{"version": <sha256[:16] of the decision numbers>, "values": {...}}`. Values: every `DecidePolicy` field
-  (`m08_decide/policy.py:13-39`) including `disabled`, plus `BRAIN_SECTOR_GATE_TOP_N`, the playbook gate setting and the M07 limit
-  ladder in force. Written by `brain/data_manifest.py` (not a decision file).
+- `data_manifest.policy` (built in S1, PR #641; stored inside the existing data manifest, where every reader of run
+  provenance already looks): `{"version": <sha256[:16] of the decision numbers>, "values": {...}}`. Values: every
+  `DecidePolicy` field (`m08_decide/policy.py:13-39`) including `disabled`, plus `BRAIN_SECTOR_GATE_TOP_N` and the playbook
+  gate setting. Written by `brain/data_manifest.py` (not a decision file); a failure stores None and never fails a run.
+  The M07 limit ladder is not included: limits scale with account size and live in `services/limits.py`; adding them
+  is a later choice, not needed to close Feature 4.
 - `check_counts`: `{check: {PASS: n, BLOCK: n, UNAVAILABLE: n, SKIPPED: n}}`, computed once at store time for the admin screens.
 
 ## 2. The checks and their states

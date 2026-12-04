@@ -18,6 +18,7 @@ from swing_trade_ml.db.models.groww import (
     StockAlias,
 )
 from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services.groww import sync as gsync
 from swing_trade_ml.services.groww.client import GrowwAuthError, GrowwUnavailable
 
@@ -46,6 +47,20 @@ def fake_redis(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(gsync, "_get_redis", lambda: fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def no_fills(monkeypatch):
+    """No orders today unless a test says otherwise (#630: every sync also reads the day's fills)."""
+    monkeypatch.setattr(gsync, "fetch_fills", lambda: [])
+
+
+@pytest.fixture(autouse=True)
+def owner_one(db_session):
+    """The tests sync for user 1. Exact matches are applied at once since #630, so that user must exist."""
+    if db_session.get(User, 1) is None:
+        db_session.add(User(id=1, username="groww-sync-owner", hashed_password="x", role="owner"))
+        db_session.flush()
 
 
 _token = 900000
@@ -162,7 +177,10 @@ def test_repeat_sync_idempotent(db_session, monkeypatch):
             for h in db_session.query(GrowwHolding).filter_by(sync_id=sync.id)
         ]
 
-    assert shape(first) == shape(second) == [("INE002A01018", 10, 100.5, MATCH_SUGGESTED, inst.id)]
+    # One NSE stock with that symbol: confirmed by the sync itself (#630), and saved for every later sync.
+    assert shape(first) == shape(second) == [("INE002A01018", 10, 100.5, MATCH_CONFIRMED, inst.id)]
+    alias = db_session.query(StockAlias).filter_by(external_id="INE002A01018").one()
+    assert (alias.instrument_id, alias.confirmed_by_user_id) == (inst.id, None)
     held = db_session.query(GrowwHolding).filter_by(sync_id=first.id).one()
     assert held.extra == {"pledge_quantity": 2}
     assert db_session.query(GrowwSync).count() == 2

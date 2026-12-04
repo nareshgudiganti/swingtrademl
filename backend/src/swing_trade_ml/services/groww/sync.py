@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.base import utcnow
 from swing_trade_ml.db.models.groww import (
+    FILLS_FAILED,
+    FILLS_OK,
     MATCH_CONFIRMED,
     MATCH_NEEDS,
     MATCH_SUGGESTED,
@@ -33,6 +35,7 @@ from swing_trade_ml.db.models.groww import (
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
+from swing_trade_ml.services.groww import fills as groww_fills
 from swing_trade_ml.services.groww.client import GrowwAuthError, GrowwUnavailable
 
 logger = logging.getLogger(__name__)
@@ -68,6 +71,21 @@ def owner_user_id(db: Session) -> int | None:
 
 def fetch_holdings() -> list[dict]:
     return groww_client.fetch_holdings()
+
+
+def fetch_fills() -> list[dict]:
+    return groww_client.fetch_fills()
+
+
+def _read_fills() -> tuple[list[dict] | None, str]:
+    """Today's fills, or (None, failed). A failure never fails the holdings sync: shown quantities then lack
+    the "sold today" correction until the next refresh (#630)."""
+    try:
+        fills = fetch_fills()
+    except Exception as exc:  # noqa: BLE001 - recorded on the sync, never raised; no message (may hold data)
+        logger.warning("groww fills could not be read (%s)", type(exc).__name__)
+        return None, FILLS_FAILED
+    return (fills, FILLS_OK) if isinstance(fills, list) else (None, FILLS_FAILED)
 
 
 def _get_redis():
@@ -194,9 +212,31 @@ def refresh_lock() -> Iterator[None]:
         _release_lock(lock)
 
 
+def _auto_confirm(db: Session, isin: str, instrument_id: int, symbol: str | None) -> None:
+    """Save an exact match (the Groww symbol names exactly one NSE stock) as confirmed, with no person
+    behind it (`confirmed_by_user_id` null): the owner asked for no confirm step (#630). A stock that
+    matches none or several still goes to Needs matching."""
+    found = select(StockAlias.id).where(StockAlias.provider == PROVIDER, StockAlias.external_id == isin)
+    if db.scalar(found) is None:
+        db.add(
+            StockAlias(
+                provider=PROVIDER,
+                external_id=isin,
+                external_symbol=symbol,
+                instrument_id=instrument_id,
+                confirmed_at=utcnow(),
+            )
+        )
+        db.flush()
+
+
 def _store_rows(db: Session, sync: GrowwSync, rows: list[Any]) -> None:
     dict_rows = [r if isinstance(r, dict) else {} for r in rows]
     for row, instrument_id, state in match_rows(db, dict_rows):
+        isin = _text(row.get("isin"))
+        if state == MATCH_SUGGESTED and instrument_id is not None and isin and _row_ok(row):
+            _auto_confirm(db, isin, instrument_id, _text(row.get("trading_symbol")))
+            state = MATCH_CONFIRMED
         extra = {k: _clean_extra(v) for k, v in row.items() if k not in _KNOWN}
         db.add(
             GrowwHolding(
@@ -258,14 +298,18 @@ def run_sync(db: Session, *, user_id: int, trigger: str) -> GrowwSync:
             logger.error("groww sync failed unexpectedly (%s)", type(exc).__name__)
             rows, error = None, "unexpected"
         if error is None:
+            fills, fills_status = _read_fills()
             try:
                 # Savepoint: a store failure undoes only this sync's rows, then a failed sync is logged.
                 with db.begin_nested():
                     sync = GrowwSync(started_at=started, trigger=trigger, status=classify(rows))
                     sync.holdings_count = len(rows)
+                    sync.fills_status = fills_status
                     db.add(sync)
                     db.flush()
                     _store_rows(db, sync, rows)
+                    if fills is not None:
+                        sync.fills_count = groww_fills.store_fills(db, sync.id, fills)
                     sync.finished_at = utcnow()
             except Exception as exc:  # noqa: BLE001
                 logger.error("groww sync could not be stored (%s)", type(exc).__name__)

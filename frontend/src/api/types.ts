@@ -738,6 +738,13 @@ export type TrackerEntrySource = 'your_price' | 'added_close'
 export type TrackerState = 'stop' | 'target' | 'time' | 'weak' | 'ok'
 
 /** One stock in the Groww Tracker (GET /me/watchlist/tracker). Every number can be null. */
+/** What to do with one holding today (#630). Display only: the owner acts in Groww. */
+export interface TrackerAction {
+  kind: 'sell_all' | 'sell_rest' | 'sell_half' | 'watch' | 'hold'
+  shares: number
+  reason: string
+}
+
 export interface WatchTrackerItem {
   symbol: string
   name: string | null
@@ -759,7 +766,7 @@ export interface WatchTrackerItem {
   today_pct: number | null
   days_done: number
   /** The day it is on; the day you added it is Day 1. Older servers omit it. */
-  day_number?: number
+  day_number?: number | null  // null when the buy date is unknown (#630)
   score_today: number | null
   score_prev: number | null
   score_delta: number | null
@@ -777,6 +784,12 @@ export interface WatchTrackerItem {
   pending_sale_qty?: number | null
   /** The Brain's latest review of this holding (#388 phase 2). Groww account owner only; absent otherwise. */
   brain_review?: GrowwBrainReview | null
+  /** False for a Groww stock first seen without a buy fill: buy date unknown, day-15 exit paused (#630). */
+  buy_date_known?: boolean
+  /** The app recommendation the buy followed: followed | own_pick | unknown (#630). */
+  rec_state?: 'followed' | 'own_pick' | 'unknown' | null
+  /** What to do today (#630): the plan's rules first, then the Brain. Null when not held. */
+  action?: TrackerAction | null
 }
 
 /** The Brain's review of one Groww holding, made after a market close. Display only. */

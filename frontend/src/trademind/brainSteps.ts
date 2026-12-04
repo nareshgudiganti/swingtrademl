@@ -1,8 +1,8 @@
 // The stock page's "How the brain thought about it" (new look): the brain's eight steps for one stock, built ONLY
 // from what the brain stored on its latest run. Pure functions, no hooks.
 //
-// Honesty rules (owner decision 5, 2026-10-25): until the brain saves a reason at every step (after the trial ends
-// on 7 Nov), a stock's record holds the reasons up to the step that stopped it. So:
+// Honesty rules (owner decision 5, 2026-10-25): until the brain saves a reason at every step (#261, not built yet),
+// a stock's record holds the reasons up to the step that stopped it. So:
 //   * the step that stopped it is marked "Stopped here", with the stored reason in plain words;
 //   * facts stored for the whole run (data check, market mode, the score) are shown for every stock;
 //   * any other step after the stop says "Not recorded", never a guessed pass;
@@ -52,7 +52,7 @@ const STOP_STEP: Record<Exclude<WhyKind, 'owner_overrule' | 'other'>, number> = 
 /** M07 writes this on approvals made while testing mode skipped the limits (backend m07_risk LIMITS_OFF_NOTE). */
 const LIMITS_OFF = /switched off for testing/i
 
-export const NOT_RECORDED = 'Not recorded for this stock yet: the brain saves every step from 7 Nov.'
+export const NOT_RECORDED = 'Not recorded for this stock: the brain keeps only the step that stopped it.'
 
 // A function, not a constant: the plan's numbers come from the server (tradingRules.ts) after the app has loaded.
 const wordPlain = (): Record<string, string> => ({

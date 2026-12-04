@@ -63,9 +63,12 @@ def test_only_allowed_paths_requested(monkeypatch, fake_redis):
 
 
 def test_module_has_no_order_surface():
+    """Read-only: nothing that places, cancels, modifies or creates. The only order names are the read path
+    and its page size (#630)."""
     assert [
-        n for n in dir(client) if any(w in n.lower() for w in ("order", "place", "cancel", "modify"))
+        n for n in dir(client) if any(w in n.lower() for w in ("place", "cancel", "modify", "create"))
     ] == []
+    assert {n for n in dir(client) if "order" in n.lower()} == {"ORDER_LIST_PATH", "_ORDER_PAGE"}
 
 
 def test_401_mints_once_then_raises_auth_error(monkeypatch, fake_redis):
@@ -151,12 +154,55 @@ def test_a_redirect_to_another_host_is_never_followed(monkeypatch, fake_redis):
     assert set(seen) == {"api.groww.in"}
 
 
-def test_send_refuses_a_path_outside_the_two_calls(monkeypatch, fake_redis):
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/v1/order/create"),
+        ("POST", "/v1/order/modify"),
+        ("POST", "/v1/order/cancel"),
+        ("GET", "/v1/order/create"),
+        ("POST", "/v1/order/list"),
+        ("DELETE", "/v1/order/trades/GLT123"),
+        ("GET", "/v1/order/trades/GLT/123"),
+        ("POST", "/v1/holdings/user"),
+        ("GET", "/v1/token/api/access"),
+    ],
+)
+def test_send_refuses_anything_but_the_read_calls(monkeypatch, fake_redis, method, path):
+    """#630 added the day's order list and one order's fills, GET only. Creating, changing or cancelling an
+    order, or any other method on a read path, never reaches the network."""
     reached = []
     _install(monkeypatch, lambda request: reached.append(request) or httpx.Response(200, json={}))
     with pytest.raises(client.GrowwUnavailable):
-        client._send(httpx.Request("GET", client.BASE_URL + "/v1/order/list"))
+        client._send(httpx.Request(method, client.BASE_URL + path))
     assert reached == []
+
+
+def test_fetch_fills_reads_the_order_list_then_each_filled_orders_trades(monkeypatch, fake_redis):
+    seen = []
+
+    def handler(request):
+        seen.append((request.method, request.url.path, dict(request.url.params)))
+        if request.url.path == "/v1/token/api/access":
+            return httpx.Response(200, json={"token": FAKE_TOKEN})
+        if request.url.path == "/v1/order/list":
+            orders = [
+                {"groww_order_id": "A1", "filled_quantity": 20, "isin": "INE1", "transaction_type": "SELL"},
+                {"groww_order_id": "B2", "filled_quantity": 0},  # open order: no trades asked for
+            ]
+            return httpx.Response(200, json={"status": "SUCCESS", "payload": {"order_list": orders}})
+        trades = [{"groww_trade_id": "A1T1", "quantity": 20, "price": 282.25}]
+        return httpx.Response(200, json={"status": "SUCCESS", "payload": {"trade_list": trades}})
+
+    _install(monkeypatch, handler)
+    fills = client.fetch_fills()
+    order_part = {"isin": "INE1", "product": None, "transaction_type": "SELL"}
+    assert fills == [{**order_part, "groww_trade_id": "A1T1", "quantity": 20, "price": 282.25}]
+    assert [(m, p) for m, p, _ in seen if p != "/v1/token/api/access"] == [
+        ("GET", "/v1/order/list"),
+        ("GET", "/v1/order/trades/A1"),
+    ]
+    assert seen[1][2] == {"segment": "CASH", "page": "0", "page_size": "100"}
 
 
 def test_send_refuses_another_host_even_on_an_allowed_path(monkeypatch, fake_redis):

@@ -21,6 +21,9 @@ from typing import Any
 
 from sqlalchemy import MetaData, Table, func, inspect, select
 
+# The store's pure helpers (no database code at import): the one block-cause rule and the one limitations list.
+from swing_trade_ml.simulation.store import REPLAY_LIMITATIONS, block_cause
+
 SIM_TABLES = (
     "sim_runs",
     "sim_portfolios",
@@ -45,18 +48,8 @@ CAUSE_LABELS = {
 }
 MODE_SOURCES = ("recorded", "derived", "unknown")
 NOT_RECORDED = "Not recorded for this run"
-# Spec section 9: shown when a run did not store its own list (runs stored before simulation03).
-STANDARD_LIMITATIONS = (
-    "M04 situation recognition is absent on derived market-mode days (a derived NORMAL may have been DEFENSIVE live).",
-    "The regime deployable ceiling (services/deployable.py) is not simulated.",
-    "The Brain's reserved slot and per-strategy slot share are not simulated.",
-    "Historical watchlist membership is not available; today's list is used (survivor bias).",
-    "Data corrected after a day is read as corrected.",
-    "Shadow modules (M05, M06, M12 in production) use their fallbacks, as live.",
-    "Liquidity, cap tier and avoid-list inputs: applied only where point-in-time data exists, otherwise listed as not applied.",
-    "Development database: diagnostics only.",
-)
-_HELD_BACK = "held_back: "
+# Spec section 9: shown when a run did not store its own list (runs stored before simulation03). One copy, in the store.
+STANDARD_LIMITATIONS = REPLAY_LIMITATIONS
 FINAL_QTY = 0
 
 
@@ -97,18 +90,9 @@ def _clean(row: dict) -> dict:
     return {k: _iso(v) for k, v in row.items()}
 
 
-def block_cause(reason: str) -> str:
-    """Who held a pick back, worked out from the stored reason text (used only when the row has no recorded cause).
-    The same rule the store uses since simulation03: `held_back: risk_gate: ...` is the risk check, any other
-    `held_back: ...` is the Brain's word, everything else is the simulated account's own rules."""
-    if reason.startswith(_HELD_BACK):
-        rest = reason[len(_HELD_BACK) :]
-        return "risk_gate" if rest.startswith("risk_gate:") else "brain_word"
-    return "account_rule"
-
-
 def _cause_of(row: dict) -> tuple[str, bool]:
-    """(cause, recorded?) of one block row."""
+    """(cause, recorded?) of one block row. A row stored before causes were recorded is classified from its reason
+    text by the store's own rule (`store.block_cause`)."""
     recorded = row.get("cause") or ""
     if recorded in CAUSES:
         return recorded, True

@@ -231,10 +231,10 @@ def test_the_store_accepts_momentum_rows_with_a_rule_reference_and_refuses_the_r
     broken = replace(ledger, records=(*ledger.records[:i], bare, *ledger.records[i + 1 :]))
     with pytest.raises(store.StoreError, match="no rule reference"):
         store._validate("run", {spec.persona_key: broken}, rules)
-    # the other policies still need a horizon record, and may not carry a rule reference
+    # the other policies may not carry a rule reference (they cite a horizon record or a stored prediction)
     model_spec = replace(spec, policy=Policy.MODEL_ONLY)
     as_model = replace(ledger, spec=model_spec)
-    with pytest.raises(store.StoreError, match="no horizon record"):
+    with pytest.raises(store.StoreError, match="only momentum rows may have"):
         store._validate("run", {model_spec.persona_key: as_model}, rules)
     with_both = replace(record, fills=(replace(record.fills[0], record_id=1), *record.fills[1:]))
     both = replace(as_model, records=(*ledger.records[:i], with_both, *ledger.records[i + 1 :]))

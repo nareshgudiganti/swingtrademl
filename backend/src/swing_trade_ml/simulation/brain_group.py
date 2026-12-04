@@ -368,8 +368,9 @@ class BrainDay:
     # risk-gate order key ((n - i) / n, as pit_replay.record_from), so the ledger buys in M07's order.
     model_scores: dict[int, float] = field(default_factory=dict)
     seen: dict = field(default_factory=dict)  # the account the Brain saw (no-look-ahead evidence)
-    # The mode that governed the next open's buys and where it came from. Kept here only (the ledger records the
-    # mode itself on each SessionRecord); storing the source is a later, approval-gated storage task.
+    # The mode that governed the next open's buys and where it came from. The ledger records the mode itself on each
+    # SessionRecord; the store keeps this source in `sim_brain_days.mode_source` (and each day's in
+    # `sim_days.market_mode_source`).
     governing_mode: str | None = None  # ModeHistory's mode for this session (None = unknown)
     mode_source: str | None = None  # recorded | derived | unknown
 
@@ -604,7 +605,9 @@ def run_brain_portfolio(
             raise LedgerInputError(f"no declared stock list for sessions {missing}")
     for index, session in enumerate(sessions):
         if index <= spec.start_offset:
-            stepper.step((), "", MODE_NORMAL)
+            # no decision precedes the first session: it buys nothing and runs as NO_NEW_TRADES (never an
+            # unsourced NORMAL; the store records its source as unknown)
+            stepper.step((), "", MODE_NO_NEW_TRADES)
         else:
             decided_on = sessions[index - 1]
             stepper.step(pending, decided_on, modes.modes.get(decided_on, MODE_NO_NEW_TRADES))

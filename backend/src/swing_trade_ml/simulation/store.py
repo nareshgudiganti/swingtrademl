@@ -15,12 +15,15 @@
 - THE VALIDATION PORTFOLIO is stored with `counts_in_comparison = false` and is left out of every figure
   `performance_by_policy` returns (the same promise as `ledger.compare_by_policy`).
 - BLOCKED PICKS and NOT-APPLIED RULES are stored in full, with their reasons.
-- TRACEABLE: every fill, exit and block carries `security_id`, policy and rule version, and either the
-  `horizon_record_id` it was decided from (model-only and Brain-filtered: required, checked, and no rule reference
-  allowed) or, for momentum, which has no record, the `rule_ref` (rule name and version) that made the pick (required).
-  `trace_fills` joins them back to the stock and the record or rule. Under the Brain plan (`brain-plan:v1`, #284) a
-  model-only or Brain-filtered row cites the stored PREDICTION it was decided from (`prediction_id`) and its provenance
-  class instead of a horizon record: exactly one of the two, chosen by the rule version (and the database checks it).
+- TRACEABLE: every fill, exit and block carries `security_id`, policy and rule version, and what it was decided from.
+  Momentum, which has no record, carries the `rule_ref` (rule name and version) that made the pick (required).
+  Model-only and Brain-filtered rows cite EXACTLY ONE source, chosen by what the row cites, not by the rule version:
+  the `horizon_record_id` it was read from (checked against the horizon records service), or the stored PREDICTION
+  (`prediction_id`, #284) with its provenance class. Neither may carry a rule reference. Under the Brain plan
+  (`brain-plan:v1`) rows must cite a prediction (`source.py` already refuses horizon records there); under the 5D
+  research rule (`hz-rules-v1:5D`) both kinds are stored, so the Feature 5 run R can be kept next to the older
+  record-sourced runs. The database checks the same rule. `trace_fills` joins them back to the stock and the record,
+  prediction or rule.
 - PROVENANCE (#284 G10): a run may carry `RunMeta`, its policy version, prediction horizon, holding period, the named
   model (id, name, version, role, training end), its kind (historical or forward), its limitations, its market-mode
   sources and its provenance counts. Each day row records where its market mode came from, each block its cause
@@ -64,6 +67,18 @@ class ReplayMismatchError(StoreError):
 
 
 RUN_KINDS = ("historical", "forward")
+# Spec section 9: the replay limitations recorded on every Feature 5 run. The one copy: the runner records it, and the
+# Paper Trading Observatory shows it for runs stored before runs carried their own list.
+REPLAY_LIMITATIONS: tuple[str, ...] = (
+    "M04 situation recognition is absent on derived market-mode days (a derived NORMAL may have been DEFENSIVE live).",
+    "Regime deployable ceiling (services/deployable.py) is not simulated.",
+    "The Brain's reserved slot and per-strategy slot share are not simulated.",
+    "Historical watchlist membership is not available; today's list is used (survivor bias).",
+    "Data corrected after a day is read as corrected.",
+    "Shadow modules (M05, M06, M12 in production) use their fallbacks, as live.",
+    "Liquidity, cap tier and avoid-list inputs: applied only where point-in-time data exists, otherwise listed as not applied.",
+    "Development database: diagnostics only.",
+)
 CAUSE_BRAIN_WORD = "brain_word"
 CAUSE_RISK_GATE = "risk_gate"
 CAUSE_ACCOUNT_RULE = "account_rule"
@@ -87,8 +102,8 @@ class RunMeta:
     - `limitations`: plain-English replay limitations (spec section 9), stored in order.
     - `mode_sources`: decision session (ISO) -> recorded | derived | unknown, exactly `modes.ModeHistory.sources`.
       Each day row gets the source of the mode that governed its buys (the previous session's, as the ledger uses
-      it); the run row gets the counts. A day whose buys ran under NORMAL or DEFENSIVE without a recorded or derived
-      source is refused (spec criterion 7).
+      it; a portfolio's first day, which follows no decision, is 'unknown'); the run row gets the counts. A day whose
+      buys ran under NORMAL or DEFENSIVE without a recorded or derived source is refused (spec criterion 7).
     - `provenance_counts`: provenance class -> number of decisions of the run's model in that class. Every class a
       stored row carries must be counted here.
 
@@ -152,13 +167,16 @@ def block_cause(reason: str) -> str:
 
 def day_mode_sources(ledger: PortfolioLedger, mode_sources: Mapping[str, str] | None) -> dict[str, str]:
     """session ISO -> the source of the mode that governed that session's buys, for one portfolio. The mode that
-    governs a session's buys was decided at the previous session's close; a portfolio's first record decides
-    nothing, and a record with no market mode has no source (both '')."""
+    governs a session's buys was decided at the previous session's close. A record with no market mode (a group that
+    does not use the Brain banner) has no source (''). A portfolio's first record follows no decision, so nothing
+    governs it: its source is 'unknown' (the ledger runs that day as NO_NEW_TRADES), never an unsourced NORMAL."""
     out: dict[str, str] = {}
     previous = None
     for record in ledger.records:
-        if mode_sources is None or previous is None or not record.market_mode:
+        if mode_sources is None or not record.market_mode:
             out[record.session] = ""
+        elif previous is None:
+            out[record.session] = "unknown"
         else:
             out[record.session] = mode_sources.get(previous, "unknown")
         previous = record.session
@@ -225,9 +243,9 @@ def _validate(
 
 
 def _validate_trace(item: Any, policy: Policy, rules: TradingRules, where: str) -> None:
-    """Where one fill, exit or block traces to. Momentum: the rule and version that made the pick. Every other policy:
-    its horizon record under the horizon rules, or its stored prediction (with a provenance class) under the Brain
-    plan; exactly one, and never a rule reference."""
+    """Where one fill, exit or block traces to, judged by what the row cites. Momentum: the rule and version that
+    made the pick. Every other policy: exactly one of its horizon record or its stored prediction (with a provenance
+    class), never a rule reference. Under the Brain plan the source must be a prediction."""
     prediction_id = item.prediction_id
     provenance = item.provenance
     if provenance is not None and provenance not in PROVENANCE:
@@ -239,21 +257,27 @@ def _validate_trace(item: Any, policy: Policy, rules: TradingRules, where: str) 
         if prediction_id is not None:
             raise StoreError(f"{where} cites a prediction, which momentum rows never do")
         return
-    if rules.version == RULE_BRAIN_PLAN:
-        if prediction_id is None or isinstance(prediction_id, bool) or not isinstance(prediction_id, int):
-            raise StoreError(f"{where} has no stored prediction, so it could not be traced")
-        if item.record_id is not None:
-            raise StoreError(f"{where} cites both a horizon record and a prediction; exactly one is allowed")
-        if provenance is None:
-            raise StoreError(f"{where} cites prediction {prediction_id} without its provenance class")
-    else:
-        if item.record_id is None:
-            raise StoreError(f"{where} has no horizon record, so it could not be traced")
     if item.rule_ref is not None:
         raise StoreError(f"{where} carries a rule reference, which only momentum rows may have")
-    if rules.version != RULE_BRAIN_PLAN and prediction_id is not None:
+    cites_record, cites_prediction = item.record_id is not None, prediction_id is not None
+    if cites_record and cites_prediction:
+        raise StoreError(f"{where} cites both a horizon record and a prediction; exactly one is allowed")
+    if not cites_record and not cites_prediction:
         raise StoreError(
-            f"{where} cites a prediction; under {rules.version} rows trace to horizon records only"
+            f"{where} cites neither a horizon record nor a stored prediction, so it could not be traced"
+        )
+    if cites_prediction:
+        if isinstance(prediction_id, bool) or not isinstance(prediction_id, int):
+            raise StoreError(f"{where} cites a prediction id that is not a whole number ({prediction_id!r})")
+        if provenance is None:
+            raise StoreError(f"{where} cites prediction {prediction_id} without its provenance class")
+        return
+    if provenance is not None:
+        raise StoreError(f"{where} carries a provenance class but cites no stored prediction")
+    if rules.version == RULE_BRAIN_PLAN:
+        raise StoreError(
+            f"{where} cites a horizon record; under {RULE_BRAIN_PLAN} rows cite the stored prediction they were "
+            "decided from"
         )
 
 
@@ -318,7 +342,6 @@ def _validate_meta(ledgers: Mapping[str, PortfolioLedger], rules: TradingRules, 
                 if record.market_mode not in ("", MODE_NO_NEW_TRADES) and source_ not in (
                     "recorded",
                     "derived",
-                    "",
                 ):
                     raise StoreError(
                         f"{ledger.spec.persona_key} {record.session}: bought under {record.market_mode} with an "
@@ -1006,6 +1029,9 @@ def _store_records(
 
 
 # ------------------------------------------------------------------------------------------------ reading back
+# `performance_by_policy` and `trace_fills` are the command line's and the tests' readers. The owner's page reads the
+# same tables through `services/paper_observatory.py` (read-only, reflected tables), which works its figures out from
+# the stored rows itself.
 
 
 def performance_by_policy(db: Any, run_key: str) -> dict[str, dict[str, float]]:

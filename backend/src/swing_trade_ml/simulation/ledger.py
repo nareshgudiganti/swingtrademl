@@ -787,7 +787,8 @@ def run_portfolio(
         if index <= spec.start_offset:  # the first session buys nothing: no pick was decided before it
             picks: Sequence[Candidate] = ()
             decided_on = ""
-            mode = None if market_modes is None else MODE_NORMAL
+            # nothing was decided before it, so no mode governs it: the cautious mode, never an unsourced NORMAL
+            mode = None if market_modes is None else MODE_NO_NEW_TRADES
         else:
             decided_on = sessions[index - 1]
             picks = decisions.get(decided_on, ())  # decided at that close, bought at this open

@@ -168,7 +168,8 @@ def test_recorded_banner_governs_disagreement_counted(monkeypatch):
     assert ledger.fill_count == 0
     blocks = [b.reason for r in ledger.records for b in r.blocks]
     assert blocks == ["no_new_trades", "no_new_trades"]
-    assert [r.market_mode for r in ledger.records] == ["NORMAL", "NO_NEW_TRADES", "NO_NEW_TRADES"]
+    # the first day follows no decision: NO_NEW_TRADES, never an unsourced NORMAL
+    assert [r.market_mode for r in ledger.records] == ["NO_NEW_TRADES", "NO_NEW_TRADES", "NO_NEW_TRADES"]
     assert [d.governing_mode for d in days] == ["NO_NEW_TRADES", None]  # no Brain run after the last close
     assert [d.mode_source for d in days] == ["recorded", "unknown"]
     assert bg.mode_disagreement(days) == {"agree": 0, "disagree": 1, "unknown": 1}
@@ -435,6 +436,47 @@ def test_shared_modules_ignore_account_numbers(db_session, market):
     assert a["M03"].portfolio != b["M03"].portfolio  # the test can tell two accounts apart
 
 
+def _empty(db, sid_of, balance) -> bg.LedgerAccount:
+    """An account that bought nothing; read at the second session's close."""
+    st = PortfolioStepper(_spec(balance=balance), SESSIONS, _bars(db, sid_of), TradingRules.brain_plan())
+    st.step((), "", "NO_NEW_TRADES")
+    st.step((), SESSIONS[0], "NORMAL")
+    return bg.LedgerAccount(st)
+
+
+def test_two_portfolios_with_different_holdings_get_different_risk_gate_verdicts(db_session, market):
+    """Criterion 6, second half: on the same day, with the same scores and the same market, M07 answers each
+    portfolio from its OWN account. The portfolio that holds GOLDUP is not offered it again (it gets a holding review);
+    the empty portfolio is offered all three, and the DEFENSIVE gate's 2-a-day limit refuses the third."""
+    from swing_trade_ml.brain import service
+
+    holder, empty = _holding(db_session, market, 1_000_000), _empty(db_session, market, 1_000_000)
+    module_modes = service.load_modes(db_session)
+    scores = _scores(market)[SESSIONS[1]]
+    seen, days = [], []
+    for acc in (holder, empty):
+        rec: dict = {}
+        days.append(
+            bg.brain_day(
+                db_session,
+                SESSIONS[1],
+                acc,
+                scores,
+                registry=_recording_registry(rec),
+                modes=module_modes,
+                universe=_universe(market),
+                release=False,
+            )
+        )
+        seen.append(rec)
+    holder_v = {v.symbol: (v.allowed, v.rule) for v in seen[0]["M07"].verdicts}
+    empty_v = {v.symbol: (v.allowed, v.rule) for v in seen[1]["M07"].verdicts}
+    assert holder_v != empty_v  # one market, two accounts, two risk-gate outcomes
+    assert "GOLDUP" not in holder_v and days[0].holding_reviews.get("GOLDUP")
+    assert empty_v["GOLDUP"] == (False, "DEFENSIVE_LIMIT") and set(empty_v) == set(market)
+    assert days[1].seen["held"] == [] and days[0].seen["held"] == ["GOLDUP"]
+
+
 def test_the_cache_gives_the_same_day_as_no_cache(db_session, market):
     from swing_trade_ml.brain import service
     from swing_trade_ml.brain.pit_replay import pit_registry
@@ -528,11 +570,13 @@ def test_brain_holds_back_what_model_only_buys(db_session, market):
 
 
 def test_no_customer_tables_written(db_session, market):
-    """A whole Brain-filtered run writes no row to any table: every table's row count is unchanged."""
+    """A whole Brain-filtered run writes no row to any table: every table's row count is unchanged, and the customer
+    tables of criterion 10 also keep their checksums (no row changed in place)."""
     from sqlalchemy import func, select
 
     from swing_trade_ml.brain import service
     from swing_trade_ml.db.base import Base
+    from swing_trade_ml.simulation.runner import table_fingerprints
 
     def counts():
         return {
@@ -540,7 +584,7 @@ def test_no_customer_tables_written(db_session, market):
             for t in Base.metadata.sorted_tables
         }
 
-    before = counts()
+    before, sums = counts(), table_fingerprints(db_session)
     hist = ModeHistory(modes=dict.fromkeys(SESSIONS, "NORMAL"), sources=dict.fromkeys(SESSIONS, "recorded"))
     ledger, days = bg.run_brain_portfolio(
         db_session,
@@ -556,6 +600,7 @@ def test_no_customer_tables_written(db_session, market):
     )
     assert len(days) == 2 and len(ledger.records) == 3
     assert counts() == before
+    assert table_fingerprints(db_session) == sums
 
 
 def test_no_module_commits_during_a_brain_day(db_session, market, monkeypatch):

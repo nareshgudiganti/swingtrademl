@@ -4,12 +4,15 @@ exits, blocked decisions and the rules that were NOT applied.
 
 Everything in these tables is SYNTHETIC. There is no `user_id` anywhere and no foreign key to a user or an account:
 a simulated portfolio belongs to a fictional persona key (`syn-001`), never to a real person, so no customer screen
-can reach it. `synthetic` is stamped true and the database refuses anything else. The only code that reads or writes
-these tables is `simulation/store.py` (a test pins that).
+can reach it. `synthetic` is stamped true and the database refuses anything else. The only code that WRITES these
+tables is `simulation/store.py`, the only code that imports these models. They are read by the store and by
+`services/paper_observatory.py` (the owner's read-only page, through reflected tables and SELECTs only). A test pins
+both rules.
 
-Every row that came from a decision carries the permanent stock id (`security_id`, #389), the horizon record it was
-decided from (`horizon_record_id`, #387; empty only for a policy with no record source), the policy and the rule
-version, so a result traces stock -> horizon record -> policy and rule version -> simulated fill.
+Every row that came from a decision carries the permanent stock id (`security_id`, #389), what it was decided from
+(exactly one of: the horizon record, `horizon_record_id`, #387; the stored prediction with its provenance class,
+`prediction_id`, #284; or, for momentum, which has neither, the rule reference `rule_ref`), the policy and the rule
+version, so a result traces stock -> record, prediction or rule -> policy and rule version -> simulated fill.
 
 The schema is versioned (`sim_runs.schema_version`). Nothing here is read by trading, sizing, exits, orders or the
 brain, and no job writes to it yet.

@@ -392,7 +392,7 @@ def _drive(spec_, sessions, bars, decisions, rules, market_modes=None, **inputs)
     for i, day in enumerate(sessions):
         if i <= spec_.start_offset:
             picks, decided_on = (), ""
-            mode = None if market_modes is None else "NORMAL"
+            mode = None if market_modes is None else "NO_NEW_TRADES"  # no decision precedes it
         else:
             decided_on = sessions[i - 1]
             picks = decisions.get(decided_on, ())

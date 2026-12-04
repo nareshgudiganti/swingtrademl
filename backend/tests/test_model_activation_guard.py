@@ -139,6 +139,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261127_1200_scan_runs.py",
         "20261127_1210_horizon_ranks.py",
         "20261201_1200_groww_brain_review.py",  # Groww Brain review (#388 phase 2): no ml_models write
+        "20261122_1000_company_filings_tables.py",  # company filings tables (#420): no ml_models write
     }
 )
 

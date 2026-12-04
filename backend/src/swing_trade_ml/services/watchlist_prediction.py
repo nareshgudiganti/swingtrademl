@@ -43,7 +43,9 @@ def predict_watchlist_fresh(
 
     instruments = list(
         db.execute(
-            select(Instrument).where(Instrument.is_watchlisted.is_(True), Instrument.is_active.is_(True))
+            select(Instrument)
+            .where(Instrument.is_watchlisted.is_(True), Instrument.is_active.is_(True))
+            .order_by(Instrument.id)  # fixed lock order: concurrent batches cannot deadlock on row locks
         )
         .scalars()
         .all()

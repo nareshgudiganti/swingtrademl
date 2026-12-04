@@ -88,10 +88,27 @@ def _tuple_counters() -> dict:
     return {r[0]: r[1:] for r in rows}
 
 
+def _settled_counters() -> dict:
+    """Counters once earlier tests' writes have been reported. Pooled connections report their pending
+    statistics when they close, so close them, then wait until two readings agree (up to 10 s). Without
+    this, a previous test's writes in the same CI shard (candles, instruments, orders) showed up here."""
+    import time
+
+    engine.dispose()
+    last = _tuple_counters()
+    for _ in range(20):
+        time.sleep(0.5)
+        now = _tuple_counters()
+        if now == last:
+            return now
+        last = now
+    return last
+
+
 def test_supplementary_postgres_counters_do_not_move(client):
     """Supplementary only: statistics are reported asynchronously, so this cannot prove absence."""
     with committed(*seed()):
-        before = _tuple_counters()
+        before = _settled_counters()
         for p in PATHS:
             client.get(BASE + p, headers=OWNER)
         after = _tuple_counters()

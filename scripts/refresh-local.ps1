@@ -84,8 +84,8 @@ try {
     Invoke-Checked 'stop api' { docker compose stop api }
     Invoke-Checked 'alembic upgrade' { docker compose run --rm --no-deps api python -m alembic upgrade head }
     Invoke-Checked 'docker compose up' { docker compose up -d --no-build --force-recreate frontend }
-    Invoke-Checked 'docker compose up api' { docker compose up -d --no-build api }
-    Invoke-Checked 'restart api' { docker compose restart api }
+    # One fresh start on the new code (an up followed by a restart started the API twice: ~5 extra minutes).
+    Invoke-Checked 'docker compose up api' { docker compose up -d --no-build --force-recreate api }
 } finally {
     Pop-Location
 }

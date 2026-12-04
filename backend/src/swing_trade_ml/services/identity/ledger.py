@@ -12,7 +12,7 @@ market session of the candle that was scored, never the clock day of the call.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -168,8 +168,11 @@ def append_missing_for_universe(
     model_name: str = "",
     model_version: str = "",
     scan_key: str | None = None,
+    reasons: Mapping[int, str] | None = None,
 ) -> int:
-    """Write a `missing` row for every stock the scan was meant to cover and did not score. Returns rows written."""
+    """Write a `missing` row for every stock the scan was meant to cover and did not score. Returns rows written.
+
+    `reasons` (security id -> why) replaces the general `reason` for the stocks it names."""
     scored = set(scored_security_ids)
     written = 0
     for security_id in sorted(set(universe_security_ids) - scored):
@@ -178,7 +181,7 @@ def append_missing_for_universe(
             security_id=security_id,
             session_date=session_date,
             source=source,
-            reason=reason,
+            reason=(reasons or {}).get(security_id, reason),
             horizon_days=horizon_days,
             model_name=model_name,
             model_version=model_version,

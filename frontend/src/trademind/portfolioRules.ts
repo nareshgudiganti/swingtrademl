@@ -22,7 +22,7 @@ import type {
 } from '../api/types'
 import { scoreChange, scoreNow } from './HeldRead'
 import { finalWord, holdingsFrom } from './live'
-import { withoutScorePercent } from './scoreText'
+import { scorePoints, withoutScorePercent } from './scoreText'
 import {
   halfText as tradingHalf,
   maxDrawdownPct,
@@ -66,7 +66,7 @@ export function heldRows(positions: DetailedPosition[] | undefined, run: BrainRu
       decision: d,
       word: d ? finalWord(d) : null,
       why: d?.reasons[0] ? withoutScorePercent(d.reasons[0]) : null,
-      score: now == null ? null : Math.round(now * 100),
+      score: scorePoints(now),
       change: p ? scoreChange(p) : null,
     }
   }

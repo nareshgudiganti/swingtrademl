@@ -178,8 +178,11 @@ def record_stock_scores(
     today: date | None = None,
     universe: Iterable[int] | None = None,
     source: str = "v1_scan",
+    reasons: dict[int, str] | None = None,
 ) -> int:
     """Store today's score for each (instrument_id, score, model_version).
+
+    `reasons` (instrument id -> why it was not scored) goes into the ledger note of that stock's gap row.
 
     `source` labels the ledger rows: `v1_scan` for the scan, `tracker` for the Groww Tracker's own scoring,
     so a followed stock's score never revises the scan's row or adds gaps to the scan's universe.
@@ -193,7 +196,9 @@ def record_stock_scores(
     universe = None if universe is None else list(universe)
     if not scores:
         if universe:  # nothing was scored, but the stocks it was meant to cover are gaps, not absences
-            append_to_ledger(db, stock_sessions(db, set(universe), today), {}, universe, source=source)
+            append_to_ledger(
+                db, stock_sessions(db, set(universe), today), {}, universe, source=source, reasons=reasons
+            )
         return 0
     # Each stock is filed under the market session of ITS OWN newest candle, never the clock day of the call
     # (#389): a scan run after midnight for Friday's candle is Friday's, and a stock whose newest candle is
@@ -233,7 +238,7 @@ def record_stock_scores(
     except Exception as exc:  # noqa: BLE001 - never break a scan over a display feature
         log.warning("score_history.stock_record_failed", error=str(exc))
         return 0
-    append_to_ledger(db, sessions, latest, universe, source=source)
+    append_to_ledger(db, sessions, latest, universe, source=source, reasons=reasons)
     return len(latest)
 
 
@@ -268,6 +273,7 @@ def append_to_ledger(
     latest: dict[tuple[int, str], tuple[float, str | None]],
     universe: Iterable[int] | None = None,
     source: str = "v1_scan",
+    reasons: dict[int, str] | None = None,
 ) -> int:
     """Also record each score in the append-only ledger (#389 S2): one row per stock, session, horizon, model
     and version, a changed re-run kept as a numbered revision. Never raises and never changes the old table:
@@ -327,7 +333,9 @@ def append_to_ledger(
                         note=f"newest candle is {sessions[instrument_id].isoformat()}",
                     )
                     written += 1 if stale.created else 0
-            written += _append_missing(db, sessions, latest, universe, models, scored_securities, source)
+            written += _append_missing(
+                db, sessions, latest, universe, models, scored_securities, source, reasons
+            )
     except Exception as exc:  # noqa: BLE001 - never break a scan over a history feature
         log.warning("score_history.ledger_append_failed", error=str(exc))
         return 0
@@ -342,6 +350,7 @@ def _append_missing(
     models: dict[tuple[str, str], MLModel | None],
     scored_securities: set[int],
     source: str = "v1_scan",
+    reasons: dict[int, str] | None = None,
 ) -> int:
     """A `missing` ledger row for every stock the scan was meant to cover and did not score (never a 0).
 
@@ -362,10 +371,14 @@ def _append_missing(
     name, version = next(iter(identities)) if len(identities) == 1 else ("", "")
     model = models.get((name, version))
     in_universe: set[int] = set()
+    reason_by_security: dict[int, str] = {}
     for instrument in db.scalars(select(Instrument).where(Instrument.id.in_(ids))):
         try:
             with db.begin_nested():
-                in_universe.add(writer.ensure_for_instrument(db, instrument))
+                security_id = writer.ensure_for_instrument(db, instrument)
+            in_universe.add(security_id)
+            if reasons and instrument.id in reasons:
+                reason_by_security[security_id] = reasons[instrument.id]
         except writer.IdentityConflictError as exc:
             log.warning("score_history.ledger_identity_conflict", error=str(exc))
     return ledger.append_missing_for_universe(
@@ -378,6 +391,7 @@ def _append_missing(
         model_name=name,
         model_version=version,
         scan_key=f"{_key_prefix(source)}:{session_date.isoformat()}",
+        reasons=reason_by_security or None,
     )
 
 

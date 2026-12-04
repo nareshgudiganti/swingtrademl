@@ -16,7 +16,20 @@ export const SCORE_NOTE = 'a ranking number, not a chance of profit'
 /** The score as a whole number from 0 to 100, or null when there is none. */
 export function scorePoints(score: number | null | undefined): number | null {
   if (score == null || !Number.isFinite(score)) return null
-  return Math.round(Math.max(0, Math.min(1, score)) * 100)
+  // Same rule as the server text (Python round(x * 100), half to even, on the same double): 0.845 is 84, not 85.
+  const v = Math.max(0, Math.min(1, score)) * 100
+  const floor = Math.floor(v)
+  const rest = v - floor
+  if (rest < 0.5) return floor
+  if (rest > 0.5) return floor + 1
+  return floor % 2 === 0 ? floor : floor + 1
+}
+
+/** Change between two 0-1 scores in points: the difference of the two numbers shown on screen. */
+export function scoreMove(from: number | null | undefined, to: number | null | undefined): number | null {
+  const a = scorePoints(from)
+  const b = scorePoints(to)
+  return a === null || b === null ? null : b - a
 }
 
 /** The model's own score (0-1) for a version 1 signal row. A version 1 EXIT stores `confidence` as `1 - score`

@@ -1,0 +1,1350 @@
+{
+  "evidence_label": "selection-biased exploratory evidence",
+  "experiment": "r220-per-pattern-breakdown-v1",
+  "fingerprints": {
+    "code_sha256": {
+      "brain/lanes/r4_5d.py": "35e92dffcb554ffcdb2f5051fb611f1795e74f7ae532d35a93165370e2348a16",
+      "brain/lanes/r4_5d_run.py": "ba017e5ccc9621541ed8c285bc0a267176555275cab35a66ced3d7fa9fe77264"
+    },
+    "config_sha256": {
+      "C1": "91d67ff05f5967c28ac734be6aeafab3a92f4edfbd58e3a59afd8f26b95084dd",
+      "C2": "2a1c9d20bdf219b6d5735d440358cb80c6a85fad70c75ae1ece1412d5e4c162c",
+      "C3": "1ce9f83ba6a28642fd5da62313c58c74f67fff9aee139c58056100ad013e4422"
+    },
+    "data_snapshot_sha256": "d95091a114f6210dd759d335d194e98d50ebd79cbc066ac0815317d9e49397ae",
+    "experiment": "r4-219-5d-largecap-v1",
+    "feature_set": {
+      "fingerprint_sha256": "efacbaa3192fd04976345ef41e8dc7b6ef38ce9730a8408b5478bb4eabae434d",
+      "golden_output_sha256": "111f208ec83167f27899e942071c323a6eebc071f9c1149730fabacedf5fe509",
+      "names_sha256": "f5a8d398d56e47d8bce33943ea78d50d949933022d12c2cb6ef24f5792086f29",
+      "obv_formula": "obv.diff(10) / volume.rolling(20).mean() (0 -> NaN): 10-day OBV change over the 20-day mean daily VOLUME; window-independent",
+      "version": "r4-fs53-obvvol-v1"
+    },
+    "missing_symbols": [],
+    "newest_session": "2026-09-07",
+    "rule_sha256": "3dab34cd06b5756b633c957d61e71af8e64f8b7e055fa49375b570fd79d8eee6",
+    "universe_sha256": "811261fcf37e91f28e0c3c4067f8282a7953e346ccfbb1d67553d61a63e844c9"
+  },
+  "pattern_source": "brain/modules/m12_stock/setups.py find_setups (bars up to the signal close, last 300)",
+  "setups_py_sha256": "6b878983197e96fde68c6c00ec7df8cbc8b14d27fd64e2172261ee9fd718001d",
+  "thresholds": {
+    "MIN_DAYS": 100,
+    "MIN_PICKS": 300,
+    "MIN_TAG_POOL_A": 5,
+    "MIN_TAG_POOL_B": 10,
+    "TRAIN_MIN_ROWS": 5000
+  },
+  "training_rows_before_W_M2": {
+    "all_rows": 38873,
+    "by_group": {
+      "ANY": {
+        "distinct_stocks": 51,
+        "labelled_rows": 10782,
+        "positive_rate": 0.2821
+      },
+      "NONE": {
+        "distinct_stocks": 51,
+        "labelled_rows": 28091,
+        "positive_rate": 0.2753
+      },
+      "base": {
+        "distinct_stocks": 36,
+        "labelled_rows": 124,
+        "positive_rate": 0.2097
+      },
+      "breakdown": {
+        "distinct_stocks": 51,
+        "labelled_rows": 596,
+        "positive_rate": 0.3339
+      },
+      "breakout": {
+        "distinct_stocks": 51,
+        "labelled_rows": 1218,
+        "positive_rate": 0.2586
+      },
+      "pullback in up-trend": {
+        "distinct_stocks": 51,
+        "labelled_rows": 8992,
+        "positive_rate": 0.2826
+      }
+    },
+    "last_train_day": "2025-10-10"
+  },
+  "windows": {
+    "W_FULL": {
+      "candidates": {
+        "C2": {
+          "all_stocks_reference": null,
+          "groups": {
+            "ANY": {
+              "A_shared_top5_tagged": {
+                "days": 298,
+                "edge_pct": -0.126,
+                "edge_range_pct": [
+                  -0.312,
+                  0.056
+                ],
+                "evaluable": true,
+                "picks": 440,
+                "picks_net_pct": -0.626,
+                "picks_net_range_pct": [
+                  -0.844,
+                  -0.414
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 452,
+                "edge_pct": -0.047,
+                "edge_range_pct": [
+                  -0.16,
+                  0.06
+                ],
+                "evaluable": true,
+                "picks": 1511,
+                "picks_net_pct": -0.445,
+                "picks_net_range_pct": [
+                  -0.62,
+                  -0.278
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5145,
+              "label_rows_in_pattern": 9044
+            },
+            "NONE": {
+              "A_shared_top5_tagged": {
+                "days": 566,
+                "edge_pct": 0.068,
+                "edge_range_pct": [
+                  -0.043,
+                  0.176
+                ],
+                "evaluable": true,
+                "picks": 1107,
+                "picks_net_pct": -0.419,
+                "picks_net_range_pct": [
+                  -0.597,
+                  -0.243
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 635,
+                "edge_pct": -0.016,
+                "edge_range_pct": [
+                  -0.121,
+                  0.083
+                ],
+                "evaluable": true,
+                "picks": 1576,
+                "picks_net_pct": -0.502,
+                "picks_net_range_pct": [
+                  -0.662,
+                  -0.337
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5265,
+              "label_rows_in_pattern": 24601
+            },
+            "base": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 77,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4935,
+              "label_rows_in_pattern": 133
+            },
+            "breakdown": {
+              "A_shared_top5_tagged": {
+                "days": 15,
+                "edge_pct": 1.199,
+                "edge_range_pct": [
+                  0.661,
+                  1.885
+                ],
+                "evaluable": false,
+                "picks": 18,
+                "picks_net_pct": 1.188,
+                "picks_net_range_pct": [
+                  0.923,
+                  1.544
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 5,
+                "edge_pct": -0.066,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 420,
+                "picks_net_pct": 0.496,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5738,
+              "label_rows_in_pattern": 607
+            },
+            "breakout": {
+              "A_shared_top5_tagged": {
+                "days": 4,
+                "edge_pct": 0.182,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 5,
+                "picks_net_pct": -0.159,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 4,
+                "edge_pct": -0.105,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 622,
+                "picks_net_pct": -1.733,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5408,
+              "label_rows_in_pattern": 901
+            },
+            "pullback in up-trend": {
+              "A_shared_top5_tagged": {
+                "days": 259,
+                "edge_pct": -0.232,
+                "edge_range_pct": [
+                  -0.452,
+                  -0.013
+                ],
+                "evaluable": true,
+                "picks": 366,
+                "picks_net_pct": -0.756,
+                "picks_net_range_pct": [
+                  -1.017,
+                  -0.489
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 370,
+                "edge_pct": -0.034,
+                "edge_range_pct": [
+                  -0.174,
+                  0.089
+                ],
+                "evaluable": true,
+                "picks": 1233,
+                "picks_net_pct": -0.4,
+                "picks_net_range_pct": [
+                  -0.598,
+                  -0.22
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5014,
+              "label_rows_in_pattern": 7512
+            }
+          }
+        },
+        "C3": {
+          "all_stocks_reference": null,
+          "groups": {
+            "ANY": {
+              "A_shared_top5_tagged": {
+                "days": 281,
+                "edge_pct": -0.202,
+                "edge_range_pct": [
+                  -0.407,
+                  0.032
+                ],
+                "evaluable": true,
+                "picks": 388,
+                "picks_net_pct": -0.665,
+                "picks_net_range_pct": [
+                  -0.918,
+                  -0.376
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 447,
+                "edge_pct": -0.162,
+                "edge_range_pct": [
+                  -0.268,
+                  -0.037
+                ],
+                "evaluable": true,
+                "picks": 1507,
+                "picks_net_pct": -0.564,
+                "picks_net_range_pct": [
+                  -0.733,
+                  -0.37
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5706,
+              "label_rows_in_pattern": 9044
+            },
+            "NONE": {
+              "A_shared_top5_tagged": {
+                "days": 522,
+                "edge_pct": -0.042,
+                "edge_range_pct": [
+                  -0.211,
+                  0.108
+                ],
+                "evaluable": true,
+                "picks": 905,
+                "picks_net_pct": -0.507,
+                "picks_net_range_pct": [
+                  -0.713,
+                  -0.304
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 618,
+                "edge_pct": -0.062,
+                "edge_range_pct": [
+                  -0.184,
+                  0.053
+                ],
+                "evaluable": true,
+                "picks": 1377,
+                "picks_net_pct": -0.533,
+                "picks_net_range_pct": [
+                  -0.693,
+                  -0.357
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.534,
+              "label_rows_in_pattern": 24601
+            },
+            "base": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 77,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5083,
+              "label_rows_in_pattern": 133
+            },
+            "breakdown": {
+              "A_shared_top5_tagged": {
+                "days": 16,
+                "edge_pct": -0.572,
+                "edge_range_pct": [
+                  -0.951,
+                  -0.011
+                ],
+                "evaluable": false,
+                "picks": 24,
+                "picks_net_pct": -0.754,
+                "picks_net_range_pct": [
+                  -1.084,
+                  -0.246
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 5,
+                "edge_pct": -0.941,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 426,
+                "picks_net_pct": -0.379,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5401,
+              "label_rows_in_pattern": 607
+            },
+            "breakout": {
+              "A_shared_top5_tagged": {
+                "days": 7,
+                "edge_pct": -0.3,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 7,
+                "picks_net_pct": -1.284,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 4,
+                "edge_pct": -0.992,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 626,
+                "picks_net_pct": -2.62,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5393,
+              "label_rows_in_pattern": 901
+            },
+            "pullback in up-trend": {
+              "A_shared_top5_tagged": {
+                "days": 210,
+                "edge_pct": -0.081,
+                "edge_range_pct": [
+                  -0.307,
+                  0.167
+                ],
+                "evaluable": false,
+                "picks": 261,
+                "picks_net_pct": -0.536,
+                "picks_net_range_pct": [
+                  -0.85,
+                  -0.219
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 363,
+                "edge_pct": -0.105,
+                "edge_range_pct": [
+                  -0.225,
+                  0.04
+                ],
+                "evaluable": true,
+                "picks": 1198,
+                "picks_net_pct": -0.486,
+                "picks_net_range_pct": [
+                  -0.677,
+                  -0.274
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5741,
+              "label_rows_in_pattern": 7512
+            }
+          }
+        }
+      },
+      "coverage": {
+        "ANY": {
+          "days_tagged_pool_ge10": 467,
+          "days_tagged_pool_ge5": 618,
+          "days_with_any": 660,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 53.37,
+          "mean_net_all_tagged_pct": -0.436,
+          "resolved_trades": 9044,
+          "share_of_pool_stock_days": 0.2688,
+          "signal_days": 660,
+          "stock_days": 9044
+        },
+        "NONE": {
+          "days_tagged_pool_ge10": 660,
+          "days_tagged_pool_ge5": 660,
+          "days_with_any": 660,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 53.01,
+          "mean_net_all_tagged_pct": -0.491,
+          "resolved_trades": 24601,
+          "share_of_pool_stock_days": 0.7312,
+          "signal_days": 660,
+          "stock_days": 24601
+        },
+        "base": {
+          "days_tagged_pool_ge10": 0,
+          "days_tagged_pool_ge5": 0,
+          "days_with_any": 102,
+          "distinct_stocks": 38,
+          "hit_rate_pct": 55.64,
+          "mean_net_all_tagged_pct": -0.468,
+          "resolved_trades": 133,
+          "share_of_pool_stock_days": 0.004,
+          "signal_days": 660,
+          "stock_days": 133
+        },
+        "breakdown": {
+          "days_tagged_pool_ge10": 5,
+          "days_tagged_pool_ge5": 28,
+          "days_with_any": 265,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 57.99,
+          "mean_net_all_tagged_pct": -0.295,
+          "resolved_trades": 607,
+          "share_of_pool_stock_days": 0.018,
+          "signal_days": 660,
+          "stock_days": 607
+        },
+        "breakout": {
+          "days_tagged_pool_ge10": 4,
+          "days_tagged_pool_ge5": 37,
+          "days_with_any": 407,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 49.94,
+          "mean_net_all_tagged_pct": -0.704,
+          "resolved_trades": 901,
+          "share_of_pool_stock_days": 0.0268,
+          "signal_days": 660,
+          "stock_days": 901
+        },
+        "pullback in up-trend": {
+          "days_tagged_pool_ge10": 390,
+          "days_tagged_pool_ge5": 574,
+          "days_with_any": 656,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 53.43,
+          "mean_net_all_tagged_pct": -0.416,
+          "resolved_trades": 7512,
+          "share_of_pool_stock_days": 0.2233,
+          "signal_days": 660,
+          "stock_days": 7512
+        }
+      },
+      "days": 660,
+      "pattern_effect": {
+        "ANY": {
+          "days": 618,
+          "mean_pct": 0.037,
+          "range_pct": [
+            -0.028,
+            0.095
+          ]
+        },
+        "NONE": {
+          "days": 660,
+          "mean_pct": -0.0,
+          "range_pct": [
+            -0.017,
+            0.019
+          ]
+        },
+        "base": {
+          "days": 0,
+          "mean_pct": null,
+          "range_pct": null
+        },
+        "breakdown": {
+          "days": 28,
+          "mean_pct": 0.215,
+          "range_pct": [
+            -0.161,
+            0.813
+          ]
+        },
+        "breakout": {
+          "days": 37,
+          "mean_pct": 0.107,
+          "range_pct": [
+            -0.026,
+            0.512
+          ]
+        },
+        "pullback in up-trend": {
+          "days": 574,
+          "mean_pct": 0.034,
+          "range_pct": [
+            -0.038,
+            0.101
+          ]
+        }
+      },
+      "reproduction_of_219_pooled": {
+        "C2": {
+          "days": 636,
+          "mean_picks_net_pct": -0.489,
+          "mean_trade_edge_pct": -0.005,
+          "picks_net_range_pct": [
+            -0.658,
+            -0.337
+          ],
+          "trade_edge_range_pct": [
+            -0.113,
+            0.09
+          ]
+        },
+        "C3": {
+          "days": 617,
+          "mean_picks_net_pct": -0.568,
+          "mean_trade_edge_pct": -0.117,
+          "picks_net_range_pct": [
+            -0.746,
+            -0.382
+          ],
+          "trade_edge_range_pct": [
+            -0.252,
+            0.015
+          ]
+        }
+      },
+      "runs": 11,
+      "train_rows_per_run": {
+        "0": 15781,
+        "1": 18841,
+        "2": 21901,
+        "3": 24953,
+        "4": 28012,
+        "5": 31072,
+        "6": 34132,
+        "7": 37192,
+        "8": 40250,
+        "9": 43306,
+        "10": 46366
+      }
+    },
+    "W_M2": {
+      "candidates": {
+        "C1": {
+          "all_stocks_reference": null,
+          "groups": {
+            "ANY": {
+              "A_shared_top5_tagged": {
+                "days": 71,
+                "edge_pct": 0.007,
+                "edge_range_pct": [
+                  -0.441,
+                  0.25
+                ],
+                "evaluable": false,
+                "picks": 98,
+                "picks_net_pct": -0.427,
+                "picks_net_range_pct": [
+                  -0.933,
+                  -0.115
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 117,
+                "edge_pct": 0.125,
+                "edge_range_pct": [
+                  -0.154,
+                  0.344
+                ],
+                "evaluable": true,
+                "picks": 396,
+                "picks_net_pct": -0.414,
+                "picks_net_range_pct": [
+                  -0.782,
+                  -0.106
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5289,
+              "label_rows_in_pattern": 2273
+            },
+            "NONE": {
+              "A_shared_top5_tagged": {
+                "days": 155,
+                "edge_pct": -0.01,
+                "edge_range_pct": [
+                  -0.239,
+                  0.203
+                ],
+                "evaluable": false,
+                "picks": 295,
+                "picks_net_pct": -0.525,
+                "picks_net_range_pct": [
+                  -0.86,
+                  -0.176
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 174,
+                "edge_pct": -0.044,
+                "edge_range_pct": [
+                  -0.247,
+                  0.21
+                ],
+                "evaluable": true,
+                "picks": 409,
+                "picks_net_pct": -0.524,
+                "picks_net_range_pct": [
+                  -0.813,
+                  -0.156
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5301,
+              "label_rows_in_pattern": 6903
+            },
+            "base": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 21,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.2919,
+              "label_rows_in_pattern": 37
+            },
+            "breakdown": {
+              "A_shared_top5_tagged": {
+                "days": 5,
+                "edge_pct": -1.334,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 6,
+                "picks_net_pct": -0.738,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 2,
+                "edge_pct": -0.184,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 135,
+                "picks_net_pct": 0.907,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4697,
+              "label_rows_in_pattern": 205
+            },
+            "breakout": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 159,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.6029,
+              "label_rows_in_pattern": 219
+            },
+            "pullback in up-trend": {
+              "A_shared_top5_tagged": {
+                "days": 56,
+                "edge_pct": 0.003,
+                "edge_range_pct": [
+                  -0.552,
+                  0.27
+                ],
+                "evaluable": false,
+                "picks": 78,
+                "picks_net_pct": -0.407,
+                "picks_net_range_pct": [
+                  -1.121,
+                  0.017
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 97,
+                "edge_pct": 0.197,
+                "edge_range_pct": [
+                  -0.096,
+                  0.411
+                ],
+                "evaluable": false,
+                "picks": 323,
+                "picks_net_pct": -0.336,
+                "picks_net_range_pct": [
+                  -0.719,
+                  -0.02
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5353,
+              "label_rows_in_pattern": 1836
+            }
+          }
+        },
+        "C2": {
+          "all_stocks_reference": null,
+          "groups": {
+            "ANY": {
+              "A_shared_top5_tagged": {
+                "days": 86,
+                "edge_pct": -0.176,
+                "edge_range_pct": [
+                  -0.49,
+                  0.26
+                ],
+                "evaluable": false,
+                "picks": 123,
+                "picks_net_pct": -0.692,
+                "picks_net_range_pct": [
+                  -0.997,
+                  -0.21
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 117,
+                "edge_pct": 0.067,
+                "edge_range_pct": [
+                  -0.184,
+                  0.293
+                ],
+                "evaluable": true,
+                "picks": 413,
+                "picks_net_pct": -0.476,
+                "picks_net_range_pct": [
+                  -0.802,
+                  -0.146
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5079,
+              "label_rows_in_pattern": 2273
+            },
+            "NONE": {
+              "A_shared_top5_tagged": {
+                "days": 149,
+                "edge_pct": -0.085,
+                "edge_range_pct": [
+                  -0.337,
+                  0.178
+                ],
+                "evaluable": true,
+                "picks": 304,
+                "picks_net_pct": -0.553,
+                "picks_net_range_pct": [
+                  -0.866,
+                  -0.175
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 173,
+                "edge_pct": 0.0,
+                "edge_range_pct": [
+                  -0.201,
+                  0.195
+                ],
+                "evaluable": true,
+                "picks": 438,
+                "picks_net_pct": -0.501,
+                "picks_net_range_pct": [
+                  -0.8,
+                  -0.172
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5724,
+              "label_rows_in_pattern": 6903
+            },
+            "base": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 21,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4783,
+              "label_rows_in_pattern": 37
+            },
+            "breakdown": {
+              "A_shared_top5_tagged": {
+                "days": 8,
+                "edge_pct": 0.876,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 12,
+                "picks_net_pct": 1.284,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 2,
+                "edge_pct": -0.184,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 137,
+                "picks_net_pct": 0.907,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5817,
+              "label_rows_in_pattern": 205
+            },
+            "breakout": {
+              "A_shared_top5_tagged": {
+                "days": 1,
+                "edge_pct": -0.0,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 1,
+                "picks_net_pct": -4.326,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 158,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.6306,
+              "label_rows_in_pattern": 219
+            },
+            "pullback in up-trend": {
+              "A_shared_top5_tagged": {
+                "days": 66,
+                "edge_pct": -0.338,
+                "edge_range_pct": [
+                  -0.724,
+                  0.183
+                ],
+                "evaluable": false,
+                "picks": 94,
+                "picks_net_pct": -0.791,
+                "picks_net_range_pct": [
+                  -1.17,
+                  -0.167
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 93,
+                "edge_pct": -0.053,
+                "edge_range_pct": [
+                  -0.317,
+                  0.157
+                ],
+                "evaluable": false,
+                "picks": 335,
+                "picks_net_pct": -0.565,
+                "picks_net_range_pct": [
+                  -0.897,
+                  -0.271
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4844,
+              "label_rows_in_pattern": 1836
+            }
+          }
+        },
+        "C3": {
+          "all_stocks_reference": null,
+          "groups": {
+            "ANY": {
+              "A_shared_top5_tagged": {
+                "days": 72,
+                "edge_pct": 0.011,
+                "edge_range_pct": [
+                  -0.444,
+                  0.478
+                ],
+                "evaluable": false,
+                "picks": 99,
+                "picks_net_pct": -0.517,
+                "picks_net_range_pct": [
+                  -1.012,
+                  0.013
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 114,
+                "edge_pct": -0.055,
+                "edge_range_pct": [
+                  -0.257,
+                  0.203
+                ],
+                "evaluable": true,
+                "picks": 406,
+                "picks_net_pct": -0.591,
+                "picks_net_range_pct": [
+                  -0.904,
+                  -0.202
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5435,
+              "label_rows_in_pattern": 2273
+            },
+            "NONE": {
+              "A_shared_top5_tagged": {
+                "days": 144,
+                "edge_pct": -0.198,
+                "edge_range_pct": [
+                  -0.541,
+                  0.132
+                ],
+                "evaluable": false,
+                "picks": 248,
+                "picks_net_pct": -0.708,
+                "picks_net_range_pct": [
+                  -1.124,
+                  -0.267
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 165,
+                "edge_pct": 0.101,
+                "edge_range_pct": [
+                  -0.198,
+                  0.384
+                ],
+                "evaluable": true,
+                "picks": 377,
+                "picks_net_pct": -0.384,
+                "picks_net_range_pct": [
+                  -0.742,
+                  -0.016
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5213,
+              "label_rows_in_pattern": 6903
+            },
+            "base": {
+              "A_shared_top5_tagged": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 0,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 21,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5652,
+              "label_rows_in_pattern": 37
+            },
+            "breakdown": {
+              "A_shared_top5_tagged": {
+                "days": 8,
+                "edge_pct": 0.147,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 12,
+                "picks_net_pct": 0.16,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 2,
+                "edge_pct": -0.434,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 136,
+                "picks_net_pct": 0.658,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4824,
+              "label_rows_in_pattern": 205
+            },
+            "breakout": {
+              "A_shared_top5_tagged": {
+                "days": 2,
+                "edge_pct": 1.15,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 3,
+                "picks_net_pct": 0.704,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 0,
+                "edge_pct": null,
+                "edge_range_pct": null,
+                "evaluable": false,
+                "picks": 158,
+                "picks_net_pct": null,
+                "picks_net_range_pct": null,
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.4657,
+              "label_rows_in_pattern": 219
+            },
+            "pullback in up-trend": {
+              "A_shared_top5_tagged": {
+                "days": 49,
+                "edge_pct": 0.155,
+                "edge_range_pct": [
+                  -0.328,
+                  0.591
+                ],
+                "evaluable": false,
+                "picks": 60,
+                "picks_net_pct": -0.358,
+                "picks_net_range_pct": [
+                  -0.844,
+                  0.167
+                ],
+                "unresolved_picks": 0
+              },
+              "B_filter_top5_within_pattern": {
+                "days": 93,
+                "edge_pct": -0.055,
+                "edge_range_pct": [
+                  -0.322,
+                  0.207
+                ],
+                "evaluable": false,
+                "picks": 318,
+                "picks_net_pct": -0.547,
+                "picks_net_range_pct": [
+                  -0.899,
+                  -0.192
+                ],
+                "unresolved_picks": 0
+              },
+              "label_auc_in_pattern": 0.5538,
+              "label_rows_in_pattern": 1836
+            }
+          }
+        }
+      },
+      "coverage": {
+        "ANY": {
+          "days_tagged_pool_ge10": 122,
+          "days_tagged_pool_ge5": 163,
+          "days_with_any": 180,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 51.87,
+          "mean_net_all_tagged_pct": -0.505,
+          "resolved_trades": 2273,
+          "share_of_pool_stock_days": 0.2477,
+          "signal_days": 180,
+          "stock_days": 2273
+        },
+        "NONE": {
+          "days_tagged_pool_ge10": 180,
+          "days_tagged_pool_ge5": 180,
+          "days_with_any": 180,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 52.89,
+          "mean_net_all_tagged_pct": -0.49,
+          "resolved_trades": 6903,
+          "share_of_pool_stock_days": 0.7523,
+          "signal_days": 180,
+          "stock_days": 6903
+        },
+        "base": {
+          "days_tagged_pool_ge10": 0,
+          "days_tagged_pool_ge5": 0,
+          "days_with_any": 31,
+          "distinct_stocks": 18,
+          "hit_rate_pct": 75.68,
+          "mean_net_all_tagged_pct": 0.42,
+          "resolved_trades": 37,
+          "share_of_pool_stock_days": 0.004,
+          "signal_days": 180,
+          "stock_days": 37
+        },
+        "breakdown": {
+          "days_tagged_pool_ge10": 2,
+          "days_tagged_pool_ge5": 13,
+          "days_with_any": 81,
+          "distinct_stocks": 49,
+          "hit_rate_pct": 55.12,
+          "mean_net_all_tagged_pct": -0.501,
+          "resolved_trades": 205,
+          "share_of_pool_stock_days": 0.0223,
+          "signal_days": 180,
+          "stock_days": 205
+        },
+        "breakout": {
+          "days_tagged_pool_ge10": 0,
+          "days_tagged_pool_ge5": 5,
+          "days_with_any": 107,
+          "distinct_stocks": 49,
+          "hit_rate_pct": 46.58,
+          "mean_net_all_tagged_pct": -0.889,
+          "resolved_trades": 219,
+          "share_of_pool_stock_days": 0.0239,
+          "signal_days": 180,
+          "stock_days": 219
+        },
+        "pullback in up-trend": {
+          "days_tagged_pool_ge10": 100,
+          "days_tagged_pool_ge5": 150,
+          "days_with_any": 177,
+          "distinct_stocks": 51,
+          "hit_rate_pct": 51.85,
+          "mean_net_all_tagged_pct": -0.476,
+          "resolved_trades": 1836,
+          "share_of_pool_stock_days": 0.2001,
+          "signal_days": 180,
+          "stock_days": 1836
+        }
+      },
+      "days": 180,
+      "pattern_effect": {
+        "ANY": {
+          "days": 163,
+          "mean_pct": 0.058,
+          "range_pct": [
+            -0.035,
+            0.171
+          ]
+        },
+        "NONE": {
+          "days": 180,
+          "mean_pct": -0.006,
+          "range_pct": [
+            -0.036,
+            0.023
+          ]
+        },
+        "base": {
+          "days": 0,
+          "mean_pct": null,
+          "range_pct": null
+        },
+        "breakdown": {
+          "days": 13,
+          "mean_pct": 0.909,
+          "range_pct": [
+            0.644,
+            1.276
+          ]
+        },
+        "breakout": {
+          "days": 5,
+          "mean_pct": -0.918,
+          "range_pct": null
+        },
+        "pullback in up-trend": {
+          "days": 150,
+          "mean_pct": 0.076,
+          "range_pct": [
+            -0.034,
+            0.203
+          ]
+        }
+      },
+      "reproduction_of_219_pooled": {
+        "C1": {
+          "days": 171,
+          "mean_picks_net_pct": -0.475,
+          "mean_trade_edge_pct": 0.0,
+          "picks_net_range_pct": [
+            -0.805,
+            -0.134
+          ],
+          "trade_edge_range_pct": [
+            -0.225,
+            0.201
+          ]
+        },
+        "C2": {
+          "days": 171,
+          "mean_picks_net_pct": -0.619,
+          "mean_trade_edge_pct": -0.144,
+          "picks_net_range_pct": [
+            -0.909,
+            -0.273
+          ],
+          "trade_edge_range_pct": [
+            -0.384,
+            0.119
+          ]
+        },
+        "C3": {
+          "days": 168,
+          "mean_picks_net_pct": -0.7,
+          "mean_trade_edge_pct": -0.216,
+          "picks_net_range_pct": [
+            -1.001,
+            -0.355
+          ],
+          "trade_edge_range_pct": [
+            -0.496,
+            0.052
+          ]
+        }
+      },
+      "runs": 3,
+      "train_rows_per_run": {
+        "0": 38873,
+        "1": 41929,
+        "2": 44989
+      }
+    }
+  }
+}

@@ -33,7 +33,9 @@ def _make_model(db_session, *, name: str, version: str, activated_at) -> MLModel
 
 
 def test_predict_endpoint_uses_large_cap_model_even_when_a_smaller_tier_was_promoted_more_recently(
-    client, db_session, monkeypatch,
+    client,
+    db_session,
+    monkeypatch,
 ):
     now = datetime.now(UTC)
     _make_model(db_session, name="swing_classifier", version="v2", activated_at=now - timedelta(days=10))
@@ -49,16 +51,16 @@ def test_predict_endpoint_uses_large_cap_model_even_when_a_smaller_tier_was_prom
 
     # api/v1/endpoints/ml.py calls `predict_service.predict_watchlist(...)` —
     # patching the attribute on the same module object it holds a reference to.
-    import swing_trade_ml.ml.predict as predict_service
+    from swing_trade_ml.services import watchlist_prediction as predict_service
 
-    monkeypatch.setattr(predict_service, "predict_watchlist", fake_predict_watchlist)
+    monkeypatch.setattr(predict_service, "predict_watchlist_fresh", fake_predict_watchlist)
 
     client.post("/api/v1/ml/predict", headers={"X-API-Key": "test-api-key"})
 
     assert captured["model_name"] == "swing_classifier", (
         "the endpoint passed model_name through as None (or omitted it becoming None), "
-        "which resolves to \"whichever model was activated most recently, across every "
-        "tier\" — exactly the incident this test pins down"
+        'which resolves to "whichever model was activated most recently, across every '
+        'tier" — exactly the incident this test pins down'
     )
 
 
@@ -71,9 +73,9 @@ def test_predict_endpoint_honors_an_explicit_model_name(client, db_session, monk
         captured["model_name"] = model_name
         return []
 
-    import swing_trade_ml.ml.predict as predict_service
+    from swing_trade_ml.services import watchlist_prediction as predict_service
 
-    monkeypatch.setattr(predict_service, "predict_watchlist", fake_predict_watchlist)
+    monkeypatch.setattr(predict_service, "predict_watchlist_fresh", fake_predict_watchlist)
 
     client.post(
         "/api/v1/ml/predict",

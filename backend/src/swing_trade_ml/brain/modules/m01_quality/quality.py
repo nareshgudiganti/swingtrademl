@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from swing_trade_ml.brain.contracts import DataQuality
+from swing_trade_ml.core.bar_freshness import due_session
 from swing_trade_ml.core.market_session import is_trading_day, trading_days_between
 from swing_trade_ml.core.market_session import previous_trading_day as _previous_trading_day
 
@@ -58,8 +59,13 @@ def assess_bars(
     expected_day: date,
     action_days: set[date],
     min_bars: int = MIN_BARS,
+    as_of: datetime | None = None,
 ) -> DataQuality:
-    """`bars`: ascending, columns day (date), open, high, low, close, volume."""
+    """`bars`: ascending, columns day (date), open, high, low, close, volume.
+
+    `as_of` (the run's time, never the wall clock) makes the issue text follow the app's freshness
+    contract (`core/bar_freshness`): an awaiting bar says "waiting", an overdue one says "old". Wording
+    only: the score and `fresh` are identical either way (decisions stay strict)."""
     if bars.empty:
         return DataQuality(symbol=symbol, score=0.0, fresh=False, issues=("No price data for this stock.",))
 
@@ -71,7 +77,11 @@ def assess_bars(
     behind = trading_days_between(last_day, expected_day)
     if behind:
         penalty += PENALTY["behind_1"] if behind == 1 else PENALTY["behind_2plus"]
-        issues.append(f"Last price is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")
+        if as_of is not None and last_day >= due_session(as_of):
+            # Wording only: the contract calls this "awaiting" (not yet due). The penalty is the same.
+            issues.append(f"Waiting for today's price; the last one is from {last_day:%d %b %Y}.")
+        else:
+            issues.append(f"Last price is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")
 
     if len(bars) < min_bars:
         penalty += PENALTY["short_history"]
@@ -106,11 +116,19 @@ def assess_bars(
         bad_day = tail.loc[impossible, "day"].iloc[-1]
         issues.append(f"An impossible price bar on {bad_day:%d %b} (high, low and close do not fit).")
 
+    # A missing or non-positive newest close is never usable (NaN comparisons are all False, so the checks
+    # above cannot see it): not fresh, with a score below the floor.
+    last_close = bars["close"].iloc[-1]
+    bad_close = bool(pd.isna(last_close) or last_close <= 0)
+    if bad_close:
+        penalty = max(penalty, 1.0)
+        issues.append(f"The latest close ({last_day:%d %b %Y}) is missing or not a valid price.")
+
     score = round(max(0.0, 1.0 - penalty), 4)
     return DataQuality(
         symbol=symbol,
         score=score,
-        fresh=behind == 0 and score >= QUALITY_FLOOR,
+        fresh=behind == 0 and score >= QUALITY_FLOOR and not bad_close,
         last_bar_date=last_day.isoformat(),
         issues=tuple(issues),
     )
@@ -120,6 +138,7 @@ def summarise(
     stocks: list[DataQuality],
     benchmark: DataQuality | None,
     feeds_behind: dict[str, int | None],
+    vix: DataQuality | None = None,
 ) -> DataQuality:
     """The market-wide record ("*"): trustworthy only when the benchmark is
     fresh and no more than a fifth of the stocks are stale. Late side feeds
@@ -134,6 +153,13 @@ def summarise(
         fresh = False
         detail = benchmark.issues[0] if benchmark.issues else f"score {benchmark.score:.2f}"
         issues.append(f"NIFTY data is not fresh ({detail})")
+
+    # India VIX has a vote in the market mode, so an old or broken VIX stops new trades like an old NIFTY.
+    # No VIX data at all is not handled here: the market judge already treats that as missing (DEFENSIVE).
+    if vix is not None and not vix.fresh:
+        fresh = False
+        detail = vix.issues[0] if vix.issues else f"score {vix.score:.2f}"
+        issues.append(f"India VIX data is not fresh ({detail})")
 
     score = round(sum(q.score for q in stocks) / len(stocks), 4) if stocks else 0.0
     stale = [q for q in stocks if not q.fresh]

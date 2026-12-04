@@ -1,5 +1,6 @@
-"""Which files decide what the bot and the brain pick, size and exit. Shared by the freeze test and the
-script that records an approved change (scripts/approve_trial_change.py)."""
+"""Which files decide what the bot and the brain pick, size and exit. Read by tests/test_trial_freeze.py,
+the model-activation guard and the inventory interface test. The fingerprint check that blocked changes
+during the forward trial was retired on 2026-12-04 (#627); `fingerprint` is kept for the approval history."""
 
 from __future__ import annotations
 

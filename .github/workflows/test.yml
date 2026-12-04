@@ -22,13 +22,92 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
+  # The backend runs as three parts so a PR waits ~10 minutes, not ~30 (#639):
+  #   backend-checks  install, migrations from an empty database, migration drift, lint
+  #   backend-tests   the pytest suite split into 6 shards that run at the same time
+  #   backend         the required status check: passes only when both parts passed, then combines the
+  #                   shards' coverage and applies the money-code coverage floor (as before the split).
+  # Keep the job id `backend`: branch protection requires a check with that name.
+  backend-checks:
     runs-on: ubuntu-latest
 
     services:
       postgres:
         # Must match docker-compose.yml — the schema depends on TimescaleDB and
         # pg_trgm, which the stock postgres image does not carry.
+        image: timescale/timescaledb:latest-pg17
+        env:
+          POSTGRES_USER: swingtrade
+          POSTGRES_PASSWORD: swingtrade_local_pw
+          POSTGRES_DB: swing_trade_ml_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U swingtrade"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        # --constraint constraints.txt: the same pinned versions the production Docker image installs.
+        # Without it, a Dependabot bump to constraints.txt was never installed here, so a pin that no
+        # other library allows (autobahn 26 vs kiteconnect, dateutil 4 vs casparser, #575/#576) passed
+        # CI and would only have failed the deploy's image build. Now it fails this step.
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install --constraint constraints.txt -e ".[dev]"
+
+      - name: Migrations build the schema from an empty database
+        # The tests build their schema with create_all(), so a broken or missing Alembic
+        # migration never fails them — it fails the deploy. This builds a second, empty database
+        # with `alembic upgrade head` and checks one head and that every table and column NAME
+        # matches the models (a model column with no migration fails here).
+        working-directory: backend
+        env:
+          PGPASSWORD: swingtrade_local_pw
+          DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_migrate_test
+        run: |
+          psql -h localhost -p 5433 -U swingtrade -d swing_trade_ml_test \
+            -c "CREATE DATABASE swing_trade_ml_migrate_test;"
+          psql -h localhost -p 5433 -U swingtrade -d swing_trade_ml_migrate_test \
+            -c "CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;" \
+            -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+          python -m alembic upgrade head
+          python scripts/check_migrations.py
+
+      - name: Migration drift (no new differences)
+        # `alembic check` differences (types, server defaults, nullability, constraint/index names)
+        # compared with the known backlog in tests/alembic_baseline.json (#422-#425). A difference
+        # not in the baseline fails the build; fix it, never add it to the baseline (#419).
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_migrate_test
+        run: python scripts/check_alembic_drift.py
+
+      - name: Lint
+        working-directory: backend
+        continue-on-error: true   # see header — advisory until the backlog is cleared
+        run: ruff check src tests
+
+  backend-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      # Every shard finishes, so one run reports every failing test, not just the first shard's.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+
+    services:
+      postgres:
         image: timescale/timescaledb:latest-pg17
         env:
           POSTGRES_USER: swingtrade
@@ -55,10 +134,7 @@ jobs:
           cache: pip
 
       - name: Install
-        # --constraint constraints.txt: the same pinned versions the production Docker image installs.
-        # Without it, a Dependabot bump to constraints.txt was never installed here, so a pin that no
-        # other library allows (autobahn 26 vs kiteconnect, dateutil 4 vs casparser, #575/#576) passed
-        # CI and would only have failed the deploy's image build. Now it fails this step.
+        # Same pinned install as backend-checks (see the comment there).
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
@@ -74,51 +150,64 @@ jobs:
             -c "CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;" \
             -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
 
-      - name: Migrations build the schema from an empty database
-        # The tests below build their schema with create_all(), so a broken or missing Alembic
-        # migration never fails them — it fails the deploy. This builds a second, empty database
-        # with `alembic upgrade head` and checks one head and that every table and column NAME
-        # matches the models (a model column with no migration fails here).
-        working-directory: backend
-        env:
-          PGPASSWORD: swingtrade_local_pw
-          DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_migrate_test
-        run: |
-          psql -h localhost -p 5433 -U swingtrade -d swing_trade_ml_test \
-            -c "CREATE DATABASE swing_trade_ml_migrate_test;"
-          psql -h localhost -p 5433 -U swingtrade -d swing_trade_ml_migrate_test \
-            -c "CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;" \
-            -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
-          python -m alembic upgrade head
-          python scripts/check_migrations.py
-
-      - name: Migration column drift (advisory)
-        # Column TYPES and server defaults only (names are checked above and block the build).
-        # `alembic check` reports pre-existing differences there. Advisory until that backlog is
-        # cleared and baselined, so that new type/default drift can fail the build too.
-        working-directory: backend
-        continue-on-error: true
-        env:
-          DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_migrate_test
-        run: python -m alembic check 2>&1 | grep -v "^INFO" | cut -c1-300
-
-      - name: Lint
-        working-directory: backend
-        continue-on-error: true   # see header — advisory until the backlog is cleared
-        run: ruff check src tests
-
-      - name: Test
+      - name: Test (shard ${{ matrix.shard }} of 6)
+        # tests/_sharding.py keeps whole files together and balances them by tests/test_durations.json.
         working-directory: backend
         env:
           # conftest.py pins the rest; this must point at the service above.
           DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_test
-        run: pytest -q --cov=swing_trade_ml --cov-report=json
+          TEST_SHARD_TOTAL: "6"
+          TEST_SHARD_INDEX: ${{ matrix.shard }}
+          COVERAGE_FILE: coverage-shard-${{ matrix.shard }}.dat
+        run: pytest -q --cov=swing_trade_ml --cov-report=
+
+      - name: Keep this shard's coverage for the combined floor check
+        # Line-hit counts for our own source files only, kept for one day.
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: backend/coverage-shard-${{ matrix.shard }}.dat
+          if-no-files-found: error
+          retention-days: 1
+
+  backend:
+    needs: [backend-checks, backend-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every backend part passed
+        run: |
+          echo "checks=${{ needs.backend-checks.result }} tests=${{ needs.backend-tests.result }}"
+          test "${{ needs.backend-checks.result }}" = success
+          test "${{ needs.backend-tests.result }}" = success
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install coverage
+        working-directory: backend
+        run: pip install --constraint constraints.txt coverage
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-shard-*
+          merge-multiple: true
+          path: backend
 
       - name: Money-code coverage floor
         # qa8: fails the build if line coverage of risk, limits, exit policy, execution or the
         # brokers drops below its floor. Floors live in the script; see docs/QUALITY-CHECKS.md.
         working-directory: backend
-        run: python scripts/check_money_coverage.py coverage.json
+        run: |
+          ls coverage-shard-*.dat
+          test "$(ls coverage-shard-*.dat | wc -l)" = 6
+          coverage combine coverage-shard-*.dat
+          coverage json -o coverage.json
+          python scripts/check_money_coverage.py coverage.json
 
   frontend:
     runs-on: ubuntu-latest

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,9 +13,9 @@ from swing_trade_ml.core.enums import SignalType
 from swing_trade_ml.core.strategy_policy import NON_SCAN_STRATEGY_TYPES, STAGED_TYPES, is_advisory, is_staged
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.db.models.trading import Strategy
+from swing_trade_ml.db.models.trading import Position, Strategy
 from swing_trade_ml.ml.dataset import load_candles
-from swing_trade_ml.services import deployable, risk, score_history
+from swing_trade_ml.services import bar_gate, deployable, risk, score_history
 from swing_trade_ml.services.execution import process_decision
 from swing_trade_ml.services.exit_policy import exit_confidence_for
 from swing_trade_ml.services.limits import limits_for
@@ -34,6 +35,23 @@ class ScanResult:
     exits: int = 0
     executed: int = 0
     errors: list[str] = field(default_factory=list)
+    # Stocks held back from NEW scores because their newest daily bar is stale or missing (#353).
+    skipped: list[str] = field(default_factory=list)
+
+
+def _held_instrument_ids(db: Session, strategy: Strategy) -> set[int]:
+    """Instruments this strategy holds an open position in (only asked for when a bar is stale)."""
+    return set(
+        db.execute(
+            select(Position.instrument_id).where(
+                Position.strategy_id == strategy.id,
+                Position.mode == strategy.mode,
+                Position.status == "OPEN",
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 def eligible_instruments(db: Session, strategy: Strategy) -> list[Instrument]:
@@ -112,7 +130,9 @@ def _no_slot_left_reason(position: int, total: int, slots: int) -> str:
     )
 
 
-def run_strategy(db: Session, strategy: Strategy, interval: str = "day") -> ScanResult:
+def run_strategy(
+    db: Session, strategy: Strategy, interval: str = "day", now: datetime | None = None
+) -> ScanResult:
     if not is_advisory(strategy) and strategy.mode != get_broker().mode:
         raise ValueError("Automatic strategy mode does not match the current broker")
     result = ScanResult(strategies_run=1)
@@ -126,6 +146,10 @@ def run_strategy(db: Session, strategy: Strategy, interval: str = "day") -> Scan
         instruments=len(instruments),
     )
 
+    now = now or datetime.now(UTC)
+    # Staged (brain) strategies are judged by Brain M01, not here.
+    check_bars = not is_staged(strategy)
+    held_ids: set[int] | None = None
     pending: list[tuple[Instrument, SignalDecision]] = []
     day_scores: list[tuple[int, float, str | None]] = []
     for instrument in instruments:
@@ -134,17 +158,44 @@ def run_strategy(db: Session, strategy: Strategy, interval: str = "day") -> Scan
             # +50 bars of headroom above the strategy's stated minimum so the
             # longest indicator window is fully warmed, not just barely met.
             df = load_candles(db, instrument.id, interval, limit=impl.min_bars_required() + 50)
-            if df.empty:
+            stale_reason = (
+                bar_gate.skip_reason(bar_gate.newest_bar_day(df), now) if check_bars else None
+            )
+            if df.empty and stale_reason is None:
                 continue
+
+            held_stale = False
+            if stale_reason:
+                # A stale or missing newest bar never opens a new position or earns a new score. A held
+                # stock may still get a model EXIT (toward caution); stop-loss and target run on live
+                # prices in check_exits and never depend on this scan.
+                if held_ids is None:
+                    held_ids = _held_instrument_ids(db, strategy)
+                held_stale = instrument.id in held_ids and not df.empty
+                note = f"{strategy.name}/{instrument.tradingsymbol}: {stale_reason}"
+                if held_stale:
+                    note += " Held: only a model exit is allowed; stop-loss and target still run."
+                result.skipped.append(note)
+                log.warning(
+                    "engine.instrument.stale_bar_skipped",
+                    strategy=strategy.name,
+                    symbol=instrument.tradingsymbol,
+                    held=held_stale,
+                    reason=stale_reason,
+                )
+                if not held_stale:
+                    continue
 
             decision = impl.evaluate(df, instrument, db)
             if decision is None:
+                continue
+            if held_stale and decision.signal not in (SignalType.EXIT, SignalType.SELL):
                 continue
 
             # The model's raw read on the stock (not the EXIT-inverted decision
             # confidence), kept for the stock page's day-by-day trail.
             raw = (decision.features or {}).get("probability")
-            if isinstance(raw, (int, float)) and not is_staged(strategy):
+            if isinstance(raw, (int, float)) and not is_staged(strategy) and not held_stale:
                 day_scores.append((instrument.id, float(raw), (decision.features or {}).get("model")))
 
             result.signals_generated += 1
@@ -278,5 +329,6 @@ def run_all_active(db: Session, interval: str = "day") -> ScanResult:
         combined.exits += r.exits
         combined.executed += r.executed
         combined.errors.extend(r.errors)
+        combined.skipped.extend(r.skipped)
 
     return combined

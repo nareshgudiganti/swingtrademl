@@ -55,7 +55,7 @@ describe('Horizon picks', () => {
 
   it('shows the score as a 0-100 number, never as 0.845 (#325 M6)', () => {
     const out = html([pick({ score: 0.845 })])
-    expect(out).toContain('85 out of 100')
+    expect(out).toContain('84 out of 100')
     expect(out).not.toContain('0.845')
     expect(out).not.toMatch(/%\s*chance/)
     expect(html([pick({ score: null as unknown as number })])).not.toContain('out of 100')

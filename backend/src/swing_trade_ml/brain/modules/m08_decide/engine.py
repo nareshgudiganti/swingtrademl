@@ -19,6 +19,7 @@ from swing_trade_ml.brain.modules.m08_decide.money import cost_pct, cost_qty, ex
 from swing_trade_ml.brain.modules.m08_decide.policy import DecidePolicy
 from swing_trade_ml.brain.modules.m08_decide.rules import HOLDING_RULES, IDEA_RULES, Rule
 from swing_trade_ml.brain.opinions import liked, strength
+from swing_trade_ml.brain.score_wording import below_buy_level, plan_score_note, pts
 from swing_trade_ml.services.limits import format_inr
 
 
@@ -115,8 +116,8 @@ def _evidence(f: IdeaFacts, qty: int, policy: DecidePolicy) -> str:
     if o is not None and o.probability is not None:
         return (
             "No similar-case record yet, so the chance of reaching the target first is not known. "
-            f"The model scores this stock {o.probability:.0%} against a buy level of {o.threshold or 0:.0%}; "
-            "that score ranks stocks, it is not a probability."
+            f"The model scores this stock {pts(o.probability)} out of 100 against a buy level of "
+            f"{pts(o.threshold or 0)}; that score ranks stocks, it is not a probability."
         )
     return "No similar-case record yet."
 
@@ -150,7 +151,7 @@ def _draft_idea(f: IdeaFacts, policy: DecidePolicy) -> c.Decision:
             )
         if o.probability is not None:
             return wait(
-                f"Model score {o.probability:.0%} is below the buy level {o.threshold or 0:.0%}.",
+                below_buy_level(o.probability, o.threshold or 0),
                 o.probability,
                 o.source,
             )
@@ -161,10 +162,16 @@ def _draft_idea(f: IdeaFacts, policy: DecidePolicy) -> c.Decision:
     qty = f.verdict.max_qty if f.verdict is not None and f.verdict.allowed else 0
     target = round(close * (1 + policy.target_pct), 2)
     stop = round(close * (1 - policy.stop_pct), 2)
+    note = plan_score_note(o.horizon_days, policy.horizon_days)
+    days = (
+        f"sold within {policy.horizon_days} trading days at the latest."
+        if note
+        else f"up to {policy.horizon_days} trading days."
+    )
     plan = (
         f"Plan: buy around {format_inr(close - half_zone)} to {format_inr(close + half_zone)}, target "
         f"{format_inr(target)} (+{policy.target_pct:.0%}), stop {format_inr(stop)} (-{policy.stop_pct:.0%}), "
-        f"up to {policy.horizon_days} trading days."
+        f"{days}{note}"
     )
     return c.Decision(
         symbol=f.symbol,

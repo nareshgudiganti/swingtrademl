@@ -59,7 +59,11 @@ class ModelRank:
 
 # --- the rank of a "score below the buy level" idea ---------------------------------
 
-_BELOW_BUY_LEVEL = re.compile(r"^Model score \d+% is below the buy level \d+%\.$")
+# Both wordings: runs stored before #341 say "55% ... 60%."; since #341 "55 ... 60 (a ranking, not a chance)."
+_BELOW_BUY_LEVEL = re.compile(
+    r"^Model score \d+% is below the buy level \d+%\.$"
+    r"|^Model score \d+ is below the buy level \d+ \(a ranking, not a chance\)\.$"
+)
 
 
 def is_below_buy_level(reasons: Iterable[str]) -> bool:

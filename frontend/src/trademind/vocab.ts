@@ -123,6 +123,9 @@ export function traceLine(e: BrainTraceEvent): string {
       return `${name} is switched off`
     case 'rejected':
       return `${name}'s answer was refused: ${e.reason}`
+    case 'finished':
+      // #261 S3 (X5): a failed run keeps the steps that ran before it stopped.
+      return `Step "${e.step}" finished before the run failed (${e.reason})`
     default:
       return `${name} did not answer (${e.reason}); the simple built-in rule answered instead`
   }

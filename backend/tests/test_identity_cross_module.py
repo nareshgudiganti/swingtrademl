@@ -33,6 +33,7 @@ IDENTITY_PACKAGE = "services/identity/"
 
 # Modules that key by stock today. A new one must be added HERE, with a behavioural check below: that is the review hook.
 KEYED_MODULES = {
+    "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "services/horizon_nightly.py",
     "services/horizon_records.py",
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py

@@ -573,9 +573,36 @@ describe('Groww Tracker page', () => {
       for (const last_price of [null, 0]) {
         const k = item('NOPRICE', 'ok', { source: 'groww', held_state: 'held', last_price, return_pct: null, today_pct: null })
         const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [k])).replace(/<!-- -->/g, '')
-        expect(html).toContain('→ no price yet')
-        expect(html).not.toContain('→ ₹0')
+        // #685: the profit cell shows a dash and the reason, never ₹0 or a made-up value
+        expect(html).toMatch(/data-testid="profit-NOPRICE"><span class="dim">—<\/span><div class="gt-sub">No price yet/)
+        expect(html).not.toContain('Worth ₹0')
       }
+    })
+
+    it('#685: the row shows open P&L, value at the same close and which close; the strip says what came in', () => {
+      const k = item('VALQ', 'ok', {
+        source: 'groww', held_state: 'held', last_price: 4512, price_date: '2026-11-07', current_value: 45120,
+        invested: 42100, profit_amount: 3020, return_pct: 7.2,
+      })
+      const groww = { ...GROWW_FAILED, last_status: 'complete' as const, holdings_count: 6, fills_status: 'ok' as const, fills_count: 6 }
+      const totals = { price_date: '2026-11-07', invested: 42100, value: 45120, pnl: 3020, pnl_pct: 7.17, priced: 1, older_price: 0, no_price: 1 }
+      const html = render('/trademind/groww-tracker', { ...withGroww(groww, [k]), totals }).replace(/<!-- -->/g, '')
+      expect(html).toContain('data-testid="profit-VALQ"')
+      expect(html).toContain('Worth ₹45,120 · paid ₹42,100')
+      expect(html).toContain('Now ₹4,512 · 7 Nov close')
+      expect(html).toContain('>Profit / loss<')
+      expect(html).toContain('6 holdings · today&#x27;s trades read (6 fills)') // React escapes the apostrophe
+      expect(html).toContain('data-testid="tracker-value"')
+      expect(html).toContain('Valued at the 7 Nov close. 1 stock has no price, so it is not added.')
+      // the check against Groww is offered, closed until opened (no read before the owner asks)
+      expect(html).toContain('data-testid="reconcile-toggle"')
+      expect(html).not.toContain('Groww shares')
+    })
+
+    it('#685: a stock with no match says why it has no price', () => {
+      const k = item('UNMAT', 'ok', { last_price: null, return_pct: null, current_value: null, price_missing: 'Not matched to an NSE stock yet' })
+      const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [k])).replace(/<!-- -->/g, '')
+      expect(html).toContain('Not matched to an NSE stock yet')
     })
 
     it('a partial refresh keeps the last good holdings in view, with their time', () => {

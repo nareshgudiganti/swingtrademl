@@ -177,6 +177,8 @@
 .gt-gsync-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--gs); color: var(--gs-ink); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .gt-gsync-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .gt-gsync-text { font-weight: 500; color: var(--tm-text); }
+.gt-gsync-facts { color: var(--tm-dim); font-size: 0.82rem; }
+.gt-gsync-facts.warn { color: var(--tm-amber); font-weight: 600; }
 .gt-gsync-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 1rem; border: 0; border-radius: 9px; background: var(--tm-blue); color: #ffffff; font: inherit; font-weight: 600; cursor: pointer; }
 .gt-gsync-failed .gt-gsync-btn { background: var(--tm-red); }
 .gt-gsync-btn:hover:not(:disabled) { filter: brightness(1.08); }
@@ -193,3 +195,17 @@
 .tm-new .gt-badge { display: inline-block; margin: 2px 4px 0 0; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--tm-line-strong); font-size: 0.72rem; color: var(--tm-dim); }
 .tm-new .gt-badge-warn { border-color: var(--gt-bad); color: var(--gt-bad); }
 .tm-new .gt-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* #685 Check against Groww: closed until opened; the result chip reuses the strip's state colours. */
+.gt-rcp { display: grid; gap: 8px; justify-items: start; }
+.gt-rcp > .gt-tbl { width: 100%; }
+.gt-rct { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.gt-rct th, .gt-rct td { padding: 7px 9px; border-bottom: 1px solid var(--tm-line); text-align: left; vertical-align: top; }
+.gt-rct thead th { color: var(--tm-dim); font-weight: 600; font-size: 0.78rem; }
+.gt-rct td.num { text-align: right; }
+.gt-rc { --rc: var(--tm-dim); display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
+  color: var(--rc); background: color-mix(in srgb, var(--rc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--rc) 40%, transparent); }
+.gt-rc-match { --rc: var(--tm-green-2); }
+.gt-rc-fills { --rc: var(--tm-blue); }
+.gt-rc-check { --rc: var(--tm-red); }
+.gt-rc-unmatched { --rc: var(--tm-amber); }

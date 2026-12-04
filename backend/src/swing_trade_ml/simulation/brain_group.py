@@ -34,7 +34,6 @@ database code (`test_simulation_identity`).
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -199,7 +198,9 @@ class LedgerAccount:
                 allowed=False, rule="NO_IDENTITY", reason="No permanent stock id for this symbol in the run."
             )
         lc = Candidate(security_id=sid, symbol=cand.symbol, score=float(cand.strength), sector=cand.bucket)
-        why, qty = _refusal(self.stepper, lc, cash_left, MODE_NORMAL, tuple(self._approved))
+        # The batch M07 approved so far, in its approval order (the order the ledger buys in), so the
+        # check sees the slots, sector room and holdings those buys would take.
+        why, qty = self.stepper.refusal(lc, cash_left, MODE_NORMAL, approved=tuple(self._approved))
         if why is not None:
             rule, reason = _RULES.get(why, ("REFUSED", why))
             return CheckResult(allowed=False, rule=rule, reason=reason)
@@ -210,17 +211,6 @@ class LedgerAccount:
             reason="Sized by the simulated portfolio's rules",
             amount_inr=qty * cand.price,
         )
-
-
-def _refusal(
-    stepper: PortfolioStepper, cand: Candidate, cash_left: float, mode: str, approved: Sequence[Candidate]
-) -> tuple[str | None, int]:
-    """COMPATIBILITY SHIM (remove at merge): `PortfolioStepper.refusal` gains `approved=` in a pending ledger fix.
-    Until then the approved batch is not passed; M07's allocator still applies the batch's slots, one-per-sector,
-    sector room and cash itself."""
-    if "approved" in inspect.signature(stepper.refusal).parameters:
-        return stepper.refusal(cand, cash_left, mode, approved=approved)
-    return stepper.refusal(cand, cash_left, mode)
 
 
 # --- the reader: point in time, with the run's stored scores -----------------------------------------

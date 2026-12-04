@@ -237,11 +237,7 @@ def test_a_failed_run_keeps_no_stage_trace_for_the_steps_that_did_run(db_session
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#278/#261: a failed run records no stage trace, so a retry cannot show which stages ran",
-)
-def test_a_failed_run_should_keep_the_stage_trace(db_session, one_stock, monkeypatch):
+def test_a_failed_run_should_keep_the_stage_trace(db_session, one_stock, monkeypatch):  # X5, fixed by #261 S3
     monkeypatch.setattr(service, "_store", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     with pytest.raises(RuntimeError):
         service.run_brain(db_session, kind="nightly", as_of=AS_OF, symbols=["V278ABC"], run_id="v278-failed2")
@@ -258,8 +254,7 @@ def test_nothing_stops_two_decisions_for_one_stock_in_one_run():
     assert ("run_id", "symbol", "kind") not in uniques
 
 
-@pytest.mark.xfail(strict=True, reason="#261: a stored decision has no prediction id and no model version")
-def test_a_stored_decision_should_carry_a_prediction_id_and_model_version():
+def test_a_stored_decision_should_carry_a_prediction_id_and_model_version():  # #261 S2
     cols = {c.name for c in BrainDecision.__table__.columns}
     assert {"prediction_id", "model_version"} <= cols
 

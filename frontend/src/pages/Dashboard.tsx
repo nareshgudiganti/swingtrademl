@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
 import { usePlan } from '../lib/plan'
-import type { BuyListRow, StrategySignal } from '../api/types'
+import type { BuyListRow, MlThresholds, StrategySignal } from '../api/types'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import Modal from '../components/Modal'
 import StockDetailModal, { type StockDetail } from '../components/StockDetailModal'
@@ -26,29 +26,48 @@ const EXIT_KIND: Record<string, { Icon: typeof CheckCircleIcon; tone: 'pos' | 'n
   TARGET_HIT: { Icon: CheckCircleIcon, tone: 'pos', label: 'hit its profit target' },
 }
 
-// Mirrors the strategy's own thresholds (ml_swing.py default_params) — base
-// ML_MIN_CONFIDENCE 0.60, +0.10 whenever NIFTY is in a downtrend. Only used
-// by the "advanced" full-model-ranking section below and by the buy-card
-// strength tiering; the plain BUY/SELL calls for real money (buy list, held
-// positions) come from the actual strategy/portfolio engines, not this page
-// re-deriving them.
-const EXIT = 0.35
-const WATCH_GAP = 0.1
-const STRONG_GAP = 0.1
+// The buy and exit levels come from the server (GET /ml/thresholds), which reads the same
+// numbers the v1 bot trades on (#616 row 3). If that call is loading or has failed there are no
+// levels here: the page shows the score and no action word, never a stale copy of the numbers.
+// The plain BUY/SELL calls for real money (buy list, held positions) come from the actual
+// strategy/portfolio engines, not this page.
+export interface Levels {
+  buyBar: number
+  exit: number
+  watchGap: number
+  strongGap: number
+}
 
-function actionFor(probability: number, held: boolean, buyBar: number) {
-  const watch = buyBar - WATCH_GAP
-  const strong = buyBar + STRONG_GAP
-  if (held && probability <= EXIT) return { label: 'SELL / EXIT', tone: 'sell' as const }
-  if (probability >= strong) return { label: 'STRONG BUY', tone: 'buy' as const }
+export function levelsFrom(t: MlThresholds | undefined, bearMarket: boolean): Levels | null {
+  if (!t) return null
+  return {
+    buyBar: t.buy_bar + (bearMarket ? t.downtrend_boost : 0),
+    exit: t.exit_confidence,
+    watchGap: t.watch_gap,
+    strongGap: t.strong_gap,
+  }
+}
+
+export function actionFor(probability: number, held: boolean, levels: Levels | null) {
+  if (!levels) return null
+  const { buyBar, exit, watchGap, strongGap } = levels
+  if (held && probability <= exit) return { label: 'SELL / EXIT', tone: 'sell' as const }
+  if (probability >= buyBar + strongGap) return { label: 'STRONG BUY', tone: 'buy' as const }
   if (probability >= buyBar) return { label: 'BUY', tone: 'buy' as const }
-  if (probability >= watch) return { label: 'WATCH', tone: 'hold' as const }
+  if (probability >= buyBar - watchGap) return { label: 'WATCH', tone: 'hold' as const }
   return { label: held ? 'HOLD' : 'AVOID', tone: 'hold' as const }
 }
 
-function ConfidenceBar({ probability, buyBar }: { probability: number; buyBar: number }) {
-  const tier = probability >= buyBar ? 'at' : probability >= buyBar - WATCH_GAP ? 'near' : 'far'
-  const pct = Math.max(0, Math.min(100, ((probability - EXIT) / (buyBar - EXIT)) * 100))
+export function ActionCell({ action }: { action: ReturnType<typeof actionFor> }) {
+  if (!action) return <span className="muted">—</span>
+  return <span className={`badge badge-${action.tone}`}>{action.label}</span>
+}
+
+function ConfidenceBar({ probability, levels }: { probability: number; levels: Levels | null }) {
+  if (!levels) return null
+  const { buyBar, exit, watchGap } = levels
+  const tier = probability >= buyBar ? 'at' : probability >= buyBar - watchGap ? 'near' : 'far'
+  const pct = Math.max(0, Math.min(100, ((probability - exit) / (buyBar - exit)) * 100))
   return (
     <span className={`conf-bar conf-${tier}`}>
       <span style={{ width: `${pct}%` }} />
@@ -59,8 +78,8 @@ function ConfidenceBar({ probability, buyBar }: { probability: number; buyBar: n
 // A stock only ever reaches the buy list once it's already past the buy bar
 // (see BuyListRow's own contract), so "Fair" here still means a real BUY —
 // just a fresher, lower-conviction one — never a maybe.
-function strengthFor(confidence: number | null, buyBar: number): { label: string; filled: number } {
-  if (confidence == null) return { label: 'Buy signal', filled: 1 }
+function strengthFor(confidence: number | null, buyBar: number | null): { label: string; filled: number } {
+  if (confidence == null || buyBar == null) return { label: 'Buy signal', filled: 1 }
   if (confidence >= buyBar + 0.15) return { label: 'Strong signal', filled: 3 }
   if (confidence >= buyBar + 0.05) return { label: 'Good signal', filled: 2 }
   return { label: 'Fair signal', filled: 1 }
@@ -117,7 +136,7 @@ type RankedRow = {
   probability: number
   ts: string
   held: boolean
-  action: { label: string; tone: 'buy' | 'sell' | 'hold' }
+  action: { label: string; tone: 'buy' | 'sell' | 'hold' } | null
 }
 
 function TechField({ label, value }: { label: string; value: string }) {
@@ -165,6 +184,7 @@ export default function Dashboard() {
   })
   const buyList = useQuery({ queryKey: ['buyList'], queryFn: api.buyList })
   const regime = useQuery({ queryKey: ['marketRegime'], queryFn: api.marketRegime })
+  const thresholds = useQuery({ queryKey: ['mlThresholds'], queryFn: api.mlThresholds })
   const status = useQuery({ queryKey: ['status'], queryFn: api.status, refetchInterval: 30_000 })
   const trades = useQuery({
     queryKey: ['trades', 50],
@@ -246,15 +266,16 @@ export default function Dashboard() {
   }))
   const heldSymbols = useMemo(() => new Set((positions.data ?? []).map((p) => p.symbol)), [positions.data])
   const bearMarket = regime.data?.regime === 'bearish'
-  const buyBar = 0.6 + (bearMarket ? 0.1 : 0)
+  const levels = levelsFrom(thresholds.data, bearMarket)
+  const buyBar = levels?.buyBar ?? null
   const rankedRows: RankedRow[] = useMemo(
     () =>
       (predictions.data ?? []).map((p) => ({
         ...p,
         held: heldSymbols.has(p.symbol),
-        action: actionFor(p.probability, heldSymbols.has(p.symbol), buyBar),
+        action: actionFor(p.probability, heldSymbols.has(p.symbol), levels),
       })),
-    [predictions.data, heldSymbols, buyBar],
+    [predictions.data, heldSymbols, levels],
   )
   const [selectedRankedId, setSelectedRankedId] = useState<number | null>(null)
   const selectedRankedRow = rankedRows.find((r) => r.instrument_id === selectedRankedId)
@@ -700,8 +721,9 @@ export default function Dashboard() {
           <>
             <span className="muted" style={{ display: 'block', margin: '0.75rem 0' }}>
               Every symbol the large-cap model scores, ranked by model score. Buy bar right now (a score out of 100):{' '}
-              <strong style={{ color: 'var(--text)' }}>{scorePoints(buyBar)}</strong>
-              {bearMarket ? ' — raised because NIFTY is currently in a downtrend.' : ''}
+              <strong style={{ color: 'var(--text)' }}>{buyBar == null ? 'unavailable' : scorePoints(buyBar)}</strong>
+              {buyBar != null && bearMarket ? ' — raised because NIFTY is currently in a downtrend.' : ''}
+              {buyBar == null ? ' — the bot’s buy and exit levels could not be loaded, so no action word is shown.' : ''}
               {' '}Click a row for the full technical breakdown.
             </span>
             <div className="table-wrap">
@@ -736,12 +758,12 @@ export default function Dashboard() {
                           <td className="num">
                             <span className="conf-cell">
                               <span>{scoreOutOf100(r.probability)}</span>
-                              <ConfidenceBar probability={r.probability} buyBar={buyBar} />
+                              <ConfidenceBar probability={r.probability} levels={levels} />
                             </span>
                           </td>
                           <td>{r.held ? <span className="badge badge-on">holding</span> : <span className="muted">—</span>}</td>
                           <td>
-                            <span className={`badge badge-${r.action.tone}`}>{r.action.label}</span>
+                            <ActionCell action={r.action} />
                           </td>
                         </tr>
                       ))}
@@ -767,9 +789,11 @@ export default function Dashboard() {
                   {selectedRankedRow.held ? 'Currently held' : 'Not held'} · scored {formatDateTime(selectedRankedRow.ts)}
                 </div>
               </div>
-              <span className={`badge badge-lg badge-${selectedRankedRow.action.tone}`}>
-                {selectedRankedRow.action.label}
-              </span>
+              {selectedRankedRow.action && (
+                <span className={`badge badge-lg badge-${selectedRankedRow.action.tone}`}>
+                  {selectedRankedRow.action.label}
+                </span>
+              )}
             </div>
             <div className="detail-stat-row">
               <div className="detail-stat">
@@ -782,7 +806,7 @@ export default function Dashboard() {
               </div>
               <div className="detail-stat">
                 <div className="tech-label">Buy bar</div>
-                <div className="detail-stat-value">{scorePoints(buyBar)} out of 100</div>
+                <div className="detail-stat-value">{buyBar == null ? 'unavailable' : `${scorePoints(buyBar)} out of 100`}</div>
               </div>
             </div>
             <div className="section-label">Technical readout</div>

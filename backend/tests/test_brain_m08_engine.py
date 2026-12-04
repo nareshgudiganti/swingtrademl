@@ -224,7 +224,7 @@ def test_every_rule_has_a_unique_id_and_a_plain_name():
 
 def test_without_similar_cases_the_evidence_says_the_score_is_not_a_probability():
     d = decide_idea(_idea(), POLICY)
-    assert "No similar-case record yet" in d.evidence_text and "70 out of 100" in d.evidence_text
+    assert "Similar-case check is not switched on yet" in d.evidence_text and "70 out of 100" in d.evidence_text
 
 
 def test_with_similar_cases_the_evidence_and_expected_result_are_shown():

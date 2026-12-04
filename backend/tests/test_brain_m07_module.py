@@ -6,7 +6,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from brain_fakes import make_module, normal_market_judge, registry
+from brain_fakes import (
+    make_module,
+    name_the_scoring_model,
+    normal_market_judge,
+    registry,
+    threshold_decision_rules,
+)
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.module import REGISTRY, Step
 from swing_trade_ml.brain.modules.m07_risk.module import RiskGate
@@ -84,7 +90,7 @@ def _run(db_session, *modules, live=True, symbols=("M07TEST",)):
     return execute(
         req,
         DatedReader(db_session, as_of=NOW, live=live),
-        registry(RiskGate, normal_market_judge(), *modules),
+        registry(RiskGate, normal_market_judge(), threshold_decision_rules(), *modules),
         {},
     )
 
@@ -97,7 +103,8 @@ def test_m07_is_registered_as_the_mandatory_risk_step():
     assert cls.manifest.mandatory and cls.manifest.step is Step.RISK
 
 
-def test_a_liked_stock_gets_a_size_from_v1_risk_rules(db_session, liked_stock):
+def test_a_liked_stock_gets_a_size_from_v1_risk_rules(db_session, liked_stock, monkeypatch):
+    name_the_scoring_model(monkeypatch)
     ctx = _run(db_session, _opinion_module(), _fresh())
     verdict = ctx.verdicts["M07TEST"]
     assert verdict.allowed and verdict.max_qty > 0

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from brain_fakes import FakeReader, allow_all_risk_gate, fresh_quality, make_module, registry
+from brain_fakes import (
+    FakeReader,
+    allow_all_risk_gate,
+    fresh_quality,
+    make_module,
+    normal_market_judge,
+    registry,
+)
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.contracts import HoldingWord, IdeaWord, MarketMode
 from swing_trade_ml.brain.module import REGISTRY, Mode, Step
@@ -208,6 +215,7 @@ def _full(reader, extra=(), universe=("ABC", "XYZ"), holdings=()):
         EventsBrain,
         allow_all_risk_gate(),
         fresh_quality(),
+        normal_market_judge(),
         DecisionEngine,
         *extra,
     )

@@ -2,15 +2,19 @@
 switched off. It only ever lowers decisions (via `contracts.downgrade`).
 
 C1  no TRADE without an allowed verdict from the mandatory risk gate
-C2  no risk gate, an owner halt, market-wide data not fresh, or a module
-    already writing a NO NEW TRADES banner → banner NO NEW TRADES, every
-    TRADE → WATCH
+C2  no risk gate, an owner halt, market-wide data not fresh, the market judge
+    (M10) not answering, or a module already writing a NO NEW TRADES banner
+    → banner NO NEW TRADES, every TRADE → WATCH
 C3  a defensive suggestion from situation recognition (M04) turns a NORMAL
     banner DEFENSIVE
 C5  data not checked, or stale → TRADE capped at WATCH
 C11 every stock in the run gets a decision with a reason
 C12 a TRADE must carry a usable plan: finite prices with 0 < stop < entry < target, and a share count
     no larger than the risk gate approved; otherwise it becomes WAIT (bad-data drill)
+C13 a required check that did not answer → TRADE capped at WATCH, the reason names it (#261 AC-23):
+    the decision rules (M08) did not answer, or the score's model version is unknown. A missing
+    market judge is part of C2. Design: docs/superpowers/specs/2026-12-04-a4-required-check-entry-
+    block-design.md (owner decisions 4 Dec 2026).
 """
 
 from __future__ import annotations
@@ -26,6 +30,55 @@ NO_RISK_GATE = "The risk gate is not installed or did not run, so the brain will
 NOT_APPROVED = "The risk gate did not approve this trade."
 DATA_NOT_CHECKED = "Data quality was not checked (the data gateway is not installed)."
 BAD_PLAN = "The trade plan's prices are not usable (stop, buy range and target must be real prices in order)."
+MARKET_JUDGE_MISSING = "The market judge did not answer today, so the brain suggests no new trades."
+DECISION_RULES_MISSING = "The decision rules did not run today, so this idea is held at WATCH."
+MODEL_UNKNOWN = "The score cannot be tied to a known model version today, so this idea is held at WATCH."
+
+
+def _answered(ctx: BrainContext, module_id: str) -> bool:
+    """`module_id` answered in this run, by the run trace (the signal the evidence record reads). A module
+    that failed, was too slow, ran in shadow, was switched off, was rejected or is not installed did not."""
+    return any(e.module_id == module_id and e.status == "used" for e in ctx.trace)
+
+
+def market_judge_answered(ctx: BrainContext) -> bool:
+    """The market judge (M10) answered. M03 writes the market's facts but leaves the mode to M10."""
+    return _answered(ctx, "M10")
+
+
+def decision_rules_answered(ctx: BrainContext) -> bool:
+    """The decision rules (M08, the only decide module) answered; otherwise the decide fallback turned scores
+    straight into words without any idea rule."""
+    return _answered(ctx, "M08")
+
+
+def prediction_identity_known(opinion: c.Opinion | None, score_model: dict | None) -> bool:
+    """The score behind an idea can be named: a combined opinion carries its own evidence; the active
+    model's score needs the run's model record with a version. No opinion → nothing to name (True)."""
+    if opinion is None:
+        return True
+    if opinion.source == "combined":
+        return bool(opinion.evidence)
+    return bool(score_model and score_model.get("version"))
+
+
+def _score_model(ctx: BrainContext) -> dict | None:
+    # Imported here: score_evidence pulls in model code the constitution does not otherwise need.
+    from swing_trade_ml.brain.score_evidence import scoring_model_record
+
+    return scoring_model_record(ctx.reader)
+
+
+def _required_check_missing(ctx: BrainContext, d: c.Decision, score_model: dict | None) -> str | None:
+    """C13: the reason a TRADE must wait for a required check that did not answer, or None."""
+    from swing_trade_ml.brain.opinions import pick_opinion
+
+    if not decision_rules_answered(ctx):
+        return DECISION_RULES_MISSING
+    opinion = pick_opinion(o for o in ctx.opinions if o.symbol == d.symbol)
+    if not prediction_identity_known(opinion, score_model):
+        return MODEL_UNKNOWN
+    return None
 
 
 def plan_is_usable(stop: object, entry_low: object, entry_high: object, target: object) -> bool:
@@ -61,6 +114,8 @@ def _no_new_trades_reasons(ctx: BrainContext) -> list[str]:
         reasons.append(f"Market data is not reliable today: {detail}")
     if not ctx.risk_gate_ran:
         reasons.append(NO_RISK_GATE)
+    if not market_judge_answered(ctx):
+        reasons.append(MARKET_JUDGE_MISSING)
     if ctx.banner is not None and ctx.banner.mode is c.MarketMode.NO_NEW_TRADES:
         # A module already said no new trades (M10 judge). Hold every TRADE to that here too,
         # so safety does not depend on M07 having denied each idea as well.
@@ -70,7 +125,9 @@ def _no_new_trades_reasons(ctx: BrainContext) -> list[str]:
     return reasons
 
 
-def _cap_trade(ctx: BrainContext, d: c.Decision, stop_reasons: list[str]) -> c.Decision:
+def _cap_trade(
+    ctx: BrainContext, d: c.Decision, stop_reasons: list[str], score_model: dict | None = None
+) -> c.Decision:
     if d.word is not c.IdeaWord.TRADE:
         return d
     if stop_reasons:
@@ -84,6 +141,9 @@ def _cap_trade(ctx: BrainContext, d: c.Decision, stop_reasons: list[str]) -> c.D
     if not quality.fresh:
         detail = "; ".join(quality.issues) or f"quality score {quality.score:.2f}"
         return c.downgrade(d, c.IdeaWord.WATCH, f"Data is not reliable today ({detail}).")
+    missing = _required_check_missing(ctx, d, score_model)
+    if missing:
+        return c.downgrade(d, c.IdeaWord.WATCH, missing)
     return _check_plan(d, verdict)
 
 
@@ -138,5 +198,8 @@ def enforce(ctx: BrainContext) -> None:
                 reasons=("No review was produced for this holding.",),
             )
 
+    score_model = (
+        _score_model(ctx) if any(d.word is c.IdeaWord.TRADE for d in ctx.decisions.values()) else None
+    )
     for symbol, decision in list(ctx.decisions.items()):
-        ctx.decisions[symbol] = _cap_trade(ctx, decision, stop_reasons)
+        ctx.decisions[symbol] = _cap_trade(ctx, decision, stop_reasons, score_model)

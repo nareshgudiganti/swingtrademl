@@ -445,6 +445,11 @@ def _ctx(**kw) -> BrainContext:
         reader=None,
         risk_gate_ran=kw.pop("gate", True),
     )
+    # A normal run: the market judge and the decision rules answered (constitution C2 / C13, #261 AC-23).
+    ctx.trace = [
+        c.TraceEvent(step="state", module_id="M10", status="used"),
+        c.TraceEvent(step="decide", module_id="M08", status="used"),
+    ]
     for k, v in kw.items():
         setattr(ctx, k, v)
     ctx.decisions["AAA"] = c.Decision(

@@ -373,3 +373,95 @@ def test_a_halt_the_constitution_set_is_attributed_to_it_not_to_the_market_judge
         risk_gate_ran=False,
     )
     assert _checks(halted)["market_state"]["module"] == "constitution"
+
+
+# --- second review (4 Dec): holdings, inputs time, banner caps, module modes, disabled rules, horizon, safety
+
+
+def _holding(word, text):
+    return c.Decision(symbol=SYM, kind="holding", word=word, reasons=(text,))
+
+
+def test_holding_reasons_get_their_rule_codes_and_a_holding_word_is_not_held_back():
+    cases = (
+        (
+            HoldingWord.EXIT,
+            "Stop hit: the price Rs 90 is at or below the stop Rs 92; the exit rules sell it.",
+            "stop_hit",
+        ),
+        (HoldingWord.REDUCE, "Up +5.2%: the first target (+5%) is reached — book half.", "first_target"),
+        (
+            HoldingWord.MONITOR,
+            "Falling behind similar trades. What has changed: nothing obvious.",
+            "off_track",
+        ),
+        (
+            HoldingWord.MONITOR,
+            "The market is careful and this stock is falling — watch it closely.",
+            "careful_market_falling",
+        ),
+        (HoldingWord.MONITOR, "Trailing NIFTY by 12% over 60 days.", "lagging_nifty"),
+    )
+    for word, text, code in cases:
+        checks = _checks(_ctx(), _holding(word, text))
+        assert checks["decision_rules"]["reason_code"] == code, text
+        assert checks["decision_rules"]["state"] == ev.PASS
+
+
+def test_every_required_check_that_ran_names_its_inputs_date():
+    for r in _checks(_ctx()).values():
+        if r["required"] and r["state"] != ev.SKIPPED:
+            assert r["inputs_as_of"], r["check"]
+
+
+def test_a_trade_capped_by_the_market_judges_halt_has_the_no_new_trades_code():
+    headline = "NIFTY fell 4% today."
+    halted = _ctx(banner=c.Banner(mode=MarketMode.NO_NEW_TRADES, headline=headline))
+    capped = c.Decision(
+        symbol=SYM,
+        kind="idea",
+        word=IdeaWord.WATCH,
+        reasons=(headline,),
+        downgrade_reason=headline,
+        downgraded_from=IdeaWord.TRADE,
+    )
+    assert _checks(halted, capped)["decision_rules"]["reason_code"] == "NO_NEW_TRADES"
+
+
+def test_the_data_checks_are_unavailable_when_the_data_check_module_did_not_answer():
+    checks = _checks(_ctx(trace=_trace(M01="fallback")))
+    assert (
+        checks["data_quality"]["state"] == ev.UNAVAILABLE
+        and checks["data_freshness"]["state"] == ev.UNAVAILABLE
+    )
+
+
+def test_a_rule_the_policy_disables_is_skipped():
+    checks = _checks(_ctx(), policy=DecidePolicy(disabled=frozenset({"event_window"})))
+    assert (
+        checks["news_events"]["state"] == ev.SKIPPED
+        and checks["news_events"]["reason_code"] == "RULE_DISABLED"
+    )
+
+
+def test_the_prediction_horizon_comes_from_the_model_record_and_is_none_when_unknown():
+    assert _checks(_ctx())["model_opinion"]["value"]["horizon_days"] == 5
+    no_model = _checks(_ctx(), score_model=None)
+    assert no_model["model_opinion"]["value"]["horizon_days"] is None
+
+
+def test_a_missing_risk_verdict_has_one_code_everywhere():
+    text = "The risk check has not approved this trade."
+    d = c.Decision(symbol=SYM, kind="idea", word=IdeaWord.WATCH, reasons=(text,), downgrade_reason=text)
+    checks = _checks(_ctx(verdicts={}), d)
+    assert checks["risk_gate"]["reason_code"] == checks["decision_rules"]["reason_code"] == "NOT_APPROVED"
+
+
+def test_the_policy_record_can_never_fail_a_runs_store(monkeypatch):
+    from swing_trade_ml.brain import data_manifest
+
+    def boom(*a, **k):
+        raise RuntimeError("bad setting")
+
+    monkeypatch.setattr(ev, "policy_record", boom)
+    assert data_manifest._policy_record() is None

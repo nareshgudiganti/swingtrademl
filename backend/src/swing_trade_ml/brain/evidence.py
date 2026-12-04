@@ -31,6 +31,7 @@ from swing_trade_ml.brain.modules.m08_decide.policy import DecidePolicy
 from swing_trade_ml.brain.modules.m08_decide.rules import AVOID_SITUATIONS
 from swing_trade_ml.brain.modules.m11_sector.module import sector_index_of
 from swing_trade_ml.brain.opinions import liked, pick_opinion
+from swing_trade_ml.core.market_session import IST
 
 EVIDENCE_VERSION = 1
 
@@ -69,13 +70,29 @@ _CONSTITUTION_PREFIXES = (
     ("Data is not reliable today", "DATA_STALE"),
 )
 
+# Opening words of each M08 holding rule's reason (m08_decide/rules.py HOLDING_RULES); off_track is matched by
+# the "What has changed:" sentence it always ends with.
+_HOLDING_PREFIXES = (
+    ("Stop hit", "stop_hit"),
+    ("Up ", "first_target"),
+    ("The market is careful and this stock is falling", "careful_market_falling"),
+    ("Trailing NIFTY", "lagging_nifty"),
+)
+# Optional checks that a policy can switch off by rule id (DecidePolicy.disabled).
+_RULE_OF_CHECK = {
+    "sector": "sector_gate",
+    "setups": "playbook_gate",
+    "similar_cases": "negative_expected_result",
+    "news_events": "event_window",
+}
+
 # Opening words of each M08 idea rule's reason (m08_decide/rules.py), mapped to the rule id. Pinned by a test
 # against the rules' own text; replaced by recorded rule ids in slice S4.
 _RULE_PREFIXES = (
     ("On the exchange's watch list", "exchange_watch_list"),
     ("The signals are weak or disagree", "weak_signals"),
     ("Good idea, but the risk check said no", "risk_check"),
-    ("The risk check has not approved this trade", "risk_check"),
+    ("The risk check has not approved this trade", "NOT_APPROVED"),
     ("Similar cases lost money on average", "negative_expected_result"),
     ("Its sector", "sector_gate"),
     ("No classic setup", "playbook_gate"),
@@ -115,6 +132,21 @@ def _modes(ctx: BrainContext) -> dict[str, str]:
 
 def _data_checks(ctx: BrainContext, symbol: str, mode: str) -> list[dict]:
     q = ctx.quality.get(symbol)
+    if mode != "on":
+        # M01 fell back, was off or in shadow: whatever quality record exists is not the data check's answer.
+        return [
+            _record(
+                name,
+                required=True,
+                state=UNAVAILABLE,
+                module="M01",
+                mode=mode,
+                reason_code="DATA_CHECK_NOT_RUN",
+                reason="The data check did not answer in this run.",
+                inputs_as_of=q.last_bar_date if q else None,
+            )
+            for name in ("data_quality", "data_freshness")
+        ]
     if q is None:
         why = "No data check for this stock."
         return [
@@ -138,11 +170,11 @@ def _data_checks(ctx: BrainContext, symbol: str, mode: str) -> list[dict]:
         mode=mode,
         reason_code=None if good else "DATA_QUALITY",
         reason="; ".join(q.issues),
+        inputs_as_of=q.last_bar_date,
         value=round(q.score, 4),
     )
     # One `fresh` flag carries both quality and freshness today (#275 L1): freshness is reported only once
-    # quality
-    # passes, so a low-quality bar is not counted twice.
+    # quality passes, so a low-quality bar is not counted twice.
     if not good:
         fresh = _record(
             "data_freshness",
@@ -240,7 +272,11 @@ def _opinion_checks(
         "score": round(opinion.probability, 4) if opinion.probability is not None else None,
         "stance": round(opinion.stance, 4),
         "buy_level": opinion.threshold,
-        "horizon_days": opinion.horizon_days,
+        # The score's own horizon: the combiner states it; for the active model it comes from the model record
+        # (the fallback stamps 15 when it does not know, fallbacks.py), so unknown stays None, never a guess.
+        "horizon_days": (
+            opinion.horizon_days if opinion.source == "combined" else (score_model or {}).get("horizon_days")
+        ),
         "source": opinion.source,
     }
     score = _record(
@@ -477,18 +513,35 @@ def _optional_checks(
 
 
 def primary_reason_code(
-    decision: c.Decision, verdict: c.RiskVerdict | None, situations: Iterable[c.Situation] = ()
+    decision: c.Decision,
+    verdict: c.RiskVerdict | None,
+    situations: Iterable[c.Situation] = (),
+    banner: c.Banner | None = None,
 ) -> str | None:
     """The code of what set the final word: None for a TRADE / HOLD, "UNMAPPED" for a reason this version
     cannot name (never a guess)."""
     first = decision.downgrade_reason or (decision.reasons[0] if decision.reasons else "")
     if decision.word in (IdeaWord.TRADE, c.HoldingWord.HOLD) or not first:
         return None
+    if decision.kind == "holding":
+        if "What has changed:" in first:
+            return "off_track"
+        for prefix, rule in _HOLDING_PREFIXES:
+            if first.startswith(prefix):
+                return rule
+        return "UNMAPPED"
     if first in _CONSTITUTION_CODES:
         return _CONSTITUTION_CODES[first]
     for prefix, code in _CONSTITUTION_PREFIXES:
         if first.startswith(prefix):
             return code
+    # A TRADE the constitution capped with the market judge's own halt headline (constitution.py:64-68).
+    if (
+        banner is not None
+        and banner.mode == MarketMode.NO_NEW_TRADES
+        and first in (banner.headline, *banner.reasons)
+    ):
+        return "NO_NEW_TRADES"
     for prefix, rule in _RULE_PREFIXES:
         if first.startswith(prefix):
             if rule == "risk_check" and verdict is not None and not verdict.allowed and verdict.rule:
@@ -529,7 +582,8 @@ def decision_checks(
     else:
         records.extend(_opinion_checks(ctx, symbol, score_model, modes))
         records.append(_risk_check(ctx, symbol, modes.get("M07", "off")))
-    held_back = decision.word not in (IdeaWord.TRADE, c.HoldingWord.HOLD)
+    # An idea below TRADE was held back; a holding word (EXIT, REDUCE, MONITOR) is the answer, not a block.
+    held_back = decision.kind != "holding" and decision.word is not IdeaWord.TRADE
     records.append(
         _record(
             "decision_rules",
@@ -537,7 +591,7 @@ def decision_checks(
             state=BLOCK if held_back else PASS,
             module="M08",
             mode=modes.get("M08", "on"),
-            reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol), ctx.situations),
+            reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol), ctx.situations, ctx.banner),
             reason=decision.reasons[0] if decision.reasons else "",
             value=decision.word.value,
         )
@@ -546,7 +600,28 @@ def decision_checks(
         records.extend(
             _optional_checks(ctx, decision, symbol, modes, policy, sector_gate_top_n, playbook_gate)
         )
-    return records
+    return [_finish(r, ctx, symbol, policy) for r in records]
+
+
+def _finish(record: dict, ctx: BrainContext, symbol: str, policy: DecidePolicy) -> dict:
+    """Two rules applied to every record: a rule the policy switched off is SKIPPED, and every required check
+    that ran names the date of the inputs it judged (the stock's newest bar, else the run's own day)."""
+    rule = _RULE_OF_CHECK.get(record["check"])
+    if rule is not None and rule in policy.disabled:
+        record = {
+            **record,
+            "state": SKIPPED,
+            "reason_code": "RULE_DISABLED",
+            "reason": f"Rule {rule} is off.",
+        }
+    if record["required"] and record["state"] != SKIPPED and not record["inputs_as_of"]:
+        run_day = ctx.request.as_of.astimezone(IST).date().isoformat()
+        snap = ctx.snapshots.get(symbol)
+        quality = ctx.quality.get(symbol)
+        stock_day = (snap.as_of if snap else None) or (quality.last_bar_date if quality else None) or run_day
+        per_stock = record["check"] in ("model_opinion", "prediction_identity")
+        record = {**record, "inputs_as_of": stock_day if per_stock else run_day}
+    return record
 
 
 def check_counts(per_decision: Iterable[list[dict]]) -> dict[str, dict[str, int]]:

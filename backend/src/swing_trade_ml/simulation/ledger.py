@@ -90,6 +90,9 @@ class Candidate:
     block_reason: str | None = None
     record_id: int | None = None  # the horizon record the pick was read from
     rule_ref: str | None = None  # a policy with no record (momentum): the rule and version that made the pick
+    # a stored prediction (Brain-plan runs, #284 G10) in place of a horizon record, and its provenance class
+    prediction_id: int | None = None
+    provenance: str | None = None
 
 
 Bars = Mapping[int, Mapping[str, Bar]]  # security_id -> session -> bar
@@ -110,6 +113,9 @@ class FillRecord:
     cost: float  # cash out: price * qty + charges
     record_id: int | None = None  # the horizon record the buy was decided from
     rule_ref: str | None = None  # or, for momentum, the rule and version that made the pick
+    # a stored prediction (Brain-plan runs, #284 G10) in place of a horizon record, and its provenance class
+    prediction_id: int | None = None
+    provenance: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +131,9 @@ class ExitRecord:
     )
     record_id: int | None = None  # the horizon record the position was bought from
     rule_ref: str | None = None  # or, for momentum, the rule and version that made the pick
+    # a stored prediction (Brain-plan runs, #284 G10) in place of a horizon record, and its provenance class
+    prediction_id: int | None = None
+    provenance: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +143,9 @@ class BlockRecord:
     reason: str
     record_id: int | None = None
     rule_ref: str | None = None
+    # a stored prediction (Brain-plan runs, #284 G10) in place of a horizon record, and its provenance class
+    prediction_id: int | None = None
+    provenance: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,6 +239,8 @@ class _Position:
     target_px: float
     last_close: float
     half_done: bool = False
+    prediction_id: int | None = None
+    provenance: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,7 +269,17 @@ def _exit(
     pos: _Position, qty: int, price: float, reason: str, proceeds: float, *, stale: bool = False
 ) -> ExitRecord:
     return ExitRecord(
-        pos.security_id, pos.symbol, qty, price, reason, proceeds, stale, pos.record_id, pos.rule_ref
+        pos.security_id,
+        pos.symbol,
+        qty,
+        price,
+        reason,
+        proceeds,
+        stale,
+        pos.record_id,
+        pos.rule_ref,
+        pos.prediction_id,
+        pos.provenance,
     )
 
 
@@ -501,6 +525,8 @@ class PortfolioStepper:
             symbol=cand.symbol,
             record_id=cand.record_id,
             rule_ref=cand.rule_ref,
+            prediction_id=cand.prediction_id,
+            provenance=cand.provenance,
             key=sized.key,
             tier=sized.tier,
             qty=sized.qty,
@@ -599,7 +625,9 @@ class PortfolioStepper:
         buys_allowed = min(buys_allowed, rules.max_new_per_day)
 
         def _blk(c: Candidate, why: str) -> BlockRecord:
-            return BlockRecord(c.security_id, c.symbol, why, c.record_id, c.rule_ref)
+            return BlockRecord(
+                c.security_id, c.symbol, why, c.record_id, c.rule_ref, c.prediction_id, c.provenance
+            )
 
         # 1. Buy the picks at today's open (best score first, then stock id, so the order is fixed).
         considered = 0
@@ -642,6 +670,8 @@ class PortfolioStepper:
                     sized.cost,
                     cand.record_id,
                     cand.rule_ref,
+                    cand.prediction_id,
+                    cand.provenance,
                 )
             )
 

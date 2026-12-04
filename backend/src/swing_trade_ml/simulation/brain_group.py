@@ -27,8 +27,8 @@ to the stocks they process, so the held symbols are part of the cache key. The a
 M14, M15) always run per portfolio. `tests/test_simulation_brain_group.py` proves each shared module gives the same
 contribution for two accounts with the same holdings but different cash and quantities.
 
-Not stored here: prediction ids travel on `BrainDay.prediction_ids` (the ledger's `Candidate` has no field for them
-without a schema change, an approval-gated later task). Every app import is lazy, so importing this package loads no
+Prediction ids: every pick (approved, blocked, Model-only) carries its stored prediction's id and provenance class on
+the ledger's `Candidate`, so fills, exits and blocks store them (#284 G10); `BrainDay.prediction_ids` keeps them too. Every app import is lazy, so importing this package loads no
 database code (`test_simulation_identity`).
 """
 
@@ -415,7 +415,15 @@ def _day_from(
     order = [s for s in order if s in by_symbol]
     n = len(order)
     approved = [
-        Candidate(by_symbol[s].security_id, s, (n - i) / n, sector=sector_of(s)) for i, s in enumerate(order)
+        Candidate(
+            by_symbol[s].security_id,
+            s,
+            (n - i) / n,
+            sector=sector_of(s),
+            prediction_id=by_symbol[s].prediction_id,
+            provenance=by_symbol[s].provenance,
+        )
+        for i, s in enumerate(order)
     ]
     considered = sorted(set(ideas) | (set(by_symbol) - held))
     for s in considered:
@@ -436,7 +444,15 @@ def _day_from(
             )
         )
     blocked = tuple(
-        Candidate(h.security_id, h.symbol, h.score, sector=sector_of(h.symbol), block_reason=h.block_reason)
+        Candidate(
+            h.security_id,
+            h.symbol,
+            h.score,
+            sector=sector_of(h.symbol),
+            block_reason=h.block_reason,
+            prediction_id=by_symbol[h.symbol].prediction_id,
+            provenance=by_symbol[h.symbol].provenance,
+        )
         for h in held_back
         if h.security_id is not None and h.score is not None and h.score >= buy_level
     )
@@ -531,7 +547,14 @@ def model_only_candidates(
     sector = sector_of or (lambda s: None)
     chosen = [s for s in scores_for_day.values() if s.score >= buy_level]
     return [
-        Candidate(s.security_id, s.symbol, s.score, sector=sector(s.symbol))
+        Candidate(
+            s.security_id,
+            s.symbol,
+            s.score,
+            sector=sector(s.symbol),
+            prediction_id=s.prediction_id,
+            provenance=s.provenance,
+        )
         for s in sorted(chosen, key=lambda s: (-s.score, s.security_id))
     ]
 

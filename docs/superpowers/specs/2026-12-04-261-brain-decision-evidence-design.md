@@ -2,7 +2,7 @@
 
 Issue: #261 (parent Feature 4, #229). Requirements: `docs/requirements/feature-4-brain-decisions-explanations.md` (AC-21 to AC-24,
 owner decisions D2 to D5, section 11). Baseline: `origin/main` `cbfa4eab`. Inputs: verification notes #275 (PR #632), #276 (PR #631),
-#277 (PR #633); #278 is still running and may amend section 7.
+#277 (PR #633), #278 (PR #634).
 
 **Design only.** The owner approved the design on 4 Dec 2026 (D5) and deferred implementation that touches decision files and
 database migrations. Nothing here is built. Each slice in section 12 names the approval it needs.
@@ -112,7 +112,14 @@ append-only. The evidence fields can:
   (`_supersede_earlier`, `service.py:332`).
 - The builder is pure: same `BrainContext` in, same evidence out (unit test). The ledger append is a no-op on repeat.
 - Replays (`live = False`) record evidence too, so a replay can be compared check by check with the live run of that date.
-- #278 is verifying the outcome walk and replay path; any retry behaviour it finds is added here.
+- From #278 (PR #634): `brain_decisions` has no unique key on `(run_id, symbol, kind)`; idempotency relies on each run id being new.
+  The S2 migration adds that unique key. A failed run stores status and error only, no stage trace (`service.py:201-211`), and a retry
+  is a new run id with no link back. S3 also writes the run trace on failure and records `retry_of` (the failed run id) in
+  `brain_runs.request`, so a retry shows which stages ran before.
+- M09 grading is already idempotent (`outcome IS NULL` filter, `scoring.py:62-80`) and never grades replays or superseded runs. It
+  grades every idea on the 15-day plan (+8% / -4% / 15 bars, `scoring.py:104`), which matches decision A6. A 5-day outcome for a Brain
+  idea exists nowhere: the #263 ledger reads only the h05 lane. A read-only link from a decision to the h05 ledger rows (by the
+  prediction identity in section 4) is a later, separate item.
 
 ## 7. Storage growth and retention
 

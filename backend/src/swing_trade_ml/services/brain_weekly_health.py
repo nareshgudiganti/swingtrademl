@@ -91,9 +91,14 @@ def check_data_fresh(health: dict) -> dict:
         return _check("Data freshness", False, "No data check has run yet.")
     if fresh:
         return _check("Data freshness", True, "Price data is fresh.")
-    return _check(
-        "Data freshness", False, f"Price data is stale ({health.get('stale_count') or 0} stock(s) behind)."
-    )
+    stale = health.get("stale_count") or 0
+    # Name the cause the data check recorded (e.g. "India VIX data is not fresh", Feature 4 X3): a stale
+    # index can stop new trades with no stock behind, and "0 stock(s) behind" would hide why.
+    issues = [str(i) for i in (health.get("data") or {}).get("issues") or [] if i]
+    if not issues:
+        return _check("Data freshness", False, f"Price data is stale ({stale} stock(s) behind).")
+    behind = f" ({stale} stock(s) behind)" if stale else ""
+    return _check("Data freshness", False, f"Price data is not reliable: {'; '.join(issues[:2])}{behind}.")
 
 
 def check_feeds(health: dict, today: date) -> list[dict]:

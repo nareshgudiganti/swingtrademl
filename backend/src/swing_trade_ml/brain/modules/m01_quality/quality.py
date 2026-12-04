@@ -116,11 +116,19 @@ def assess_bars(
         bad_day = tail.loc[impossible, "day"].iloc[-1]
         issues.append(f"An impossible price bar on {bad_day:%d %b} (high, low and close do not fit).")
 
+    # A missing or non-positive newest close is never usable (NaN comparisons are all False, so the checks
+    # above cannot see it): not fresh, with a score below the floor.
+    last_close = bars["close"].iloc[-1]
+    bad_close = bool(pd.isna(last_close) or last_close <= 0)
+    if bad_close:
+        penalty = max(penalty, 1.0)
+        issues.append(f"The latest close ({last_day:%d %b %Y}) is missing or not a valid price.")
+
     score = round(max(0.0, 1.0 - penalty), 4)
     return DataQuality(
         symbol=symbol,
         score=score,
-        fresh=behind == 0 and score >= QUALITY_FLOOR,
+        fresh=behind == 0 and score >= QUALITY_FLOOR and not bad_close,
         last_bar_date=last_day.isoformat(),
         issues=tuple(issues),
     )
@@ -130,6 +138,7 @@ def summarise(
     stocks: list[DataQuality],
     benchmark: DataQuality | None,
     feeds_behind: dict[str, int | None],
+    vix: DataQuality | None = None,
 ) -> DataQuality:
     """The market-wide record ("*"): trustworthy only when the benchmark is
     fresh and no more than a fifth of the stocks are stale. Late side feeds
@@ -144,6 +153,13 @@ def summarise(
         fresh = False
         detail = benchmark.issues[0] if benchmark.issues else f"score {benchmark.score:.2f}"
         issues.append(f"NIFTY data is not fresh ({detail})")
+
+    # India VIX has a vote in the market mode, so an old or broken VIX stops new trades like an old NIFTY.
+    # No VIX data at all is not handled here: the market judge already treats that as missing (DEFENSIVE).
+    if vix is not None and not vix.fresh:
+        fresh = False
+        detail = vix.issues[0] if vix.issues else f"score {vix.score:.2f}"
+        issues.append(f"India VIX data is not fresh ({detail})")
 
     score = round(sum(q.score for q in stocks) / len(stocks), 4) if stocks else 0.0
     stale = [q for q in stocks if not q.fresh]

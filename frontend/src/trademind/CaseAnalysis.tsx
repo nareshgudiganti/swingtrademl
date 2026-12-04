@@ -127,6 +127,9 @@ export function CaseAnalysis({
                     : `Score ${f.score}: ${-f.gap} ${f.gap === -1 ? 'point' : 'points'} below the buy level.`}
               </p>
               {f.rank && <p className="sp-small">{f.rank}. {SCORE_HINT}</p>}
+              <p className="sp-small" data-testid="case-level-note">
+                The Brain and the classic bot use different buy levels, so the same score can be a buy for one and not the other.
+              </p>
             </>
           )}
         </div>

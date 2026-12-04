@@ -1,4 +1,3 @@
-# ruff: noqa: E501 (long plain-English sentences)
 """#278 verification (Feature 4, AC-20 and AC-25): one idea from a Brain run to its matured outcome, and
 proof that learning cannot change a model or a buy level without the owner accepting a proposal.
 
@@ -52,8 +51,14 @@ def _stock(db, symbol: str, token: int, closes_after: list[float]) -> Instrument
     for d, close in rows:
         db.add(
             Candle(
-                instrument_id=inst.id, interval="day", ts=_ts(d), open=close,
-                high=close * 1.01, low=close * 0.99, close=close, volume=100_000,
+                instrument_id=inst.id,
+                interval="day",
+                ts=_ts(d),
+                open=close,
+                high=close * 1.01,
+                low=close * 0.99,
+                close=close,
+                volume=100_000,
             )
         )
     db.flush()
@@ -90,7 +95,9 @@ def test_replayed_run_records_every_stage_with_a_status_and_the_idea_a_reason(db
     run_id = _replay(db_session)
     run = db_session.get(BrainRun, run_id)
     steps = {e["step"] for e in run.trace}
-    assert {"PERCEIVE", "STATE", "RECOGNISE", "REMEMBER", "REASON", "RISK", "DECIDE"} <= {s.upper() for s in steps}
+    assert {"PERCEIVE", "STATE", "RECOGNISE", "REMEMBER", "REASON", "RISK", "DECIDE"} <= {
+        s.upper() for s in steps
+    }
     allowed = {"used", "shadow", "fallback", "skipped", "rejected"}
     assert all(e["status"] in allowed for e in run.trace)
     assert all(e["step"] and e["module_id"] for e in run.trace)
@@ -117,7 +124,9 @@ def test_a_replayed_idea_is_never_graded_but_the_same_row_as_a_live_run_is(db_se
     assert idea.max_up is not None and idea.max_down is not None
 
 
-def test_scoring_twice_changes_nothing_and_a_later_candle_revision_cannot_rewrite_the_outcome(db_session, one_stock):
+def test_scoring_twice_changes_nothing_and_a_later_candle_revision_cannot_rewrite_the_outcome(
+    db_session, one_stock
+):
     run_id = _replay(db_session)
     db_session.get(BrainRun, run_id).live = True
     db_session.flush()
@@ -126,7 +135,9 @@ def test_scoring_twice_changes_nothing_and_a_later_candle_revision_cannot_rewrit
     first = (idea.outcome, idea.outcome_return, idea.outcome_days, idea.resolved_on)
     # The data feed later revises history so the stock crashed on bar 2.
     for cdl in db_session.execute(
-        select(Candle).join(Instrument).where(Instrument.tradingsymbol == "V278ABC", Candle.ts == _ts(AFTER_DAYS[1]))
+        select(Candle)
+        .join(Instrument)
+        .where(Instrument.tradingsymbol == "V278ABC", Candle.ts == _ts(AFTER_DAYS[1]))
     ).scalars():
         cdl.low, cdl.close = 80.0, 80.0
     db_session.flush()
@@ -139,11 +150,15 @@ def test_a_bar_that_is_not_final_yet_leaves_the_idea_open_then_it_matures_once(d
     db_session.get(BrainRun, run_id).live = True
     db_session.flush()
     idea = _idea(db_session, run_id)
-    assert scoring.score_pending(db_session, AFTER_DAYS[3]) == 0 and idea.outcome is None  # 4 bars, no hit yet
+    assert (
+        scoring.score_pending(db_session, AFTER_DAYS[3]) == 0 and idea.outcome is None
+    )  # 4 bars, no hit yet
     assert scoring.score_pending(db_session, AFTER_DAYS[-1]) == 1 and idea.outcome == "target"
 
 
-def test_a_second_live_run_of_the_day_supersedes_the_first_and_only_the_newest_is_graded(db_session, one_stock):
+def test_a_second_live_run_of_the_day_supersedes_the_first_and_only_the_newest_is_graded(
+    db_session, one_stock
+):
     first = _replay(db_session)
     second = _replay(db_session)
     for rid in (first, second):
@@ -152,7 +167,9 @@ def test_a_second_live_run_of_the_day_supersedes_the_first_and_only_the_newest_i
     # `_supersede_earlier` runs inside run_brain only for live runs; replay the same step by hand.
     from swing_trade_ml.brain import contracts as c
 
-    req = c.RunRequest(run_id=second, kind="nightly", as_of=AS_OF, universe=("V278ABC",), book="paper", live=True)
+    req = c.RunRequest(
+        run_id=second, kind="nightly", as_of=AS_OF, universe=("V278ABC",), book="paper", live=True
+    )
     service._supersede_earlier(db_session, req)
     assert db_session.get(BrainRun, first).status == "superseded"
     assert scoring.score_pending(db_session, AFTER_DAYS[-1]) == 1
@@ -174,9 +191,15 @@ def test_the_grading_ignores_the_ideas_own_horizon_it_always_waits_fifteen_bars(
     idea.horizon_days = 5
     db_session.flush()
     # Only 5 bars available and a flat stock: a 5-day rule would call this a timeout; M09 keeps waiting.
-    flat = db_session.execute(
-        select(Candle).join(Instrument).where(Instrument.tradingsymbol == "V278ABC", Candle.ts > _ts(DECISION_DAY))
-    ).scalars().all()
+    flat = (
+        db_session.execute(
+            select(Candle)
+            .join(Instrument)
+            .where(Instrument.tradingsymbol == "V278ABC", Candle.ts > _ts(DECISION_DAY))
+        )
+        .scalars()
+        .all()
+    )
     for cdl in flat:
         cdl.open = cdl.high = cdl.low = cdl.close = 100.0
         cdl.high, cdl.low = 100.5, 99.5
@@ -190,7 +213,9 @@ def test_the_h05_ledger_has_no_column_that_points_at_a_brain_decision():
     cols = {c.name for c in H05Signal.__table__.columns}
     assert not {"brain_run_id", "brain_decision_id", "decision_id"} & cols
     assert "outcome_ledger" not in {
-        n.module.split(".")[-1] for n in ast.walk(ast.parse((BRAIN_PKG / "service.py").read_text("utf-8"))) if isinstance(n, ast.ImportFrom) and n.module
+        n.module.split(".")[-1]
+        for n in ast.walk(ast.parse((BRAIN_PKG / "service.py").read_text("utf-8")))
+        if isinstance(n, ast.ImportFrom) and n.module
     }
 
 
@@ -207,10 +232,15 @@ def test_a_failed_run_keeps_no_stage_trace_for_the_steps_that_did_run(db_session
     failed = db_session.get(BrainRun, "v278-failed")
     assert failed.status == "failed" and "database went away" in failed.error
     assert not failed.trace  # control: confirms today's behaviour
-    assert db_session.scalars(select(BrainDecision).where(BrainDecision.run_id == "v278-failed")).first() is None
+    assert (
+        db_session.scalars(select(BrainDecision).where(BrainDecision.run_id == "v278-failed")).first() is None
+    )
 
 
-@pytest.mark.xfail(strict=True, reason="#278/#261: a failed run records no stage trace, so a retry cannot show which stages ran")
+@pytest.mark.xfail(
+    strict=True,
+    reason="#278/#261: a failed run records no stage trace, so a retry cannot show which stages ran",
+)
 def test_a_failed_run_should_keep_the_stage_trace(db_session, one_stock, monkeypatch):
     monkeypatch.setattr(service, "_store", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
     with pytest.raises(RuntimeError):
@@ -239,12 +269,24 @@ def test_a_stored_decision_should_carry_a_prediction_id_and_model_version():
 
 def _scored_idea(db, n: int, conf: float, outcome: str, ret: float) -> None:
     rid = f"v278-s{n}"
-    db.add(BrainRun(id=rid, kind="nightly", as_of=AS_OF, book="paper", live=True, started_at=AS_OF, status="done"))
+    db.add(
+        BrainRun(
+            id=rid, kind="nightly", as_of=AS_OF, book="paper", live=True, started_at=AS_OF, status="done"
+        )
+    )
     db.flush()
     db.add(
         BrainDecision(
-            run_id=rid, symbol=f"S{n}", kind="idea", word="TRADE", reasons=["r"], confidence=conf,
-            score_source="model", outcome=outcome, outcome_return=ret, outcome_days=5,
+            run_id=rid,
+            symbol=f"S{n}",
+            kind="idea",
+            word="TRADE",
+            reasons=["r"],
+            confidence=conf,
+            score_source="model",
+            outcome=outcome,
+            outcome_return=ret,
+            outcome_days=5,
         )
     )
 
@@ -290,7 +332,16 @@ def test_only_the_owners_accept_makes_the_proposed_buy_level_count(client, db_se
 def test_the_learning_package_cannot_reach_model_activation_or_mode_changes_except_through_accept():
     """Static guard on the learning package: only `store.accept` may call `set_mode`, and nothing there
     imports order placement, model promotion or activation (it may read the active model, as drift does)."""
-    banned = ("order", "kite", "broker", "promot", "activat", "model_registry", "models.trading", "strategies")
+    banned = (
+        "order",
+        "kite",
+        "broker",
+        "promot",
+        "activat",
+        "model_registry",
+        "models.trading",
+        "strategies",
+    )
     for path in (BRAIN_PKG / "modules" / "m09_learn").glob("*.py"):
         tree = ast.parse(path.read_text("utf-8"))
         for n in ast.walk(tree):
@@ -302,7 +353,8 @@ def test_the_learning_package_cannot_reach_model_activation_or_mode_changes_exce
             for name in names:
                 assert not any(b in name.lower() for b in banned), (path.name, name)
         calls = [
-            n for n in ast.walk(tree)
+            n
+            for n in ast.walk(tree)
             if isinstance(n, ast.Call) and getattr(n.func, "attr", getattr(n.func, "id", "")) == "set_mode"
         ]
         assert len(calls) == (1 if path.name == "store.py" else 0), path.name
@@ -316,26 +368,48 @@ def test_learning_only_ever_drafts_buy_level_proposals():
 
 
 def test_reject_and_accept_record_who_decided_from_the_credential(client, db_session):
-    a = store.create(db_session, Draft(kind="module_mode", title="t", evidence="e", change={"module": "M05", "mode": "shadow"}))
+    a = store.create(
+        db_session,
+        Draft(kind="module_mode", title="t", evidence="e", change={"module": "M05", "mode": "shadow"}),
+    )
     b = store.create(db_session, Draft(kind="buy_level", title="t", evidence="e", change={"buy_level": 0.7}))
     db_session.commit()
-    ok = client.post(f"/api/v1/brain/proposals/{b.id}/accept", json={"by": "somebody-else"}, headers=HEADERS).json()
+    ok = client.post(
+        f"/api/v1/brain/proposals/{b.id}/accept", json={"by": "somebody-else"}, headers=HEADERS
+    ).json()
     assert ok["decided_by"] == "api-key"  # control: accept ignores the body
-    r = client.post(f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS).json()
+    r = client.post(
+        f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS
+    ).json()
     assert r["decided_by"] == "somebody-else"  # confirmed: reject trusts the body
 
 
-@pytest.mark.xfail(strict=True, reason="#278: reject and revert-buy-level take the actor name from the request body, not the credential")
+@pytest.mark.xfail(
+    strict=False,
+    # fixed by PR #640 (Feature 4 X6): non-strict so merge order does not matter; remove after both merge
+    reason="#278: reject and revert-buy-level take the actor name from the request body, not the credential",
+)
 def test_reject_should_record_the_credential_not_a_name_sent_in_the_body(client, db_session):
-    a = store.create(db_session, Draft(kind="module_mode", title="t", evidence="e", change={"module": "M05", "mode": "shadow"}))
+    a = store.create(
+        db_session,
+        Draft(kind="module_mode", title="t", evidence="e", change={"module": "M05", "mode": "shadow"}),
+    )
     db_session.commit()
-    r = client.post(f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS).json()
+    r = client.post(
+        f"/api/v1/brain/proposals/{a.id}/reject", json={"by": "somebody-else"}, headers=HEADERS
+    ).json()
     assert r["decided_by"] == "api-key"
 
 
-@pytest.mark.xfail(strict=True, reason="#278: revert-buy-level takes the actor name from the request body, not the credential")
+@pytest.mark.xfail(
+    strict=False,
+    # fixed by PR #640 (Feature 4 X6): non-strict so merge order does not matter; remove after both merge
+    reason="#278: revert-buy-level takes the actor name from the request body, not the credential",
+)
 def test_revert_should_record_the_credential_not_a_name_sent_in_the_body(client, db_session):
-    r = client.post("/api/v1/brain/proposals/buy-level/revert", json={"by": "somebody-else"}, headers=HEADERS).json()
+    r = client.post(
+        "/api/v1/brain/proposals/buy-level/revert", json={"by": "somebody-else"}, headers=HEADERS
+    ).json()
     assert r["decided_by"] == "api-key"
 
 

@@ -29,7 +29,8 @@ from swing_trade_ml.brain.contracts import IdeaWord, MarketMode
 from swing_trade_ml.brain.modules.m01_quality.quality import QUALITY_FLOOR
 from swing_trade_ml.brain.modules.m08_decide.policy import DecidePolicy
 from swing_trade_ml.brain.modules.m08_decide.rules import AVOID_SITUATIONS
-from swing_trade_ml.brain.opinions import pick_opinion
+from swing_trade_ml.brain.modules.m11_sector.module import sector_index_of
+from swing_trade_ml.brain.opinions import liked, pick_opinion
 
 EVIDENCE_VERSION = 1
 
@@ -61,6 +62,12 @@ _CONSTITUTION_CODES = {
     constitution.NOT_APPROVED: "NOT_APPROVED",
     constitution.BAD_PLAN: "BAD_PLAN",
 }
+# Constitution stop reasons that carry a detail after their opening words (constitution.py).
+_CONSTITUTION_PREFIXES = (
+    ("Owner paused new buys", "NEW_BUYS_PAUSED"),
+    ("Market data is not reliable today", "MARKET_DATA_UNRELIABLE"),
+    ("Data is not reliable today", "DATA_STALE"),
+)
 
 # Opening words of each M08 idea rule's reason (m08_decide/rules.py), mapped to the rule id. Pinned by a test
 # against the rules' own text; replaced by recorded rule ids in slice S4.
@@ -164,11 +171,17 @@ def _data_checks(ctx: BrainContext, symbol: str, mode: str) -> list[dict]:
 def _market_check(ctx: BrainContext, mode: str) -> dict:
     banner = ctx.banner
     if banner is not None and banner.mode == MarketMode.NO_NEW_TRADES:
+        overall = ctx.quality.get("*")
+        halted_by_rules = (
+            not ctx.risk_gate_ran
+            or (ctx.system is not None and ctx.system.entries_halted)
+            or (overall is not None and not overall.fresh)
+        )
         return _record(
             "market_state",
             required=True,
             state=BLOCK,
-            module="M10",
+            module="constitution" if halted_by_rules else "M10",
             mode=mode,
             reason_code="NO_NEW_TRADES",
             reason=banner.headline,
@@ -202,7 +215,7 @@ def _opinion_checks(
     opinion = pick_opinion(o for o in ctx.opinions if o.symbol == symbol)
     module = "M06" if opinion is not None and opinion.source == "combined" else "fallback"
     mode = modes.get("M06", "off") if module == "M06" else "fallback"
-    if opinion is None or opinion.probability is None:
+    if opinion is None:
         return [
             _record(
                 "model_opinion",
@@ -222,9 +235,10 @@ def _opinion_checks(
                 reason="No score, so no model to name.",
             ),
         ]
-    liked = opinion.threshold is None or opinion.probability >= opinion.threshold
+    good = liked(opinion)  # the same test the rules and M07 use (opinions.liked)
     value = {
-        "score": round(opinion.probability, 4),
+        "score": round(opinion.probability, 4) if opinion.probability is not None else None,
+        "stance": round(opinion.stance, 4),
         "buy_level": opinion.threshold,
         "horizon_days": opinion.horizon_days,
         "source": opinion.source,
@@ -232,10 +246,10 @@ def _opinion_checks(
     score = _record(
         "model_opinion",
         required=True,
-        state=PASS if liked else BLOCK,
+        state=PASS if good else BLOCK,
         module=module,
         mode=mode,
-        reason_code=None if liked else "BELOW_BUY_LEVEL",
+        reason_code=None if good else "BELOW_BUY_LEVEL",
         value=value,
     )
     if opinion.source == "combined":
@@ -256,6 +270,7 @@ def _opinion_checks(
 
 
 def _risk_check(ctx: BrainContext, symbol: str, mode: str) -> dict:
+    opinion = pick_opinion(o for o in ctx.opinions if o.symbol == symbol)
     if not ctx.risk_gate_ran:
         return _record(
             "risk_gate",
@@ -267,6 +282,17 @@ def _risk_check(ctx: BrainContext, symbol: str, mode: str) -> dict:
             reason=constitution.NO_RISK_GATE,
         )
     v = ctx.verdicts.get(symbol)
+    if v is None and opinion is not None and liked(opinion):
+        # A liked idea must have a verdict; the rule holds it at WATCH without one (rules._risk_check).
+        return _record(
+            "risk_gate",
+            required=True,
+            state=UNAVAILABLE,
+            module="M07",
+            mode=mode,
+            reason_code="NOT_APPROVED",
+            reason="The risk check has not approved this trade.",
+        )
     if v is None:
         return _record(
             "risk_gate",
@@ -292,8 +318,19 @@ def _risk_check(ctx: BrainContext, symbol: str, mode: str) -> dict:
     )
 
 
+def _rule_effect(decision: c.Decision, prefix: str) -> str | None:
+    """BLOCK when the rule's reason is on record; PASS when the final word is above WAIT (a WAIT rule
+    that fired would have lowered it); None when a more cautious word could hide it (recorded in S4)."""
+    if any(r.startswith(prefix) for r in decision.reasons):
+        return BLOCK
+    if c.rank(decision.word) > c.rank(IdeaWord.WAIT):
+        return PASS
+    return None
+
+
 def _optional_checks(
     ctx: BrainContext,
+    decision: c.Decision,
     symbol: str,
     modes: dict[str, str],
     policy: DecidePolicy,
@@ -315,25 +352,42 @@ def _optional_checks(
             )
         )
     else:
+        # The same lookup M08 uses (m08_decide/module.py): the stock's sector index, then that sector's rank.
+        idx = sector_index_of(symbol)
+        state_by_name = {s.sector: s for s in ctx.sectors.values()}
+        sector = state_by_name.get(idx) if idx is not None else None
+        if sector is None:
+            state, code = UNAVAILABLE, "NO_SECTOR_RANK"
+        elif sector.rank > sector_gate_top_n:
+            state, code = BLOCK, "sector_gate"
+        else:
+            state, code = PASS, None
         out.append(
             _record(
                 "sector",
                 required=True,
-                state=PASS,
+                state=state,
                 module="M11",
                 mode=modes.get("M11", "off"),
-                value={"top_n": sector_gate_top_n},
+                reason_code=code,
+                value={"top_n": sector_gate_top_n, "rank": sector.rank if sector else None},
             )
         )
     # Setups (M12): required only while the playbook gate is on.
+    if not playbook_gate:
+        setups_state, setups_code = SKIPPED, "GATE_OFF"
+    else:
+        effect = _rule_effect(decision, "No classic setup")
+        setups_state = effect or SKIPPED
+        setups_code = {BLOCK: "playbook_gate", PASS: None}.get(effect, "NOT_RECORDED_UNTIL_S4")
     out.append(
         _record(
             "setups",
             required=playbook_gate,
-            state=PASS if playbook_gate else SKIPPED,
+            state=setups_state,
             module="M12",
             mode=modes.get("M12", "off"),
-            reason_code=None if playbook_gate else "GATE_OFF",
+            reason_code=setups_code,
         )
     )
     # Similar cases (M05): optional; under the minimum, the count is kept instead of hidden (#276).
@@ -377,9 +431,18 @@ def _optional_checks(
             )
         )
     else:
+        effect = _rule_effect(decision, "Similar cases lost money")
         out.append(
             _record(
-                "similar_cases", required=False, state=PASS, module="M05", mode=m05, value=recall.n_similar
+                "similar_cases",
+                required=False,
+                state=effect or SKIPPED,
+                module="M05",
+                mode=m05,
+                reason_code={BLOCK: "negative_expected_result", PASS: None}.get(
+                    effect, "NOT_RECORDED_UNTIL_S4"
+                ),
+                value=recall.n_similar,
             )
         )
     # News and events (M13): a results window is an AVOID (rules._event_window).
@@ -413,19 +476,28 @@ def _optional_checks(
     return out
 
 
-def primary_reason_code(decision: c.Decision, verdict: c.RiskVerdict | None) -> str | None:
-    """The code of what set the final word; None for a TRADE / HOLD or a reason this version does not know."""
+def primary_reason_code(
+    decision: c.Decision, verdict: c.RiskVerdict | None, situations: Iterable[c.Situation] = ()
+) -> str | None:
+    """The code of what set the final word: None for a TRADE / HOLD, "UNMAPPED" for a reason this version
+    cannot name (never a guess)."""
     first = decision.downgrade_reason or (decision.reasons[0] if decision.reasons else "")
     if decision.word in (IdeaWord.TRADE, c.HoldingWord.HOLD) or not first:
         return None
     if first in _CONSTITUTION_CODES:
         return _CONSTITUTION_CODES[first]
+    for prefix, code in _CONSTITUTION_PREFIXES:
+        if first.startswith(prefix):
+            return code
     for prefix, rule in _RULE_PREFIXES:
         if first.startswith(prefix):
             if rule == "risk_check" and verdict is not None and not verdict.allowed and verdict.rule:
                 return verdict.rule
             return rule
-    return None
+    events = [s for s in situations if s.subject == decision.symbol and s.label in AVOID_SITUATIONS]
+    if decision.word == IdeaWord.AVOID and events:
+        return "event_window"  # rules._event_window: its text is the event's own sentence
+    return "UNMAPPED"
 
 
 def decision_checks(
@@ -465,13 +537,15 @@ def decision_checks(
             state=BLOCK if held_back else PASS,
             module="M08",
             mode=modes.get("M08", "on"),
-            reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol)),
+            reason_code=primary_reason_code(decision, ctx.verdicts.get(symbol), ctx.situations),
             reason=decision.reasons[0] if decision.reasons else "",
             value=decision.word.value,
         )
     )
     if decision.kind != "holding":
-        records.extend(_optional_checks(ctx, symbol, modes, policy, sector_gate_top_n, playbook_gate))
+        records.extend(
+            _optional_checks(ctx, decision, symbol, modes, policy, sector_gate_top_n, playbook_gate)
+        )
     return records
 
 

@@ -165,7 +165,7 @@ def test_a_trade_has_no_primary_reason_code_and_an_unknown_reason_is_none_not_a_
     other = c.Decision(
         symbol=SYM, kind="idea", word=IdeaWord.WAIT, reasons=("Something new.",), downgrade_reason="x"
     )
-    assert ev.primary_reason_code(other, None) is None
+    assert ev.primary_reason_code(other, None) == "UNMAPPED"
 
 
 def test_a_no_new_trades_banner_blocks_the_market_check():
@@ -284,3 +284,92 @@ def test_a_runs_data_manifest_records_the_policy_it_decided_with(db_session):
         playbook_gate=settings.BRAIN_PLAYBOOK_GATE,
     )
     assert manifest["policy"] == expected
+
+
+# --- review fixes (4 Dec): the record must agree with what the rules actually did
+
+
+def _wait(text: str) -> c.Decision:
+    return c.Decision(
+        symbol=SYM,
+        kind="idea",
+        word=IdeaWord.WAIT,
+        reasons=(text,),
+        downgrade_reason=text,
+        downgraded_from=IdeaWord.TRADE,
+    )
+
+
+def test_the_sector_check_blocks_outside_the_top_n_and_is_unavailable_without_a_rank(monkeypatch):
+    monkeypatch.setattr(ev, "sector_index_of", lambda s: "NIFTY IT")
+    ranked = {"NIFTY IT": c.SectorState(sector="NIFTY IT", rank=9, of_total=15)}
+    assert _checks(_ctx(sectors=ranked), sector_gate_top_n=5)["sector"]["state"] == ev.BLOCK
+    top = {"NIFTY IT": c.SectorState(sector="NIFTY IT", rank=2, of_total=15)}
+    assert _checks(_ctx(sectors=top), sector_gate_top_n=5)["sector"]["state"] == ev.PASS
+    assert _checks(_ctx(sectors={}), sector_gate_top_n=5)["sector"]["state"] == ev.UNAVAILABLE
+
+
+def test_the_setups_check_follows_the_decision_while_the_playbook_gate_is_on():
+    blocked = _checks(
+        _ctx(), _wait("No classic setup (pullback or breakout on volume) today."), playbook_gate=True
+    )
+    assert blocked["setups"]["state"] == ev.BLOCK
+    assert _checks(_ctx(), playbook_gate=True)["setups"]["state"] == ev.PASS  # a TRADE got past the gate
+    avoid = c.Decision(
+        symbol=SYM, kind="idea", word=IdeaWord.AVOID, reasons=("On the exchange's watch list (ASM).",)
+    )
+    assert _checks(_ctx(), avoid, playbook_gate=True)["setups"]["reason_code"] == "NOT_RECORDED_UNTIL_S4"
+
+
+def test_similar_cases_block_when_their_rule_fired():
+    recall = c.Recall(symbol=SYM, n_similar=40, hit_rate=0.05)
+    lost = _wait("Similar cases lost money on average (expected -0.40 R per trade after costs).")
+    checks = _checks(_ctx(recalls={SYM: recall}, trace=_trace(M05="used")), lost)
+    assert checks["similar_cases"]["state"] == ev.BLOCK
+
+
+def test_a_liked_stock_with_no_risk_verdict_is_unavailable_not_skipped():
+    checks = _checks(_ctx(verdicts={}))
+    assert (
+        checks["risk_gate"]["state"] == ev.UNAVAILABLE
+        and checks["risk_gate"]["reason_code"] == "NOT_APPROVED"
+    )
+    disliked = replace(_ctx().opinions[0], probability=0.3)
+    assert _checks(_ctx(verdicts={}, opinions=[disliked]))["risk_gate"]["state"] == ev.SKIPPED
+
+
+def test_an_opinion_without_a_probability_is_judged_by_its_stance_like_the_rules():
+    stance_only = c.Opinion(source="model", symbol=SYM, stance=0.4, confidence=0.7, reasons=("r",))
+    assert _checks(_ctx(opinions=[stance_only]))["model_opinion"]["state"] == ev.PASS
+
+
+def test_event_and_constitution_stop_reasons_get_codes_and_unknown_text_is_unmapped():
+    soon = c.Situation(
+        scope="stock", subject=SYM, label="results soon", confidence=0.9, evidence=("Results on 8 Dec",)
+    )
+    avoid = c.Decision(
+        symbol=SYM,
+        kind="idea",
+        word=IdeaWord.AVOID,
+        reasons=("Results on 8 Dec — the brain avoids new trades around this.",),
+    )
+    assert ev.primary_reason_code(avoid, None, situations=[soon]) == "event_window"
+    for text, code in (
+        ("Owner paused new buys: holiday.", "NEW_BUYS_PAUSED"),
+        ("Market data is not reliable today: NIFTY is stale", "MARKET_DATA_UNRELIABLE"),
+        ("Data is not reliable today (stale bar).", "DATA_STALE"),
+    ):
+        d = c.Decision(symbol=SYM, kind="idea", word=IdeaWord.WATCH, reasons=(text,), downgrade_reason=text)
+        assert ev.primary_reason_code(d, None) == code
+    other = c.Decision(
+        symbol=SYM, kind="idea", word=IdeaWord.WAIT, reasons=("Something new.",), downgrade_reason="x"
+    )
+    assert ev.primary_reason_code(other, None) == "UNMAPPED"
+
+
+def test_a_halt_the_constitution_set_is_attributed_to_it_not_to_the_market_judge():
+    halted = _ctx(
+        banner=c.Banner(mode=MarketMode.NO_NEW_TRADES, headline=constitution.NO_RISK_GATE),
+        risk_gate_ran=False,
+    )
+    assert _checks(halted)["market_state"]["module"] == "constitution"

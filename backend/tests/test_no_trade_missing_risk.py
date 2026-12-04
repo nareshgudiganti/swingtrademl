@@ -126,6 +126,12 @@ class _BuyEverything:
         return SignalDecision(signal="BUY", price=float(df["close"].iloc[-1]), confidence=0.9, reason="stub", features={})
 
 
+# A fixed clock for the scan tests: Wed 2 Dec 2026, 16:00 IST, after the session's bar is final (15:40). With the real
+# clock these failed between 15:30 and 15:40 IST on trading days: last_closed_trading_day() still gave yesterday while
+# the scan's freshness gate (#353 option B) already wanted today's bar after the close.
+SCAN_NOW = datetime(2026, 12, 2, 10, 30, tzinfo=UTC)
+
+
 def _scan_with_newest_candle_on(db, monkeypatch, newest_day):
     strat = _strategy(db, name=f"s253_scan_{newest_day}")
     inst = _instrument(db, f"S253SCAN{newest_day:%m%d}")
@@ -138,12 +144,12 @@ def _scan_with_newest_candle_on(db, monkeypatch, newest_day):
     monkeypatch.setattr(engine, "eligible_instruments", lambda d, s: [inst])
     monkeypatch.setattr(engine, "process_decision", lambda d, s, i, dec, **kw: handed.append(dec) or None)
     monkeypatch.setattr(engine, "_buy_slot_budget", lambda d, s, m: 5)
-    result = engine.run_strategy(db, strat)
+    result = engine.run_strategy(db, strat, now=SCAN_NOW)
     return result, handed
 
 
 def test_a_fresh_candle_reaches_the_order_path_control(db_session, monkeypatch):
-    fresh = last_closed_trading_day(datetime.now(UTC))
+    fresh = last_closed_trading_day(SCAN_NOW)
     _result, handed = _scan_with_newest_candle_on(db_session, monkeypatch, fresh)
     assert len(handed) == 1  # the control: a candle of the last closed session is scanned and its BUY goes on
 
@@ -151,7 +157,7 @@ def test_a_fresh_candle_reaches_the_order_path_control(db_session, monkeypatch):
 def test_a_stale_candle_must_not_feed_a_v1_buy(db_session, monkeypatch):
     """Closed by #353 (engine skips a stale or missing newest bar). Uses a STUB strategy that says BUY to anything. That the real
     ml_swing strategy would score such a bar rests on the next test and on `strategies/ml_swing.py:107`."""
-    stale = last_closed_trading_day(datetime.now(UTC)) - timedelta(days=12)
+    stale = last_closed_trading_day(SCAN_NOW) - timedelta(days=12)
     result, handed = _scan_with_newest_candle_on(db_session, monkeypatch, stale)
     assert handed == [] and result.signals_generated == 0
 

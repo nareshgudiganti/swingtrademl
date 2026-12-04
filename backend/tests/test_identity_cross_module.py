@@ -36,6 +36,7 @@ KEYED_MODULES = {
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "services/horizon_nightly.py",
     "services/horizon_records.py",
+    "services/horizon_research_nightly.py",  # research nightly keys by security id; behaviour checked in test_horizon_research_nightly.py
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
     "services/score_history.py",
     "simulation/ledger.py",

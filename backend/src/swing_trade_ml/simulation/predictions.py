@@ -22,10 +22,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from swing_trade_ml.core.market_session import IST, SESSION_FINAL
 from swing_trade_ml.simulation.source import ModelRef, symbol_on
 
+IST = ZoneInfo("Asia/Kolkata")
 PROVENANCE = ("original_stored", "unverified", "post_training_replay", "reconstructed", "forward_paper")
 _TOLERANCE = 1e-9
 _SIGNAL_PROBABILITY_PLACES = 4  # strategies/ml_swing.py records round(probability, 4)
@@ -95,6 +96,8 @@ def check_cutoff(info: ModelInfo, first_session: date) -> None:
 
 def _input_cutoff(session: date) -> datetime:
     """The session's daily bar is final at SESSION_FINAL (IST); a score cannot have used anything later."""
+    from swing_trade_ml.core.market_session import SESSION_FINAL
+
     return datetime.combine(session, SESSION_FINAL, tzinfo=IST)
 
 

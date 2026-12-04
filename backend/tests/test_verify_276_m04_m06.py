@@ -270,18 +270,19 @@ def test_m06_in_shadow_leaves_the_model_score_as_the_decision_source():
 # ---------------------------------------------------------------- what the stored row has and has not got
 
 
-def test_the_stored_decision_row_has_no_prediction_id_model_version_or_score_horizon_column():
+def test_the_stored_decision_row_carries_prediction_id_model_identity_and_score_horizon():
+    """Was a gap (#276 defect 1); built by #261 S2 (AC-21/AC-22). `horizon_days` stays the plan horizon (A6)."""
     cols = set(BrainDecision.__table__.columns.keys())
     assert {"confidence", "score_source", "horizon_days", "evidence_text", "reasons"} <= cols
-    for wanted in (
+    assert {
         "prediction_id",
         "model_id",
+        "model_name",
         "model_version",
-        "score_horizon_days",
+        "prediction_horizon_days",
         "checks",
-        "inputs_as_of",
-    ):
-        assert wanted not in cols, f"{wanted} now exists: update the #276 note and #261 (AC-21/AC-22)"
+        "input_cutoff",
+    } <= cols
 
 
 def test_no_pattern_tag_or_similar_case_count_is_stored_on_the_decision_row():

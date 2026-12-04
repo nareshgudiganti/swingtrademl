@@ -59,6 +59,13 @@ def test_a_wrong_shard_index_stops_the_run():
             _sharding.shard_from_env({"TEST_SHARD_TOTAL": "6", "TEST_SHARD_INDEX": bad})
 
 
+def test_a_subprocess_started_by_a_test_does_not_inherit_the_shard():
+    # conftest reads the shard settings and removes them, so a child pytest runs all of its own tests.
+    import os
+
+    assert "TEST_SHARD_TOTAL" not in os.environ and "TEST_SHARD_INDEX" not in os.environ
+
+
 def test_the_recorded_durations_file_names_only_test_files():
     for name, seconds in _sharding.load_durations().items():
         assert name.startswith("tests/test_") and name.endswith(".py") and seconds >= 0

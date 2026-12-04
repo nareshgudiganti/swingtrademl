@@ -25,15 +25,19 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 import _sharding  # noqa: E402
 
+# CI shards (#639). Read once, then removed from the environment: a test that starts pytest (or a script)
+# in a subprocess must run all of its own tests, not this shard's share of them.
+_SHARD = _sharding.shard_from_env(os.environ)
+os.environ.pop("TEST_SHARD_TOTAL", None)
+os.environ.pop("TEST_SHARD_INDEX", None)
 _FILE_SECONDS: dict[str, float] = {}
 
 
 def pytest_collection_modifyitems(config, items):
-    """CI shards (#639): keep only this shard's files. A no-op unless TEST_SHARD_TOTAL is set."""
-    shard = _sharding.shard_from_env(os.environ)
-    if shard is None:
+    """CI shards (#639): keep only this shard's files. A no-op unless TEST_SHARD_TOTAL was set."""
+    if _SHARD is None:
         return
-    index, total = shard
+    index, total = _SHARD
     counts: dict[str, int] = {}
     for item in items:
         name = item.nodeid.split("::", 1)[0]
@@ -47,7 +51,7 @@ def pytest_collection_modifyitems(config, items):
 
 
 def pytest_runtest_logreport(report):
-    if os.environ.get("TEST_SHARD_TOTAL"):
+    if _SHARD is not None:
         name = report.nodeid.split("::", 1)[0]
         _FILE_SECONDS[name] = _FILE_SECONDS.get(name, 0.0) + report.duration
 

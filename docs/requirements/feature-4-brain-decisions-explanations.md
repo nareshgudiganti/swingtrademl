@@ -174,18 +174,21 @@ Totals: 25 criteria.
   on PR #598.
 - **2 Dec 2026:** #341 is independent of the other post-trial work.
 
-### Needs an owner decision (proposals marked)
+### Decided by the owner on 4 Dec 2026 (IST)
 
-1. **PR #598 (#341 wording fix):** merge now, or wait until the trial ends? The issue title says "post-trial", but the change is
-   wording only, with no decision or value changes.
-2. **Required checks for #261.** Proposal: required = data quality (M01), market state (M03/M10), model opinion (score), risk gate
-   (M07), decision rules (M08). Optional = setups (M04/M12), similar cases (M05), sector (M11), news (M13).
-3. **An optional check that is unavailable.** Proposal: it does not block; the card says in plain words that it was not available.
-   A required check that is unavailable blocks new entries for that stock (AC-23).
-4. **Where check-level counts appear.** Proposal: owner/admin only (daily Brain check and Observatory). Members see the plain reason only.
-5. **#261 storage.** Needs a migration (a per-decision check record and the prediction id and model version) and a change to frozen
-   `brain/service.py`. Proposal: design it now, build it after the trial ends.
-6. **Approval of this file**, then closure of #229 when the criteria pass.
+- **D1 PR #598 stays gated** until the sealed trial ends. AC-10 stays "blocked by trial".
+- **D2 Required checks for #261 approved**, subject to verifying the real policy dependencies in the code. Required: data quality
+  (M01), **data freshness**, market state (M03/M10), model opinion (score), **prediction and model identity**, risk gate (M07),
+  decision rules (M08). Optional: setups (M04/M12), similar cases (M05), sector (M11), news (M13), unless the active policy needs one.
+- **D3 Optional information may be unavailable** without blocking the decision, provided the active policy does not require it. Its
+  absence is recorded and explained in plain words. A required check that is unavailable blocks new entries for that stock (AC-23).
+- **D4 Admin-only** detailed check counts and internal evidence. Members see the plain reason only.
+- **D5 #261 technical design approved now.** Implementation that affects the trial (frozen files) and database migrations are deferred.
+- **D6 Direction of this file approved.** It is amended with the Phase 1 architecture review (section 11) before the final merge.
+
+### Still open
+
+1. Final merge of this file after the amendments, and closure of #229 when the criteria pass.
 
 ## 10. Remaining build items (nothing below is built)
 

@@ -1791,8 +1791,17 @@ export interface ObsRunDetail {
   words: { idea: Record<string, number>; holding: Record<string, number>; ideas_total: number; holdings_total: number }
   universe_relation: { state: string; universe?: number; ideas: number; holdings: number; allowed?: number[]; why?: string }
   recording: { card: string; phase: string; not_recorded: string[]; versions: string }
+  check_counts: Record<string, Record<'PASS' | 'BLOCK' | 'UNAVAILABLE' | 'SKIPPED', number>> | null
   redacted_fields: string[]
 }
+export interface ObsEvidenceCheck { check: string; required: boolean; state: string; reason: string | null }
+export type ObsEvidence =
+  | { state: 'not_recorded' }
+  | {
+      state: 'recorded'; checks: ObsEvidenceCheck[]; primary_reason_code: string | null
+      prediction_id: string | null; model_name: string | null; model_version: string | null
+      prediction_horizon_days: number | null; input_cutoff: string | null
+    }
 export interface ObsStockBrief { id: number; symbol: string; kind: string; word: string; confidence: number | null; score_source: string | null }
 export interface ObsStocks { items: ObsStockBrief[]; next_cursor: { after_id: number } | null }
 export interface ObsStockDetail {
@@ -1807,6 +1816,7 @@ export interface ObsStockDetail {
     } | null
   }
   features: { state: string; why?: string; close?: number; atr_14?: number | null; bar_date?: string }
+  evidence: ObsEvidence
   stale: { listed_stale?: boolean; note?: string; state?: string }
   tracker: { book?: string; label: string; rows: { day: string; day_n: number; ret: number; status: string; reason: string }[] }
   instrument: { label: string; current: { exchange: string; instrument_token: number }[] }

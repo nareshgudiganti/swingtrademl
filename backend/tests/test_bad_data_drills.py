@@ -38,7 +38,7 @@ import pandas as pd
 import pytest
 from sqlalchemy import delete
 
-from brain_fakes import FakeReader, fresh_quality, make_module, registry, request
+from brain_fakes import FakeReader, fresh_quality, make_module, name_the_scoring_model, registry, request
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import service
 from swing_trade_ml.brain.contracts import HoldingWord, IdeaWord, MarketMode, rank
@@ -63,6 +63,15 @@ from test_brain_m01_module import FRI, _add_bars, world  # noqa: F401 — `world
 from test_brain_m18_approvals import TUE, _pending, _waiting, at, fx  # noqa: F401 — `fx` is a fixture
 
 NAN = float("nan")
+
+
+@pytest.fixture(autouse=True)
+def _scores_name_their_model(monkeypatch):
+    """The drills' fake M90 hands out source="model" scores; a real run only gets those from the reason
+    fallback after it loaded the active model. These drills test data faults, not an unknown model (that is
+    test_brain_required_check_block.py), so the run names its model."""
+    name_the_scoring_model(monkeypatch)
+
 
 # --- comparing a faulty run with a clean one ----------------------------------------------
 

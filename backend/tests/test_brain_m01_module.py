@@ -7,7 +7,13 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
-from brain_fakes import make_module, normal_market_judge, registry
+from brain_fakes import (
+    make_module,
+    name_the_scoring_model,
+    normal_market_judge,
+    registry,
+    threshold_decision_rules,
+)
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.module import REGISTRY, Step
 from swing_trade_ml.brain.modules.m01_quality.module import DataGateway
@@ -94,7 +100,7 @@ def _run(db, symbol, as_of=AS_OF):
     return execute(
         req,
         DatedReader(db, as_of=as_of, live=True),
-        registry(DataGateway, normal_market_judge(), RiskGate, _likes(symbol)),
+        registry(DataGateway, normal_market_judge(), RiskGate, threshold_decision_rules(), _likes(symbol)),
         {},
     )
 
@@ -105,7 +111,8 @@ def test_m01_is_registered():
     assert REGISTRY.get("M01") is DataGateway
 
 
-def test_fresh_data_lets_an_approved_stock_become_a_trade(world):
+def test_fresh_data_lets_an_approved_stock_become_a_trade(world, monkeypatch):
+    name_the_scoring_model(monkeypatch)
     _add_bars(world, "M01FRESH", 994001, FRI)
     world.commit()
     ctx = _run(world, "M01FRESH")

@@ -59,6 +59,12 @@ def _context(gate, system, overall, verdict, own, banner_in, suggest, word) -> B
         reader=None,
         risk_gate_ran=gate,
     )
+    # A normal run: the market judge and the decision rules answered (constitution C2 / C13, #261 AC-23;
+    # their absence is covered in test_brain_required_check_block.py).
+    ctx.trace = [
+        c.TraceEvent(step="state", module_id="M10", status="used"),
+        c.TraceEvent(step="decide", module_id="M08", status="used"),
+    ]
     if system != "none":
         ctx.system = c.SystemState(entries_halted=system == "halted", halt_reason="paused for the test")
     for q in (*_quality("*", overall), *_quality(SYMBOL, own)):

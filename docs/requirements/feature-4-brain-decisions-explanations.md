@@ -130,18 +130,18 @@ Each is pass or fail. "Today" says what the check does on `origin/main` (`28669c
 | AC-11 | The screen says the score is the 5-day model's ranking and the plan is the Brain's 15-day plan (owner decision A6: decision horizon stays 15); the score's own horizon is stored with the decision | #238 G9, #385, #261 | wording: `test_brain_evidence_verification.py:511,541`; stored horizon: `test_horizon_385_mixup.py:44` (strict xfail) | wording passes (PR #598); the stored score horizon is not built and moves to #261 (B3/B4) |
 | AC-12 | A held-back idea keeps its would-be levels but has zero size | #242 | `test_brain_evidence_verification.py:172` | passes (backend). No test that screens avoid showing those levels as an instruction |
 | AC-13 | A member gets the stock verdict only (no size, room, limit or overrule text); the trace and Observatory are owner-only | #242 | `test_brain_public_verdict.py`; `test_brain_member_owner_routes.py:54,65` | passes |
-| AC-14 | The stock page marks the deciding step "Stopped here", shows "Not recorded" for later steps and never a guessed pass | #242 | frontend tests importing `brainSteps.ts` (`newLook.test.tsx`, `whyNoTradeCard.test.tsx`, `oneWord.test.ts`) | not confirmed: no test found that asserts "Not recorded" by name; verify before sign-off |
+| AC-14 | The stock page marks the deciding step "Stopped here", shows "Not recorded" for later steps and never a guessed pass | #242 | frontend tests importing `brainSteps.ts` (`newLook.test.tsx`, `whyNoTradeCard.test.tsx`, `oneWord.test.ts`) | passes: `frontend/src/trademind/brainStepsHonesty.test.ts` (11 tests, PR #635). The "saves every step from 7 Nov" text is untrue (X7) |
 | AC-15 | Market, sector and similar-case context use nothing after the run date | #243 | Feature 2 AC-8 and AC-11 (`test_market_context_verify.py:98,144,257,374,387,402`) | passes |
-| AC-16 | When several causes apply at once, the first reason is the most cautious, deciding one | #242 (G-E) | none | no test yet |
-| AC-17 | Data quality, inputs and market state (M01 to M03) are traced for a normal case and a missing or stale case, with timestamps and unavailable states | #275 | none specific | not started |
-| AC-18 | Pattern tags, the no-similar-case state, the model version and the forecast horizon reach the decision correctly (M04 to M06) | #276 | partly: `test_brain_m12_stock.py`, AC-11 | not started; model version not stored (G-D) |
-| AC-19 | A strong score cannot override a risk block or blocked capacity, and the screen shows the recorded reason (M07, M08) | #277 | partly: AC-3, AC-4, AC-6 | not started as a traced check; also depends on #244 and #253 |
-| AC-20 | One 5-day idea replays from the quality check to its final decision and matured outcome, with skipped stages, reasons and retries | #278 | none | not started; #263 ledger available |
+| AC-16 | When several causes apply at once, the first reason is the most cautious, deciding one | #242 (G-E) | none | passes: all 247 mixes of 2 to 8 idea rules, `test_verify_277_m07_m08.py` (PR #633). Limit: a cause no more cautious than the word is not stored (#261 S4) |
+| AC-17 | Data quality, inputs and market state (M01 to M03) are traced for a normal case and a missing or stale case, with timestamps and unavailable states | #275 | none specific | passes with 3 strict xfails (X1-X3): `test_verify_275_m01_m03.py` (PR #632) |
+| AC-18 | Pattern tags, the no-similar-case state, the model version and the forecast horizon reach the decision correctly (M04 to M06) | #276 | partly: `test_brain_m12_stock.py`, AC-11 | partly: tags, no-similar-case state and score source verified (`test_verify_276_m04_m06.py`, PR #631); model version and score horizon not stored (#261) |
+| AC-19 | A strong score cannot override a risk block or blocked capacity, and the screen shows the recorded reason (M07, M08) | #277 | partly: AC-3, AC-4, AC-6 | passes: 7 refusal types x 4 scores and the real allocator, `test_verify_277_m07_m08.py` (PR #633). The customer screen breaks it under NO NEW TRADES (X4) |
+| AC-20 | One 5-day idea replays from the quality check to its final decision and matured outcome, with skipped stages, reasons and retries | #278 | none | partly: a Brain idea traces to its 15-day graded outcome (`test_verify_278_m09_full_path.py`, PR #634); no 5-day outcome link; failed runs keep no trace (X5) |
 | AC-21 | Each stored decision carries a prediction id and model version | #261 (G-D) | none | not built; needs a migration |
 | AC-22 | Each stored decision records every required check as pass, block or unavailable, with the inputs time | #261 (G-C) | none | not built; needs frozen `brain/service.py` and a migration |
-| AC-23 | When a required check is unavailable for a stock, that stock gets no new paper entry and the reason names the missing check | #261 | partly: AC-6 (risk gate, whole run), AC-7 (stale prices) | partly tested; no general per-check rule |
+| AC-23 | When a required check is unavailable for a stock, that stock gets no new paper entry and the reason names the missing check | #261 | partly: AC-6 (risk gate, whole run), AC-7 (stale prices) | partly: data check and missing market judge block per stock (PR #632, #633); no general per-check rule (#261) |
 | AC-24 | The admin sees, per run, the pass, block and unavailable count for each check | #261 | none | not built |
-| AC-25 | Learning from outcomes cannot change a model or buy level without the owner accepting a proposal | #278 | proposals flow (`api/v1/endpoints/brain.py:622-671`) | not confirmed: verify the test in #278 |
+| AC-25 | Learning from outcomes cannot change a model or buy level without the owner accepting a proposal | #278 | proposals flow (`api/v1/endpoints/brain.py:622-671`) | passes: `test_verify_278_m09_full_path.py` (PR #634); reject and revert take the actor from the request body (X6) |
 
 Totals: 25 criteria.
 - Test passes today: 13 (AC-1 to AC-10, AC-12, AC-13, AC-15; AC-12 for the backend only). Re-run 4 Dec on `cbfa4eab`:
@@ -310,3 +310,47 @@ version, score, status (`missing`, `stale`), `input_cutoff`, `run_ref`. The v1 `
 Section 6 holds the 25 criteria with their proving tests. Changes from this review: AC-10 now passes (PR #598); AC-11's wording half
 passes and its stored-horizon half moves to #261. Criteria the verification steps will settle: AC-14, AC-16, AC-17, AC-18, AC-19,
 AC-20, AC-23, AC-25.
+
+## 12. Verification results and what is left (4 Dec 2026, IST)
+
+The steps ran in parallel on `cbfa4eab`. Each is a draft PR with tests and a findings note (tests only, no production code): #275
+PR #632, #276 PR #631, #277 PR #633, #278 PR #634, #242 final review PR #635. Every confirmed defect below is pinned by a strict
+expected-failure test with a passing control, and the lead re-checked each one (read the code, re-ran the test).
+
+### Confirmed defects
+
+| # | Defect | Where | Effect | Fix size | Needs |
+|---|---|---|---|---|---|
+| X1 | A NaN close on the newest bar scores 1.0 and "fresh" | `m01_quality/quality.py:96-123` | the data check passes a broken bar (other code still stops the stock) | small | owner approval (decision file) |
+| X2 | A NaN NIFTY close on a crash day is dropped, so the crash is hidden | `m10_market/judge.py:42-51` | **bolder**: DEFENSIVE instead of NO NEW TRADES | small | owner approval (decision file) |
+| X3 | A week-old India VIX is not noticed | `m01_quality/module.py:59-73`, `brain/reader.py:335` | the market mode uses an old VIX without saying so | small to medium | owner approval (decision files) |
+| X4 | The customer stock verdict is restored to TRADE while the banner says NO NEW TRADES (capacity-only refusal) | `services/public_verdict.py:114-128` | a customer sees TRADE under a no-new-trades banner | one line | owner approval (customer-facing rule; not a decision file) |
+| X5 | A failed run keeps no stage trace; a retry has no link to it | `brain/service.py:201-211` | cannot audit what ran | small | owner approval (decision file), part of #261 S3 |
+| X6 | Reject and revert record the actor from the request body; accept uses the login | `api/v1/endpoints/brain.py` reject and revert-buy-level | the audit name can be spoofed (owner-only routes) | small | engineering-ready |
+| X7 | The stock page says "the brain saves every step from 7 Nov"; it does not (#261 is not built) | `frontend/src/trademind/brainSteps.ts:55` | untrue text on screen | one line | engineering-ready |
+| X8 | "No similar-case record yet" shows when M05 is in shadow or has under 30 cases | `m08_decide/engine.py` `_evidence` | hides that cases exist | small | owner approval (decision file) |
+
+Known and already tracked (not new): no prediction id or model version on a decision (#261); the stale v1 bar (#353, PR #601).
+
+### What passed
+
+AC-1 to AC-10, AC-12, AC-13, AC-14, AC-15, AC-16, AC-19 (Brain side) and AC-25. Re-runs on `cbfa4eab`: #242 suites 266 passed; #275
+existing files 152 passed; #276 existing files 208 passed (1 strict xfail, the #385 run request); #277 existing files 316 passed
+(2 strict xfails, #253); #278 related files 141 passed. A strong score never overrides a risk block (7 refusals x 4 scores, all 247
+rule mixes). Learning never changes a model, module mode or buy level without the owner's accept. Grading is idempotent and never
+grades replays.
+
+### Minimum to finish Feature 4
+
+1. **Merge the test-and-notes PRs** #631, #632, #633, #634, #635 and this file (#621). Engineering-ready; needs the owner's merge approval.
+2. **Engineering-ready fixes:** X6 and X7.
+3. **Owner-approved fixes (decision files):** X2 first (it breaks the caution rule), then X1, X3, X8; and X4 (customer-facing). Each fix
+   removes its strict xfail on purpose.
+4. **#261:** S1 now (pure builder, engineering-ready); S2 migration, S3 store (with X5) and S4 engine after the owner's approval;
+   S5 to S7 after S3. This closes AC-11 (stored score horizon), AC-18 and AC-21 to AC-24.
+5. **Owner decisions still open:** should a missing M01 stop the whole market (today it blocks every stock but leaves the banner as
+   is; #275 Q2)? Should a 5-day outcome be linked to Brain ideas (#278)? What are the module modes on production (not read in this
+   session)?
+
+Not in the minimum: tag display on cards (#276: tags are display-only by design), keeping shadow outputs (optional), and reason codes
+in `what_would_change` (a later benefit of #261).

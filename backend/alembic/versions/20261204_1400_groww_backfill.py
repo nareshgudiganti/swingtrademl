@@ -5,7 +5,7 @@ nullable because an exported report may not carry an order id). Display-only dat
 exits or the bot's Brain run reads it. Needs the owner's approval before it reaches main (schema migration).
 
 Revision ID: growwbackfill01
-Revises: scorerecipe01
+Revises: braindecevid01
 Create Date: 2026-12-04 14:00:00.000000+00:00
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "growwbackfill01"
-down_revision: str | None = "scorerecipe01"
+down_revision: str | None = "braindecevid01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

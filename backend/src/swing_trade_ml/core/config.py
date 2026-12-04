@@ -265,6 +265,9 @@ class Settings(BaseSettings):
     # Optional M08 gates (Phase 3 playbook / sector experiments). Off by default.
     BRAIN_SECTOR_GATE_TOP_N: int = 0  # 0 = off; e.g. 5 = only top 5 sectors by M11 rank
     BRAIN_PLAYBOOK_GATE: bool = False  # require M12-style setup when on
+    # #261 S3: store each decision's check evidence and model identity (brain/evidence.py). Off by default;
+    # the owner switches it on after the migration has run. An audit record only: never changes a decision.
+    BRAIN_DECISION_EVIDENCE: bool = False
     # ps7: rules that put the brain back into practice by themselves once it is in the approval or
     # automatic stage (services/brain_golive/pause_rules.py). 0 = off; the owner sets the numbers.
     BRAIN_PAUSE_LOSING_STREAK: int = 0

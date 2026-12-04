@@ -27,7 +27,9 @@ At the start of each task:
 - Never access production systems without approval, including read-only checks.
   Codex never queries prod. The read-only `API_KEY` exception in `CLAUDE.md`
   applies to Claude Code only.
-- Never deploy, push, or merge without approval.
+- Never deploy or push to `main` without approval. Merge only as `CLAUDE.md`
+  "Merging" allows: finished work goes into `dev-integration` without a PR;
+  a batch reaches `main` only with the owner's approval. Codex never merges.
 - Never tick or edit the "Owner approval" box that the `owner-gate` check adds to a
   PR description. Only the owner ticks it.
 
@@ -44,7 +46,8 @@ Stay read-only during review tasks.
 ## Review loop (Claude implements, Codex reviews)
 
 1. Claude implements on a branch, runs the checks, updates `docs/ai/HANDOFF.md`,
-   and stops. Claude does not merge, push, or deploy.
+   and stops. Claude does not deploy, and merges only what `CLAUDE.md`
+   "Merging" allows without the owner.
 2. Codex reviews the diff read-only against the critical boundaries below and
    writes findings (file and line, verified only) to `docs/ai/REVIEW.md`. If the
    session is fully read-only, Codex gives the findings in its reply and the owner
@@ -52,7 +55,8 @@ Stay read-only during review tasks.
 3. Claude verifies each finding against the code before acting
    (`superpowers:receiving-code-review`), fixes the valid ones, and marks each as
    fixed, rejected (with reason), or deferred in `REVIEW.md`.
-4. The owner approves before anything reaches `main`. A merge does not deploy:
+4. The owner approves each batch from `dev-integration` before it reaches
+   `main` (`CLAUDE.md` "Merging"). A merge does not deploy:
    a production deploy is a separate manual run that needs its own approval.
 
 ## TradeMind critical boundaries
@@ -77,8 +81,9 @@ renumber migrations without the lead and the owner's approval. Items marked *pla
 - Keep trading in paper mode. Never enable live trading or place real orders.
 - Do not loosen risk limits. Changes to order placement, sizing, stops, or limits
   require tests and owner approval before reaching `main`.
-- `main` takes pull requests only, and merging does not deploy. Do not push, merge,
-  enable the deploy workflow or deploy unless the owner has authorized that action.
+- `main` takes pull requests only, and merging does not deploy. Do not push, merge
+  (beyond what `CLAUDE.md` "Merging" allows), enable the deploy workflow or deploy
+  unless the owner has authorized that action.
 - Never read or display the root `.env` file or expose credentials. Use
   `.env.example` to inspect available settings. The shared rules above require
   approval for production access; credential-handling exceptions in `CLAUDE.md`

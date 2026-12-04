@@ -11,7 +11,8 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
 
 - **Production** (swingtrademl.com, DigitalOcean droplet) runs the last manual "Deploy to production" run
   from `main`. A merge or push does not deploy (PR #439). `main` is protected and takes pull requests
-  only. Each merge and each deploy needs the owner's approval. Git tag `v1` = `64fcb05` is a **frozen
+  only. Each deploy needs the owner's approval; merges follow **Merging** below (finished work goes into
+  `dev-integration` without a PR; the owner approves each batch to `main`). Git tag `v1` = `64fcb05` is a **frozen
   rollback reference only** — prod does not run from that tag.
 - **Version 1 (v1)**: the swing-trading app stack (FastAPI + Postgres/TimescaleDB + Redis +
   APScheduler, React/Vite frontend). Still the core runtime; brain modules plug into it.
@@ -136,6 +137,42 @@ items for new code; never claim they exist.
   "Gated" in the title; for example #273, #274 and #342 wait for h05 run 1 to complete).
 - **Several sessions run at once.** Before starting a parent feature's work, check who is active on it (latest issue
   comments, the claim on the board, other sessions) and coordinate; do not edit another feature's owned files or status.
+
+## Merging: dev-integration, then main (owner rule, 4 Dec 2026)
+
+Finished work goes into one working branch, `dev-integration`, with no PR and no CI. localhost:5173 shows that
+branch and the owner checks it there. When the owner approves, ONE PR takes the batch to `main` and CI runs once.
+A merge never deploys: production deploys come only from `main`, each with the owner's approval.
+
+**1. Build, then merge into `dev-integration` yourself.**
+- Branch from `origin/dev-integration`. When the change is done and its own focused tests pass locally, merge it
+  (works from any worktree):
+  `git fetch origin && git switch --detach origin/dev-integration && git merge --no-ff <your-branch> && git push origin HEAD:dev-integration`
+- Push rejected because another session pushed first: fetch, merge again, push. Never force-push `dev-integration`.
+- Merge only your own work. If the merge conflicts with another session's work, stop and coordinate.
+- Then update localhost: `powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1`, and tell the owner
+  what to check on http://localhost:5173.
+
+**2. The owner checks on localhost.** A change the owner rejects comes out of `dev-integration` with
+`git revert -m 1 <its merge commit>`.
+
+**3. Batch to `main` when the owner says so.**
+- Merge `origin/main` into `dev-integration` first (main requires an up-to-date branch).
+- Open one PR `dev-integration` -> `main` that lists every change and names the trading-sensitive ones (below).
+- Merge it with a merge commit: `gh pr merge <n> --merge --auto`. Never squash it: a squash would make the next batch
+  show already-merged changes again.
+- CI fails: fix on `dev-integration` and push; the same PR reruns.
+
+**The owner's approval of a batch is required, and must cover by name,** any change that touches trading decisions,
+sizing, stops, limits, orders or the Brain; removes, skips or weakens a safety, risk, money or data test; changes
+`.github/`, `.claude/` settings or hooks, migrations, dependencies, `tests/trial_freeze.json` or a signed or frozen
+document; or says "owner approval needed". `review-risk` still applies to sizing/stop/limit/order changes.
+
+**Straight to `main` by PR (exceptions):** docs-only, test-only and process-helper changes may still go to `main`
+by PR with auto-merge (`--squash --auto`), as may an urgent fix the owner asks for. Merge `main` into
+`dev-integration` afterwards.
+
+When unsure, ask. Never merge another session's claimed work.
 
 ## Which skill when
 

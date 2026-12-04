@@ -113,9 +113,14 @@ def test_only_known_owner_only_files_read_lane_records():
     # Only the 5-session nightly job (off by default) may call the workflow, and it runs only the 5-session one.
     # The scan rank writer (#260, off by default) imports only the pure same-horizon guard (brain/horizons/guard.py),
     # never a workflow, so it cannot turn one horizon's score into another's.
-    assert outside == {"services/horizon_nightly.py", "services/scan_rank_writer.py"}, (
-        f"live code imports the horizon workflows: {sorted(outside)}"
-    )
+    # #352: services/horizon_research_nightly.py (10D/15D, each off by default) writes RESEARCH records only: it calls
+    # the workflow with research_caller=True, the rows are stamped research_only, and it never feeds a customer screen
+    # or a Brain decision.
+    assert outside == {
+        "services/horizon_nightly.py",
+        "services/horizon_research_nightly.py",
+        "services/scan_rank_writer.py",
+    }, f"live code imports the horizon workflows: {sorted(outside)}"
 
 
 @pytest.mark.parametrize("name", ["lanes", "lane_picks", "h05", "weekly_report"])
@@ -134,7 +139,8 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     importers = _importers(("swing_trade_ml.services.horizon_records",))
     # The nightly 5-session job (disabled by default) writes 5D records; the research simulation reads 5D records
     # through the service (admin-only, never a customer route). Nothing else may call it.
-    allowed = {"services/horizon_nightly.py", "simulation/source.py"}
+    # #352: the 10D/15D research job (off by default) writes research-only records; it never reads them for a screen.
+    allowed = {"services/horizon_nightly.py", "services/horizon_research_nightly.py", "simulation/source.py"}
     assert importers <= allowed, f"new readers of horizon records: {sorted(importers - allowed)}"
     assert "services/horizon_nightly.py" in importers
     table_importers = _importers(("swing_trade_ml.db.models.horizon",)) - {"services/horizon_records.py"}
@@ -145,9 +151,7 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
         "services/admin_model_overview.py",
         # #260: the scan rank writer (off by default) ranks 5D/10D/15D records, each only from a model of that horizon
         "services/scan_rank_writer.py",
-    }, sorted(
-        table_importers
-    )
+    }, sorted(table_importers)
 
 
 # Every module outside the lane and horizon packages that reads their records or tables, pinned. A new reader anywhere

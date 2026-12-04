@@ -62,6 +62,7 @@ JOB_LABELS: dict[str, tuple[str, str]] = {
     "groww_brain_review": ("Groww Brain review", "The Brain looks at each Groww holding after the close"),
     "daily_ingest": ("Daily candles", "Downloads the day's prices after the close"),
     "predict_watchlist": ("Watchlist scores", "Scores the watchlist with the model"),
+    "predict_retry": ("Watchlist scores: waiting for prices", "Re-checks until 17:00 when prices are late"),
     "signal_scan": ("Daily scan", "Looks for new trades"),
     "scan_retry": ("Daily scan: waiting for prices", "Re-checks until 17:00 when prices are late"),
     "scan_recovery": ("Daily scan: start-up check", "Scans the day once if the worker was down at scan time"),

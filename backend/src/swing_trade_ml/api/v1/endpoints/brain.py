@@ -685,11 +685,17 @@ def accept_proposal(
 
 
 @router.post("/proposals/{proposal_id}/reject")
-def reject_proposal(proposal_id: int, payload: ProposalDecision, db: DbSession) -> dict:
+def reject_proposal(
+    proposal_id: int,
+    payload: ProposalDecision,
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> dict:
     from swing_trade_ml.brain.modules.m09_learn import store
 
     try:
-        p = store.reject(db, proposal_id, payload.by, payload.note)
+        # Feature 4 X6: who rejected comes from the credential, like accept (#328), never from the body.
+        p = store.reject(db, proposal_id, actor_name(principal), payload.note)
     except store.UnknownProposalError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
@@ -698,11 +704,15 @@ def reject_proposal(proposal_id: int, payload: ProposalDecision, db: DbSession) 
 
 
 @router.post("/proposals/buy-level/revert")
-def revert_buy_level(payload: BuyLevelRevert, db: DbSession) -> dict:
+def revert_buy_level(
+    payload: BuyLevelRevert,
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> dict:
     """The owner's way back from any buy-level proposal they accepted
     earlier. Constitution C9: still only takes effect because the owner
-    asked for it, right here."""
+    asked for it, right here. Who reverted comes from the credential (X6)."""
     from swing_trade_ml.brain.modules.m09_learn import store
 
-    p = store.revert_buy_level(db, payload.by)
+    p = store.revert_buy_level(db, actor_name(principal))
     return _proposal_out(p)

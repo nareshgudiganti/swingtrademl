@@ -1,14 +1,17 @@
-"""Read-only Groww API client: get an access token, get holdings. Nothing else.
+"""Read-only Groww API client: get an access token, get holdings, get the day's orders and their fills.
+Nothing else: creating, changing or cancelling an order is not an allowed path (`_send` refuses it).
 
 Request formats copied from the published `growwapi` 1.5.0 package source
-(GrowwAPI.get_access_token / get_holdings_for_user). The token, the TOTP code and
-response bodies are never logged.
+(GrowwAPI.get_access_token / get_holdings_for_user) and Groww's REST docs (order list, trade list,
+checked against the owner's account on 2026-12-04: orders placed in the Groww app are listed with their
+fills). The token, the TOTP code and response bodies are never logged.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -22,7 +25,13 @@ logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.groww.in"
 ALLOWED_HOST = "api.groww.in"
-ALLOWED_PATHS = frozenset({"/v1/token/api/access", "/v1/holdings/user"})
+ORDER_LIST_PATH = "/v1/order/list"
+ALLOWED_PATHS = frozenset({"/v1/token/api/access", "/v1/holdings/user", ORDER_LIST_PATH})
+# GET only, one order id per call: the trade list of one order.
+_TRADES_PATH = re.compile(r"^/v1/order/trades/[A-Za-z0-9]{1,64}$")
+_ORDER_PAGE = 100  # Groww's maximum for the order list
+_TRADE_PAGE = 50  # and for one order's trade list
+_MAX_PAGES = 20
 _TOKEN_KEY = "groww:access_token"
 _TIMEOUT = 10.0
 
@@ -81,8 +90,17 @@ def _holdings_request(access_token: str) -> httpx.Request:
     return httpx.Request("GET", BASE_URL + "/v1/holdings/user", headers=_headers(access_token))
 
 
+def _allowed(request: httpx.Request) -> bool:
+    if request.url.host != ALLOWED_HOST:
+        return False
+    path = request.url.path
+    if path == "/v1/token/api/access":
+        return request.method == "POST"
+    return request.method == "GET" and (path in ALLOWED_PATHS or bool(_TRADES_PATH.match(path)))
+
+
 def _send(request: httpx.Request) -> httpx.Response:
-    if request.url.host != ALLOWED_HOST or request.url.path not in ALLOWED_PATHS:  # defence in depth
+    if not _allowed(request):  # defence in depth: read-only paths, and the token call
         raise GrowwUnavailable("blocked path")
     try:
         with httpx.Client(transport=_transport(), timeout=_TIMEOUT) as http:
@@ -155,3 +173,60 @@ def fetch_holdings() -> list[dict]:
     if not isinstance(holdings, list):
         raise GrowwUnavailable("holdings response not understood")
     return holdings
+
+
+def _get_payload(path: str, params: dict, key: str) -> list:
+    """GET one page and return `payload[key]`; one token refresh on 401, like holdings."""
+    token = get_access_token()
+    request = httpx.Request("GET", BASE_URL + path, params=params, headers=_headers(token))
+    resp = _send(request)
+    if resp.status_code == 401:
+        token = get_access_token(force=True)
+        resp = _send(httpx.Request("GET", BASE_URL + path, params=params, headers=_headers(token)))
+    if resp.status_code in (401, 403):
+        raise GrowwAuthError("Groww rejected the access token")
+    if resp.status_code != 200:
+        raise GrowwUnavailable(f"order request failed ({resp.status_code})")
+    try:
+        body = resp.json()
+        rows = (body.get("payload") or {}).get(key)
+    except (ValueError, TypeError, AttributeError):
+        raise GrowwUnavailable("order response not understood") from None
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise GrowwUnavailable("order response not understood")
+    return rows
+
+
+def _pages(path: str, key: str, size: int, extra: dict) -> list:
+    out: list = []
+    for page in range(_MAX_PAGES):
+        rows = _get_payload(path, {**extra, "page": page, "page_size": size}, key)
+        out += rows
+        if len(rows) < size:
+            return out
+    raise GrowwUnavailable("too many order pages")
+
+
+def fetch_fills() -> list[dict]:
+    """Every executed fill of today's CASH orders, including orders placed by hand in the Groww app.
+
+    Groww's order list holds today's orders only. Trades are read only for orders with filled shares."""
+    orders = _pages(ORDER_LIST_PATH, "order_list", _ORDER_PAGE, {"segment": "CASH"})
+    fills: list[dict] = []
+    for order in orders:
+        if not isinstance(order, dict):
+            continue
+        order_id = order.get("groww_order_id")
+        filled = order.get("filled_quantity")
+        if not isinstance(order_id, str) or not re.fullmatch(r"[A-Za-z0-9]{1,64}", order_id):
+            continue
+        if not isinstance(filled, (int, float)) or isinstance(filled, bool) or filled <= 0:
+            continue
+        trades = _pages(f"/v1/order/trades/{order_id}", "trade_list", _TRADE_PAGE, {"segment": "CASH"})
+        for t in trades:
+            if isinstance(t, dict):
+                # A trade row may leave out what its order has (seen: none so far); fill from the order.
+                fills.append({**{k: order.get(k) for k in ("isin", "product", "transaction_type")}, **t})
+    return fills

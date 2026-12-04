@@ -123,6 +123,20 @@ items for new code; never claim they exist.
   the owner ticks it. Routine PRs pass the gate on their own; see `.github/scripts/owner_gate.py`.
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
+## Choosing work (owner rules, 4 Dec 2026)
+
+- **GitHub is the source of truth.** Read the current issue, PR and board 2 status before selecting or reporting a task.
+  `docs/ai/HANDOFF.md` and `docs/ai/DEV-QUEUE.md` are history: an older entry never overrides a newer GitHub comment,
+  board status or owner decision.
+- **Do not ask the owner again for a decision already recorded** on the issue, PR or in `docs/requirements/`.
+- **Claim before work:** `bash scripts/gh-claim-issue.sh <n> "<who>"`; exit 3 means someone else has it or it may not be
+  picked. Create issues only with `bash scripts/gh-new-issue.sh`.
+- **Never select a "Not now" issue**, and never move one out of Not now without the owner's explicit approval.
+- **Never select a dependency-blocked or gated issue** while its dependency is unresolved (an open "blocked by" link, or
+  "Gated" in the title; for example #273, #274 and #342 wait for h05 run 1 to complete).
+- **Several sessions run at once.** Before starting a parent feature's work, check who is active on it (latest issue
+  comments, the claim on the board, other sessions) and coordinate; do not edit another feature's owned files or status.
+
 ## Which skill when
 
 | Situation | Skill |

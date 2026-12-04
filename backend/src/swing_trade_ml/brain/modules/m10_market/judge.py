@@ -154,6 +154,12 @@ def judge(inputs: MarketInputs) -> MarketState:
         [] if len(inputs.fii_net) >= 5 else ["FII flow data is not available, so flows were not judged."]
     )
 
+    # A NaN on the newest NIFTY bar would be dropped below and could hide a crash day (a bolder mode).
+    # Treat it as missing data: no new trades, never a guess from an older bar.
+    if len(inputs.index_close) and pd.isna(inputs.index_close.iloc[-1]):
+        reason = "Today's NIFTY close is missing, so the market cannot be judged and there are no new buys."
+        return MarketState(**facts, mode=MarketMode.NO_NEW_TRADES, reasons=(reason, *flow_note))
+
     index_move = _day_change(inputs.index_close)
     vix_move = _day_change(inputs.vix_close)
     if index_move is not None and index_move <= CRASH_INDEX_MOVE:

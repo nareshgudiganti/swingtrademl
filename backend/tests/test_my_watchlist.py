@@ -179,6 +179,8 @@ def test_migration_downgrade_then_upgrade(db_session):
     # Later tables (Groww sync history) reference the list; drop them first, as a real downgrade would.
     conn.execute(text("DROP TABLE IF EXISTS user_watchlist_item_changes"))
     conn.execute(text("DROP TABLE IF EXISTS groww_brain_reviews"))  # Groww Brain review (#388 phase 2)
+    conn.execute(text("DROP TABLE IF EXISTS groww_fills"))  # Groww fills (#630)
+    conn.execute(text("DROP TABLE IF EXISTS groww_daily_marks"))  # Groww daily marks (#630)
     migration.op = Operations(MigrationContext.configure(conn))
     migration.downgrade()
     assert "user_watchlist_items" not in inspect(conn).get_table_names()

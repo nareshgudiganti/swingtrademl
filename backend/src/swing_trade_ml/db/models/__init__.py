@@ -44,7 +44,7 @@ from swing_trade_ml.db.models.finance import (
     FinanceRecurringBillPayment,
     FinanceTransaction,
 )
-from swing_trade_ml.db.models.groww import GrowwHolding, GrowwSync, StockAlias
+from swing_trade_ml.db.models.groww import GrowwDailyMark, GrowwFill, GrowwHolding, GrowwSync, StockAlias
 from swing_trade_ml.db.models.groww_review import GrowwBrainReview
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.identity import ScoreLedger, Security, SecurityAlias, SecuritySymbol
@@ -97,6 +97,8 @@ from swing_trade_ml.db.models.user_watchlist import (
 
 __all__ = [
     "GrowwBrainReview",
+    "GrowwDailyMark",
+    "GrowwFill",
     "GrowwHolding",
     "GrowwSync",
     "StockAlias",

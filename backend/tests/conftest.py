@@ -7,6 +7,7 @@ a live trading configuration.
 
 from __future__ import annotations
 
+import json
 import os
 
 import _env_safety
@@ -21,6 +22,41 @@ _env_safety.pin_safe_environment(os.environ)
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
+
+import _sharding  # noqa: E402
+
+_FILE_SECONDS: dict[str, float] = {}
+
+
+def pytest_collection_modifyitems(config, items):
+    """CI shards (#639): keep only this shard's files. A no-op unless TEST_SHARD_TOTAL is set."""
+    shard = _sharding.shard_from_env(os.environ)
+    if shard is None:
+        return
+    index, total = shard
+    counts: dict[str, int] = {}
+    for item in items:
+        name = item.nodeid.split("::", 1)[0]
+        counts[name] = counts.get(name, 0) + 1
+    owner = _sharding.assign(counts, total, _sharding.load_durations())
+    keep = [item for item in items if owner[item.nodeid.split("::", 1)[0]] == index]
+    dropped = [item for item in items if owner[item.nodeid.split("::", 1)[0]] != index]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+    items[:] = keep
+
+
+def pytest_runtest_logreport(report):
+    if os.environ.get("TEST_SHARD_TOTAL"):
+        name = report.nodeid.split("::", 1)[0]
+        _FILE_SECONDS[name] = _FILE_SECONDS.get(name, 0.0) + report.duration
+
+
+def pytest_terminal_summary(terminalreporter):
+    """One line per shard for refreshing tests/test_durations.json from a CI log."""
+    if _FILE_SECONDS:
+        rounded = {name: round(seconds, 2) for name, seconds in sorted(_FILE_SECONDS.items())}
+        terminalreporter.write_line("SHARD_DURATIONS " + json.dumps(rounded, separators=(",", ":")))
 
 
 @pytest.fixture(scope="session")

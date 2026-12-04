@@ -57,6 +57,7 @@ import {
 import { useTrackerTab } from '../trackerTab'
 import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
 import { GrowwReconcilePanel } from '../GrowwReconcilePanel'
+import { GrowwReportsPanel } from '../GrowwReports' // #688
 import { GrowwSyncStrip } from '../GrowwSyncStrip'
 import { PRICE_UNAVAILABLE } from '../../lib/priceUnavailable'
 import '../newlook-w2.css'
@@ -175,6 +176,8 @@ export default function GrowwTracker() {
           {data.groww && <GrowwSyncStrip groww={data.groww} priceDate={data.as_of} />}
           {data.groww?.configured && <GrowwMatchingPanel />}
           {data.groww?.configured && data.groww.last_success_at && <GrowwReconcilePanel />}
+          {/* #688 Reports & charges: minimal hook; #687's tab bar can move this under its own tab. */}
+          {data.groww?.configured && <GrowwReportsPanel totals={data.totals} />}
           {!soldView && summary && (
             <section className="gt-sum" aria-label="Your Groww stocks in total" data-testid="tracker-summary">
               <div>

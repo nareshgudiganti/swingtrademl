@@ -98,6 +98,7 @@ import type {
   WatchTracker,
   GrowwMatching,
   GrowwReconcile,
+  GrowwReport,
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
@@ -646,6 +647,16 @@ export const api = {
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
   /** #685: each Groww holding next to the tracker, and why they differ. Read-only. */
   growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
+  /** #688: realized profit and estimated charges by sale date (IST). Read-only. */
+  growwReport: (q: { period: string; start?: string; end?: string; link?: string }) => {
+    const p = new URLSearchParams({ period: q.period })
+    if (q.period === 'custom' && q.start && q.end) {
+      p.set('start', q.start)
+      p.set('end', q.end)
+    }
+    if (q.link && q.link !== 'all') p.set('link', q.link)
+    return get<GrowwReport>(`/groww/report?${p.toString()}`)
+  },
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),
   growwConfirmAll: () => post<unknown>('/groww/matching/confirm-all'),

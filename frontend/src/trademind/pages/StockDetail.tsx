@@ -10,6 +10,7 @@ import { finalWord, shownWord, stockSituations, useBrainStatus, useLatestRun, us
 import { wordClassName, wordTone } from '../vocab'
 import { Term, TermIf, WordTag } from '../term'
 import ScoreTrail from '../ScoreTrail'
+import { ScoreRecipes } from '../ScoreRecipes'
 import { Confirm } from '../Confirm'
 import { CapFlag, useSymbolCaps } from '../cap'
 import { ActionPill, BrainGate, Candles, Card, CheckItem, Icon, NotConnected, Seg, Tabs, Tag, inr, signed, toneClass } from '../ui'
@@ -376,6 +377,7 @@ function StockDetailBody() {
           </Card>
 
           <GrowwHoldingHistoryCard symbol={symbol} />
+          <ScoreRecipes symbol={symbol} />
 
           <div className="tm-grid tm-cols-2">
             <Card title="Situations recognised for this stock">

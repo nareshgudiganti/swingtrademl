@@ -9,6 +9,7 @@ database; every write rolls back with the test."""
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -315,7 +316,46 @@ def test_the_simulation_tables_have_no_user_or_account_link():
         assert {fk.column.table.name for fk in table.foreign_keys} <= allowed, model.__tablename__
 
 
-def test_only_the_store_reads_or_writes_the_simulation_tables():
+def test_only_the_store_writes_the_simulation_tables_and_the_page_only_reads_them():
+    """The store is the only code that imports the simulation models and the only writer. The one other reader is the
+    owner's page service, which names the tables as text (reflection) and must never insert, update or delete."""
+    table_names = {m.__tablename__ for m in SIM_MODELS} | {"sim_brain_days", "sim_not_ranked"}
+    readers = set()
+    for path in SRC.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf8"))
+        if any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (
+                node.value in table_names
+                or any(
+                    re.search(rf"\b(?:from|into|update|join)\s+{t}\b", node.value, re.I) for t in table_names
+                )
+            )
+            for node in ast.walk(tree)
+        ):
+            readers.add(path.relative_to(SRC).as_posix())
+    assert (
+        readers - {"simulation/store.py", "db/models/simulation.py", "services/paper_observatory.py"} == set()
+    ), sorted(readers)
+    page = SRC / "services" / "paper_observatory.py"
+    tree = ast.parse(page.read_text(encoding="utf8"))
+    writes = [
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and node.attr in {"insert", "update", "delete", "merge", "commit"}
+    ]
+    sql_writes = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and any(word in node.value.upper().split() for word in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"))
+    ]
+    assert writes == [] and sql_writes == [], (writes, sql_writes)
+
+
+def test_only_the_store_imports_the_simulation_models():
     importers = set()
     for path in SRC.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):

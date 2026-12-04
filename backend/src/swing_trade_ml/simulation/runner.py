@@ -23,11 +23,12 @@ the app's existing momentum rule (`simulation/momentum.py`: the 5 strongest 20-b
 own DECLARED universe (`momentum_universe`, required, no default, stored on the run row), each pick carrying its rule
 reference in place of a horizon record; picks can instead be passed in.
 
-Feature 5 (#284) policy runs, IN MEMORY only (`run_brain_plan`, nothing stored, no migration):
+Feature 5 (#284) policy runs (`run_brain_plan`): a dry run by default (computed in memory, nothing stored); with
+`--store` the finished run is also written by `store.persist_run` (sim_* tables only, idempotent) and committed:
 
     python -m swing_trade_ml.simulation.runner --run-key f5-p1 --from 2026-11-02 --to 2026-11-27 \
         --model NAME@VERSION --policy brain-plan --universe FILE_OR_SYMBOLS [--portfolios N] [--setup setup-19] \
-        [--report p1.json]
+        [--report p1.json] [--store]
 
 `--policy brain-plan` is the customer-facing Brain plan (P1, primary); `--policy hz-rules-v1/5D` the 5D research policy
 (P3, secondary, its own run key). All three groups use the one `--universe` on every session, the named model's stored
@@ -35,7 +36,8 @@ predictions (`simulation/predictions.py`; a window not strictly after its traini
 next-open fills, costs and ladder limits. Momentum and Model-only get no market modes (listed as not applied); the
 Brain group runs the real Brain per portfolio (`simulation/brain_group.py`) under the mode history. The JSON report
 (`DryRunReport`) holds figures per group, blocks by cause, limitations, integrity, a repeat check and customer-table
-counts before and after.
+row counts and checksums before and after. A stored run carries its policy, model, kind, limitations (including the
+training-cutoff and input-availability check results), market-mode sources and provenance counts on its run row.
 
 The command line is admin-only and refuses to run unless DATABASE_URL names a database ending in `_test`, or the
 explicit flag --allow-non-test-database is given (to be passed by the owner, later). There is no job and no schedule.
@@ -52,6 +54,7 @@ from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
+from swing_trade_ml.simulation import store as _store
 from swing_trade_ml.simulation.cohorts import PortfolioSpec, build_matrix
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import Bar, Candidate, run_cohort
@@ -301,24 +304,20 @@ POLICY_CHOICES = ("brain-plan", "hz-rules-v1/5D", "hz-rules-v1:5D")  # P1 (prima
 MODES_NOT_APPLIED = "not applied (does not use the Brain banner)"
 MODES_APPLIED = "applied (recorded, else derived; unknown = no new trades)"
 DIAGNOSTICS_ONLY = "Development database: diagnostics only."
-# Spec section 9, recorded on every run.
-REPLAY_LIMITATIONS: tuple[str, ...] = (
-    "M04 situation recognition is absent on derived market-mode days (a derived NORMAL may have been DEFENSIVE live).",
-    "Regime deployable ceiling (services/deployable.py) is not simulated.",
-    "The Brain's reserved slot and per-strategy slot share are not simulated.",
-    "Historical watchlist membership is not available; today's list is used (survivor bias).",
-    "Data corrected after a day is read as corrected.",
-    "Shadow modules (M05, M06, M12 in production) use their fallbacks, as live.",
-    "Liquidity, cap tier and avoid-list inputs: applied only where point-in-time data exists, otherwise listed as not applied.",
-    DIAGNOSTICS_ONLY,
-)
+REPLAY_LIMITATIONS: tuple[str, ...] = _store.REPLAY_LIMITATIONS  # spec section 9, recorded on every run
 RUN_NOTES: tuple[str, ...] = (
-    "Dry run: nothing was stored (the sim_* store cannot yet hold prediction-sourced picks; storing them needs an "
-    "approved migration).",
-    "Prediction ids of Brain picks are kept in memory only (BrainDay.prediction_ids), not in the report rows.",
+    "Every Model-only and Brain-filtered pick cites the stored prediction it was decided from (id and provenance "
+    "class); Momentum picks cite the rule and version that made them.",
     "Momentum and Model-only do not use the Brain banner: market mode is listed as not applied for them.",
 )
+# What the run does differently from live, for the customer-facing Brain plan (G1: the run states its exit policy).
+BRAIN_PLAN_EXIT_FACTS: tuple[str, ...] = (
+    "Half-out follows the strategy ExitPolicy default (ML_FIRST_TARGET_PCT), on at every account size, as live (the "
+    "ladder's scale_out_enabled is display-only).",
+    "The live time stop is 30 calendar days; this replay exits after 15 sessions, the Brain plan's holding period.",
+)
 _ISOLATED_TABLES = ("horizon_records", "positions", "orders", "signals", "ml_models")
+_IN_MEMORY_ONLY = ("ledgers", "brain_days", "mode_sources", "momentum_not_ranked")
 _MONEY_EPS = 1e-6
 
 
@@ -354,16 +353,17 @@ class DryRunReport:
     isolation: dict[str, Any] = field(default_factory=dict)
     timings: dict[str, Any] = field(default_factory=dict)
     persisted: bool = False
+    stored: dict[str, Any] = field(default_factory=dict)  # run id, rows created and found, when persisted
     label: str = "diagnostics"
     ledgers: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
     brain_days: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    mode_sources: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    momentum_not_ranked: dict[int, str] = field(default_factory=dict, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         from dataclasses import fields
 
-        return {
-            f.name: getattr(self, f.name) for f in fields(self) if f.name not in ("ledgers", "brain_days")
-        }
+        return {f.name: getattr(self, f.name) for f in fields(self) if f.name not in _IN_MEMORY_ONLY}
 
     def to_json(self) -> str:
         import json
@@ -386,8 +386,12 @@ class DryRunReport:
         lines.append(f"blocks by cause: {self.blocks_by_cause}")
         lines.append(
             f"integrity ok: {self.integrity.get('ok')}; reproducible: {self.reproducibility.get('identical')}; "
-            f"customer tables unchanged: {self.isolation.get('unchanged')}"
+            f"customer tables unchanged (row counts and checksums): {self.isolation.get('unchanged')}"
         )
+        if self.persisted:
+            lines.append(
+                f"stored: run id {self.stored.get('run_id')}, rows created {self.stored.get('created')}"
+            )
         lines.append(f"timings: {self.timings}")
         lines.extend(f"limitation: {text}" for text in self.limitations)
         return "\n".join(lines)
@@ -438,10 +442,18 @@ def combine_figures(reports: Sequence[DryRunReport]) -> dict[str, dict[str, Any]
     return reports[0].figures
 
 
-def _table_counts(db: Any) -> dict[str, int]:
+def table_fingerprints(db: Any, tables: Sequence[str] = _ISOLATED_TABLES) -> dict[str, dict[str, Any]]:
+    """Per table: its row count and a checksum of every row (md5 over each row's text, in id order). A row changed in
+    place keeps the count but changes the checksum (spec criterion 10). Read-only; meant for the test or local copy."""
     from sqlalchemy import text
 
-    return {t: int(db.execute(text(f"select count(*) from {t}")).scalar_one()) for t in _ISOLATED_TABLES}
+    out: dict[str, dict[str, Any]] = {}
+    for t in tables:
+        count, checksum = db.execute(
+            text(f"select count(*), md5(coalesce(string_agg(md5(x::text), '' order by x.id), '')) from {t} x")
+        ).one()
+        out[t] = {"count": int(count), "checksum": checksum}
+    return out
 
 
 def _universe_sha(ids: Sequence[int]) -> str:
@@ -451,16 +463,16 @@ def _universe_sha(ids: Sequence[int]) -> str:
 
 
 def _block_cause(reason: str) -> tuple[str, str]:
-    """(cause, label) of a ledger block reason: the Brain's word, its risk gate, or an account rule."""
-    from swing_trade_ml.simulation.brain_group import BLOCK_BRAIN_WORD, BLOCK_RISK_GATE
-
-    if reason.startswith("held_back: "):
-        inner = reason[len("held_back: ") :]
-        for cause in (BLOCK_BRAIN_WORD, BLOCK_RISK_GATE):
-            if inner.startswith(cause + ":"):
-                return cause, inner.split(":")[1].strip()
-        return "account_rules", "held_back"
-    return "account_rules", reason.split(":")[0].strip()
+    """(cause, label) of a ledger block reason. The cause is the store's own (`store.block_cause`, what is stored on
+    the row; the report names the account bucket "account_rules"); the label is the Brain's word, M07's rule or the
+    account rule."""
+    cause = _store.block_cause(reason)
+    if cause == _store.CAUSE_ACCOUNT_RULE:
+        return "account_rules", reason.split(":")[0].strip()
+    inner = reason[len("held_back: ") :]
+    parts = inner.split(":")
+    label = parts[1] if inner.startswith(cause + ":") and len(parts) > 1 else parts[0]
+    return cause, label.strip()
 
 
 def _blocks(ledgers: Sequence[Any]) -> dict[str, Any]:
@@ -550,15 +562,21 @@ def _dry_run(
     sector_of = bg._sector_bucket
     last_symbols = symbols_on[sessions[-1]]
 
-    def sectored(picks):
+    def on_decision_day(session, picks):
+        """Each momentum pick named by its symbol on the DECISION session (as Model-only and the Brain name it), and
+        bucketed into that symbol's sector, so the sector cap treats one stock alike in every group."""
         from dataclasses import replace
 
-        return [replace(c, sector=sector_of(c.symbol) if c.symbol else None) for c in picks]
+        out = []
+        for c in picks:
+            symbol = symbols_on.get(session, {}).get(c.security_id) or c.symbol
+            out.append(replace(c, symbol=symbol, sector=sector_of(symbol) if symbol else None))
+        return out
 
     bars = source.bars_from_candles(db, universe, sessions)
     closes = source.closes_from_candles(db, universe, sessions[0], sessions[-1])
     ranked = momentum_rule.momentum_result(closes, sessions, symbols=last_symbols, universe=universe)
-    momentum_decisions = {s: sectored(p) for s, p in ranked.decisions.items()}
+    momentum_decisions = {s: on_decision_day(s, p) for s, p in ranked.decisions.items()}
     model_decisions = {
         s: bg.model_only_candidates(scores.get(s, {}), level, sector_of=sector_of) for s in sessions
     }
@@ -646,7 +664,25 @@ def _dry_run(
         group = ledger.spec.policy.value if ledger.spec.counts_in_comparison else "validation"
         for text in ledger.not_applied:
             not_applied.setdefault(text, set()).add(group)
-    limitations = [*REPLAY_LIMITATIONS, *history.limitations(), *RUN_NOTES]
+    missing_scores = [s for s in sessions if not scores.get(s)]
+    limitations = [
+        *REPLAY_LIMITATIONS,
+        *history.limitations(),
+        *RUN_NOTES,
+        # spec 4.7: the checks made before the replay, stored with the run
+        f"Training-cutoff check: passed. {info.name}:{info.version} was trained until {info.train_end}; the first "
+        f"session {sessions[0]} is strictly after it.",
+        "Prediction timestamps: each score is the named model's stored prediction for its IST session "
+        "(predictions.ts); a creation time is never inferred, so every score keeps its provenance class.",
+        f"Input availability: the named model has stored scores on {len(sessions) - len(missing_scores)} of "
+        f"{len(sessions)} sessions"
+        + (
+            f"; none on {', '.join(missing_scores[:10])}{' and more' if len(missing_scores) > 10 else ''} "
+            "(Model-only and the Brain had nothing to act on there)."
+            if missing_scores
+            else "."
+        ),
+    ]
     limitations += [
         f"Not applied ({', '.join(sorted(who))}): {text}" for text, who in sorted(not_applied.items())
     ]
@@ -660,7 +696,7 @@ def _dry_run(
             f"{module_id} answered with its fallback on {entry['portfolio_days']} portfolio-day(s): "
             + "; ".join(entry["reasons"])
         )
-    facts = []
+    facts = list(BRAIN_PLAN_EXIT_FACTS) if rules.version.startswith("brain-plan") else []
     if rules.version.startswith("brain-plan") and info.prediction_horizon_days != rules.horizon_sessions:
         facts.append(
             f"The live Brain applies its {rules.horizon_sessions}-day plan to a {info.prediction_horizon_days}-session "
@@ -716,7 +752,7 @@ def _dry_run(
         provenance_counts=dict(
             sorted(Counter(sc.provenance for by in scores.values() for sc in by.values()).items())
         ),
-        sessions_without_scores=[s for s in sessions if not scores.get(s)],
+        sessions_without_scores=missing_scores,
         mode_source_counts=history.counts(),
         banner_disagreement=disagreement,
         figures=figures,
@@ -744,6 +780,8 @@ def _dry_run(
         },
         ledgers=ledgers,
         brain_days=brain_days,
+        mode_sources=dict(history.sources),
+        momentum_not_ranked=dict(ranked.not_ranked),
     )
 
 
@@ -777,20 +815,24 @@ def run_brain_plan(
 ) -> DryRunReport:
     """The customer-facing Brain policy run (P1, "brain-plan") or the 5D research run (P3, "hz-rules-v1/5D") over the
     100-portfolio matrix (or a small subset: `portfolios` matched setups and/or named `setups`; the validation
-    portfolio, setup-19 on the Brain path, is always run and never compared), IN MEMORY.
+    portfolio, setup-19 on the Brain path, is always run and never compared).
 
     All three groups share one declared `universe` (security ids) on every session, the same rule version, the same
     named model's stored scores (Model-only and Brain), next-open fills, costs and ladder limits. Momentum and
     Model-only get no market modes (listed as not applied); the Brain group is governed by the mode history.
 
     Order: the rule and the model are resolved and the training-leak check runs BEFORE any other read; then customer
-    table counts are taken, the run is computed, (by default) computed again from scratch to prove it repeats, and
-    the counts are taken again. Nothing is persisted: `dry_run=False` is refused until the store can hold
-    prediction-sourced picks (an approved migration). With `report_path` the JSON report is written there."""
+    table row counts and checksums are taken, the run is computed, (by default) computed again from scratch to prove
+    it repeats, (with `dry_run=False`) stored, and the counts and checksums are taken again.
+
+    `dry_run=True` (the default) writes nothing. `dry_run=False` writes the run with `store.persist_run` under
+    `run_key`, with its `RunMeta` (policy version, holding period, kind "historical", the model, its prediction
+    horizon, the limitations including the training-cutoff and input-availability results, the market-mode sources,
+    the provenance counts) and the Brain days. It is idempotent (storing it again adds nothing) and does NOT commit:
+    the caller owns the transaction (the command line commits with --store). Which database may be used is the
+    command line's check (`check_database`). With `report_path` the JSON report is written there."""
     from swing_trade_ml.simulation import predictions
 
-    if not dry_run:
-        raise RunnerError("only dry runs exist for now: storing these picks needs an approved migration")
     if not run_key or not run_key.strip():
         raise RunnerError("a run key is required")
     if end < start:
@@ -810,7 +852,7 @@ def run_brain_plan(
         tuple(specs) if specs is not None else build_matrix(), portfolios=portfolios, setups=setups
     )
 
-    before = _table_counts(db)
+    before = table_fingerprints(db)
     kw = {
         "run_key": run_key,
         "sessions": sessions,
@@ -835,11 +877,36 @@ def run_brain_plan(
             "identical": _without_timings(again) == _without_timings(report),
             "repeat_s": round(time.perf_counter() - clock, 3),
         }
-    after = _table_counts(db)
     from dataclasses import replace
 
+    stored: dict[str, Any] = {}
+    if not dry_run:
+        meta = _store.RunMeta(
+            policy_version=rules.version,
+            holding_period_sessions=rules.horizon_sessions,
+            run_kind="historical",
+            model=info,
+            prediction_horizon_days=info.prediction_horizon_days,
+            limitations=(*report.limitations, *report.facts),
+            mode_sources=report.mode_sources,
+            provenance_counts=report.provenance_counts,
+        )
+        result = _store.persist_run(
+            db,
+            run_key,
+            report.ledgers,
+            rules,
+            momentum_universe=ids,
+            momentum_not_ranked=report.momentum_not_ranked,
+            meta=meta,
+            brain_days=report.brain_days,
+        )
+        stored = {"run_id": result.run_id, "created": dict(result.created), "existing": dict(result.existing)}
+    after = table_fingerprints(db)
     report = replace(
         report,
+        persisted=not dry_run,
+        stored=stored,
         reproducibility=reproducibility,
         isolation={
             "tables": list(_ISOLATED_TABLES),
@@ -922,8 +989,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--policy",
         choices=POLICY_CHOICES,
-        help="run a Feature 5 policy IN MEMORY (brain-plan = the customer-facing Brain plan, hz-rules-v1/5D = the 5D "
-        "research policy) with one declared --universe for all three groups; nothing is stored",
+        help="run a Feature 5 policy (brain-plan = the customer-facing Brain plan, hz-rules-v1/5D = the 5D research "
+        "policy) with one declared --universe for all three groups; nothing is stored unless --store is given",
     )
     parser.add_argument(
         "--universe",
@@ -940,7 +1007,18 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         help="with --policy: run only this matched setup (repeat for several), e.g. setup-19",
     )
-    parser.add_argument("--report", help="with --policy: write the JSON dry-run report to this path")
+    parser.add_argument("--report", help="with --policy: write the JSON report to this path")
+    parser.add_argument(
+        "--no-repeat-check",
+        action="store_true",
+        help="with --policy: skip computing the run a second time to prove it repeats (halves the run time)",
+    )
+    parser.add_argument(
+        "--store",
+        action="store_true",
+        help="with --policy: also store the finished run in the sim_* tables and commit (default: a dry run, nothing "
+        "kept). The database rule still applies: *_test only, unless --allow-non-test-database",
+    )
     parser.add_argument(
         "--allow-non-test-database",
         action="store_true",
@@ -959,6 +1037,8 @@ def main(argv: Sequence[str] | None = None, *, database_url: str | None = None) 
             parser.error("--policy runs exactly one named --model")
     elif not args.momentum_universe:
         parser.error("--momentum-universe is required")
+    if args.store and args.policy is None:
+        parser.error("--store goes with --policy (the older runs store unless --dry-run is given)")
     url = database_url or os.environ.get("DATABASE_URL")
     if url is None:
         from swing_trade_ml.core.config import settings
@@ -1006,7 +1086,9 @@ def main(argv: Sequence[str] | None = None, *, database_url: str | None = None) 
 
 
 def _main_policy(db: Any, args: argparse.Namespace, model: ModelRef, sessions: Sequence[str]) -> int:
-    """`--policy`: an in-memory run; the session is always rolled back and closed (nothing is kept)."""
+    """`--policy`: a dry run (rolled back, nothing kept), or with `--store` a stored run that is committed. The session
+    is always closed; any failure rolls back."""
+    kept = False
     try:
         if not sessions:
             raise RunnerError("no trading session between --from and --to")
@@ -1022,15 +1104,22 @@ def _main_policy(db: Any, args: argparse.Namespace, model: ModelRef, sessions: S
             portfolios=args.portfolios,
             setups=args.setups,
             report_path=args.report,
+            check_reproducible=not args.no_repeat_check,
+            dry_run=not args.store,
         )
+        if args.store:
+            db.commit()
+            kept = True
     except (RunnerError, ValueError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     finally:
-        db.rollback()
+        if not kept:
+            db.rollback()
         db.close()
     print(report.summary())
-    print("dry run: nothing was stored" + (f"; report written to {args.report}" if args.report else ""))
+    done = "stored and committed" if kept else "dry run: nothing was stored"
+    print(done + (f"; report written to {args.report}" if args.report else ""))
     return 0
 
 

@@ -446,10 +446,20 @@ def _brain_run(bw, **kw):
     return runner.run_brain_plan(bw["db"], **args)
 
 
-def _isolated_counts(db) -> dict[str, int]:
+def _isolated_counts(db) -> dict[str, tuple]:
+    """Row count and a checksum of every row per customer table (the test's own formula, not the runner's)."""
     from sqlalchemy import text
 
-    return {t: db.execute(text(f"select count(*) from {t}")).scalar_one() for t in ISOLATED}
+    return {
+        t: tuple(
+            db.execute(
+                text(
+                    f"select count(*), md5(coalesce(string_agg(t::text, '|' order by t::text), '')) from {t} t"
+                )
+            ).one()
+        )
+        for t in ISOLATED
+    }
 
 
 def test_select_specs_runs_a_small_subset_with_the_validation_portfolio():
@@ -487,6 +497,8 @@ def test_brain_plan_dry_run_one_universe_honest_modes_and_nothing_stored(brain_w
     assert _count(db) == sims and _isolated_counts(db) == isolated
     assert report.persisted is False
     assert report.isolation["unchanged"] is True and report.isolation["before"] == report.isolation["after"]
+    assert set(report.isolation["before"]) == set(ISOLATED)
+    assert all(set(v) == {"count", "checksum"} and v["checksum"] for v in report.isolation["before"].values())
 
     # the run's identity
     assert report.policy_version == "brain-plan:v1" and report.holding_period_sessions == 15
@@ -543,6 +555,8 @@ def test_brain_plan_dry_run_one_universe_honest_modes_and_nothing_stored(brain_w
     # limitations, integrity, reproducibility, timings
     text = " ".join(report.limitations)
     assert "Development database: diagnostics only." in report.limitations
+    assert "Training-cutoff check: passed" in text and "Input availability: " in text
+    assert any("ExitPolicy" in f for f in report.facts) and any("30 calendar days" in f for f in report.facts)
     assert "survivor bias" in text and "deployable" in text
     assert report.integrity["ok"] is True and report.integrity["portfolio_days"] == 12
     assert report.integrity["equity_mismatches"] == 0 and report.integrity["negative_cash"] == 0
@@ -553,6 +567,89 @@ def test_brain_plan_dry_run_one_universe_honest_modes_and_nothing_stored(brain_w
     # JSON, written where asked
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data == json.loads(json.dumps(report.to_dict())) and "ledgers" not in data
+
+
+def test_a_row_changed_in_place_is_flagged_by_the_checksum(brain_world, monkeypatch):
+    """Criterion 10: a customer row updated in place during the run keeps the row count but changes the checksum, and
+    the run reports the tables as changed."""
+    from sqlalchemy import text
+
+    from swing_trade_ml.simulation import predictions
+
+    real = predictions.read_scores
+
+    def touching(db, *a, **k):
+        db.execute(
+            text("update ml_models set algorithm = 'touched' where id = :i"), {"i": brain_world["model_id"]}
+        )
+        return real(db, *a, **k)
+
+    monkeypatch.setattr(predictions, "read_scores", touching)
+    iso = _brain_run(brain_world, check_reproducible=False).isolation
+    assert iso["unchanged"] is False
+    assert iso["before"]["ml_models"]["count"] == iso["after"]["ml_models"]["count"]
+    assert iso["before"]["ml_models"]["checksum"] != iso["after"]["ml_models"]["checksum"]
+    assert all(iso["before"][t] == iso["after"][t] for t in ISOLATED if t != "ml_models")
+
+
+def test_a_stored_run_repeats_without_new_rows_and_the_page_shows_the_reports_figures(brain_world):
+    """I1 end to end: run -> persist (with its RunMeta and Brain days) -> persist again (nothing new) -> the Paper
+    Trading Observatory's run summary, worked out from the stored rows, equals the in-memory report's figures."""
+    from swing_trade_ml.db.models import SimBrainDay
+    from swing_trade_ml.services import paper_observatory
+
+    db = brain_world["db"]
+    sims, isolated = _count(db), _isolated_counts(db)
+    report = _brain_run(brain_world, dry_run=False, check_reproducible=False)
+    assert report.persisted is True and report.stored["created"]["sim_runs"] == 1
+    assert report.isolation["unchanged"] is True and _isolated_counts(db) == isolated
+    assert _count(db) != sims
+
+    run = db.scalar(select(SimRun).where(SimRun.run_key == "f5g-p1"))
+    assert run.id == report.stored["run_id"]
+    assert (
+        run.policy_version,
+        run.holding_period_sessions,
+        run.run_kind,
+        run.model_id,
+        run.model_name,
+        run.model_version,
+        run.prediction_horizon_days,
+        run.model_train_end,
+    ) == ("brain-plan:v1", 15, "historical", brain_world["model_id"], BRAIN_MODEL, "v1", 5, date(2026, 6, 30))
+    assert run.limitations == [*report.limitations, *report.facts]
+    assert any(line.startswith("Training-cutoff check: passed") for line in run.limitations)
+    assert any(line.startswith("Input availability: ") for line in run.limitations)
+    assert run.mode_source_counts == report.mode_source_counts
+    assert run.provenance_counts == report.provenance_counts
+    brain_days = db.scalar(select(func.count()).select_from(SimBrainDay))
+    assert brain_days == sum(len(days) for days in report.brain_days.values()) > 0
+    model_fills = [f for f in db.scalars(select(SimFill)) if f.policy != "momentum"]
+    assert all(f.prediction_id and f.provenance and f.horizon_record_id is None for f in model_fills)
+
+    stored = {**_count(db), "sim_brain_days": brain_days}
+    again = _brain_run(brain_world, dry_run=False, check_reproducible=False)
+    assert sum(again.stored["created"].values()) == 0 and again.stored["run_id"] == run.id
+    assert {
+        **_count(db),
+        "sim_brain_days": db.scalar(select(func.count()).select_from(SimBrainDay)),
+    } == stored
+
+    summary = paper_observatory.run_summary(db, run.id)
+    groups = {g["policy"]: g for g in summary["groups"]}
+    assert set(report.figures) <= set(groups)
+    for policy, fig in report.figures.items():
+        g = groups[policy]
+        members = [r for r in summary["portfolios"] if r["policy"] == policy and r["counts_in_comparison"]]
+        assert g["portfolios"] == fig["portfolios"], policy
+        assert g["zero_trade_portfolios"] == fig["zero_trade_portfolios"], policy
+        assert g["mean_return"] == pytest.approx(fig["mean_return"]), policy
+        assert g["blocked"]["total"] == fig["blocked"], policy
+        assert sum(r["fills"] for r in members) == fig["fills"], policy
+    assert [v["persona_key"] for v in summary["validation_excluded"]] == [report.validation["persona_key"]]
+    assert summary["limitations"] == {"source": "run", "items": run.limitations}
+    assert summary["market_mode_coverage"] == {"source": "run", "counts": report.mode_source_counts}
+    assert summary["provenance_mix"] == {"source": "run", "counts": report.provenance_counts}
 
 
 def test_p1_and_p3_are_separate_reports_and_mixing_them_is_refused(brain_world):
@@ -569,6 +666,12 @@ def test_p1_and_p3_are_separate_reports_and_mixing_them_is_refused(brain_world):
     with pytest.raises(MixedRuleVersions):
         runner.combine_figures([p1, p3])
     assert runner.combine_figures([p1]) == p1.figures
+    # Run R stores next to Run P: its prediction-cited rows are traced by what they cite, not by the rule version
+    stored = _brain_run(
+        brain_world, run_key="f5g-p3", rule_version="hz-rules-v1/5D", check_reproducible=False, dry_run=False
+    )
+    assert stored.persisted and stored.stored["created"]["sim_runs"] == 1
+    assert stored.figures == p3.figures
     with pytest.raises(runner.RunnerError, match="research-only"):
         _brain_run(brain_world, rule_version="hz-rules-v1/15D")
 
@@ -621,6 +724,15 @@ def test_the_command_runs_a_policy_and_writes_the_report(monkeypatch, tmp_path):
     assert seen["rule_version"] == "brain-plan" and seen["universe"] == (11, 12)
     assert seen["portfolios"] == 1 and seen["setups"] == ["setup-19"] and seen["report_path"] == str(path)
     assert seen["model"] == source.ModelRef("m", "v1")
+    assert seen["dry_run"] is True  # nothing is stored unless --store is given
+    assert seen["check_reproducible"] is True
+    assert (
+        runner.main([*argv, "--policy", "brain-plan", "--universe", "A,B", "--store", "--no-repeat-check"])
+        == 0
+    )
+    assert seen["dry_run"] is False and seen["check_reproducible"] is False
+    with pytest.raises(SystemExit):  # --store belongs to a policy run
+        runner.main([*argv, "--momentum-universe", "A", "--store"])
     with pytest.raises(SystemExit):  # a policy run needs its one universe
         runner.main([*argv, "--policy", "brain-plan"])
     with pytest.raises(SystemExit):  # only the two Feature 5 policies

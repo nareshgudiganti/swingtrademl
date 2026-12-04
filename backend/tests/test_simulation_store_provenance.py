@@ -222,7 +222,8 @@ def test_each_day_records_where_its_market_mode_came_from(brain_run):
             for d in db.scalars(select(SimDay).where(SimDay.portfolio_id == p.id))
         }
     for key, days in by_portfolio.items():
-        assert days[SESSIONS[0]][1] == ""  # the first day decides nothing
+        # the first day follows no decision: no buys, an explicit unknown source, never an unsourced NORMAL
+        assert days[SESSIONS[0]] == ("NO_NEW_TRADES", "unknown"), key
         for prev, session in pairwise(SESSIONS):
             mode, source_ = days[session]
             assert source_ == SOURCES[prev], (key, session)  # the mode decided at the previous close
@@ -329,8 +330,17 @@ def _refused(r, match, **change):
 
 def test_a_brain_plan_row_must_cite_exactly_one_prediction_with_its_class(brain_run):
     ledgers = brain_run["ledgers"]
-    _refused(brain_run, "no stored prediction", ledgers=_changed_fill(ledgers, prediction_id=None))
+    _refused(
+        brain_run,
+        "neither a horizon record nor a stored prediction",
+        ledgers=_changed_fill(ledgers, prediction_id=None, provenance=None),
+    )
     _refused(brain_run, "both a horizon record and a prediction", ledgers=_changed_fill(ledgers, record_id=1))
+    _refused(  # brain-plan rows cite predictions, never horizon records
+        brain_run,
+        "cites a horizon record; under brain-plan:v1",
+        ledgers=_changed_fill(ledgers, record_id=1, prediction_id=None, provenance=None),
+    )
     _refused(brain_run, "without its provenance class", ledgers=_changed_fill(ledgers, provenance=None))
     _refused(brain_run, "unknown provenance class", ledgers=_changed_fill(ledgers, provenance="guessed"))
 
@@ -367,7 +377,10 @@ def test_brain_days_belong_to_brain_filtered_portfolios_of_the_call(brain_run):
     _refused(brain_run, "given twice", brain_days={key: [days[0], days[0]]})
 
 
-def test_a_horizon_rule_run_still_refuses_a_prediction_in_place_of_a_record(brain_run):
+def test_a_5d_research_run_stores_prediction_cited_rows_judged_by_what_each_row_cites(brain_run):
+    """Run R (P3, hz-rules-v1:5D) takes Model-only and Brain picks from stored predictions: those rows cite their
+    prediction and class and are stored. The trace rule is by what the row cites, not by rule version: both a record
+    and a prediction, or neither, is refused, and a row that cites a horizon record is still checked against it."""
     db = brain_run["db"]
     rules = TradingRules.plan_5d()
     hz = source.decisions_by_policy(
@@ -377,12 +390,65 @@ def test_a_horizon_rule_run_still_refuses_a_prediction_in_place_of_a_record(brai
         momentum=_momentum(brain_run["by_symbol"], brain_run["ids"]),
         sessions=SESSIONS,
     )
-    specs = [s for s in brain_run["specs"] if s.policy is Policy.MODEL_ONLY]
-    ledgers = run_cohort(specs, SESSIONS, brain_run["bars"], hz, rules)
-    with pytest.raises(store.StoreError, match="horizon records only"):
-        store.persist_run(
-            db, "run-hz", _changed_fill(ledgers, prediction_id=5, provenance="unverified"), rules
+    specs = [s for s in brain_run["specs"] if s.policy is not Policy.MOMENTUM]
+    predicted = {
+        Policy.MOMENTUM: hz[Policy.MOMENTUM],
+        Policy.MODEL_ONLY: {s: [_as_prediction(c) for c in p] for s, p in hz[Policy.MODEL_ONLY].items()},
+        Policy.BRAIN_FILTERED: {
+            s: [_as_prediction(c) for c in p] for s, p in hz[Policy.BRAIN_FILTERED].items()
+        },
+    }
+    ledgers = run_cohort(specs, SESSIONS, brain_run["bars"], predicted, rules)
+    meta = store.RunMeta(
+        policy_version=rules.version,
+        holding_period_sessions=rules.horizon_sessions,
+        run_kind="historical",
+        model=MODEL,
+        limitations=("Development database: diagnostics only.",),
+        provenance_counts={"unverified": 48},
+    )
+    stored = store.persist_run(db, "run-p3", ledgers, rules, meta=meta)
+    assert stored.created["sim_fills"] > 0
+    run = db.scalar(select(SimRun).where(SimRun.run_key == "run-p3"))
+    fills = list(
+        db.scalars(
+            select(SimFill)
+            .join(SimPortfolio, SimPortfolio.id == SimFill.portfolio_id)
+            .where(SimPortfolio.run_id == run.id)
         )
+    )
+    assert fills and all(
+        f.prediction_id and f.horizon_record_id is None and f.provenance == "unverified" for f in fills
+    )
+    assert (run.rule_version, run.policy_version, run.holding_period_sessions) == (
+        "hz-rules-v1:5D",
+        "hz-rules-v1:5D",
+        5,
+    )
+    assert store.persist_run(db, "run-p3", ledgers, rules, meta=meta).total_created == 0
+
+    def refused(match, bad, run_key="run-p3-refused", **kw):
+        before = _count(db)
+        with pytest.raises(store.StoreError, match=match):
+            store.persist_run(db, run_key, bad, rules, **kw)
+        assert _count(db) == before
+
+    refused("both a horizon record and a prediction", _changed_fill(ledgers, record_id=1), meta=meta)
+    refused(
+        "neither a horizon record nor a stored prediction",
+        _changed_fill(ledgers, prediction_id=None, provenance=None),
+        meta=meta,
+    )
+    refused("without its provenance class", _changed_fill(ledgers, provenance=None), meta=meta)
+    # the older record-sourced 5D runs still store, and their records are still checked
+    recorded = run_cohort(specs, SESSIONS, brain_run["bars"], hz, rules)
+    assert store.persist_run(db, "run-hz", recorded, rules).created["sim_fills"] > 0
+    refused("does not exist for this stock", _changed_fill(recorded, record_id=987_654_321))
+    refused(
+        "provenance class but cites no stored prediction",
+        _changed_fill(recorded, provenance="unverified"),
+        meta=meta,
+    )
 
 
 # ------------------------------------------------------------------------------------------------- isolation

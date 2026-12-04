@@ -924,12 +924,15 @@ def test_a_whole_journey_builds_only_the_allowed_reads(lab):
 
 
 def assert_restarted(lab, symbol: str, old_day) -> None:
-    """The buy date and Day count are the sync day's, the old value is in the history, the note is kept."""
+    """The buy date restarts at the sync day, the old value is in the history, the note is kept. With no Groww buy
+    fill the new date is not a real one (#630, D4 D): it is marked unknown and the day count is paused."""
     row = db_row(lab, symbol)
     assert row.removed_at is None
     assert tracker_rules.ist_date(row.added_at) == today()
     item = rows_of(lab)[symbol]
-    assert item["bought_on"] == today().isoformat() and item["day_number"] == 1
+    assert item["bought_on"] == today().isoformat()
+    assert item["buy_date_known"] is False and item["day_number"] is None
+    assert ("buy_date_known", "True", "False", "groww_sync") in history(lab, symbol)
     moves = [(o, n, by) for f, o, n, by in history(lab, symbol) if f == "added_at"]
     assert len(moves) == 1, moves
     old, new, by = moves[0]

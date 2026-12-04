@@ -397,15 +397,21 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     states = _states(db, rows)
     reviews = _brain_reviews(db, principal, rows)
     # Pending sales for every linked row: one read of the sales and one of the history, not one per row.
-    pending = groww_apply.pending_sale_qty_for(db, [r for r in rows if _groww_linked(r)])
-    # "Half already sold" for the action: a recorded sale of the stock bought on the same day.
-    half_sold = set(
-        db.execute(
-            select(UserWatchlistSale.symbol, UserWatchlistSale.bought_on).where(
-                UserWatchlistSale.user_id == me.id, UserWatchlistSale.symbol.in_([r.symbol for r in rows])
-            )
-        ).all()
+    # The caller's sales of these stocks, read once: for the pending counts and for "half already sold" (a
+    # recorded sale of the stock bought on the same day) in the action.
+    sales = db.execute(
+        select(
+            UserWatchlistSale.user_id,
+            UserWatchlistSale.symbol,
+            UserWatchlistSale.quantity,
+            UserWatchlistSale.created_at,
+            UserWatchlistSale.bought_on,
+        ).where(UserWatchlistSale.user_id == me.id, UserWatchlistSale.symbol.in_([r.symbol for r in rows]))
+    ).all()
+    pending = groww_apply.pending_sale_qty_for(
+        db, [r for r in rows if _groww_linked(r)], sales=[tuple(s)[:4] for s in sales]
     )
+    half_sold = {(s.symbol, s.bought_on) for s in sales}
     for r in rows:
         iid, name = inst.get(r.symbol, (None, None))
         item = tracker.build_item(

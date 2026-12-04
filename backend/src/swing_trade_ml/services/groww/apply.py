@@ -489,7 +489,9 @@ def _parse(value: str | None) -> float | None:
         return None
 
 
-def pending_sale_qty_for(db: Session, items: Sequence[UserWatchlistItem]) -> dict[int, float | None]:
+def pending_sale_qty_for(
+    db: Session, items: Sequence[UserWatchlistItem], sales: Sequence[Any] | None = None
+) -> dict[int, float | None]:
     """`pending_sale_qty` for many rows at once: ONE query for their quantity history and ONE for their sales,
     however many rows there are. The answer for each row is the same as asking row by row.
 
@@ -520,14 +522,20 @@ def pending_sale_qty_for(db: Session, items: Sequence[UserWatchlistItem]) -> dic
     owners: dict[tuple[int, str], list[int]] = {}
     for item in items:
         owners.setdefault((item.user_id, item.symbol), []).append(item.id)
-    for user_id, symbol, qty, at in db.execute(
-        select(
-            UserWatchlistSale.user_id,
-            UserWatchlistSale.symbol,
-            UserWatchlistSale.quantity,
-            UserWatchlistSale.created_at,
-        ).where(tuple_(UserWatchlistSale.user_id, UserWatchlistSale.symbol).in_(list(owners)))
-    ).all():
+    if sales is None:
+        sales = db.execute(
+            select(
+                UserWatchlistSale.user_id,
+                UserWatchlistSale.symbol,
+                UserWatchlistSale.quantity,
+                UserWatchlistSale.created_at,
+            ).where(tuple_(UserWatchlistSale.user_id, UserWatchlistSale.symbol).in_(list(owners)))
+        ).all()
+    # `sales`, when given (the tracker reads them once for several uses): (user_id, symbol, quantity,
+    # created_at) rows.
+    for user_id, symbol, qty, at in sales:
+        if (user_id, symbol) not in owners:
+            continue
         for item_id in owners.get((user_id, symbol), ()):
             events[item_id].append((at, 1, float("inf") if qty is None else float(qty)))
     out: dict[int, float | None] = {}

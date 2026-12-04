@@ -651,11 +651,8 @@ export const api = {
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
   /** #685: each Groww holding next to the tracker, and why they differ. Read-only. */
   growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
-<<<<<<< ours
   /** One Groww holding's Brain word and model score for each session since it started (#686). */
   growwHistory: (symbol: string) => get<GrowwHoldingHistory>(`/groww/history/${encodeURIComponent(symbol)}`),
-=======
->>>>>>> theirs
   /** #687: Trade Activity, and the report backfill (preview writes nothing; apply needs the preview's token). */
   growwTrades: () => get<{ items: GrowwTrade[] }>('/groww/trades'),
   growwImportPreview: (file: File) => {

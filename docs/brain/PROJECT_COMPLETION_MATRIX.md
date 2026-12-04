@@ -1,5 +1,9 @@
 # PROJECT_COMPLETION_MATRIX (authoritative, as of 2026-11-07)
 
+> **Superseded on 2026-12-04 (IST) for horizon status.** The 5, 10 and 15 session status below is out of date. Read
+> `docs/architecture/CURRENT-STATE.md` and the 2026-12-04 rows in `docs/brain/EXPOSURE-LEDGER.md` instead: Phase B expired
+> unrun, the 15D selection lab is not started, and 10D is failed and deferred. The text below is kept as written, as history.
+
 ## Status update 2026-11-09 (evening IST; supersedes any older "nothing pushed / unsigned" wording below)
 
 - **Merged to `main` and deployed:** the November release (PR #151 and the small PRs), the activation-readiness audit and read-only slot map (#165), protocol wording corrections (#166), the "Tag name" line clarification (#171). Deploys of c4a79ba and 47350a9 succeeded.

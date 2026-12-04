@@ -1,6 +1,7 @@
 # Feature 4 requirements: Brain decisions and explanations (#283)
 
-Status: **DRAFT for owner approval, written 4 Dec 2026 (IST).** Source: the code on `origin/main` at `28669c89`, the verification
+Status: **Direction approved by owner 4 Dec 2026 (section 9); amended with the Phase 1 review (section 11) for final merge.**
+Source: the code on `origin/main` at `28669c89`, re-checked at `cbfa4eab` (4 Dec, after PR #598, #603 and #627), the verification
 notes for #242 (`docs/verification/242-brain-evidence.md`), #243 (`docs/verification/243-market-context.md`) and #253
 (`docs/verification/253-no-trade-missing-risk.md`), the issue text of #261 and #275 to #278, and #341 with the owner's decision of 3 Dec.
 Parent feature: #229. Child issues: #242, #243, #261 (with #275, #276, #277, #278), #283, #341.
@@ -57,9 +58,8 @@ Held today, verified against the code and tests:
 | No similar past cases: no rate shown and the "lost money" rule is silent | M05; see Feature 2 AC-11 | `test_market_context_verify.py:402` |
 
 Open gaps:
-- **G-A (#341)** When the calibrated 15-day opinion (M06) is not active, the fallback words the 5-day model's score as a percentage
-  ("scores this stock 84%") next to a 15-day plan (`brain/fallbacks.py:140-141,198,211`). Fix is ready in PR #598 (wording only).
-  Frozen file; needs the owner's approval script.
+- **G-A (#341) FIXED 4 Dec 2026.** The fallback used to word the 5-day score as a percentage next to a 15-day plan. PR #598 merged
+  (`0b2ea43d`): the score now reads as a ranking (`brain/score_wording.py`). AC-10 passes.
 - **G-B (G9, owned by #238/#385)** A score from a 5-session model carries the 15-day plan horizon as its only horizon
   (`m08_decide/engine.py:179`). The owner decided on 3 Dec 2026 to keep the decision horizon at 15 days; the fix is a label only.
   Pinned by strict expected failures `test_brain_evidence_verification.py:516,528` and `test_horizon_385_mixup.py:44`.
@@ -126,8 +126,8 @@ Each is pass or fail. "Today" says what the check does on `origin/main` (`28669c
 | AC-7 | Stale or missing prices or a missing NIFTY never make a decision bolder; a stale stock gets no new trade | #253, #275 | `test_bad_data_drills.py:571-668` | passes |
 | AC-8 | The banner names its own cause (missing gate, owner pause, stale data, module headline, defensive suggestion, unknown) | #242 | `test_brain_evidence_verification.py:459,469,482,496` | passes |
 | AC-9 | A TRADE states its plan and a score not called a probability | #242 | `test_brain_evidence_verification.py:165` | passes |
-| AC-10 | The fallback never words an uncalibrated 5-day score as a "%" chance, and says the 15-day plan is a separate reading | #341 | test on PR #598 | fails on main; PR #598 open, awaiting the owner's frozen-file approval |
-| AC-11 | A 5-session score is labelled with its own horizon; the plan horizon (15 days, owner decision 3 Dec) is shown separately | #238 G9, #385 | `test_brain_evidence_verification.py:516,528`; `test_horizon_385_mixup.py:44` | fails (strict xfail); frozen files |
+| AC-10 | The fallback never words an uncalibrated 5-day score as a "%" chance, and says the 15-day plan is a separate reading | #341 | `test_brain_evidence_verification.py:527,534,572,583,591` | passes on `cbfa4eab` (PR #598 merged 4 Dec 2026; #341 closed) |
+| AC-11 | The screen says the score is the 5-day model's ranking and the plan is the Brain's 15-day plan (owner decision A6: decision horizon stays 15); the score's own horizon is stored with the decision | #238 G9, #385, #261 | wording: `test_brain_evidence_verification.py:511,541`; stored horizon: `test_horizon_385_mixup.py:44` (strict xfail) | wording passes (PR #598); the stored score horizon is not built and moves to #261 (B3/B4) |
 | AC-12 | A held-back idea keeps its would-be levels but has zero size | #242 | `test_brain_evidence_verification.py:172` | passes (backend). No test that screens avoid showing those levels as an instruction |
 | AC-13 | A member gets the stock verdict only (no size, room, limit or overrule text); the trace and Observatory are owner-only | #242 | `test_brain_public_verdict.py`; `test_brain_member_owner_routes.py:54,65` | passes |
 | AC-14 | The stock page marks the deciding step "Stopped here", shows "Not recorded" for later steps and never a guessed pass | #242 | frontend tests importing `brainSteps.ts` (`newLook.test.tsx`, `whyNoTradeCard.test.tsx`, `oneWord.test.ts`) | not confirmed: no test found that asserts "Not recorded" by name; verify before sign-off |
@@ -144,8 +144,9 @@ Each is pass or fail. "Today" says what the check does on `origin/main` (`28669c
 | AC-25 | Learning from outcomes cannot change a model or buy level without the owner accepting a proposal | #278 | proposals flow (`api/v1/endpoints/brain.py:622-671`) | not confirmed: verify the test in #278 |
 
 Totals: 25 criteria.
-- Test passes today: 12 (AC-1 to AC-9, AC-12, AC-13, AC-15; AC-12 for the backend only).
-- Test written and failing on purpose, or waiting on a PR: 2 (AC-10, AC-11).
+- Test passes today: 13 (AC-1 to AC-10, AC-12, AC-13, AC-15; AC-12 for the backend only). Re-run 4 Dec on `cbfa4eab`:
+  `test_brain_evidence_verification.py` + `test_brain_m08_engine.py`, 99 passed.
+- Partly passing, rest failing on purpose: 1 (AC-11).
 - Partly tested or unconfirmed: 5 (AC-14, AC-18, AC-19, AC-23, AC-25).
 - No test yet: 6 (AC-16, AC-17, AC-20, and the not-built AC-21, AC-22, AC-24).
 
@@ -176,7 +177,8 @@ Totals: 25 criteria.
 
 ### Decided by the owner on 4 Dec 2026 (IST)
 
-- **D1 PR #598 stays gated** until the sealed trial ends. AC-10 stays "blocked by trial".
+- **D1 PR #598 stays gated** until the sealed trial ends. Overtaken: the trial ended 3 Dec (owner-confirmed, #627) and PR #598 merged
+  on 4 Dec 2026 (`0b2ea43d`). AC-10 passes. Decision files stay owner-gated by the owner-gate check.
 - **D2 Required checks for #261 approved**, subject to verifying the real policy dependencies in the code. Required: data quality
   (M01), **data freshness**, market state (M03/M10), model opinion (score), **prediction and model identity**, risk gate (M07),
   decision rules (M08). Optional: setups (M04/M12), similar cases (M05), sector (M11), news (M13), unless the active policy needs one.
@@ -194,10 +196,117 @@ Totals: 25 criteria.
 
 | # | Item | Where | Blocked by |
 |---|---|---|---|
-| B1 | #341 wording fix | `brain/fallbacks.py`, `m08_decide/engine.py` (PR #598) | Frozen; owner approval script and merge approval |
-| B2 | G9 label: 5-session score shows 5D, plan horizon separately | `m08_decide/engine.py:179`; AC-11 | Frozen; owned by #238 |
+| B1 | #341 wording fix | `brain/fallbacks.py`, `m08_decide/engine.py`, `brain/score_wording.py` | **Done**: PR #598 merged 4 Dec 2026 (`0b2ea43d`) |
+| B2 | G9 label: the screen says the score is the 5-day model's and the plan is 15 days | `m08_decide/engine.py`; AC-11 | **Wording done** (PR #598). Storing the score's own horizon is part of B4 |
 | B3 | Per-stock check record (pass / block / unavailable, inputs time) | `brain/service.py:269` (`_store`), `db/models/brain.py` | Frozen `service.py`; migration; decisions 2, 3, 5 |
 | B4 | Prediction id and model version on each decision | `db/models/brain.py:68-106` | Migration; shared with Feature 2 B6 |
 | B5 | Admin per-check counts | `services/brain_daily_check.py`, Observatory | B3 |
 | B6 | Multi-cause test (AC-16) and real-gate tests for LIQUIDITY and CASH (G-F) | tests only | none (test-only) |
 | B7 | Screen test: a held-back idea's levels are not shown as an instruction (AC-12); "Not recorded" test (AC-14) | frontend tests only | none (test-only) |
+
+## 11. Phase 1 architecture review (4 Dec 2026, `origin/main` `cbfa4eab`)
+
+Read-only review of the code; no application file changed. Production module settings were not read in this session (production
+access was not granted), so module modes below are the code defaults (`default_mode` in each manifest). The owner can change a mode in
+`brain_modules`; each run stores the modes it used in `brain_runs.modules`.
+
+### 11.1 Modules, order and dependencies
+
+Steps run in this order (`brain/contracts.py` `Step`): PERCEIVE, STATE, RECOGNISE, REMEMBER, REASON, RISK, DECIDE, LEARN. Each step
+has a fallback that answers when its module is off, fails or runs out of time (`brain/fallbacks.py:286-294`). The constitution runs
+last and can only lower words (`brain/constitution.py:107`).
+
+| Module | Step | Default mode | Reads | Fallback when absent | Required for a new TRADE (D2) |
+|---|---|---|---|---|---|
+| M01 data quality | PERCEIVE | ON | candles via `DatedReader` | `perceive` (price-only) | Yes (quality and freshness) |
+| M02 perception (feature snapshots) | PERCEIVE | ON | candles | `perceive` price-only snapshot | Yes, as the model's input |
+| M03 stock state | STATE | ON | snapshots | `state` | Yes |
+| M10 market judge | STATE | ON | NIFTY, VIX, breadth, flows | `state` from trend alone (`fallbacks.py:86`) | Yes (banner) |
+| M11 sector | STATE | ON | sector indices | none | Optional, unless the sector gate is on (`BRAIN_SECTOR_GATE_TOP_N > 0`) |
+| M04 situations | RECOGNISE | ON | MarketState, StockState, Snapshot | `nothing` | Optional |
+| M12 stock setups | RECOGNISE | SHADOW | candles | `nothing` | Optional, unless the playbook gate is on (`rules.py:114`) |
+| M13 news / events | RECOGNISE | ON | events | `nothing` | Optional, but a known event window gives AVOID (`rules.py:48`) |
+| M05 memory (similar cases) | REMEMBER | SHADOW | Situation, StockState, MarketState | `nothing` | Optional (under 30 cases: silent, `policy.min_similar_cases`) |
+| M06 calibrated opinion | REASON | SHADOW | Snapshot | `reason`: the active 5-day model's score (`fallbacks.py:134`) | The model opinion is required; M06 itself is not |
+| M07 risk gate | RISK | ON, **mandatory** (`m07_risk/module.py:154`) | Opinion, Snapshot, MarketState, DataQuality, Situation, PortfolioState | none: absence gives NO NEW TRADES (`fallbacks.py:292`, `constitution.py:25,63`) | Yes |
+| M08 decision rules | DECIDE | ON | everything above | `decide` | Yes |
+| M09 learning | LEARN | ON | stored outcomes | `nothing` | No (after the decision) |
+
+"Required" here follows decision D2 and what the rules read. The verification steps #275, #276 and #277 confirm it against the code
+paths. A check that the active policy switches on (sector gate, playbook gate) becomes required while it is on.
+
+### 11.2 Canonical decision and explanation contracts
+
+- `Decision@1` (`contracts.py:268`): symbol, kind, word, reasons (first = deciding cause), plan levels, qty, `horizon_days`,
+  `confidence`, `confidence_source`, `evidence_text`, `downgraded_from`, `downgrade_reason`. Stored one-to-one in `brain_decisions`
+  (`service.py:297-317`).
+- `downgrade()` (`contracts.py:300`) is the only way to change a word and can only move it toward caution.
+- `Banner@1`: mode, headline, reasons; stored on `brain_runs`.
+- `TraceEvent@1` (`contracts.py:83`): step, module, status (used, shadow, fallback, skipped, rejected), reason, ms, version. Stored per
+  run in `brain_runs.trace`, not per stock.
+- Explanations are derived from the stored row at read time, never stored: `what_would_change` (`services/what_would_change.py`), the
+  member view (`services/public_verdict.py`), the stock-page steps (`frontend/src/trademind/brainSteps.ts`), score wording
+  (`brain/score_wording.py`). A stored decision therefore always explains itself the same way as long as these readers do not change.
+
+### 11.3 Prediction horizon and decision horizon
+
+| Term | Meaning | Where |
+|---|---|---|
+| Prediction horizon | Sessions ahead the score looks (5 for the active models) | `MLModel.prediction_horizon_days`; `h05_protocol.HORIZON = 5` |
+| Decision (plan) horizon | Days the Brain's plan allows; owner decision A6 keeps it at 15 | `DecidePolicy.horizon_days = 15` (`m08_decide/policy.py:18`), stored in `brain_decisions.horizon_days` |
+| Evaluation maturity | When an outcome may be judged | `m09_learn/outcomes.py`, `shadow_lanes/outcome_ledger.py` |
+
+Since PR #598 the screen wording keeps the first two apart. The stored decision still carries only the decision horizon; the run
+request never names the prediction horizon (`test_horizon_385_mixup.py:44`, strict xfail), and `score_ledger` rows from Brain runs
+leave `horizon_days` empty on purpose (`services/identity/ledger.py`, `append_from_brain_run`). Storing the prediction horizon is part of #261.
+
+### 11.4 Decision identity, model provenance and policy version
+
+| What | Recorded today | Where | Gap |
+|---|---|---|---|
+| Decision id | `brain_decisions.id` + `run_id` | `db/models/brain.py:71-72` | none |
+| Run identity and data recipe | run id, `as_of`, book, live, feature set version, universe snapshot date and count, connector status | `brain_runs.context["data_manifest"]` (`brain/data_manifest.py:35-47`) | none |
+| Scoring model | model identity of the run's scoring model, per run (since #377) | `data_manifest["score_model"]`; read back by `score_evidence.run_model_identity` | per run only, not per decision; M06 decisions not separated |
+| Module versions and modes | mode per module; version per trace step | `brain_runs.modules`, `brain_runs.trace[].version` | none for the run |
+| Policy version | **not recorded** | `DecidePolicy` values live in code (`policy.py:13-39`) | a run cannot say which policy numbers decided it |
+| Prediction id | **not recorded** on the decision | link is stock + date + score | Brain runs write `score_ledger` with model name/version empty ("never guessed", `ledger.py` `append_from_brain_run`) |
+| Score kind | `score_source` | `db/models/brain.py:101-106` | none |
+
+Reusable for #261: `score_ledger` (`db/models/identity.py`) is already write-once with numbered revisions and stores model id, name,
+version, score, status (`missing`, `stale`), `input_cutoff`, `run_ref`. The v1 `signals` table has `model_id`, `model_version`,
+`run_id` and a unique `signal_key` (#387, #360). #261 should fill these existing fields from the Brain, not add a parallel store.
+
+### 11.5 Missing, stale, unavailable and skipped evidence
+
+- Run level: held. No risk gate gives NO NEW TRADES; stale stocks get no new trade; missing NIFTY history gives DEFENSIVE; a module
+  that fails or times out is replaced by its fallback and the trace says `fallback`; a module switched off says `skipped`.
+- Stock level: the stored record holds reasons only up to the deciding step, so "unavailable" and "skipped" for one stock are not
+  recorded. M01 wording now follows the freshness contract while decisions stay strict (PR #603, `core/bar_freshness.py`).
+- The four states the owner asked for map onto what exists: PASS and BLOCK from the rules' outcome; UNAVAILABLE from a fallback or
+  missing input; SKIPPED from a module that is off or a rule the policy disables (`DecidePolicy.disabled`).
+
+### 11.6 Historical reproducibility
+
+- All Brain reads go through `DatedReader` bounded by `as_of` (`brain/reader.py`); replays of past dates run the same path with
+  `live = False` and never supersede live runs (`service.py:332`).
+- A stored run keeps its decisions, banner, trace, quality and data manifest. Its model identity is read from what the run stored,
+  never from what is active now (`score_evidence.run_model_identity`).
+- Limits: no policy version (11.4); explanations are computed at read time, so a later change to `what_would_change` changes the
+  explanation of an old decision; the v1 `predictions` table can overwrite a score (#616 plan, Feature 1).
+
+### 11.7 Cross-feature dependencies
+
+| Feature | Shared item | Owner | Effect on Feature 4 |
+|---|---|---|---|
+| 1 Model creation (#218) | #616 one scoring path and stored input recipe; #272 obv_slope recipe; model identity | Feature 1 | #261's prediction identity should point at the same model and recipe record. `ml/features.py`, `ml/market_context.py`, `ml/sector_map.py`, `ml/predict.py` are hash-pinned by the h05 lane until 28 Jan 2027 |
+| 2 Today, Discover, Scanner (#227) | G9 label (#238), A2 decision id (B6), #260 scan record, #325 score/label | Feature 2 | Feature 4's B4 and Feature 2's B6 are the same build item; do it once |
+| 3 Stock detail and trade plan (#228, closed) | stock page steps and plan card | done | `brainSteps.ts` shows "Not recorded" until #261 ships |
+| 6 Market data (#231) | #316 freshness (part A merged, PR #603; part B PR #602 open), #353 stale candles (PR #601 open) | Feature 6 | M01 freshness is a required check under D2 |
+| 9 Strategy, allocation, risk (#234) | #244, #253 | Feature 9 | feed #277 and AC-19 |
+| 10 Outcomes (#235) | #263 outcome ledger (closed) | Feature 10 | feeds #278 |
+
+### 11.8 Acceptance criteria reconciled
+
+Section 6 holds the 25 criteria with their proving tests. Changes from this review: AC-10 now passes (PR #598); AC-11's wording half
+passes and its stored-horizon half moves to #261. Criteria the verification steps will settle: AC-14, AC-16, AC-17, AC-18, AC-19,
+AC-20, AC-23, AC-25.

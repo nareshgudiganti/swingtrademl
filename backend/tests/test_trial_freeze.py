@@ -1,34 +1,24 @@
-"""The forward trial's frozen logic is enforced, not just agreed (tracker tv21, 2026-10-15).
+"""The list of decision files from the forward trial (tracker tv21, 2026-10-15).
 
-During the trial (from 2026-10-14) no file that decides which stocks are picked, how much is bought or
-when a position exits may change without the owner's yes. tests/trial_freeze.json holds a fingerprint of
-each such file; this test fails on any difference, added file or removed file. To record a change the
-owner approved: python scripts/approve_trial_change.py "why" <commit>.
+The trial ran from 2026-10-14 until the owner ended it on 2026-12-03. While it ran, a fingerprint test
+failed any change to a decision file until the owner recorded an approval. The owner retired that test on
+2026-12-04 (#627): every PR re-recorded its approval and invalidated the next one.
+
+tests/trial_freeze.json stays as the list of files that decide which stocks are picked, how much is bought
+or when a position exits, plus the approval history. The owner-gate check, the model-activation guard and
+the inventory interface test read it. Changes to sizing, stops, limits or order placement still need a
+test and the owner's approval before they reach main (CLAUDE.md).
 """
 
 from __future__ import annotations
 
 import json
 
-from trial_freeze import MANIFEST, fingerprint, frozen_paths
+from trial_freeze import MANIFEST, frozen_paths
 
 
 def _manifest() -> dict:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))
-
-
-def test_no_decision_file_changed_without_the_owners_approval():
-    recorded = _manifest()["files"]
-    now = {p: fingerprint(p) for p in frozen_paths()}
-    changed = sorted(p for p in now if p in recorded and now[p] != recorded[p])
-    added = sorted(now.keys() - recorded.keys())
-    removed = sorted(recorded.keys() - now.keys())
-    assert not (changed or added or removed), (
-        "Decision logic changed during the forward trial (frozen since 2026-10-14).\n"
-        f"  changed: {changed}\n  added: {added}\n  removed: {removed}\n"
-        "If the owner approved this change, record it: "
-        'python scripts/approve_trial_change.py "why the owner approved it" <commit>'
-    )
 
 
 def test_every_approval_says_why_and_which_files():

@@ -95,8 +95,9 @@ function TradeRow({ t }: { t: GrowwReportTrade }) {
   )
 }
 
-export function GrowwReportsPanel({ totals }: { totals?: TrackerTotals | null }) {
-  const [open, setOpen] = useState(false)
+/** `startOpen`: the Reports & charges tab shows it open; elsewhere it stays closed until asked. */
+export function GrowwReportsPanel({ totals, startOpen = false }: { totals?: TrackerTotals | null; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen)
   const [period, setPeriod] = useState<Period>('30d')
   const [link, setLink] = useState<'all' | ReportLink>('all')
   const [start, setStart] = useState('')

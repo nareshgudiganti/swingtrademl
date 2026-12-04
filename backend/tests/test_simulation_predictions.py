@@ -129,7 +129,7 @@ def test_scores_are_read_by_security_and_ist_session(world):
     got = out[SESSION.isoformat()][stock.security_id]
     assert got.prediction_id == row.id and got.symbol == stock.new_symbol
     assert got.score == pytest.approx(0.61237) and got.provenance == "unverified"
-    assert got.input_cutoff == datetime.combine(SESSION, time(15, 40), tzinfo=IST)
+    assert got.session_cutoff == datetime.combine(SESSION, time(15, 40), tzinfo=IST)
 
 
 def test_missing_day_is_absent_and_not_filled_from_another_model(world):
@@ -171,11 +171,39 @@ def test_unproven_row_is_unverified(world):
     assert p.classify(db, _stored(db, stock, model, info), info) == "unverified"
 
 
-def test_a_matching_live_signal_proves_the_row(world):
+def test_a_four_decimal_signal_match_is_evidence_only_not_proof(world):
     db, stock, model, info = world
     s = _stored(db, stock, model, info)
     _signal(db, stock.instrument, model)
+    assert p.signal_matches(db, s, info) is True
+    assert p.classify(db, s, info) == "unverified"
+    out = p.read_scores(db, info, [SESSION.isoformat()], [stock.security_id])
+    got = out[SESSION.isoformat()][stock.security_id]
+    assert got.signal_match is True and got.provenance == "unverified"
+
+
+def test_original_stored_needs_the_exact_prediction_id_link(world):
+    db, stock, model, info = world
+    s = _stored(db, stock, model, info)
+    sig = _signal(db, stock.instrument, model)
+    sig.model_id = model.id
+    sig.features = {**sig.features, p.LINK_KEY: s.prediction_id + 1}  # another prediction
+    db.flush()
+    assert p.classify(db, s, info) == "unverified"
+    sig.features = {**sig.features, p.LINK_KEY: s.prediction_id}
+    sig.model_id = model.id + 1  # another model
+    db.flush()
+    assert p.classify(db, s, info) == "unverified"
+    sig.model_id = model.id
+    db.flush()
     assert p.classify(db, s, info) == "original_stored"
+
+
+def test_no_signal_the_app_writes_today_carries_the_link(world):
+    import swing_trade_ml.strategies.ml_swing as ml_swing
+
+    with open(ml_swing.__file__, encoding="utf-8") as f:
+        assert p.LINK_KEY not in f.read()
 
 
 def test_a_brain_run_timestamp_alone_stays_unverified(world):
@@ -206,6 +234,7 @@ def test_signals_that_do_not_prove_the_exact_prediction_are_ignored(world, case)
     if case == "other_stock":
         inst = seed_renamed_stock(db).instrument
     _signal(db, inst, model, at=at, **kw)
+    assert p.signal_matches(db, s, info) is False
     assert p.classify(db, s, info) == "unverified"
 
 
@@ -215,6 +244,7 @@ def test_a_signal_whose_model_id_names_another_model_does_not_prove(world):
     sig = _signal(db, stock.instrument, model)
     sig.model_id = model.id + 1
     db.flush()
+    assert p.signal_matches(db, s, info) is False
     assert p.classify(db, s, info) == "unverified"
 
 

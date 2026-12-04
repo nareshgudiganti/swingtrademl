@@ -9,11 +9,13 @@ only); no eligibility code is touched.
 - `read_scores` reads that model's `predictions` rows, keyed by the permanent security identity and the IST
   session (`ts.astimezone(IST).date()`). Two rows for one stock and session are refused; a missing day is
   absent, never filled.
-- `classify` is strict. `original_stored` only when a live `signals` row proves this exact prediction: same
-  instrument, created after the session's input cutoff on the same IST session, `features["model"]` equal to
-  `name:version` (and `model_id`, if the signal records one, equal to the model's), and
-  `features["probability"]` equal to the score rounded the way ml_swing rounds it (4 places), to 1e-9.
-  Anything else is `unverified`. A Brain run time alone never qualifies, and no timestamp is ever inferred.
+- `classify` is strict. `original_stored` needs a real link: a live `signals` row on the same instrument whose
+  `model_id` equals the model's id AND whose `features["prediction_id"]` equals this prediction's id. No
+  writer records that key today (signals carry no prediction id, predictions have no created_at), so for
+  current data `original_stored` is unreachable and every row is `unverified`; that is the honest result.
+  A 4-place
+  probability match (what ml_swing really records) is kept only as `StoredScore.signal_match`, corroborating
+  evidence, not proof. A Brain run time never qualifies and no timestamp is ever inferred.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from swing_trade_ml.simulation.source import ModelRef, symbol_on
 IST = ZoneInfo("Asia/Kolkata")
 PROVENANCE = ("original_stored", "unverified", "post_training_replay", "reconstructed", "forward_paper")
 _TOLERANCE = 1e-9
+LINK_KEY = "prediction_id"  # no writer records it yet
 _SIGNAL_PROBABILITY_PLACES = 4  # strategies/ml_swing.py records round(probability, 4)
 
 
@@ -57,8 +60,11 @@ class StoredScore:
     session: str
     score: float
     prediction_id: int
-    input_cutoff: datetime
+    # The session's SCHEDULED cutoff (15:40 IST constant), not a stored fact about when the inputs were read.
+    session_cutoff: datetime
     provenance: str
+    # True when a live signal agrees to 4 decimals. Corroborating evidence, not proof.
+    signal_match: bool = False
 
 
 def resolve_model(db: Any, model: ModelRef) -> ModelInfo:
@@ -94,7 +100,7 @@ def check_cutoff(info: ModelInfo, first_session: date) -> None:
         )
 
 
-def _input_cutoff(session: date) -> datetime:
+def _session_cutoff(session: date) -> datetime:
     """The session's daily bar is final at SESSION_FINAL (IST); a score cannot have used anything later."""
     from swing_trade_ml.core.market_session import SESSION_FINAL
 
@@ -153,14 +159,15 @@ def read_scores(
             session=day.isoformat(),
             score=float(row.probability),
             prediction_id=row.id,
-            input_cutoff=_input_cutoff(day),
+            session_cutoff=_session_cutoff(day),
             provenance="unverified",
         )
+        score = replace(score, signal_match=signal_matches(db, score, info))
         out.setdefault(day.isoformat(), {})[sid] = replace(score, provenance=classify(db, score, info))
     return out
 
 
-def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
+def _signals(db: Any, score: StoredScore):
     from sqlalchemy import select
 
     from swing_trade_ml.db.models import Prediction
@@ -168,18 +175,24 @@ def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
 
     prediction = db.get(Prediction, score.prediction_id)
     if prediction is None:
-        return "unverified"
+        return []
     session = date.fromisoformat(score.session)
     next_midnight = datetime.combine(session + timedelta(days=1), time(0), tzinfo=IST)
-    signals = db.scalars(
-        select(Signal).where(
-            Signal.instrument_id == prediction.instrument_id,
-            Signal.generated_at > score.input_cutoff,
-            Signal.generated_at < next_midnight,
+    return list(
+        db.scalars(
+            select(Signal).where(
+                Signal.instrument_id == prediction.instrument_id,
+                Signal.generated_at > score.session_cutoff,
+                Signal.generated_at < next_midnight,
+            )
         )
     )
+
+
+def signal_matches(db: Any, score: StoredScore, info: ModelInfo) -> bool:
+    """Corroborating evidence only: a same-session live signal of this model agrees to 4 decimals."""
     expected = round(score.score, _SIGNAL_PROBABILITY_PLACES)
-    for signal in signals:
+    for signal in _signals(db, score):
         features = signal.features or {}
         if features.get("model") != f"{info.name}:{info.version}":
             continue
@@ -190,5 +203,13 @@ def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
         except (KeyError, TypeError, ValueError):
             continue
         if abs(recorded - expected) <= _TOLERANCE:
+            return True
+    return False
+
+
+def classify(db: Any, score: StoredScore, info: ModelInfo) -> str:
+    """`original_stored` only with the exact link: model_id == model id and features[LINK_KEY] == its id."""
+    for signal in _signals(db, score):
+        if signal.model_id == info.id and (signal.features or {}).get(LINK_KEY) == score.prediction_id:
             return "original_stored"
     return "unverified"

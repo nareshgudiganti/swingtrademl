@@ -1,0 +1,669 @@
+{
+ "about": "Known differences between the models and a database built by `alembic upgrade head` (alembic check). Allowed for now; NEW differences fail scripts/check_alembic_drift.py. Each fixed entry must be removed. Categories: #423 defaults, #424 nullability, #425 naming, #422 overall.",
+ "counts": {
+  "#422 column type": 2,
+  "#423 server default": 77,
+  "#424 nullability": 9,
+  "#425 constraint/index naming": 6
+ },
+ "differences": [
+  {
+   "kind": "modify_type",
+   "table": "instruments",
+   "column": "security_id",
+   "detail": "INTEGER() in the database, BigInteger() in the model",
+   "category": "#422 column type"
+  },
+  {
+   "kind": "modify_type",
+   "table": "user_watchlist_items",
+   "column": "security_id",
+   "detail": "INTEGER() in the database, BigInteger() in the model",
+   "category": "#422 column type"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_outbox",
+   "column": "scope",
+   "detail": "server default \"'owner'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "digest_enabled",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "digest_time",
+   "detail": "server default \"'18:00'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "disabled_kinds",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "quiet_enabled",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "quiet_end",
+   "detail": "server default \"'07:00'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "alert_settings",
+   "column": "quiet_start",
+   "detail": "server default \"'22:00'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "audit_log",
+   "column": "ts",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_alerts",
+   "column": "channel",
+   "detail": "server default \"'telegram'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_alerts",
+   "column": "sent_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_daily_checks",
+   "column": "checks",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_daily_checks",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_daily_checks",
+   "column": "intraday",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_daily_checks",
+   "column": "run",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_daily_checks",
+   "column": "trial",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_decisions",
+   "column": "horizon_days",
+   "detail": "server default '15' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_decisions",
+   "column": "qty",
+   "detail": "server default '0' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_decisions",
+   "column": "reasons",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_episodes",
+   "column": "state_key",
+   "detail": "server default \"''::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_episodes",
+   "column": "stats",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_experience",
+   "column": "path",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_learning_runs",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_learning_runs",
+   "column": "drift",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_learning_runs",
+   "column": "drift_lines",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_proposals",
+   "column": "change",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_proposals",
+   "column": "status",
+   "detail": "server default \"'open'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "live",
+   "detail": "server default 'true' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "modules",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "ms",
+   "detail": "server default '0' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "quality",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "status",
+   "detail": "server default \"'done'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_runs",
+   "column": "trace",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_stage_changes",
+   "column": "changed_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_track",
+   "column": "band",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_track",
+   "column": "reason",
+   "detail": "server default \"''::text\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_weekly_health",
+   "column": "checks",
+   "detail": "server default \"'[]'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "brain_weekly_health",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "experiment_job_runs",
+   "column": "rows_flagged",
+   "detail": "server default '0' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "experiment_job_runs",
+   "column": "rows_scored",
+   "detail": "server default '0' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "experiment_outcomes",
+   "column": "data_flags",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "feature_snapshots",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "feature_snapshots",
+   "column": "features",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_custom_rules",
+   "column": "priority",
+   "detail": "server default '90' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_daily_categories",
+   "column": "is_active",
+   "detail": "server default 'true' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_ingested_files",
+   "column": "status",
+   "detail": "server default \"'SUCCESS'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_ingested_files",
+   "column": "transaction_count",
+   "detail": "server default '0' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_loans",
+   "column": "extra_payment",
+   "detail": "server default \"'0'::double precision\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_recurring_bills",
+   "column": "is_active",
+   "detail": "server default 'true' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_transactions",
+   "column": "category",
+   "detail": "server default \"'Uncategorised'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_transactions",
+   "column": "is_manual_override",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "finance_transactions",
+   "column": "is_reference_only",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_events",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_runs",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_runs",
+   "column": "status",
+   "detail": "server default \"'active'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_signals",
+   "column": "label_status",
+   "detail": "server default \"'pending'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_signals",
+   "column": "repeat_blocked",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_signals",
+   "column": "selected",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "h05_signals",
+   "column": "trade_status",
+   "detail": "server default \"'pending'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "lane_outcomes",
+   "column": "ambiguous",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "lane_picks",
+   "column": "flags",
+   "detail": "server default \"'{}'::jsonb\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "login_codes",
+   "column": "created_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "ml_models",
+   "column": "label_kind",
+   "detail": "server default \"'endpoint'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "model_research_slots",
+   "column": "research_status",
+   "detail": "server default \"'not_started'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "model_research_slots",
+   "column": "updated_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "model_research_slots",
+   "column": "version",
+   "detail": "server default '1' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "mutual_fund_holdings",
+   "column": "source",
+   "detail": "server default \"'manual'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "mutual_funds",
+   "column": "is_tracked",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "position_score_history",
+   "column": "alerted",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "predictions",
+   "column": "label_kind",
+   "detail": "server default \"'endpoint'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "risk_events",
+   "column": "ts",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "signals",
+   "column": "advisory_only",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "strategies",
+   "column": "allow_pyramiding",
+   "detail": "server default 'false' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "strategies",
+   "column": "execution_mode",
+   "detail": "server default \"'auto'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "system_state",
+   "column": "exits_enabled",
+   "detail": "server default 'true' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "system_state",
+   "column": "new_entries_enabled",
+   "detail": "server default 'true' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "user_watchlist_items",
+   "column": "added_at",
+   "detail": "server default 'now()' in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_default",
+   "table": "users",
+   "column": "auth_provider",
+   "detail": "server default \"'local'::character varying\" in the database, None in the model",
+   "category": "#423 server default"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "ml_models",
+   "column": "feature_importance",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "ml_models",
+   "column": "feature_names",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "ml_models",
+   "column": "hyperparameters",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "ml_models",
+   "column": "metrics",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "ml_models",
+   "column": "training_symbols",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "predictions",
+   "column": "features",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "signals",
+   "column": "features",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "strategies",
+   "column": "params",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "modify_nullable",
+   "table": "strategies",
+   "column": "symbols",
+   "detail": "nullable=True in the database, nullable=False in the model",
+   "category": "#424 nullability"
+  },
+  {
+   "kind": "add_index",
+   "table": "brain_daily_checks",
+   "column": "ix_brain_daily_checks_day",
+   "detail": "Index(brain_daily_checks.day) unique=True",
+   "category": "#425 constraint/index naming"
+  },
+  {
+   "kind": "remove_index",
+   "table": "brain_daily_checks",
+   "column": "ix_brain_daily_checks_day",
+   "detail": "Index(brain_daily_checks.day) unique=False",
+   "category": "#425 constraint/index naming"
+  },
+  {
+   "kind": "remove_constraint",
+   "table": "brain_daily_checks",
+   "column": "uq_brain_daily_checks_day",
+   "detail": "UniqueConstraint(day)",
+   "category": "#425 constraint/index naming"
+  },
+  {
+   "kind": "remove_index",
+   "table": "candle_arrivals",
+   "column": "ix_candle_arrivals_received_at",
+   "detail": "Index(candle_arrivals.received_at) unique=False",
+   "category": "#425 constraint/index naming"
+  },
+  {
+   "kind": "remove_index",
+   "table": "users",
+   "column": "ix_users_google_id",
+   "detail": "Index(users.google_id) unique=True",
+   "category": "#425 constraint/index naming"
+  },
+  {
+   "kind": "add_constraint",
+   "table": "users",
+   "column": "uq_users_google_id",
+   "detail": "UniqueConstraint(google_id)",
+   "category": "#425 constraint/index naming"
+  }
+ ]
+}

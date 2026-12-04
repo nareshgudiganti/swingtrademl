@@ -6,6 +6,7 @@ import { Empty, ErrorBox, Loading } from '../components/Loading'
 import Modal from '../components/Modal'
 import type { TrackRecordSignal } from '../api/types'
 import { formatCurrency, formatDate } from '../lib/format'
+import { SCORE_NOTE, scorePoints, signalScore } from '../trademind/scoreText'
 
 const OUTCOME_LABEL: Record<string, { label: string; icon: string }> = {
   TARGET_HIT: { label: 'Hit Target', icon: '🟢' },
@@ -20,6 +21,12 @@ function statusFor(row: TrackRecordSignal): { label: string; icon: string } {
   return { label: 'Open', icon: '⚪' }
 }
 
+/** "30 (a ranking number, not a chance of profit)", or a dash when there is none. */
+function scoreText(score: number | null): string {
+  const p = scorePoints(score)
+  return p == null ? '—' : `${p} (${SCORE_NOTE})`
+}
+
 function resultPctFor(row: TrackRecordSignal): number | null {
   return row.was_executed && row.trade_return_pct != null ? row.trade_return_pct : row.outcome_pct
 }
@@ -29,6 +36,30 @@ function resultPctFor(row: TrackRecordSignal): number | null {
  * docs/superpowers/plans/2026-09-12-long-term-stock-picks.md Task 5. */
 function horizonTagFor(row: TrackRecordSignal): 'Swing' | 'Long-term' {
   return row.strategy_name.toLowerCase().includes('long_term') ? 'Long-term' : 'Swing'
+}
+
+export function SignalDetail({ row }: { row: TrackRecordSignal }) {
+  return (
+    <>
+      <h2>{row.symbol} — signal detail</h2>
+      <p>
+        <strong>Strategy:</strong> {row.strategy_name} ({row.mode})
+      </p>
+      <p>
+        <strong>Model score:</strong> {scoreText(signalScore(row))}
+      </p>
+      <p>
+        <strong>Reason:</strong> {row.reason ?? '—'}
+      </p>
+      {row.was_executed && (
+        <p>
+          <strong>Actual trade result:</strong>{' '}
+          {row.trade_net_pnl != null ? formatCurrency(row.trade_net_pnl) : 'pending'}
+          {row.trade_return_pct != null ? ` (${(row.trade_return_pct * 100).toFixed(1)}%)` : ''}
+        </p>
+      )}
+    </>
+  )
 }
 
 export default function ScanResults() {
@@ -103,24 +134,7 @@ export default function ScanResults() {
 
       {selected && (
         <Modal onClose={() => setSelected(null)}>
-          <h2>{selected.symbol} — signal detail</h2>
-          <p>
-            <strong>Strategy:</strong> {selected.strategy_name} ({selected.mode})
-          </p>
-          <p>
-            <strong>Confidence:</strong>{' '}
-            {selected.confidence != null ? `${(selected.confidence * 100).toFixed(0)}%` : '—'}
-          </p>
-          <p>
-            <strong>Reason:</strong> {selected.reason ?? '—'}
-          </p>
-          {selected.was_executed && (
-            <p>
-              <strong>Actual trade result:</strong>{' '}
-              {selected.trade_net_pnl != null ? formatCurrency(selected.trade_net_pnl) : 'pending'}
-              {selected.trade_return_pct != null ? ` (${(selected.trade_return_pct * 100).toFixed(1)}%)` : ''}
-            </p>
-          )}
+          <SignalDetail row={selected} />
         </Modal>
       )}
     </>

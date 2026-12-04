@@ -7,10 +7,10 @@ sector exposure from them.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from sqlalchemy import select
 
-from swing_trade_ml.api.deps import DbSession
+from swing_trade_ml.api.deps import DbSession, PrincipalDep, actor_name
 from swing_trade_ml.db.models.safety import RiskEvent
 from swing_trade_ml.schemas import (
     DisableExitsRequest,
@@ -25,21 +25,32 @@ from swing_trade_ml.services import system_state
 router = APIRouter(prefix="/safety", tags=["safety"])
 
 
+def _audit_kw(principal: PrincipalDep, request: Request) -> dict:
+    """Who pressed it comes from the credential, never from the `by` label in the body (#417)."""
+    return {"actor": principal.user, "actor_label": actor_name(principal), "request": request}
+
+
 @router.get("/state", response_model=SystemStateOut)
 def get_state(db: DbSession) -> SystemStateOut:
     return SystemStateOut.model_validate(system_state.get_state(db))
 
 
 @router.post("/halt", response_model=SystemStateOut)
-def halt(payload: HaltRequest, db: DbSession) -> SystemStateOut:
+def halt(payload: HaltRequest, db: DbSession, principal: PrincipalDep, request: Request) -> SystemStateOut:
     """Stop all new entries immediately. Exits keep running — this can never
     trap capital in a position heading for its stop."""
-    return SystemStateOut.model_validate(system_state.halt(db, payload.reason, payload.by))
+    return SystemStateOut.model_validate(
+        system_state.halt(db, payload.reason, payload.by, audit_kw=_audit_kw(principal, request))
+    )
 
 
 @router.post("/resume", response_model=SystemStateOut)
-def resume(payload: ResumeRequest, db: DbSession) -> SystemStateOut:
-    return SystemStateOut.model_validate(system_state.resume(db, payload.by))
+def resume(
+    payload: ResumeRequest, db: DbSession, principal: PrincipalDep, request: Request
+) -> SystemStateOut:
+    return SystemStateOut.model_validate(
+        system_state.resume(db, payload.by, reason=payload.reason, audit_kw=_audit_kw(principal, request))
+    )
 
 
 @router.post("/exits/disable", response_model=SystemStateOut)
@@ -53,9 +64,7 @@ def disable_exits(payload: DisableExitsRequest, db: DbSession) -> SystemStateOut
     Entries are untouched — the two switches are independent, and neither
     implies the other.
     """
-    return SystemStateOut.model_validate(
-        system_state.disable_exits(db, payload.reason, payload.by)
-    )
+    return SystemStateOut.model_validate(system_state.disable_exits(db, payload.reason, payload.by))
 
 
 @router.post("/exits/enable", response_model=SystemStateOut)

@@ -352,6 +352,9 @@ export interface TrackRecordSignal {
   take_profit: number
   current_price: number | null
   confidence: number | null
+  // The model's own score (0-1) from the signal's features; a version 1 EXIT stores `confidence` as 1 - score.
+  // Absent on an older backend; null for a brain signal or an older row.
+  model_score?: number | null
   outcome: 'TARGET_HIT' | 'STOP_LOSS_HIT' | 'EXPIRED_NO_HIT' | null
   outcome_pct: number | null
   outcome_at: string | null
@@ -681,6 +684,34 @@ export interface Instrument {
   is_active: boolean
 }
 
+/** What is true about a favourite right now (server: services/favourite_state.py). The page shows `text` as given. */
+export type FavouriteStateName =
+  | 'not_a_share'
+  | 'waiting_for_data'
+  | 'insufficient_history'
+  | 'stale_data'
+  | 'unsupported_model'
+  | 'could_not_score'
+  | 'waiting_for_scan'
+  | 'analyzed'
+
+export interface FavouriteState {
+  state: FavouriteStateName
+  /** Plain-English sentence, ready to show. */
+  text: string
+  /** Session date of the score (YYYY-MM-DD); only when analyzed. */
+  as_of: string | null
+  /** The model's own number from 0 to 1; only when analyzed. Not a trade signal. */
+  score: number | null
+  model: string | null
+  horizon_days: number | null
+  bars: number
+  bars_needed: number
+  last_bar: string | null
+  /** True until the stock has a settled identity: shown as a small note, never blocks the state. */
+  identity_pending: boolean
+}
+
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
@@ -691,6 +722,8 @@ export interface MyWatchlistItem {
   note: string | null
   buy_price?: number | null
   quantity?: number | null
+  /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
+  favourite?: FavouriteState | null
 }
 
 export interface MyWatchlist {
@@ -733,12 +766,27 @@ export interface WatchTrackerItem {
   score_first: number | null
   scores: { date: string; score: number }[]
   closes: { date: string; close: number }[]
-  state: TrackerState  /** Where the quantity and price come from. Older servers omit these four fields. */
+  state: TrackerState
+  /** Same block as on the list (GET /me/watchlist). Older servers omit it. */
+  favourite?: FavouriteState | null
+  /** Where the quantity and price come from. Older servers omit these four fields. */
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */
   pending_sale_qty?: number | null
+  /** The Brain's latest review of this holding (#388 phase 2). Groww account owner only; absent otherwise. */
+  brain_review?: GrowwBrainReview | null
+}
+
+/** The Brain's review of one Groww holding, made after a market close. Display only. */
+export interface GrowwBrainReview {
+  /** null: the Brain had no view of this stock (for example no recent prices); never a guessed word. */
+  word: HoldingWord | null
+  reasons: string[]
+  /** The market session reviewed (YYYY-MM-DD, IST). */
+  session_date: string
+  market_mode: string | null
 }
 
 /** One sold stock in the Groww Tracker's "Sold records" (GET /me/watchlist/sold). */
@@ -1240,7 +1288,12 @@ export interface BrainDecision {
   qty: number
   horizon_days: number
   confidence: number | null
+  /** What `confidence` is: "model" or "combined" = a model score; empty (null) = another opinion's conviction, not
+   *  a score. Absent on an older backend (the number is then shown as before). */
+  score_source?: string | null
   honest_score?: BrainHonestScore | null
+  /** Why there is no score (#618): set only when an idea/holding has none. Absent on an older backend. */
+  no_score_reason?: { code: string; text: string; observed?: string } | null
   evidence_text: string | null
   downgraded_from: string | null
   downgrade_reason: string | null
@@ -2124,6 +2177,10 @@ export interface IdeaReportRow {
   best_pct: number | null
   worst_pct: number | null
   result_days: number | null
+  // The owner's later overrule, shown on its own. `word` stays the word saved at signal time.
+  overruled_word?: string | null
+  overruled_at?: string | null
+  overrule_reason?: string | null
 }
 
 export interface IdeaReport {

@@ -18,7 +18,7 @@ import { formatDateTime } from '../lib/format'
 import { EXPERIMENTAL, withoutScorePercent } from './beginner/cardText'
 import { PageState } from './PageState'
 import { SortTh, useSort } from './sort'
-import { SCORE_NOTE, scoreLabel } from './scoreText'
+import { SCORE_NOTE, scoreLabel, signalScore } from './scoreText'
 import { fiveDayQuestionWords } from './tradingRules'
 import { Card, Tag, inr } from './ui'
 
@@ -30,6 +30,8 @@ const SIGNAL_WORD: Record<string, { label: string; tone: 'green' | 'amber' | 're
 }
 
 const money = (n: number | null | undefined) => (n == null ? '—' : `₹${inr(n)}`)
+
+export { signalScore }
 
 /** What happened to a signal, in plain words. */
 export function signalOutcome(s: StrategySignal): string {
@@ -78,7 +80,7 @@ function SignalsBody() {
   const { sorted: rows, sorter } = useSort(signals.data ?? [], {
     stock: (s: StrategySignal) => s.tradingsymbol,
     signal: (s: StrategySignal) => s.signal_type,
-    score: (s: StrategySignal) => s.confidence,
+    score: signalScore,
     price: (s: StrategySignal) => s.price,
     stop: (s: StrategySignal) => s.stop_loss,
     target: (s: StrategySignal) => s.take_profit,
@@ -128,7 +130,7 @@ function SignalsBody() {
                     <td>
                       <Tag tone={w.tone}>{w.label}</Tag> <small className="tm-horizon-experimental">{EXPERIMENTAL}</small>
                     </td>
-                    <td className="tm-right tm-num">{scoreLabel(s.confidence)}</td>
+                    <td className="tm-right tm-num">{scoreLabel(signalScore(s))}</td>
                     <td className="tm-right tm-num">{money(s.price)}</td>
                     <td className="tm-right tm-num">{money(s.stop_loss)}</td>
                     <td className="tm-right tm-num">{money(s.take_profit)}</td>

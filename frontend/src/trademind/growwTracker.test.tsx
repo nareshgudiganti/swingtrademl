@@ -599,3 +599,62 @@ describe('Groww Tracker page', () => {
     })
   })
 })
+
+describe('Groww Tracker: Brain review line (#388 phase 2)', () => {
+  const review = (over: Partial<NonNullable<WatchTrackerItem['brain_review']>> = {}) => ({
+    word: 'MONITOR' as const,
+    reasons: ['Trailing NIFTY by 6% over 60 days.', 'second reason'],
+    session_date: '2026-12-01',
+    market_mode: 'NORMAL',
+    ...over,
+  })
+  const withReview = (r: WatchTrackerItem['brain_review']): WatchTracker => ({
+    ...DATA,
+    items: [item('KEI', 'target', { brain_review: r }), ...DATA.items.slice(1)],
+  })
+
+  it('shows the Brain word and first reason', () => {
+    const html = render('/trademind/groww-tracker', withReview(review()))
+    const line = html.slice(html.indexOf('data-testid="groww-brain-review"'))
+    expect(line).toContain('Brain, 1 Dec')
+    expect(line).toContain('MONITOR')
+    expect(line).toContain('Trailing NIFTY by 6% over 60 days.')
+    expect(line.slice(0, line.indexOf('</p>'))).not.toContain('second reason')
+    expect(html).toContain('data-testid="groww-brain-tag-KEI"')
+  })
+
+  it('shows the review date', () => {
+    const html = render('/trademind/groww-tracker', withReview(review({ session_date: '2026-11-28' })))
+    expect(html).toContain('Brain, 28 Nov')
+  })
+
+  it('says when the Brain has no view', () => {
+    const r = review({ word: null, reasons: ['No Brain view yet: the Brain had no recent prices for this stock.'] })
+    const html = render('/trademind/groww-tracker', withReview(r))
+    expect(html).toContain('Brain: no view yet')
+    expect(html).toContain('the Brain had no recent prices for this stock.')
+    expect(html).not.toMatch(/Brain, 1 Dec: (HOLD|MONITOR|REDUCE|EXIT)/)
+  })
+
+  it('shows nothing without a review', () => {
+    for (const r of [null, undefined]) {
+      const html = render('/trademind/groww-tracker', withReview(r))
+      expect(html).not.toContain('groww-brain-review')
+      expect(html).not.toContain('groww-brain-tag')
+    }
+  })
+
+  it('says nothing is sold for you when the Brain says EXIT or REDUCE', () => {
+    for (const word of ['EXIT', 'REDUCE'] as const) {
+      const html = render('/trademind/groww-tracker', withReview(review({ word, reasons: ['Stop hit: the exit rules sell it.'] })))
+      expect(html).toContain('This app never sells your Groww shares. You decide, and sell in Groww.')
+    }
+    const hold = render('/trademind/groww-tracker', withReview(review({ word: 'HOLD' })))
+    expect(hold).not.toContain('never sells your Groww shares')
+  })
+
+  it('explains the word on tap', () => {
+    const html = render('/trademind/groww-tracker', withReview(review()))
+    expect(html).toContain('title="Keep it, but watch closely')
+  })
+})

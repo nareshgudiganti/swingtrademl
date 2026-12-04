@@ -6,6 +6,7 @@ import Modal from './Modal'
 import PricePerformance from './PricePerformance'
 import { priceUnavailableText } from '../lib/priceUnavailable'
 import { formatCurrency, formatDateTime, formatPercent, formatSignedPercent, pnlClass } from '../lib/format'
+import { SCORE_HINT, scoreOutOf100 } from '../trademind/scoreText'
 
 export interface StockDetail {
   symbol: string
@@ -18,6 +19,7 @@ export interface StockDetail {
   entryPrice?: number | null
   stopLoss?: number | null
   takeProfit?: number | null
+  /** The model's own score (0-1), never a version 1 EXIT's inverted confidence; shown as "N out of 100". */
   confidence?: number | null
   note?: string | null
   // When this call was last confirmed — the whole point of showing it is
@@ -83,8 +85,8 @@ export default function StockDetailModal({ detail, onClose }: { detail: StockDet
           )}
           {detail.confidence != null && (
             <div className="detail-stat">
-              <div className="tech-label">Confidence</div>
-              <div className="detail-stat-value">{formatPercent(detail.confidence, 0)}</div>
+              <div className="tech-label" title={SCORE_HINT}>Model score</div>
+              <div className="detail-stat-value">{scoreOutOf100(detail.confidence)}</div>
             </div>
           )}
         </div>

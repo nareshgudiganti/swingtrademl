@@ -227,7 +227,7 @@ def score_tracked_stocks(db: Session) -> int:
     """
     from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
     from swing_trade_ml.ml.dataset import load_candles
-    from swing_trade_ml.services import score_history
+    from swing_trade_ml.services import favourite_state, score_history
     from swing_trade_ml.services.exit_policy import exit_confidence_for
     from swing_trade_ml.strategies import get_strategy
 
@@ -257,10 +257,16 @@ def score_tracked_stocks(db: Session) -> int:
     strategy = by_tier.get("large") or next(iter(by_tier.values()))
     impl = get_strategy(strategy)
     scores: list[tuple[int, float, str | None]] = []
+    reasons: dict[int, str] = {}  # why a stock was not scored: goes into its ledger gap row (#382)
     for instrument in instruments:
         try:
             df = load_candles(db, instrument.id, "day", limit=impl.min_bars_required() + 50)
             if df.empty:
+                reasons[instrument.id] = favourite_state.NOTE_NO_HISTORY
+                continue
+            needed = impl.min_bars_required()
+            if len(df) < needed:
+                reasons[instrument.id] = f"{favourite_state.NOTE_TOO_FEW_BARS}: {len(df)} of {needed}"
                 continue
             decision = impl.evaluate(df, instrument, db)
             features = (decision.features if decision else None) or {}
@@ -268,12 +274,20 @@ def score_tracked_stocks(db: Session) -> int:
             if isinstance(raw, (int, float)):
                 model = features.get("model")
                 scores.append((instrument.id, float(raw), model if isinstance(model, str) else None))
+            else:
+                reasons[instrument.id] = favourite_state.NOTE_NO_SCORE
         except Exception as exc:  # noqa: BLE001 - one stock must not stop the rest
+            reasons[instrument.id] = favourite_state.NOTE_FAILED
             log.warning("held_read.tracked_score.failed", symbol=instrument.tradingsymbol, error=str(exc))
     # Every followed stock is the universe: one the model could not read is a `missing` ledger row (a gap),
     # not an absence. With nothing scored at all the gaps are still written.
     written = score_history.record_stock_scores(
-        db, scores, exit_confidence_for(strategy), universe=[i.id for i in instruments], source="tracker"
+        db,
+        scores,
+        exit_confidence_for(strategy),
+        universe=[i.id for i in instruments],
+        source="tracker",
+        reasons=reasons,
     )
     try:
         db.commit()

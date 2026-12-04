@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -104,6 +105,17 @@ def card_from_record(
     }
 
 
+def _null_non_finite(value: Any) -> Any:
+    """NaN and +/-inf become None (null), so the card file is strict JSON; allow_nan=False backs this up (#592)."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {k: _null_non_finite(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_null_non_finite(v) for v in value]
+    return value
+
+
 def write_card(
     model: Any,
     *,
@@ -122,11 +134,11 @@ def write_card(
         )
         return None
     extra = {"source": source} if source else {}
-    card = card_from_record(model, invoked_by=invoked_by, train_args=train_args, **extra)
+    card = _null_non_finite(card_from_record(model, invoked_by=invoked_by, train_args=train_args, **extra))
     target = sidecar_path(model.artifact_path)
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(json.dumps(card, indent=1, sort_keys=True), encoding="utf-8")
+        tmp.write_text(json.dumps(card, indent=1, sort_keys=True, allow_nan=False), encoding="utf-8")
         os.link(tmp, target)  # fails if a card is already there
     finally:
         tmp.unlink(missing_ok=True)

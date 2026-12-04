@@ -17,7 +17,7 @@ import { rankText, SCORE_HINT, scorePoints } from '../scoreText'
 import { WordTag } from '../term'
 import { SortTh, useSort } from '../sort'
 import { Icon, StockLogo } from '../ui'
-import { addedDate, rowsFor, tabCounts, watchRows, type WatchRow, type WatchTab } from '../watchlistRules'
+import { addedDate, FAVOURITE_LABEL, favouritePoints, rowsFor, tabCounts, watchRows, type WatchRow, type WatchTab } from '../watchlistRules'
 import '../newlook-w2.css'
 
 const TABS: { id: WatchTab; label: string; hint?: string }[] = [
@@ -32,6 +32,9 @@ const TABS: { id: WatchTab; label: string; hint?: string }[] = [
 ]
 
 const KEY = ['myWatchlist']
+
+const FAVOURITE_SCORE_HINT =
+  'The model’s own number for this stock from the last scan. It is not a ranking against the brain’s ideas and not a buy signal.'
 
 export default function WatchlistNew() {
   const client = useQueryClient()
@@ -62,7 +65,7 @@ export default function WatchlistNew() {
   const { sorted: shown, sorter } = useSort(rowsFor(rows, tab), {
     stock: (r: WatchRow) => r.item.symbol,
     tonight: (r: WatchRow) => r.word ?? null,
-    score: (r: WatchRow) => (r.decision ? r.decision.confidence : null),
+    score: (r: WatchRow) => (r.decision ? r.decision.confidence : (r.favourite?.score ?? null)),
     added: (r: WatchRow) => r.item.removed_at ?? r.item.added_at,
   }, { key: null }, { stock: 'asc', tonight: 'asc' })
   const limit = list.data?.limit ?? null
@@ -167,10 +170,11 @@ function emptyText(tab: WatchTab, onList: number): string {
   return 'Nothing here.'
 }
 
-function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boolean; onRemove: () => void; onAddBack: () => void }) {
+export function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boolean; onRemove: () => void; onAddBack: () => void }) {
   const caps = useSymbolCaps()
   const to = `/trademind/stock/${encodeURIComponent(r.item.symbol)}`
-  const pts = r.decision ? scorePoints(r.decision.confidence) : null
+  const pts = r.decision ? scorePoints(r.decision.confidence) : favouritePoints(r.favourite)
+  const fav = r.favourite
   return (
     <tr>
       <td>
@@ -182,13 +186,33 @@ function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boolean; onR
           </span>
         </Link>
       </td>
-      <td>{r.word ? <WordTag word={r.word} /> : <span className="tm-dim tmn-small">Not checked</span>}</td>
-      <td title={r.rank ? `${rankText(r.rank)}. ${SCORE_HINT}` : SCORE_HINT}>
+      <td>
+        {r.word ? (
+          <WordTag word={r.word} />
+        ) : fav ? (
+          <span className="tm-dim tmn-small" data-testid="favourite-state" data-state={fav.state} title={fav.text}>
+            {FAVOURITE_LABEL[fav.state]}
+          </span>
+        ) : (
+          <span className="tm-dim tmn-small">Not checked</span>
+        )}
+      </td>
+      <td title={r.rank ? `${rankText(r.rank)}. ${SCORE_HINT}` : r.decision ? SCORE_HINT : FAVOURITE_SCORE_HINT}>
         <b>{pts ?? '—'}</b>
         {r.rank && <span className="tm-dim tmn-small tmn-w2-sub">#{r.rank.rank} of {r.rank.of}</span>}
       </td>
       <td className="tmn-w2-why">
         {r.close && !r.removed ? <span className="tmn-w2-close">{r.waitingFor}</span> : r.waitingFor}
+        {r.decision && fav && (
+          <span className="tm-dim tmn-small tmn-w2-sub" data-testid="favourite-line">
+            Your favourite: {fav.text}
+          </span>
+        )}
+        {fav?.identity_pending && (
+          <span className="tm-dim tmn-small tmn-w2-sub" data-testid="identity-pending">
+            Identity check pending.
+          </span>
+        )}
       </td>
       <td className="tm-dim">{addedDate(r.item.removed_at ?? r.item.added_at)}</td>
       <td>

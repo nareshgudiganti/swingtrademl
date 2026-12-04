@@ -7,7 +7,7 @@ import type { BrainDecision } from '../api/types'
 import { CapFlag } from './cap'
 import { whereItStopped } from './discoverRules'
 import { shownWord } from './live'
-import { scorePoints, SCORE_HINT } from './scoreText'
+import { decisionScore, scorePoints, SCORE_HINT } from './scoreText'
 import { SortTh, useSort, type Sorter } from './sort'
 import { WordTag } from './term'
 import { IdeaFigures } from './stockParts'
@@ -22,10 +22,10 @@ export function useIdeaSort(rows: BrainDecision[]) {
   return useSort<BrainDecision, IdeaSortKey>(
     rows,
     {
-      rank: (d) => d.confidence,
+      rank: (d) => decisionScore(d),
       stock: (d) => d.symbol,
       decision: (d) => shownWord(d),
-      score: (d) => d.confidence,
+      score: (d) => decisionScore(d),
       stopped: (d) => whereItStopped(d).label,
     },
     { key: null },
@@ -106,7 +106,7 @@ function IdeaRow({
   withPlan: boolean
 }) {
   const stop = whereItStopped(d)
-  const pts = scorePoints(d.confidence)
+  const pts = scorePoints(decisionScore(d))
   const to = `/trademind/stock/${encodeURIComponent(d.symbol)}`
   return (
     <tr>

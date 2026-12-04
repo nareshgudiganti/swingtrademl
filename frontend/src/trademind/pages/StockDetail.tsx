@@ -21,7 +21,7 @@ import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
-import { SCORE_HINT, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
+import { SCORE_HINT, decisionScore, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
 
 // bx1 + bx3 + bx8: six plain questions (with ₹ at stake for a TRADE idea and what is coming up). Read-only
 // (/beginner/stock). No plan opens /beginner to members, so only accounts that see the whole app get it.
@@ -138,7 +138,7 @@ function StockDetailBody() {
   const fromRun = run?.decisions.find((d) => d.symbol.toUpperCase() === symbol)
   // ux10: an idea from today's run is shown by its place among today's ideas, never as a % chance.
   const dayScores =
-    fromRun?.kind === 'idea' ? run?.decisions.filter((d) => d.kind === 'idea').map((d) => d.confidence) : undefined
+    fromRun?.kind === 'idea' ? run?.decisions.filter((d) => d.kind === 'idea').map((d) => decisionScore(d)) : undefined
   const why = useWhy(status === 'live' && !fromRun && symbol ? symbol : undefined)
 
   const [tab, setTab] = useState<TabId>('Overview')
@@ -260,10 +260,10 @@ function StockDetailBody() {
         ) : (
           <WordTag word={shownWord(decision)} />
         )}
-        {decision.confidence != null && (
+        {decisionScore(decision) != null && (
           <Term k="model_score">
             <span title={SCORE_HINT}>
-              <Tag tone="violet">{scoreLabel(decision.confidence, dayScores)}</Tag>
+              <Tag tone="violet">{scoreLabel(decisionScore(decision), dayScores)}</Tag>
             </span>
           </Term>
         )}

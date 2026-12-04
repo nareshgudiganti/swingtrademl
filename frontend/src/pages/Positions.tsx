@@ -6,7 +6,8 @@ import type { DetailedPosition } from '../api/types'
 import Stat from '../components/Stat'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import StockDetailModal, { type StockDetail } from '../components/StockDetailModal'
-import { formatCurrency, formatDate, formatPercent, formatSignedPercent, pnlClass } from '../lib/format'
+import { formatCurrency, formatDate, formatSignedPercent, pnlClass } from '../lib/format'
+import { scoreOutOf100 } from '../trademind/scoreText'
 import { PRICE_UNAVAILABLE, priceUnavailableText } from '../lib/priceUnavailable'
 import { usePlan } from '../lib/plan'
 import { strategyLabel } from '../lib/tiers'
@@ -196,7 +197,7 @@ export function PositionsTable({
                       entryPrice: p.entry_price,
                       stopLoss: p.stop_loss,
                       takeProfit: p.take_profit,
-                      confidence: p.last_confidence ?? p.entry_confidence,
+                      confidence: p.score_from_trail ? null : (p.last_confidence ?? p.entry_confidence),
                       note: p.action_label,
                     })
                   }
@@ -245,17 +246,17 @@ export function PositionsTable({
               <td className="num muted">{p.stop_loss ? formatCurrency(p.stop_loss) : '—'}</td>
               <td className="num muted">{p.take_profit ? formatCurrency(p.take_profit) : '—'}</td>
               <td className="num">
-                {p.entry_confidence == null ? (
+                {p.entry_confidence == null || p.score_from_trail ? (
                   <span className="muted">—</span>
                 ) : (
                   <span
                     className={
                       p.last_confidence != null && p.last_confidence < p.entry_confidence - 0.1 ? 'neg' : undefined
                     }
-                    title="Entry confidence → most recently seen confidence"
+                    title="Model score at entry → most recently seen model score"
                   >
-                    {formatPercent(p.entry_confidence, 0)}
-                    {p.last_confidence != null && ` → ${formatPercent(p.last_confidence, 0)}`}
+                    {scoreOutOf100(p.entry_confidence)}
+                    {p.last_confidence != null && ` → ${scoreOutOf100(p.last_confidence)}`}
                   </span>
                 )}
               </td>

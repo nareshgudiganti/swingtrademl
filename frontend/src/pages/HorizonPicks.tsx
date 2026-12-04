@@ -5,6 +5,9 @@ import { api, ApiError } from '../api/client'
 import type { LanePick, LanePickRow, LanesResponse, LaneSummary } from '../api/types'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
+import { scoreOutOf100 } from '../trademind/scoreText'
+
+export { scoreOutOf100 }
 import { HorizonReportSection } from './HorizonReport'
 
 // Horizon picks (owner only). Per-lane cards keep HISTORY (past data) and FORWARD (live, watch-only) apart, then the
@@ -214,7 +217,7 @@ export function LanePickRowsTable({ rows }: { rows: LanePickRow[] }) {
                 <strong>{r.symbol}</strong>
               </td>
               <td>{r.rank}</td>
-              <td title="A ranking score. Not a chance of profit.">{r.score === null ? '—' : r.score.toFixed(3)}</td>
+              <td title="A ranking score. Not a chance of profit.">{scoreOutOf100(r.score)}</td>
               <td>{STATUS_LABEL[r.status] ?? r.status}</td>
               <td>{r.net_return === null ? 'Not yet' : pctText(r.net_return)}</td>
               <td>{r.excess_return === null ? 'Not yet' : pctText(r.excess_return)}</td>
@@ -369,7 +372,7 @@ export function PicksTable({ rows, emptyLabel }: { rows: LanePick[]; emptyLabel?
               <td>{r.cap_label}</td>
               <td>{r.rank ?? '—'}</td>
               <td title="A ranking score for this horizon only. Not a chance of profit.">
-                {r.score === null ? '—' : r.score.toFixed(3)}
+                {scoreOutOf100(r.score)}
               </td>
               <td>{STATUS_LABEL[r.status] ?? r.status}</td>
               <td>{r.entry_price === null ? 'Not yet' : r.entry_price.toFixed(2)}</td>

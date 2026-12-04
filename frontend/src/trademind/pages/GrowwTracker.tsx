@@ -31,8 +31,10 @@ import {
   fmtPct,
   fmtPrice,
   buildPatch,
+  fmtDayMonth,
   fmtMoney,
   fmtRupees,
+  totalsNote,
   formFromItem,
   isGrowwRow,
   isNotHeld,
@@ -54,6 +56,7 @@ import {
 } from '../trackerRules'
 import { useTrackerTab } from '../trackerTab'
 import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
+import { GrowwReconcilePanel } from '../GrowwReconcilePanel'
 import { GrowwSyncStrip } from '../GrowwSyncStrip'
 import { PRICE_UNAVAILABLE } from '../../lib/priceUnavailable'
 import '../newlook-w2.css'
@@ -171,12 +174,19 @@ export default function GrowwTracker() {
           <QueryNotice q={q} what="your Groww tracker" />
           {data.groww && <GrowwSyncStrip groww={data.groww} priceDate={data.as_of} />}
           {data.groww?.configured && <GrowwMatchingPanel />}
+          {data.groww?.configured && data.groww.last_success_at && <GrowwReconcilePanel />}
           {!soldView && summary && (
             <section className="gt-sum" aria-label="Your Groww stocks in total" data-testid="tracker-summary">
               <div>
                 <div className="gt-sum-l">Invested value</div>
                 <div className="gt-sum-v num">{fmtRupees(summary.invested)}</div>
               </div>
+              {data.totals?.value != null && (
+                <div data-testid="tracker-value">
+                  <div className="gt-sum-l">Current value</div>
+                  <div className="gt-sum-v num">{fmtRupees(data.totals.value)}</div>
+                </div>
+              )}
               <div>
                 <div className="gt-sum-l">1D returns</div>
                 <div className={`gt-sum-v num ${signClass(summary.dayReturn)}`}>
@@ -189,6 +199,11 @@ export default function GrowwTracker() {
                   {fmtMoney(summary.totalReturn)} <small>({fmtPct(summary.totalReturnPct, 2)})</small>
                 </div>
               </div>
+              {data.totals && heldCount > 0 && (
+                <p className="tm-dim tmn-small gt-sum-note" data-testid="tracker-totals-note">
+                  {totalsNote(data.totals)}
+                </p>
+              )}
               {summary.counted < heldCount && (
                 <p className="tm-dim tmn-small gt-sum-note">
                   Counts {summary.counted} of {heldCount} stocks. Add shares and the price paid to the others to include them.
@@ -236,7 +251,7 @@ export default function GrowwTracker() {
                   <HeadSort sorter={sorter} k="bought">Bought on</HeadSort>
                   <HeadSort sorter={sorter} k="paid">Price paid</HeadSort>
                   <HeadSort sorter={sorter} k="shares">Shares</HeadSort>
-                  <HeadSort sorter={sorter} k="since">Since added</HeadSort>
+                  <HeadSort sorter={sorter} k="since">Profit / loss</HeadSort>
                   <HeadSort sorter={sorter} k="today">Today</HeadSort>
                   <HeadSort sorter={sorter} k="score">Score (5-day model)</HeadSort>
                   <HeadSort sorter={sorter} k="range">Stop ← → Target</HeadSort>
@@ -429,17 +444,12 @@ function DayCell({ k, horizon }: { k: WatchTrackerItem; horizon: number }) {
   )
 }
 
-/** The columns from "Since added" to "Status": numbers the server works out, never editable. */
+/** The columns from "Profit / loss" to "Do this": numbers the server works out, never editable. */
 function MarketCells({ k }: { k: WatchTrackerItem }) {
   const dv = deltaView(k.score_delta)
   return (
     <>
-      <div className={`num ${signClass(k.return_pct)}`}>
-        <b>{fmtPct(k.return_pct)}</b>
-        <div className="gt-sub">
-          {fmtPrice(k.entry_price)} → {fmtNowPrice(k.last_price)}
-        </div>
-      </div>
+      <ProfitCell k={k} />
       <div className={`num ${signClass(k.today_pct)}`}>{fmtPct(k.today_pct, 2)}</div>
       <div className="gt-score">
         <b className="num">{scoreText(k.score_today)}</b>
@@ -464,6 +474,33 @@ function MarketCells({ k }: { k: WatchTrackerItem }) {
         {k.brain_review && <BrainTag symbol={k.symbol} r={k.brain_review} />}
       </div>
     </>
+  )
+}
+
+/** #685: open P&L in ₹ and %, the value at the same close, and which close it is. No price: a dash and why. */
+function ProfitCell({ k }: { k: WatchTrackerItem }) {
+  if (k.last_price == null || k.last_price <= 0) {
+    return (
+      <div className="num" data-testid={`profit-${k.symbol}`}>
+        <span className="dim">—</span>
+        <div className="gt-sub">{k.price_missing ?? 'No price yet'}</div>
+      </div>
+    )
+  }
+  return (
+    <div className={`num ${signClass(k.return_pct)}`} data-testid={`profit-${k.symbol}`}>
+      <b>{fmtMoney(k.profit_amount)}</b> <small>({fmtPct(k.return_pct)})</small>
+      {k.current_value != null && (
+        <div className="gt-sub">
+          Worth {fmtRupees(k.current_value)}
+          {k.invested != null ? ` · paid ${fmtRupees(k.invested)}` : ''}
+        </div>
+      )}
+      <div className="gt-sub">
+        Now {fmtNowPrice(k.last_price)}
+        {k.price_date ? ` · ${fmtDayMonth(k.price_date)} close` : ''}
+      </div>
+    </div>
   )
 }
 

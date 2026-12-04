@@ -446,6 +446,9 @@ def test_status_route_follows_the_journey(lab):
         "last_status": None,
         "last_attempt_at": None,
         "last_sync_id": None,
+        "holdings_count": None,
+        "fills_status": None,
+        "fills_count": None,
     }
     confirm_baseline(lab)
     s = lab.c.get(API + "/groww/status", headers=lab.h).json()
@@ -726,7 +729,7 @@ def test_no_groww_key_or_row_reaches_another_persons_tracker(lab):
 
 def test_the_groww_owner_alone_gets_the_groww_status_in_the_tracker(lab):
     body = tracker(lab)
-    assert set(body["groww"]) == {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"}
+    assert set(body["groww"]) == STATUS_KEYS
 
 
 def test_the_shared_owner_key_may_use_the_routes_and_updates_the_groww_owners_tracker(lab):
@@ -749,7 +752,9 @@ def _iso_or_none(value) -> None:
     assert value is None or (isinstance(value, str) and datetime.fromisoformat(value).tzinfo is not None)
 
 
-STATUS_KEYS = {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"}
+# #685: what the last good sync brought in, for the status strip
+FILL_KEYS = {"holdings_count", "fills_status", "fills_count"}
+STATUS_KEYS = {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"} | FILL_KEYS
 MATCH_KEYS = {
     "isin",
     "trading_symbol",

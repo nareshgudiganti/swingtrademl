@@ -192,6 +192,8 @@ def run_detail(run_id: str, db: ReadOnlyDb) -> dict:
                 manifest.get("universe_count"), wc["ideas_total"], wc["holdings_total"]
             ),
             "quality": r.quality or {"state": "not_observed"},
+            # #261 S5: per check, how many stocks passed / were blocked / had no data. None = not recorded.
+            "check_counts": ctx.get("check_counts"),
             "sectors": {"state": "observed", "items": ctx["sectors"]}
             if "sectors" in ctx
             else {"state": "not_observed"},
@@ -236,6 +238,24 @@ def stocks(
             "next_cursor": {"after_id": page[-1].id} if more and page else None,
         }
     )
+
+
+def _evidence(d) -> dict:
+    """#261 S5: the checks stored with this decision (owner only). NULL checks = "not recorded"."""
+    if d.checks is None:
+        return {"state": "not_recorded"}
+    return {
+        "state": "recorded",
+        "checks": d.checks,
+        "primary_reason_code": d.primary_reason_code,
+        "prediction_id": d.prediction_id,
+        "model_id": d.model_id,
+        "model_name": d.model_name,
+        "model_version": d.model_version,
+        "prediction_horizon_days": d.prediction_horizon_days,
+        "input_cutoff": d.input_cutoff.isoformat() if d.input_cutoff else None,
+        "evidence_version": d.evidence_version,
+    }
 
 
 @router.get("/runs/{run_id}/stocks/{decision_id}")
@@ -310,6 +330,7 @@ def stock_detail(run_id: str, decision_id: int, db: ReadOnlyDb) -> dict:
                 "outcome": outcome,
             },
             "features": features,
+            "evidence": _evidence(d),
             "stale": {
                 "listed_stale": d.symbol in quality.get("stale", []),
                 "note": "Not listed means fresh or not assessed.",

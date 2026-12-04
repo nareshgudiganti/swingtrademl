@@ -70,6 +70,8 @@ def test_the_migration_builds_the_columns_the_models_expect(schema):
     for table in NEW_TABLES:
         built = {c["name"] for c in inspector.get_columns(table, schema=name)}
         expected = {c.name for c in Base.metadata.tables[table].columns}
+        if table == "score_ledger":
+            expected -= {"recipe_id", "recipe"}  # added later by scorerecipe01 (#616)
         assert built == expected, (table, built ^ expected)
 
 
@@ -125,8 +127,10 @@ def test_downgrade_drops_what_upgrade_made_and_a_second_upgrade_works(schema):
     _run(connection, migration.downgrade)
     assert _tables(connection, name) == set()
     functions = connection.execute(
-        text("SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-             "WHERE p.proname = 'score_ledger_append_only' AND n.nspname = :s"),
+        text(
+            "SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+            "WHERE p.proname = 'score_ledger_append_only' AND n.nspname = :s"
+        ),
         {"s": name},
     ).all()
     assert functions == []

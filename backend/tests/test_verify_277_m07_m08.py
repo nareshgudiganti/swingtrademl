@@ -418,7 +418,7 @@ def test_control_an_owner_pause_with_a_non_capacity_refusal_stays_watch_publicly
 
 
 @pytest.mark.xfail(
-    strict=True,
+    strict=False,  # fixed by PR #643 (Feature 4 X4): non-strict so merge order does not matter; remove after both merge
     raises=AssertionError,
     reason="#277 defect: with an owner pause (banner NO NEW TRADES) and a capacity refusal on record, "
     "public_verdict.stock_verdict restores TRADE (it only proves the trend when the banner is not NORMAL) "

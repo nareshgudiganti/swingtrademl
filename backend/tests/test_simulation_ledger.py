@@ -735,3 +735,83 @@ def test_a_stepper_ledger_lists_market_modes_as_not_applied_unless_every_step_ha
     assert without.ledger().records[1].market_mode == ""
     assert OPTIONAL_INPUTS["market_modes"] not in with_modes.ledger().not_applied
     assert OPTIONAL_INPUTS["market_modes"] in without.ledger().not_applied
+
+
+def test_a_step_refuses_picks_not_decided_at_the_previous_close():
+    bars = _flat_world("AAA")
+    stepper = PortfolioStepper(spec(), SESSIONS[:4], bars, RULES)
+    with pytest.raises(LedgerInputError):
+        stepper.step([pick("AAA")], SESSIONS[0], None)  # decided at the close of the day it would buy in
+    stepper.step((), "", None)  # "" is fine on the first session
+    for bad in (SESSIONS[1], SESSIONS[2], "", "2026-11-30"):
+        with pytest.raises(LedgerInputError):
+            stepper.step([pick("AAA")], bad, None)
+    assert stepper.last_session == SESSIONS[0]  # a refused step does not use up the session
+    assert stepper.step([pick("AAA")], SESSIONS[0], None).fills[0].symbol == "AAA"
+    late = PortfolioStepper(spec(offset=2), SESSIONS[:4], bars, RULES)
+    assert late.step((), "", None) is None and late.step((), SESSIONS[0], None) is None
+    with pytest.raises(LedgerInputError):
+        late.step((), SESSIONS[2], None)
+    assert late.step((), "", None).session == SESSIONS[2]
+
+
+def test_a_refusal_after_the_last_session_is_refused_like_a_step():
+    stepper = PortfolioStepper(spec(), SESSIONS[:1], _flat_world("AAA"), RULES)
+    stepper.step((), "", None)
+    with pytest.raises(LedgerInputError):
+        stepper.refusal(pick("AAA"), stepper.cash, "NORMAL")
+
+
+def _batch_cost(stepper, cands):
+    """The cash `step` would spend on `cands` at a flat 100 open, bought one after another."""
+    from swing_trade_ml.services.costs import compute_charges
+
+    spent, approved = 0.0, []
+    for c in cands:
+        why, qty = stepper.refusal(c, stepper.cash - spent, "NORMAL", approved)
+        assert why is None, (c.symbol, why)
+        fill = apply_slippage(100.0, "BUY")
+        spent += fill * qty + sum(compute_charges(fill * qty, "BUY"))
+        approved.append(c)
+    return spent, approved
+
+
+@pytest.mark.parametrize(
+    ("balance", "held", "batch", "last", "reason"),
+    [
+        # 50K rung: three slots. Two held, approve one more, the next has no free slot.
+        (50_000, ["AAA", "BBB"], [pick("CCC", 0.9)], pick("DDD", 0.8), "no_free_slot"),
+        # one stock per sector on the small rungs: approving IT leaves no room for another IT stock.
+        (50_000, [], [pick("AAA", 0.9, "IT")], pick("BBB", 0.8, "IT"), "sector_cap"),
+        # the same stock twice in one batch.
+        (1_000_000, [], [pick("AAA", 0.9)], Candidate(sid("AAA"), "AAA", 0.8, "sector-AAA"), "already_held"),
+        # 25% sector cap at 10L: 10% + 10% + the 5% left fill the IT bucket; a fourth IT stock has no room.
+        (
+            1_000_000,
+            [],
+            [pick("AAA", 0.9, "IT"), pick("BBB", 0.85, "IT"), pick("CCC", 0.82, "IT")],
+            pick("DDD", 0.8, "IT"),
+            "sector_cap",
+        ),
+        # nothing in the way: the approved picks change the size, not the answer.
+        (1_000_000, [], [pick("AAA", 0.9)], pick("BBB", 0.8), None),
+    ],
+    ids=["slot", "one-per-sector", "repeat", "sector-cap", "allowed"],
+)
+def test_a_refusal_sees_the_picks_already_approved_in_the_batch(balance, held, batch, last, reason):
+    bars = _flat_world("AAA", "BBB", "CCC", "DDD")
+    stepper = PortfolioStepper(spec(balance=balance), SESSIONS[:4], bars, RULES)
+    stepper.step((), "", None)
+    stepper.step([pick(s, 0.9 - i * 0.1) for i, s in enumerate(held)], SESSIONS[0], None)
+    alone = stepper.refusal(last, stepper.cash, "NORMAL")
+    spent, approved = _batch_cost(stepper, batch)
+    why, qty = stepper.refusal(last, stepper.cash - spent, "NORMAL", approved)
+    if reason is not None:
+        assert alone[0] is None  # without the batch the pick would wrongly pass
+    assert why == reason
+    record = stepper.step([*batch, last], SESSIONS[1], "NORMAL")
+    assert [f.security_id for f in record.fills][: len(batch)] == [c.security_id for c in batch]
+    if reason is None:
+        assert record.blocks == () and record.fills[-1].qty == qty > 0
+    else:
+        assert qty == 0 and [(b.security_id, b.reason) for b in record.blocks] == [(last.security_id, reason)]

@@ -411,14 +411,16 @@ class PortfolioStepper:
         cash: float,
         now_equity: float,
         price: float | None,
+        positions: Mapping[int, _Position],
     ) -> tuple[str | None, _Sized | None]:
         """Every entry check after the day's buy count, in `step`'s order, then the size. `price` is the share price
-        the buy is sized at (None = no price); `cash` is the cash left for this buy."""
+        the buy is sized at (None = no price); `cash` is the cash left for this buy; `positions` the account's open
+        positions at that moment (with the buys before it in the batch)."""
         from swing_trade_ml.brain.portfolio_sim import entry_budget
         from swing_trade_ml.services.costs import apply_slippage, compute_charges
         from swing_trade_ml.services.limits import SMALL, limits_for
 
-        rules, positions = self._rules, self._positions
+        rules = self._rules
         sid = cand.security_id
         if halted:
             return "drawdown_halt", None
@@ -491,29 +493,75 @@ class PortfolioStepper:
             return "insufficient_cash", None
         return None, _Sized(qty, fill, brokerage + taxes, cost, key, tier)
 
-    def refusal(self, cand: Candidate, cash_left: float, mode: str) -> tuple[str | None, int]:
+    def _opened(self, cand: Candidate, sized: _Sized, index: int) -> _Position:
+        """The position a buy that passed `_entry` opens (marked at its fill until the day's close)."""
+        rules, fill = self._rules, sized.fill
+        return _Position(
+            security_id=cand.security_id,
+            symbol=cand.symbol,
+            record_id=cand.record_id,
+            rule_ref=cand.rule_ref,
+            key=sized.key,
+            tier=sized.tier,
+            qty=sized.qty,
+            entry_index=index,
+            fill=fill,
+            stop_px=fill * (1 - rules.stop),
+            half_px=None if rules.half_out is None else fill * (1 + rules.half_out),
+            target_px=fill * (1 + rules.target),
+            last_close=fill,
+        )
+
+    def refusal(
+        self,
+        cand: Candidate,
+        cash_left: float,
+        mode: str | None,
+        approved: Sequence[Candidate] = (),
+    ) -> tuple[str | None, int]:
         """Whether `cand`, decided at the close of the last stepped session, would be refused at the next open:
-        (the block reason `step` would record, 0) or (None, the quantity it would buy). It runs the same checks, in
-        the same order, as `step`, with three differences that come from asking at the close: the price is that
-        close (the next open is not known yet; no bar that day = "no_price"), `cash_left` is the cash still free
-        (the caller takes off what it has already approved), and the day's buy count (`over_daily_limit`,
-        `market_mode_limit`) belongs to the whole batch, so it is the caller's to apply. Changes nothing."""
+        (the block reason `step` would record, 0) or (None, the quantity it would buy). Changes nothing.
+
+        It runs `step`'s own checks (`_gate`, `_entry`), in the same order, on the account as if the picks in
+        `approved` (already approved in this batch, in the order `step` would buy them: best score first) had been
+        bought just before `cand`: their slots, sector exposure, small-company room and "already held" count, and
+        the account value drops by their charges, as it does in `step`. An approved pick the ledger itself would
+        refuse is not counted as bought. The differences that come from asking at the close: the price is that
+        close (the next open is not known yet; no bar that day = "no_price"); `cash_left` is the cash still free
+        (the caller takes off what it has already approved); and the day's buy count (`over_daily_limit`,
+        `market_mode_limit`) is the caller's to apply, since `refusal` sees one pick at a time."""
+        if self._next >= len(self._sessions):
+            raise LedgerInputError(f"{self._spec.persona_key}: no session left to buy in")
+        index = self._next
         decided_on = self.last_session or ""
         mode = _resolve_mode(mode)
-        why = self._gate(cand, mode)
-        if why is not None:
-            return why, 0
-        bar = self._bars.get(cand.security_id, {}).get(decided_on) if decided_on else None
-        why, sized = self._entry(
-            cand,
-            index=min(self._next, len(self._sessions) - 1),
-            decided_on=decided_on,
-            mode=mode,
-            halted=self._halted(),
-            cash=cash_left,
-            now_equity=_equity(self._cash, self._positions),
-            price=None if bar is None else float(bar.close),
-        )
+        halted = self._halted()
+        positions = dict(self._positions)
+        cash = self._cash
+
+        def check(c: Candidate, cash_for_buy: float) -> tuple[str | None, _Sized | None]:
+            why = self._gate(c, mode)
+            if why is not None:
+                return why, None
+            bar = self._bars.get(c.security_id, {}).get(decided_on) if decided_on else None
+            return self._entry(
+                c,
+                index=index,
+                decided_on=decided_on,
+                mode=mode,
+                halted=halted,
+                cash=cash_for_buy,
+                now_equity=_equity(cash, positions),
+                price=None if bar is None else float(bar.close),
+                positions=positions,
+            )
+
+        for earlier in approved:
+            _why, sized = check(earlier, cash)
+            if sized is not None:
+                positions[earlier.security_id] = self._opened(earlier, sized, index)
+                cash -= sized.cost
+        why, sized = check(cand, cash_left)
         return (why, 0) if sized is None else (None, sized.qty)
 
     # --- one session ---
@@ -524,6 +572,15 @@ class PortfolioStepper:
         if self._next >= len(self._sessions):
             raise LedgerInputError(f"{self._spec.persona_key}: no session left to step")
         index = self._next
+        # No look-ahead: the picks were decided at the previous session's close; "" only up to the first stepped
+        # session (no pick was decided before it).
+        previous = self._sessions[index - 1] if index > 0 else None
+        allowed = {previous} if index > self._spec.start_offset else {"", previous}
+        if decided_on not in allowed:
+            raise LedgerInputError(
+                f"{self._spec.persona_key}: picks for {self._sessions[index]} must be decided at the previous "
+                f"session's close ({previous}), not {decided_on!r}"
+            )
         self._next += 1
         if index < self._spec.start_offset:
             return None
@@ -568,33 +625,19 @@ class PortfolioStepper:
                 cash=cash,
                 now_equity=_equity(cash, positions),
                 price=None if bar is None else float(bar.open),
+                positions=positions,
             )
             if sized is None:
                 blocks.append(_blk(cand, why or ""))
                 continue
             cash -= sized.cost
-            fill = sized.fill
-            positions[sid] = _Position(
-                security_id=sid,
-                symbol=cand.symbol,
-                record_id=cand.record_id,
-                rule_ref=cand.rule_ref,
-                key=sized.key,
-                tier=sized.tier,
-                qty=sized.qty,
-                entry_index=index,
-                fill=fill,
-                stop_px=fill * (1 - rules.stop),
-                half_px=None if rules.half_out is None else fill * (1 + rules.half_out),
-                target_px=fill * (1 + rules.target),
-                last_close=fill,
-            )
+            positions[sid] = self._opened(cand, sized, index)
             fills.append(
                 FillRecord(
                     sid,
                     cand.symbol,
                     sized.qty,
-                    fill,
+                    sized.fill,
                     sized.charges,
                     sized.cost,
                     cand.record_id,

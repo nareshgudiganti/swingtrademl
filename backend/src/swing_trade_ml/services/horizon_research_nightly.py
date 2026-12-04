@@ -17,7 +17,13 @@ Rules, in plain words:
   stored as "No decision for this horizon" with the reason.
 * A retry adds nothing; a re-scored prediction adds the next revision (record writer behaviour).
 * It reads `predictions` and `ml_models` and writes only `horizon_records`. No orders, no Brain, no lane, no model.
-* Not done here: the score ledger hand-over for 10D / 15D, and the explicit no-data records the 5D job writes.
+* Score history (#352): while this horizon's switch is on, a record that carries a decision also appends the
+  prediction's score to `score_ledger` (source `prediction`, its own `horizon_days`, the Path C recipe naming the
+  model's horizon). "No decision" records are NOT put in the history (the model is off the horizon's policy, so its
+  score is not a score for this horizon). A rerun is a no-op (the ledger's same-value-same-recipe rule). It never
+  writes a 5-session row. The rows are research history only: the customer-facing ledger reader filters research
+  horizons out (`favourite_state`), and the owner card is the one place they show.
+* Not done here: the explicit no-data records the 5D job writes.
 
 Each horizon has its own switch, `HORIZON10_NIGHTLY_ENABLED` and `HORIZON15_NIGHTLY_ENABLED` (both default false), and
 registration does nothing unless its switch is on. Nothing is switched on anywhere; the owner decides.
@@ -34,7 +40,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.brain.horizons import ModelOutput, run_horizon
+from swing_trade_ml.brain.horizons import NO_DECISION, ModelOutput, run_horizon
 from swing_trade_ml.core.config import REPO_ROOT
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.core.logging import get_logger
@@ -43,7 +49,7 @@ from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.services import horizon_nightly as five_day
 from swing_trade_ml.services import horizon_records
-from swing_trade_ml.services.identity import resolve
+from swing_trade_ml.services.identity import ledger, resolve
 
 log = get_logger(__name__)
 
@@ -128,7 +134,7 @@ def record_prediction(
     )
     if record.model_version is None:
         record = replace(record, model_name=model.name, model_version=model.version)
-    return horizon_records.save_record(
+    result = horizon_records.save_record(
         db,
         record,
         security_id=security_id,
@@ -137,6 +143,44 @@ def record_prediction(
         run_ref=f"prediction:{prediction.id}",
         input_cutoff=prediction.ts,
     )
+    if enabled(horizon) and record.decision != NO_DECISION:
+        _append_score_history(db, horizon, prediction, model, security_id, session)
+    return result
+
+
+def _append_score_history(
+    db: Session, horizon: int, prediction: Prediction, model: MLModel, security_id: int, session: date
+) -> None:
+    """Record the score in the append-only ledger under this horizon (#352). Record only; never raises into the job."""
+    sha = (model.metrics or {}).get("artifact_sha256")
+    recipe = ledger.path_c_recipe(
+        {
+            "model_id": model.id,
+            "name": model.name,
+            "version": model.version,
+            "horizon_days": model.prediction_horizon_days,
+            "artifact_sha256": sha,
+        }
+    )
+    try:
+        with db.begin_nested():
+            ledger.append_score(
+                db,
+                security_id=security_id,
+                session_date=session,
+                source="prediction",
+                score=prediction.probability,
+                horizon_days=horizon,
+                model_name=model.name,
+                model_version=model.version,
+                model_id=model.id,
+                scan_key=f"h{horizon}:{session}",
+                input_cutoff=prediction.ts,
+                run_ref=f"prediction:{prediction.id}",
+                recipe=recipe,
+            )
+    except Exception as exc:  # noqa: BLE001 - the history must never break the research record
+        log.warning("horizon_research.ledger_failed", horizon=horizon, error_kind=type(exc).__name__)
 
 
 def record_day(db: Session, horizon: int, session: date, *, policies: Any = None) -> five_day.DaySummary:

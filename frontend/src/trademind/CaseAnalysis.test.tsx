@@ -36,6 +36,13 @@ describe('the AI’s case', () => {
     expect(html).toContain('Not enough similar past cases')
   })
 
+  it('says once that the Brain and the classic bot use different buy levels (#616 M10)', () => {
+    const d = dec()
+    const html = renderToString(<CaseAnalysis decision={d} run={run([d])} />)
+    expect(html).toContain('data-testid="case-level-note"')
+    expect(html).toContain('The Brain and the classic bot use different buy levels')
+  })
+
   it('says why there is no score when the backend recorded a reason (#618)', () => {
     const d = dec({ confidence: null, no_score_reason: { code: 'stale_bar', text: 'The latest daily prices are out of date.' } })
     const html = renderToString(<CaseAnalysis decision={d} run={run([d])} />)

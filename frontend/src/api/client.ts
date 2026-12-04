@@ -103,6 +103,7 @@ import type {
   LatestSignal,
   HorizonAccuracy,
   MarketRegime,
+  MlThresholds,
   MLModel,
   CalibrationReport,
   CurrentLimits,
@@ -678,6 +679,7 @@ export const api = {
       '/market-data/coverage',
     ),
   marketRegime: () => get<MarketRegime>('/market-data/regime'),
+  mlThresholds: () => get<MlThresholds>('/ml/thresholds'),
   sectors: (symbols: string[]) =>
     get<Record<string, string | null>>(`/market-data/sectors?symbols=${encodeURIComponent(symbols.join(','))}`),
 

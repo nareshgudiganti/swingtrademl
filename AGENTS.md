@@ -105,7 +105,8 @@ renumber migrations without the lead and the owner's approval. Items marked *pla
 
 ## Handoff
 
-Use `docs/ai/DEV-QUEUE.md` for priority and `docs/ai/HANDOFF.md` for task information.
+Use `docs/ai/DEV-QUEUE.md` for priority and `docs/ai/HANDOFF.md` for task information, after checking GitHub board 2
+(GitHub wins when they disagree; see "Choosing work" in `CLAUDE.md`).
 Update both before a session stops. Include the current branch, changed
 files, test results, remaining issues, and the next agent's task. Update it only
 when the session permits writes; during read-only reviews, provide proposed

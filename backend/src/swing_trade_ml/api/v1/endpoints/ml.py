@@ -367,10 +367,14 @@ def stock_score_recipes(
     per group, newest last. Pass `horizon_days` to get one group only. Rows written before recipes existed
     read "recipe not recorded". Read-only; nothing is scored here.
     """
+    from datetime import datetime
+
+    from swing_trade_ml.core.market_session import IST
     from swing_trade_ml.services.identity import ledger, resolve
     from swing_trade_ml.services.recipe_text import recipe_text
 
-    security_id = resolve(db, symbol=symbol.upper())
+    # The owner types today's symbol, so resolve it as of today (IST); a pre-rename symbol is not found.
+    security_id = resolve(db, symbol=symbol.upper(), on_date=datetime.now(IST).date())
     if security_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown stock {symbol.upper()}")
     by_horizon: dict[int | None, list] = {}

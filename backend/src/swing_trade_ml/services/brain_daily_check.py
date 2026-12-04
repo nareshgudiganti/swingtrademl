@@ -22,6 +22,15 @@ from swing_trade_ml.services import trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 TRIAL_SETS = ("brain_trade", "brain_blocked", "brain_top5", "brain_over_80", "v1_buys", "every_stock")
+REQUIRED_CHECKS = (
+    "data_quality",
+    "data_freshness",
+    "market_state",
+    "model_opinion",
+    "prediction_identity",
+    "risk_gate",
+    "decision_rules",
+)
 SET_FIELDS = ("picked", "ideas", "still_open", "hit_rate", "avg_net", "edge_vs_every_stock")
 
 
@@ -38,6 +47,8 @@ def _run_summary(db: Session, run: BrainRun | None) -> dict:
         "banner": run.banner_mode,
         "counts": dict(sorted(words.items())),
         "modules_dropped": service.modules_dropped(run),
+        # #261 S5: per check, how many stocks passed / were blocked / had no data. None = not recorded.
+        "check_counts": (run.context or {}).get("check_counts"),
     }
 
 
@@ -117,6 +128,26 @@ def check_ideas_reached_counter(db: Session, day: date) -> dict | None:
     if len(counted) < said:
         detail += " The rest are stocks outside the brain strategy's watchlist."
     return weekly._check(name, True, detail)
+
+
+def check_evidence_counts(run: BrainRun | None) -> dict | None:
+    """A required check that had no data for some stocks (#261 S5, AC-24). Warn only: a decision with a
+    required check unavailable already moves toward caution. No line when the run recorded no counts."""
+    from swing_trade_ml.brain import evidence
+    from swing_trade_ml.services import brain_weekly_health as weekly
+
+    counts = (run.context or {}).get("check_counts") if run is not None else None
+    if not counts:
+        return None
+    names = {n: (counts.get(n) or {}).get(evidence.UNAVAILABLE, 0) for n in REQUIRED_CHECKS}
+    names = {n: k for n, k in names.items() if k}
+    if not names:
+        return weekly._check("Evidence", True, "Every required check had its data for every stock.")
+    # Stored counts are per check: this counts missing checks, not stocks (a stock missing two counts twice).
+    times = sum(names.values())
+    listed = ", ".join(f"{n.replace('_', ' ')} {k}" for n, k in names.items())
+    detail = f"Evidence: required checks had no data {times} times ({listed})"
+    return weekly._check("Evidence", False, detail, "warn")
 
 
 # The intraday job fires every 15 minutes from 09:00 to 15:45 IST: 28 runs on a full trading day. Fewer
@@ -330,6 +361,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
     for label, fn in (
         ("Ideas reached the counter", lambda: check_ideas_reached_counter(db, day)),
         ("Stale stocks", lambda: check_stale_stocks(run)),
+        ("Evidence", lambda: check_evidence_counts(run)),
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
     ):

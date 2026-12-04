@@ -238,7 +238,10 @@ describe('Groww Tracker page', () => {
       expect(html).toContain('Groww synced 21 Nov, 15:35 IST')
       expect(html).toContain('prices from 7 Nov close')
       expect(html).toContain('showing holdings from 21 Nov, 15:35 IST')
-      expect(html).toContain('>Refresh<')
+      // #666: the strip is coloured by state, and after a failure the button says "Try again"
+      expect(html).toContain('data-sync-state="failed"')
+      expect(html).toContain('>Failed</span>')
+      expect(html).toContain('>Try again<')
       expect(html).not.toMatch(/NaN|undefined|null/)
     })
 
@@ -593,7 +596,7 @@ describe('Groww Tracker page', () => {
         const at = css.indexOf(selector)
         return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
       }
-      expect(rule('.tm-new .gt-gsync-row')).toContain('flex-wrap: wrap')
+      expect(rule('.gt-gsync-row')).toContain('flex-wrap: wrap')
       expect(rule('.tm-new .gt-gmatch-row')).toContain('flex-wrap: wrap')
       expect(rule('.tm-new .gt-gpick')).toContain('flex-wrap: wrap')
       expect(rule('.tm-new .gt-tbl')).toContain('overflow-x: auto')

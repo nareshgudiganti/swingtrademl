@@ -41,7 +41,7 @@ from typing import Any
 from swing_trade_ml.simulation.cohorts import PortfolioSpec, build_matrix
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import Bar, Candidate, run_cohort
-from swing_trade_ml.simulation.rules import DEFINITIONS, TradingRules
+from swing_trade_ml.simulation.rules import DEFINITIONS, RULE_BRAIN_PLAN, TradingRules
 from swing_trade_ml.simulation.source import ModelRef, named_models
 
 DEFAULT_RULE_VERSION = "hz-rules-v1/5D"
@@ -132,9 +132,16 @@ def rules_for(rule_version: str, *, allow_research: bool = False) -> TradingRule
     """The trade rule of a version such as "hz-rules-v1/5D" (or "hz-rules-v1:5D"). Unknown versions and research
     versions without permission are refused."""
     name = rule_version.strip().replace("/", ":")
+    if name != "brain-plan" and name not in DEFINITIONS:
+        raise RunnerError(f"unknown rule version {rule_version!r}; known: {', '.join(sorted(DEFINITIONS))}")
+    if name == "brain-plan":
+        name = RULE_BRAIN_PLAN
     if name not in DEFINITIONS:
         raise RunnerError(f"unknown rule version {rule_version!r}; known: {', '.join(sorted(DEFINITIONS))}")
-    rules = TradingRules.for_horizon(int(DEFINITIONS[name][4].rstrip("D")))
+    if name == RULE_BRAIN_PLAN:
+        rules = TradingRules.brain_plan()
+    else:
+        rules = TradingRules.for_horizon(int(DEFINITIONS[name][4].rstrip("D")))
     if rules.research_only and not allow_research:
         raise RunnerError(f"{rules.version} is research-only; pass allow_research=True to run it on purpose")
     return rules

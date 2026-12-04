@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
 from swing_trade_ml.core import research_config
 
 SETTLED_DRAWDOWN_HALT = 0.15
@@ -75,6 +76,18 @@ DEFINITIONS: dict[str, tuple[float, float, float | None, int, str, bool]] = {
     )
     for rule in _CONFIG.rules
 }
+
+# The Brain's own locked plan, read from its decision policy (a frozen file, read only): +8% / -4%, half out at +5%,
+# 15 sessions. Unlike the 15D research configuration it is not research-only: it is what the Brain actually plans.
+RULE_BRAIN_PLAN = "brain-plan:v1"
+DEFINITIONS[RULE_BRAIN_PLAN] = (
+    DEFAULT_POLICY.target_pct,
+    DEFAULT_POLICY.stop_pct,
+    DEFAULT_POLICY.first_target_pct,
+    DEFAULT_POLICY.horizon_days,
+    "15D",
+    False,
+)
 DEFAULT_RULE = RULE_5D  # the existing approved 5D paper rule
 
 # Kept for code that spoke of "the settled rules" (the 15-day plan).
@@ -180,6 +193,25 @@ class TradingRules:
     def plan_15d(cls) -> TradingRules:
         """A research configuration only (research_only): +8% / -4%, half out at +5%, 15 sessions."""
         return cls.for_horizon(15)
+
+    @classmethod
+    def brain_plan(cls) -> TradingRules:
+        """The Brain's locked plan, read from `DEFAULT_POLICY` (never copied): +8% target, -4% stop, half out at +5%,
+        15 sessions. Not research-only. Recorded limitations: live half-out follows the strategy `ExitPolicy` default
+        (`ML_FIRST_TARGET_PCT`), on at every account size (the ladder's `scale_out_enabled` is display-only); the live
+        time stop is 30 calendar days, while replays use 15 sessions."""
+        from swing_trade_ml.core.config import settings
+
+        return cls(
+            target=DEFAULT_POLICY.target_pct,
+            stop=DEFAULT_POLICY.stop_pct,
+            half_out=DEFAULT_POLICY.first_target_pct,
+            horizon_sessions=DEFAULT_POLICY.horizon_days,
+            drawdown_halt=min(float(settings.MAX_PORTFOLIO_DRAWDOWN_PCT), SETTLED_DRAWDOWN_HALT),
+            stop_cooldown_days=max(int(settings.STOP_LOSS_COOLDOWN_DAYS), SETTLED_STOP_COOLDOWN_DAYS),
+            version=RULE_BRAIN_PLAN,
+            horizon_label="15D",
+        )
 
     @classmethod
     def from_app(cls) -> TradingRules:

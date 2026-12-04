@@ -11,6 +11,8 @@ backend/tests/fixtures/features_before_fcaef35.py.txt text eol=lf
 infra/staging/*.sh text eol=lf
 infra/staging/*.py text eol=lf
 infra/staging/*.template text eol=lf
+# GitHub issue/board helper scripts run with Git Bash on Windows: same reason.
+scripts/gh-*.sh text eol=lf
 
 # Model-audit evidence and the signed 5D paper-trial protocol are cited by sha256: byte-stable LF in every checkout
 # (a Windows CRLF checkout would hash differently from the LF file on the droplet; #592).

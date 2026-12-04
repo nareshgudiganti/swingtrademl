@@ -697,9 +697,11 @@ def test_the_command_runs_a_policy_and_writes_the_report(monkeypatch, tmp_path):
         seen["universe"] = (spec, on)
         return (11, 12)
 
+    checks = {"isolation": {"unchanged": True}, "integrity": {"ok": True}}
+
     def fake_run(db, **kw):
         seen.update(kw)
-        return runner.DryRunReport(run_key=kw["run_key"], policy_version="brain-plan:v1")
+        return runner.DryRunReport(run_key=kw["run_key"], policy_version="brain-plan:v1", **checks)
 
     monkeypatch.setattr(runner, "resolve_universe", fake_resolve)
     monkeypatch.setattr(runner, "run_brain_plan", fake_run)
@@ -731,6 +733,11 @@ def test_the_command_runs_a_policy_and_writes_the_report(monkeypatch, tmp_path):
         == 0
     )
     assert seen["dry_run"] is False and seen["check_reproducible"] is False
+    # --store keeps nothing when the run touched a customer table or its ledgers do not add up
+    for broken in ({"isolation": {"unchanged": False}}, {"integrity": {"ok": False}}):
+        checks.update(broken)
+        assert runner.main([*argv, "--policy", "brain-plan", "--universe", "A,B", "--store"]) == 2
+        checks.update({"isolation": {"unchanged": True}, "integrity": {"ok": True}})
     with pytest.raises(SystemExit):  # --store belongs to a policy run
         runner.main([*argv, "--momentum-universe", "A", "--store"])
     with pytest.raises(SystemExit):  # a policy run needs its one universe

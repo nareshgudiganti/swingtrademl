@@ -1108,6 +1108,11 @@ def _main_policy(db: Any, args: argparse.Namespace, model: ModelRef, sessions: S
             dry_run=not args.store,
         )
         if args.store:
+            # Keep nothing unless the run left the customer tables untouched and its ledgers add up: a write the
+            # isolation check caught must be rolled back with the sim rows, never committed (caution first).
+            if not (report.isolation.get("unchanged") and report.integrity.get("ok")):
+                print("refused: isolation or integrity check failed; nothing was stored", file=sys.stderr)
+                return 2
             db.commit()
             kept = True
     except (RunnerError, ValueError) as exc:

@@ -71,13 +71,14 @@ def test_overrule_lowers_a_decision_and_records_who_and_why(client, stock):
     decision = _run(client)["decisions"][0]  # WAIT
     r = client.post(
         f"/api/v1/brain/decisions/{decision['id']}/overrule",
-        json={"word": "AVOID", "reason": "Promoter selling", "by": "owner"},
+        json={"word": "AVOID", "reason": "Promoter selling", "by": "someone-else"},
         headers=HEADERS,
     )
     assert r.status_code == 200
     body = r.json()
     assert body["word"] == "WAIT" and body["overruled_word"] == "AVOID"
-    assert body["overrule_reason"] == "Promoter selling" and body["overruled_by"] == "owner"
+    # Feature 4 X6: who overruled comes from the login (like proposal accept, #328), never from the body.
+    assert body["overrule_reason"] == "Promoter selling" and body["overruled_by"] == "api-key"
 
 
 def test_overrule_to_a_bolder_word_is_refused(client, stock):

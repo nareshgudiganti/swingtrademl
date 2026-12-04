@@ -1,0 +1,286 @@
+"""#261 slice S1: the per-decision evidence builder (pure; nothing here is stored yet).
+
+Design: docs/superpowers/specs/2026-12-04-261-brain-decision-evidence-design.md (sections 1-3).
+Each test builds a
+BrainContext by hand, so no database and no clock are involved.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from swing_trade_ml.brain import constitution
+from swing_trade_ml.brain import contracts as c
+from swing_trade_ml.brain import evidence as ev
+from swing_trade_ml.brain.context import BrainContext
+from swing_trade_ml.brain.contracts import HoldingWord, IdeaWord, MarketMode
+from swing_trade_ml.brain.modules.m08_decide.policy import DecidePolicy
+
+SYM = "ABC"
+SCORE_MODEL = {"model_id": 2, "name": "swing_classifier", "version": "v1", "horizon_days": 5}
+REQUIRED = {
+    "data_quality",
+    "data_freshness",
+    "market_state",
+    "model_opinion",
+    "prediction_identity",
+    "risk_gate",
+    "decision_rules",
+}
+
+
+def _trace(**status_by_module: str) -> list[c.TraceEvent]:
+    used = {"M01": "used", "M10": "used", "M05": "shadow", "M06": "shadow", "M12": "shadow", "M13": "used"}
+    used.update(status_by_module)
+    return [c.TraceEvent(step="", module_id=m, status=s) for m, s in used.items()]
+
+
+def _ctx(**overrides) -> BrainContext:
+    base = {
+        "request": c.RunRequest(
+            run_id="r1", kind="nightly", as_of=datetime(2026, 12, 3, 12, tzinfo=UTC), universe=(SYM,)
+        ),
+        "reader": None,
+        "quality": {SYM: c.DataQuality(symbol=SYM, score=1.0, fresh=True, last_bar_date="2026-12-03")},
+        "banner": c.Banner(mode=MarketMode.NORMAL, headline="Normal market."),
+        "opinions": [
+            c.Opinion(
+                source="model",
+                symbol=SYM,
+                stance=0.5,
+                confidence=0.8,
+                reasons=("r",),
+                probability=0.8,
+                threshold=0.6,
+                horizon_days=5,
+            )
+        ],
+        "verdicts": {SYM: c.RiskVerdict(symbol=SYM, allowed=True, max_qty=10)},
+        "risk_gate_ran": True,
+        "trace": _trace(),
+    }
+    base.update(overrides)
+    return BrainContext(**base)
+
+
+def _trade() -> c.Decision:
+    return c.Decision(
+        symbol=SYM,
+        kind="idea",
+        word=IdeaWord.TRADE,
+        reasons=("The active model scores this stock 80 out of 100.",),
+        qty=10,
+    )
+
+
+def _checks(ctx: BrainContext, decision: c.Decision | None = None, **kw) -> dict[str, dict]:
+    kw.setdefault("score_model", SCORE_MODEL)
+    kw.setdefault("policy", DecidePolicy())
+    kw.setdefault("sector_gate_top_n", 0)
+    kw.setdefault("playbook_gate", False)
+    return {r["check"]: r for r in ev.decision_checks(ctx, decision or _trade(), **kw)}
+
+
+def test_a_clean_trade_passes_every_required_check_and_names_the_optional_ones():
+    checks = _checks(_ctx())
+
+    assert {k for k, r in checks.items() if r["required"]} == REQUIRED
+    assert all(checks[k]["state"] == ev.PASS for k in REQUIRED)
+    assert checks["similar_cases"] == {**checks["similar_cases"], "state": ev.SKIPPED, "mode": "shadow"}
+    assert checks["sector"]["state"] == ev.SKIPPED and checks["sector"]["reason_code"] == "GATE_OFF"
+    assert checks["data_freshness"]["inputs_as_of"] == "2026-12-03"
+
+
+def test_every_record_has_the_same_keys_and_is_plain_json():
+    records = ev.decision_checks(
+        _ctx(),
+        _trade(),
+        score_model=SCORE_MODEL,
+        policy=DecidePolicy(),
+        sector_gate_top_n=0,
+        playbook_gate=False,
+    )
+
+    assert {tuple(sorted(r)) for r in records} == {tuple(sorted(ev.RECORD_KEYS))}
+    assert all(r["state"] in ev.STATES for r in records)
+    json.dumps(records)  # stored as JSONB later (S3): must serialise as is
+
+
+def test_no_quality_record_makes_both_data_checks_unavailable():
+    checks = _checks(_ctx(quality={}))
+
+    for name in ("data_quality", "data_freshness"):
+        assert checks[name]["state"] == ev.UNAVAILABLE and checks[name]["reason_code"] == "DATA_NOT_CHECKED"
+
+
+def test_a_stale_bar_blocks_freshness_and_says_which_bar():
+    stale = c.DataQuality(symbol=SYM, score=1.0, fresh=False, last_bar_date="2026-09-21")
+    checks = _checks(_ctx(quality={SYM: stale}))
+
+    assert checks["data_quality"]["state"] == ev.PASS
+    assert checks["data_freshness"] == {
+        **checks["data_freshness"],
+        "state": ev.BLOCK,
+        "reason_code": "DATA_STALE",
+        "inputs_as_of": "2026-09-21",
+    }
+
+
+def test_the_risk_gate_is_unavailable_when_it_did_not_run_and_blocks_with_its_own_rule_when_it_refuses():
+    assert _checks(_ctx(risk_gate_ran=False))["risk_gate"]["reason_code"] == "NO_RISK_GATE"
+    refused = {
+        SYM: c.RiskVerdict(symbol=SYM, allowed=False, rule="POSITION_LIMIT", reason="All slots are full.")
+    }
+    watch = c.Decision(
+        symbol=SYM,
+        kind="idea",
+        word=IdeaWord.WATCH,
+        downgraded_from=IdeaWord.TRADE,
+        reasons=("Good idea, but the risk check said no: All slots are full.",),
+        downgrade_reason="Good idea, but the risk check said no: All slots are full.",
+    )
+
+    checks = _checks(_ctx(verdicts=refused), watch)
+
+    assert checks["risk_gate"] == {**checks["risk_gate"], "state": ev.BLOCK, "reason_code": "POSITION_LIMIT"}
+    assert checks["decision_rules"]["state"] == ev.BLOCK
+    assert ev.primary_reason_code(watch, refused[SYM]) == "POSITION_LIMIT"
+
+
+def test_constitution_reasons_get_their_own_codes():
+    for text, code in (
+        (constitution.NO_RISK_GATE, "NO_RISK_GATE"),
+        (constitution.DATA_NOT_CHECKED, "DATA_NOT_CHECKED"),
+        (constitution.NOT_APPROVED, "NOT_APPROVED"),
+        (constitution.BAD_PLAN, "BAD_PLAN"),
+    ):
+        d = c.Decision(symbol=SYM, kind="idea", word=IdeaWord.WATCH, reasons=(text,), downgrade_reason=text)
+        assert ev.primary_reason_code(d, None) == code
+
+
+def test_a_trade_has_no_primary_reason_code_and_an_unknown_reason_is_none_not_a_guess():
+    assert ev.primary_reason_code(_trade(), None) is None
+    other = c.Decision(
+        symbol=SYM, kind="idea", word=IdeaWord.WAIT, reasons=("Something new.",), downgrade_reason="x"
+    )
+    assert ev.primary_reason_code(other, None) is None
+
+
+def test_a_no_new_trades_banner_blocks_the_market_check():
+    checks = _checks(_ctx(banner=c.Banner(mode=MarketMode.NO_NEW_TRADES, headline="Crash day.")))
+    assert checks["market_state"]["state"] == ev.BLOCK
+
+
+def test_the_market_check_is_unavailable_when_the_judge_did_not_answer_and_the_market_is_not_halted():
+    checks = _checks(
+        _ctx(trace=_trace(M10="fallback"), banner=c.Banner(mode=MarketMode.DEFENSIVE, headline="x"))
+    )
+    assert checks["market_state"]["state"] == ev.UNAVAILABLE and checks["market_state"]["mode"] == "fallback"
+
+
+def test_model_opinion_and_prediction_identity():
+    no_score = _checks(_ctx(opinions=[]))
+    assert no_score["model_opinion"]["state"] == ev.UNAVAILABLE
+    assert no_score["prediction_identity"]["state"] == ev.SKIPPED
+
+    low = replace(_ctx().opinions[0], probability=0.4)
+    assert _checks(_ctx(opinions=[low]))["model_opinion"]["state"] == ev.BLOCK
+
+    unknown_model = _checks(_ctx(), score_model=None)
+    assert unknown_model["prediction_identity"]["state"] == ev.UNAVAILABLE
+
+
+def test_too_few_similar_cases_is_unavailable_with_the_count_not_hidden():
+    recall = c.Recall(symbol=SYM, n_similar=12, hit_rate=0.3)
+    checks = _checks(_ctx(recalls={SYM: recall}, trace=_trace(M05="used")))
+
+    assert checks["similar_cases"] == {
+        **checks["similar_cases"],
+        "state": ev.UNAVAILABLE,
+        "reason_code": "TOO_FEW_SIMILAR_CASES",
+        "value": 12,
+    }
+
+
+def test_gates_that_are_on_make_their_checks_required():
+    checks = _checks(_ctx(), sector_gate_top_n=5, playbook_gate=True)
+    assert checks["sector"]["required"] and checks["setups"]["required"]
+
+
+def test_a_results_window_blocks_the_news_check():
+    soon = c.Situation(
+        scope="stock", subject=SYM, label="results soon", confidence=0.9, evidence=("Results on 8 Dec",)
+    )
+    assert _checks(_ctx(situations=[soon]))["news_events"]["state"] == ev.BLOCK
+
+
+def test_a_holding_skips_the_checks_holding_rules_do_not_use():
+    hold = c.Decision(symbol=SYM, kind="holding", word=HoldingWord.HOLD, reasons=("On track.",))
+    checks = _checks(_ctx(), hold)
+    assert checks["risk_gate"]["state"] == ev.SKIPPED and checks["model_opinion"]["state"] == ev.SKIPPED
+
+
+def test_counts_add_up_per_check_and_state():
+    ctx = _ctx()
+    per_decision = {
+        "ABC:idea": ev.decision_checks(
+            ctx,
+            _trade(),
+            score_model=SCORE_MODEL,
+            policy=DecidePolicy(),
+            sector_gate_top_n=0,
+            playbook_gate=False,
+        )
+    }
+    counts = ev.check_counts(per_decision.values())
+
+    assert counts["risk_gate"] == {ev.PASS: 1, ev.BLOCK: 0, ev.UNAVAILABLE: 0, ev.SKIPPED: 0}
+
+
+def test_the_builder_is_pure_same_context_same_record():
+    ctx = _ctx()
+    assert _checks(ctx) == _checks(ctx)
+
+
+def test_the_policy_record_names_its_numbers_and_changes_version_when_one_changes():
+    a = ev.policy_record(DecidePolicy(), sector_gate_top_n=0, playbook_gate=False)
+    b = ev.policy_record(DecidePolicy(), sector_gate_top_n=0, playbook_gate=False)
+    changed = ev.policy_record(DecidePolicy(target_pct=0.09), sector_gate_top_n=0, playbook_gate=False)
+
+    assert a == b and len(a["version"]) == 16
+    assert a["values"]["target_pct"] == 0.08 and a["values"]["horizon_days"] == 15
+    assert a["values"]["disabled"] == [] and a["values"]["sector_gate_top_n"] == 0
+    assert changed["version"] != a["version"]
+    json.dumps(a)
+
+
+def test_each_rule_prefix_the_builder_matches_is_still_in_the_rules_text():
+    """Guard until slice S4 records rule ids: rewording a rule must fail here, not silently lose its code."""
+    from pathlib import Path
+
+    from swing_trade_ml.brain.modules.m08_decide import rules
+
+    source = Path(rules.__file__).read_text(encoding="utf-8")
+    missing = [prefix for prefix, _ in ev._RULE_PREFIXES if prefix not in source]
+    assert not missing
+
+
+def test_a_runs_data_manifest_records_the_policy_it_decided_with(db_session):
+    """S1: every stored run says which decision numbers were in force (design section 1, `policy`)."""
+    from swing_trade_ml.brain.data_manifest import build_data_manifest
+    from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+    from swing_trade_ml.core.config import settings
+
+    req = c.RunRequest(
+        run_id="pol-run", kind="nightly", as_of=datetime(2026, 12, 3, 12, tzinfo=UTC), universe=(SYM,)
+    )
+    manifest = build_data_manifest(db_session, req, BrainContext(request=req, reader=None))
+
+    expected = ev.policy_record(
+        DEFAULT_POLICY,
+        sector_gate_top_n=settings.BRAIN_SECTOR_GATE_TOP_N,
+        playbook_gate=settings.BRAIN_PLAYBOOK_GATE,
+    )
+    assert manifest["policy"] == expected

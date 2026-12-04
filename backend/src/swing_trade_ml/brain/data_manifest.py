@@ -44,4 +44,18 @@ def build_data_manifest(db: Session, request: c.RunRequest, ctx: BrainContext) -
         # Which model produced this run's model scores (issue #377), so a stored card keeps quoting that
         # model's evidence after another one is activated. None when the run scored nothing.
         "score_model": scoring_model_record(ctx.reader),
+        # The decision numbers in force (#261 S1): M08 decides with DEFAULT_POLICY plus the two gate settings.
+        "policy": _policy_record(),
     }
+
+
+def _policy_record() -> dict:
+    from swing_trade_ml.brain.evidence import policy_record
+    from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY
+    from swing_trade_ml.core.config import settings
+
+    return policy_record(
+        DEFAULT_POLICY,
+        sector_gate_top_n=settings.BRAIN_SECTOR_GATE_TOP_N,
+        playbook_gate=settings.BRAIN_PLAYBOOK_GATE,
+    )

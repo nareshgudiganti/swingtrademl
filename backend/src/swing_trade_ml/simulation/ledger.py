@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from swing_trade_ml.simulation.cohorts import PortfolioSpec
@@ -193,6 +193,24 @@ class PortfolioLedger:
         return sum(len(r.blocks) for r in self.records)
 
 
+@dataclass(frozen=True, slots=True)
+class OpenPosition:
+    """One open position of a `PortfolioStepper`, as of the last stepped session's close (read-only)."""
+
+    security_id: int
+    symbol: str  # display only
+    qty: int
+    fill: float  # the buy price per share, slippage included
+    stop_px: float
+    target_px: float
+    half_done: bool
+    entry_session: str  # the session it was bought in (at the open)
+    last_close: float  # the mark
+    sector: (
+        str  # the sector bucket the ledger counts it in; an unmapped stock is its own bucket, "security:<id>"
+    )
+
+
 @dataclass(slots=True)
 class _Position:
     security_id: int
@@ -203,11 +221,24 @@ class _Position:
     tier: str | None
     qty: int
     entry_index: int
+    fill: float
     stop_px: float
     half_px: float | None  # None under a rule with no half-out
     target_px: float
     last_close: float
     half_done: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _Sized:
+    """A buy that passed every entry check: what `step` would spend on it."""
+
+    qty: int
+    fill: float
+    charges: float
+    cost: float
+    key: str
+    tier: str | None
 
 
 def _sell(price: float, qty: int) -> float:
@@ -246,6 +277,13 @@ def _calendar(sessions: Sequence[str]) -> list[date]:
         raise LedgerInputError("sessions must be ISO dates (YYYY-MM-DD)") from exc
 
 
+def _resolve_mode(mode: str | None) -> str:
+    """None = no market modes supplied (every session NORMAL); a mode we do not know is the cautious one."""
+    if mode is None:
+        return MODE_NORMAL
+    return mode if mode in MODES else MODE_NO_NEW_TRADES
+
+
 def not_applied_for(
     market_modes: object | None, liquidity: object | None, cap_tiers: object | None, avoid: object | None
 ) -> tuple[str, ...]:
@@ -255,181 +293,355 @@ def not_applied_for(
     return (*ALWAYS_NOT_APPLIED, *missing)
 
 
-def run_portfolio(
-    spec: PortfolioSpec,
-    sessions: Sequence[str],
-    bars: Bars,
-    decisions: Decisions,
-    rules: TradingRules | None = None,
-    *,
-    market_modes: MarketModes | None = None,
-    liquidity: Liquidity | None = None,
-    cap_tiers: CapTiers | None = None,
-    avoid: Avoid | None = None,
-) -> PortfolioLedger:
-    """Walk one portfolio from its start session to the last session and return its ledger.
+class PortfolioStepper:
+    """One paper portfolio, advanced one session at a time (#284 G4). `run_portfolio` is a loop over this class,
+    so stepping by hand with the same picks and modes gives the same ledger, to the last digit.
 
-    `sessions` are ISO dates in order. The portfolio starts `spec.start_offset` sessions into the list. Picks in
-    `decisions[s]` were decided at the close of session s and are bought at the open of s+1, in the market mode in
-    `market_modes[s]` (None = every session NORMAL, listed as not applied; a session missing from a given mapping
-    counts as NO_NEW_TRADES). `liquidity[security_id][s]`, `cap_tiers[security_id]` and `avoid[s][security_id]` are point-in-time
-    inputs as of the decision session."""
-    from swing_trade_ml.brain.portfolio_sim import entry_budget
-    from swing_trade_ml.services.costs import apply_slippage, compute_charges
-    from swing_trade_ml.services.limits import SMALL, limits_for
+    Each `step` is one session, in order, from the first session of `sessions`: it returns None before
+    `spec.start_offset`, and a `SessionRecord` from then on. `picks` were decided at the close of `decided_on`
+    (normally the previous session) and are bought at this session's open, in market mode `mode` (decided at that
+    same close). `mode=None` means no market modes are supplied: the session is NORMAL and the record and ledger say
+    the input was not applied. `liquidity`, `cap_tiers` and `avoid` are read as of `decided_on`. `run_portfolio`
+    passes no picks, no decision session and NORMAL (or None) on the portfolio's first session.
 
-    rules = rules or TradingRules.from_app()
-    dates = _calendar(sessions)
-    cash = float(spec.balance_inr)
-    positions: dict[int, _Position] = {}
-    last_stop: dict[int, date] = {}
-    pending: Sequence[Candidate] = ()
-    decided_on = ""
-    equity = cash
-    peak = cash
-    records: list[SessionRecord] = []
+    Between steps the account is readable (`cash`, `equity`, `peak`, `last_session`, `open_positions()`), and
+    `refusal` answers, with the same code `step` runs, whether a pick would be refused at the next open. Nothing
+    here reads the clock, touches a database or places an order."""
 
-    for index in range(spec.start_offset, len(sessions)):
-        day = sessions[index]
+    def __init__(
+        self,
+        spec: PortfolioSpec,
+        sessions: Sequence[str],
+        bars: Bars,
+        rules: TradingRules | None = None,
+        *,
+        liquidity: Liquidity | None = None,
+        cap_tiers: CapTiers | None = None,
+        avoid: Avoid | None = None,
+    ) -> None:
+        self._spec = spec
+        self._sessions = tuple(sessions)
+        self._dates = _calendar(self._sessions)
+        self._bars = bars
+        self._rules = rules or TradingRules.from_app()
+        self._liquidity = liquidity
+        self._cap_tiers = cap_tiers
+        self._avoid = avoid
+        self._next = 0  # index of the next session to step
+        self._cash = float(spec.balance_inr)
+        self._equity = self._cash
+        self._peak = self._cash
+        self._positions: dict[int, _Position] = {}
+        self._last_stop: dict[int, date] = {}
+        self._records: list[SessionRecord] = []
+        self._every_step_had_a_mode = True
+
+    # --- the account, read-only ---
+
+    @property
+    def cash(self) -> float:
+        return self._cash
+
+    @property
+    def equity(self) -> float:
+        """At the last stepped session's close (the starting balance before the first record)."""
+        return self._equity
+
+    @property
+    def peak(self) -> float:
+        return self._peak
+
+    @property
+    def last_session(self) -> str | None:
+        return self._records[-1].session if self._records else None
+
+    def open_positions(self) -> tuple[OpenPosition, ...]:
+        return tuple(
+            OpenPosition(
+                p.security_id,
+                p.symbol,
+                p.qty,
+                p.fill,
+                p.stop_px,
+                p.target_px,
+                p.half_done,
+                self._sessions[p.entry_index],
+                p.last_close,
+                p.key,
+            )
+            for p in self._positions.values()
+        )
+
+    def ledger(self) -> PortfolioLedger:
+        """The ledger so far. Market modes count as applied only when every stepped session was given one."""
+        modes_given = bool(self._records) and self._every_step_had_a_mode
+        return PortfolioLedger(
+            spec=self._spec,
+            records=tuple(self._records),
+            rule_version=self._rules.version,
+            not_applied=not_applied_for(
+                True if modes_given else None, self._liquidity, self._cap_tiers, self._avoid
+            ),
+            research_only=self._rules.research_only,
+        )
+
+    # --- the entry checks, shared by `step` and `refusal` ---
+
+    def _halted(self) -> bool:
+        peak, equity = self._peak, self._equity
+        return peak > 0 and (peak - equity) / peak >= self._rules.drawdown_halt
+
+    @staticmethod
+    def _gate(cand: Candidate, mode: str) -> str | None:
+        """The checks before the day's buy count: a pick the policy held back, a day with no new trades."""
+        if cand.block_reason:
+            return f"held_back: {cand.block_reason}"
+        if mode == MODE_NO_NEW_TRADES:
+            return "no_new_trades"
+        return None
+
+    def _entry(
+        self,
+        cand: Candidate,
+        *,
+        index: int,
+        decided_on: str,
+        mode: str,
+        halted: bool,
+        cash: float,
+        now_equity: float,
+        price: float | None,
+        positions: Mapping[int, _Position],
+    ) -> tuple[str | None, _Sized | None]:
+        """Every entry check after the day's buy count, in `step`'s order, then the size. `price` is the share price
+        the buy is sized at (None = no price); `cash` is the cash left for this buy; `positions` the account's open
+        positions at that moment (with the buys before it in the batch)."""
+        from swing_trade_ml.brain.portfolio_sim import entry_budget
+        from swing_trade_ml.services.costs import apply_slippage, compute_charges
+        from swing_trade_ml.services.limits import SMALL, limits_for
+
+        rules = self._rules
+        sid = cand.security_id
+        if halted:
+            return "drawdown_halt", None
+        if sid in positions:
+            return "already_held", None
+        stopped_on = self._last_stop.get(sid)
+        if stopped_on is not None and (self._dates[index] - stopped_on).days <= rules.stop_cooldown_days:
+            return "stop_cooldown", None
+        if self._avoid is not None:
+            why = self._avoid.get(decided_on, {}).get(sid)
+            if why:
+                return f"avoid: {why}", None
+        limits = limits_for(now_equity)
+        if len(positions) >= limits.max_positions:
+            return "no_free_slot", None
+        if price is None:
+            return "no_price", None
+        tier: str | None = None
+        small_room = math.inf
+        if self._cap_tiers is not None:
+            tier = self._cap_tiers.get(sid)
+            if tier is None:
+                return "cap_tier_unknown", None
+            if tier not in limits.allowed_cap_tiers:
+                return "cap_tier", None
+            if tier == SMALL and limits.small_cap_budget_pct is not None:
+                small_used = sum(p.qty * p.last_close for p in positions.values() if p.tier == SMALL)
+                small_room = limits.small_cap_budget_pct * now_equity - small_used
+                if small_room < limits.min_position_inr:
+                    return "cap_tier", None
+        if limits.max_share_price_inr is not None and float(price) > limits.max_share_price_inr:
+            return "price_above_ladder_limit", None
+        key = cand.sector or f"security:{sid}"
+        exposure = _exposure(positions)
+        if limits.sector_rule == "one_per_sector" and key in exposure:
+            return "sector_cap", None
+        if limits.sector_cap_pct is not None:
+            sector_room = limits.sector_cap_pct * now_equity - exposure.get(key, 0.0)
+            if sector_room < limits.min_position_inr:
+                return "sector_cap", None
+        liquidity_room = math.inf
+        if self._liquidity is not None and limits.max_adv_pct is not None:
+            adv = self._liquidity.get(sid, {}).get(decided_on)
+            if adv is None:
+                return "liquidity_unknown", None
+            liquidity_room = limits.max_adv_pct * adv
+            if liquidity_room < limits.min_position_inr:
+                return "liquidity", None
+        fill = apply_slippage(float(price), "BUY")
+        risk_budget = entry_budget(
+            now_equity,
+            math.inf,
+            limits,
+            mode,
+            exposure.get(key, 0.0),
+            stop=rules.stop,
+            risk_per_trade_pct=rules.risk_per_trade_pct,
+        )
+        ceiling = min(risk_budget, small_room, liquidity_room)
+        cash_room = cash - limits.cash_floor_inr
+        budget = min(ceiling, cash_room)
+        qty = math.floor(budget / fill) if fill > 0 and budget > 0 else 0
+        if qty < 1 or qty * fill < limits.min_position_inr:
+            # Cash is the reason only when the risk and ceiling limits alone would have allowed a minimum position.
+            short_of_cash = ceiling >= limits.min_position_inr > cash_room
+            return ("insufficient_cash" if short_of_cash else "below_minimum_position"), None
+        brokerage, taxes = compute_charges(fill * qty, "BUY")
+        cost = fill * qty + brokerage + taxes
+        if cost > cash:
+            return "insufficient_cash", None
+        return None, _Sized(qty, fill, brokerage + taxes, cost, key, tier)
+
+    def _opened(self, cand: Candidate, sized: _Sized, index: int) -> _Position:
+        """The position a buy that passed `_entry` opens (marked at its fill until the day's close)."""
+        rules, fill = self._rules, sized.fill
+        return _Position(
+            security_id=cand.security_id,
+            symbol=cand.symbol,
+            record_id=cand.record_id,
+            rule_ref=cand.rule_ref,
+            key=sized.key,
+            tier=sized.tier,
+            qty=sized.qty,
+            entry_index=index,
+            fill=fill,
+            stop_px=fill * (1 - rules.stop),
+            half_px=None if rules.half_out is None else fill * (1 + rules.half_out),
+            target_px=fill * (1 + rules.target),
+            last_close=fill,
+        )
+
+    def refusal(
+        self,
+        cand: Candidate,
+        cash_left: float,
+        mode: str | None,
+        approved: Sequence[Candidate] = (),
+    ) -> tuple[str | None, int]:
+        """Whether `cand`, decided at the close of the last stepped session, would be refused at the next open:
+        (the block reason `step` would record, 0) or (None, the quantity it would buy). Changes nothing.
+
+        It runs `step`'s own checks (`_gate`, `_entry`), in the same order, on the account as if the picks in
+        `approved` (already approved in this batch, in the order `step` would buy them: best score first) had been
+        bought just before `cand`: their slots, sector exposure, small-company room and "already held" count, and
+        the account value drops by their charges, as it does in `step`. An approved pick the ledger itself would
+        refuse is not counted as bought. The differences that come from asking at the close: the price is that
+        close (the next open is not known yet; no bar that day = "no_price"); `cash_left` is the cash still free
+        (the caller takes off what it has already approved); and the day's buy count (`over_daily_limit`,
+        `market_mode_limit`) is the caller's to apply, since `refusal` sees one pick at a time."""
+        if self._next >= len(self._sessions):
+            raise LedgerInputError(f"{self._spec.persona_key}: no session left to buy in")
+        index = self._next
+        decided_on = self.last_session or ""
+        mode = _resolve_mode(mode)
+        halted = self._halted()
+        positions = dict(self._positions)
+        cash = self._cash
+
+        def check(c: Candidate, cash_for_buy: float) -> tuple[str | None, _Sized | None]:
+            why = self._gate(c, mode)
+            if why is not None:
+                return why, None
+            bar = self._bars.get(c.security_id, {}).get(decided_on) if decided_on else None
+            return self._entry(
+                c,
+                index=index,
+                decided_on=decided_on,
+                mode=mode,
+                halted=halted,
+                cash=cash_for_buy,
+                now_equity=_equity(cash, positions),
+                price=None if bar is None else float(bar.close),
+                positions=positions,
+            )
+
+        for earlier in approved:
+            _why, sized = check(earlier, cash)
+            if sized is not None:
+                positions[earlier.security_id] = self._opened(earlier, sized, index)
+                cash -= sized.cost
+        why, sized = check(cand, cash_left)
+        return (why, 0) if sized is None else (None, sized.qty)
+
+    # --- one session ---
+
+    def step(self, picks: Sequence[Candidate], decided_on: str, mode: str | None) -> SessionRecord | None:
+        """Advance one session: buy `picks` at its open, walk every open position through its bar, mark at the
+        close and record the day. Returns None (and does nothing) before the portfolio's start session."""
+        if self._next >= len(self._sessions):
+            raise LedgerInputError(f"{self._spec.persona_key}: no session left to step")
+        index = self._next
+        # No look-ahead: the picks were decided at the previous session's close; "" only up to the first stepped
+        # session (no pick was decided before it).
+        previous = self._sessions[index - 1] if index > 0 else None
+        allowed = {previous} if index > self._spec.start_offset else {"", previous}
+        if decided_on not in allowed:
+            raise LedgerInputError(
+                f"{self._spec.persona_key}: picks for {self._sessions[index]} must be decided at the previous "
+                f"session's close ({previous}), not {decided_on!r}"
+            )
+        self._next += 1
+        if index < self._spec.start_offset:
+            return None
+        rules, bars, positions = self._rules, self._bars, self._positions
+        day = self._sessions[index]
+        self._every_step_had_a_mode = self._every_step_had_a_mode and mode is not None
+        resolved = _resolve_mode(mode)
+        cash = self._cash
         fills: list[FillRecord] = []
         exits: list[ExitRecord] = []
         blocks: list[BlockRecord] = []
-        halted = peak > 0 and (peak - equity) / peak >= rules.drawdown_halt
-        if market_modes is None:
-            mode = MODE_NORMAL
-        else:
-            mode = market_modes.get(decided_on, MODE_NO_NEW_TRADES) if decided_on else MODE_NORMAL
-            if mode not in MODES:
-                mode = MODE_NO_NEW_TRADES  # a mode we do not know is the cautious one
+        halted = self._halted()
         buys_allowed = {MODE_NORMAL: rules.max_new_per_day, MODE_DEFENSIVE: rules.defensive_max_new}.get(
-            mode, 0
+            resolved, 0
         )
         buys_allowed = min(buys_allowed, rules.max_new_per_day)
 
         def _blk(c: Candidate, why: str) -> BlockRecord:
             return BlockRecord(c.security_id, c.symbol, why, c.record_id, c.rule_ref)
 
-        # 1. Buy yesterday's picks at today's open (best score first, then stock id, so the order is fixed).
+        # 1. Buy the picks at today's open (best score first, then stock id, so the order is fixed).
         considered = 0
-        for cand in sorted(pending, key=lambda c: (-c.score, c.security_id)):
+        for cand in sorted(picks, key=lambda c: (-c.score, c.security_id)):
             sid = cand.security_id
-            if cand.block_reason:
-                blocks.append(_blk(cand, f"held_back: {cand.block_reason}"))
-                continue
-            if mode == MODE_NO_NEW_TRADES:
-                blocks.append(_blk(cand, "no_new_trades"))
+            why = self._gate(cand, resolved)
+            if why is not None:
+                blocks.append(_blk(cand, why))
                 continue
             if considered >= buys_allowed:
                 blocks.append(
-                    _blk(cand, "market_mode_limit" if mode == MODE_DEFENSIVE else "over_daily_limit")
+                    _blk(cand, "market_mode_limit" if resolved == MODE_DEFENSIVE else "over_daily_limit")
                 )
                 continue
             considered += 1
-            if halted:
-                blocks.append(_blk(cand, "drawdown_halt"))
-                continue
-            if sid in positions:
-                blocks.append(_blk(cand, "already_held"))
-                continue
-            stopped_on = last_stop.get(sid)
-            if stopped_on is not None and (dates[index] - stopped_on).days <= rules.stop_cooldown_days:
-                blocks.append(_blk(cand, "stop_cooldown"))
-                continue
-            if avoid is not None:
-                why = avoid.get(decided_on, {}).get(sid)
-                if why:
-                    blocks.append(_blk(cand, f"avoid: {why}"))
-                    continue
-            now_equity = _equity(cash, positions)
-            limits = limits_for(now_equity)
-            if len(positions) >= limits.max_positions:
-                blocks.append(_blk(cand, "no_free_slot"))
-                continue
             bar = bars.get(sid, {}).get(day)
-            if bar is None:
-                blocks.append(_blk(cand, "no_price"))
-                continue
-            tier: str | None = None
-            small_room = math.inf
-            if cap_tiers is not None:
-                tier = cap_tiers.get(sid)
-                if tier is None:
-                    blocks.append(_blk(cand, "cap_tier_unknown"))
-                    continue
-                if tier not in limits.allowed_cap_tiers:
-                    blocks.append(_blk(cand, "cap_tier"))
-                    continue
-                if tier == SMALL and limits.small_cap_budget_pct is not None:
-                    small_used = sum(p.qty * p.last_close for p in positions.values() if p.tier == SMALL)
-                    small_room = limits.small_cap_budget_pct * now_equity - small_used
-                    if small_room < limits.min_position_inr:
-                        blocks.append(_blk(cand, "cap_tier"))
-                        continue
-            if limits.max_share_price_inr is not None and float(bar.open) > limits.max_share_price_inr:
-                blocks.append(_blk(cand, "price_above_ladder_limit"))
-                continue
-            key = cand.sector or f"security:{sid}"
-            exposure = _exposure(positions)
-            if limits.sector_rule == "one_per_sector" and key in exposure:
-                blocks.append(_blk(cand, "sector_cap"))
-                continue
-            if limits.sector_cap_pct is not None:
-                sector_room = limits.sector_cap_pct * now_equity - exposure.get(key, 0.0)
-                if sector_room < limits.min_position_inr:
-                    blocks.append(_blk(cand, "sector_cap"))
-                    continue
-            liquidity_room = math.inf
-            if liquidity is not None and limits.max_adv_pct is not None:
-                adv = liquidity.get(sid, {}).get(decided_on)
-                if adv is None:
-                    blocks.append(_blk(cand, "liquidity_unknown"))
-                    continue
-                liquidity_room = limits.max_adv_pct * adv
-                if liquidity_room < limits.min_position_inr:
-                    blocks.append(_blk(cand, "liquidity"))
-                    continue
-            fill = apply_slippage(float(bar.open), "BUY")
-            risk_budget = entry_budget(
-                now_equity,
-                math.inf,
-                limits,
-                mode,
-                exposure.get(key, 0.0),
-                stop=rules.stop,
-                risk_per_trade_pct=rules.risk_per_trade_pct,
+            why, sized = self._entry(
+                cand,
+                index=index,
+                decided_on=decided_on,
+                mode=resolved,
+                halted=halted,
+                cash=cash,
+                now_equity=_equity(cash, positions),
+                price=None if bar is None else float(bar.open),
+                positions=positions,
             )
-            ceiling = min(risk_budget, small_room, liquidity_room)
-            cash_room = cash - limits.cash_floor_inr
-            budget = min(ceiling, cash_room)
-            qty = math.floor(budget / fill) if fill > 0 and budget > 0 else 0
-            if qty < 1 or qty * fill < limits.min_position_inr:
-                # Cash is the reason only when the risk and ceiling limits alone would have allowed a minimum position.
-                short_of_cash = ceiling >= limits.min_position_inr > cash_room
-                blocks.append(_blk(cand, "insufficient_cash" if short_of_cash else "below_minimum_position"))
+            if sized is None:
+                blocks.append(_blk(cand, why or ""))
                 continue
-            brokerage, taxes = compute_charges(fill * qty, "BUY")
-            cost = fill * qty + brokerage + taxes
-            if cost > cash:
-                blocks.append(_blk(cand, "insufficient_cash"))
-                continue
-            cash -= cost
-            positions[sid] = _Position(
-                security_id=sid,
-                symbol=cand.symbol,
-                record_id=cand.record_id,
-                rule_ref=cand.rule_ref,
-                key=key,
-                tier=tier,
-                qty=qty,
-                entry_index=index,
-                stop_px=fill * (1 - rules.stop),
-                half_px=None if rules.half_out is None else fill * (1 + rules.half_out),
-                target_px=fill * (1 + rules.target),
-                last_close=fill,
-            )
+            cash -= sized.cost
+            positions[sid] = self._opened(cand, sized, index)
             fills.append(
                 FillRecord(
-                    sid, cand.symbol, qty, fill, brokerage + taxes, cost, cand.record_id, cand.rule_ref
+                    sid,
+                    cand.symbol,
+                    sized.qty,
+                    sized.fill,
+                    sized.charges,
+                    sized.cost,
+                    cand.record_id,
+                    cand.rule_ref,
                 )
             )
 
@@ -457,7 +669,7 @@ def run_portfolio(
                 got = _sell(price, pos.qty)
                 cash += got
                 exits.append(_exit(pos, pos.qty, price, "stop", got))
-                last_stop[sid] = dates[index]
+                self._last_stop[sid] = self._dates[index]
                 pos.qty, sold_out = 0, True
             else:
                 if pos.half_px is not None and not pos.half_done and pos.qty >= 2 and h >= pos.half_px:
@@ -484,9 +696,11 @@ def run_portfolio(
 
         # 3. Mark at the close and record the day.
         equity = _equity(cash, positions)
-        peak = max(peak, equity)
         if cash < -CASH_TOLERANCE:
-            raise LedgerInvariantError(f"{spec.persona_key} {day}: cash went negative ({cash})")
+            raise LedgerInvariantError(f"{self._spec.persona_key} {day}: cash went negative ({cash})")
+        self._cash = cash
+        self._equity = equity
+        self._peak = max(self._peak, equity)
         marks = tuple(
             PositionMark(
                 p.security_id,
@@ -499,31 +713,58 @@ def run_portfolio(
             )
             for p in positions.values()
         )
-        records.append(
-            SessionRecord(
-                session=day,
-                fills=tuple(fills),
-                exits=tuple(exits),
-                blocks=tuple(blocks),
-                cash=cash,
-                positions=marks,
-                equity=equity,
-                halted=halted,
-                rule_version=rules.version,
-                market_mode="" if market_modes is None else mode,
-                research_only=rules.research_only,
-            )
+        record = SessionRecord(
+            session=day,
+            fills=tuple(fills),
+            exits=tuple(exits),
+            blocks=tuple(blocks),
+            cash=cash,
+            positions=marks,
+            equity=equity,
+            halted=halted,
+            rule_version=rules.version,
+            market_mode="" if mode is None else resolved,
+            research_only=rules.research_only,
         )
-        pending = decisions.get(day, ())  # decided at today's close, bought at tomorrow's open
-        decided_on = day
+        self._records.append(record)
+        return record
 
-    return PortfolioLedger(
-        spec=spec,
-        records=tuple(records),
-        rule_version=rules.version,
-        not_applied=not_applied_for(market_modes, liquidity, cap_tiers, avoid),
-        research_only=rules.research_only,
+
+def run_portfolio(
+    spec: PortfolioSpec,
+    sessions: Sequence[str],
+    bars: Bars,
+    decisions: Decisions,
+    rules: TradingRules | None = None,
+    *,
+    market_modes: MarketModes | None = None,
+    liquidity: Liquidity | None = None,
+    cap_tiers: CapTiers | None = None,
+    avoid: Avoid | None = None,
+) -> PortfolioLedger:
+    """Walk one portfolio from its start session to the last session and return its ledger.
+
+    `sessions` are ISO dates in order. The portfolio starts `spec.start_offset` sessions into the list. Picks in
+    `decisions[s]` were decided at the close of session s and are bought at the open of s+1, in the market mode in
+    `market_modes[s]` (None = every session NORMAL, listed as not applied; a session missing from a given mapping
+    counts as NO_NEW_TRADES). `liquidity[security_id][s]`, `cap_tiers[security_id]` and `avoid[s][security_id]` are point-in-time
+    inputs as of the decision session. A loop over `PortfolioStepper`: nothing is bought on the first session."""
+    rules = rules or TradingRules.from_app()
+    stepper = PortfolioStepper(
+        spec, sessions, bars, rules, liquidity=liquidity, cap_tiers=cap_tiers, avoid=avoid
     )
+    for index in range(len(sessions)):
+        if index <= spec.start_offset:  # the first session buys nothing: no pick was decided before it
+            picks: Sequence[Candidate] = ()
+            decided_on = ""
+            mode = None if market_modes is None else MODE_NORMAL
+        else:
+            decided_on = sessions[index - 1]
+            picks = decisions.get(decided_on, ())  # decided at that close, bought at this open
+            mode = None if market_modes is None else market_modes.get(decided_on, MODE_NO_NEW_TRADES)
+        stepper.step(picks, decided_on, mode)
+    # The inputs as given decide what is listed as not applied (also when the portfolio made no records).
+    return replace(stepper.ledger(), not_applied=not_applied_for(market_modes, liquidity, cap_tiers, avoid))
 
 
 def run_cohort(

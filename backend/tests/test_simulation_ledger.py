@@ -14,11 +14,14 @@ from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import (
     Bar,
     Candidate,
+    LedgerInputError,
+    OpenPosition,
+    PortfolioStepper,
     _sell,
     run_cohort,
     run_portfolio,
 )
-from swing_trade_ml.simulation.rules import RuleLoosened, TradingRules
+from swing_trade_ml.simulation.rules import OPTIONAL_INPUTS, RuleLoosened, TradingRules
 
 RULES = TradingRules.plan_15d()  # the 15-day research configuration: it has every exit this file exercises
 SESSIONS = tuple(f"2026-12-{day:02d}" for day in range(1, 31))
@@ -376,3 +379,439 @@ def test_the_rules_object_is_what_the_engine_obeys():
     exits = run_portfolio(spec(), SESSIONS[:3], bars, buy_on_day(0, pick("AAA")), tighter).records[2].exits
     assert [e.reason for e in exits] == ["stop"]
     assert run_portfolio(spec(), SESSIONS[:3], bars, buy_on_day(0, pick("AAA")), RULES).records[2].exits == ()
+
+
+# ------------------------------------------------------------------ steppable ledger (#284 G4): same results
+
+
+def _drive(spec_, sessions, bars, decisions, rules, market_modes=None, **inputs):
+    """Step a portfolio one session at a time the way `run_portfolio` does: nothing is bought on the first
+    session, then each session buys the picks decided at the previous close, in the mode of that close."""
+    stepper = PortfolioStepper(spec_, sessions, bars, rules, **inputs)
+    records = []
+    for i, day in enumerate(sessions):
+        if i <= spec_.start_offset:
+            picks, decided_on = (), ""
+            mode = None if market_modes is None else "NORMAL"
+        else:
+            decided_on = sessions[i - 1]
+            picks = decisions.get(decided_on, ())
+            mode = None if market_modes is None else market_modes.get(decided_on, "NO_NEW_TRADES")
+        record = stepper.step(picks, decided_on, mode)
+        if i < spec_.start_offset:
+            assert record is None, (i, day)
+        else:
+            assert record is not None and record.session == day
+            records.append(record)
+    return stepper, tuple(records)
+
+
+def _random_inputs(seed: int, bars, n: int):
+    rng = random.Random(seed * 7 + 3)
+    sessions = SESSIONS[:n]
+    modes = {
+        s: rng.choice(["NORMAL", "NORMAL", "DEFENSIVE", "NO_NEW_TRADES", "SIDEWAYS"])
+        for s in sessions
+        if rng.random() > 0.1
+    }
+    liquidity = {
+        security: {
+            s: rng.choice([500_000.0, 3_000_000.0, 80_000_000.0]) for s in sessions if rng.random() > 0.1
+        }
+        for security in bars
+    }
+    cap_tiers = {
+        security: rng.choice(["large", "midcap", "smallcap"]) for security in bars if rng.random() > 0.1
+    }
+    avoid = {s: {security: "results due"} for s in sessions for security in bars if rng.random() < 0.05}
+    return {"market_modes": modes, "liquidity": liquidity, "cap_tiers": cap_tiers, "avoid": avoid}
+
+
+_INPUT_SETS = [
+    (),
+    ("market_modes",),
+    ("liquidity",),
+    ("cap_tiers",),
+    ("avoid",),
+    ("market_modes", "liquidity", "cap_tiers", "avoid"),
+]
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("names", _INPUT_SETS, ids=lambda names: "+".join(names) or "bare")
+@pytest.mark.parametrize("rules", [RULES, TradingRules.plan_5d()], ids=["15d", "5d"])
+def test_stepper_equals_run_portfolio(seed, names, rules):
+    bars, decisions = _random_world(seed)
+    every = _random_inputs(seed, bars, 25)
+    inputs = {name: every[name] for name in names}
+    specs = [
+        spec(balance=balance, offset=offset, key=f"syn-{i:03d}", policy=policy)
+        for i, (balance, offset, policy) in enumerate(
+            [
+                (150_000, 0, Policy.MOMENTUM),
+                (1_000_000, 3, Policy.MODEL_ONLY),
+                (50_000, 0, Policy.BRAIN_FILTERED),
+            ]
+        )
+    ]
+    by_policy = dict.fromkeys(Policy, decisions)
+    ledgers = run_cohort(specs, SESSIONS[:25], bars, by_policy, rules, **inputs)
+    for s in specs:
+        expected = ledgers[s.persona_key]
+        stepper, records = _drive(s, SESSIONS[:25], bars, decisions, rules, **inputs)
+        assert len(records) == len(expected.records)
+        for got, want in zip(records, expected.records, strict=True):
+            assert got == want, (s.persona_key, want.session)
+        assert stepper.ledger() == expected
+        assert (stepper.cash, stepper.equity) == (expected.final_cash, expected.final_equity)
+        assert stepper.peak == max([float(s.balance_inr), *(r.equity for r in expected.records)])
+        assert stepper.last_session == SESSIONS[24]
+
+
+def test_the_stepper_state_is_the_last_record_and_its_open_positions():
+    fill = apply_slippage(100.0, "BUY")
+    bars = series(AAA=[*flat(100.0, 2), Bar(101, fill * 1.06, 100, 104), *flat(104.0, 2)], BBB=flat(50.0, 5))
+    decisions = buy_on_day(0, pick("AAA", 0.9, "IT"), pick("BBB", 0.8))
+    stepper = PortfolioStepper(spec(), SESSIONS[:5], bars, RULES)
+    assert (stepper.cash, stepper.equity, stepper.peak, stepper.last_session) == (1e6, 1e6, 1e6, None)
+    assert stepper.open_positions() == ()
+    stepper.step((), "", None)
+    stepper.step(decisions[SESSIONS[0]], SESSIONS[0], None)
+    record = stepper.step((), SESSIONS[1], None)
+    assert (
+        stepper.last_session == SESSIONS[2]
+        and stepper.cash == record.cash
+        and stepper.equity == record.equity
+    )
+    held = {p.symbol: p for p in stepper.open_positions()}
+    aaa = held["AAA"]
+    assert isinstance(aaa, OpenPosition)
+    assert (aaa.security_id, aaa.entry_session, aaa.sector, aaa.half_done) == (
+        sid("AAA"),
+        SESSIONS[1],
+        "IT",
+        True,
+    )
+    assert aaa.fill == pytest.approx(fill) and aaa.last_close == 104
+    assert aaa.stop_px == pytest.approx(fill * (1 - RULES.stop))
+    assert aaa.target_px == pytest.approx(fill * (1 + RULES.target))
+    assert [(m.symbol, m.qty) for m in record.positions] == [
+        (p.symbol, p.qty) for p in stepper.open_positions()
+    ]
+    with pytest.raises(AttributeError):
+        stepper.cash = 0.0  # read-only
+
+
+def test_a_stepper_returns_nothing_before_its_start_and_refuses_a_step_past_the_last_session():
+    stepper = PortfolioStepper(spec(offset=2), SESSIONS[:3], series(AAA=flat(100.0, 3)), RULES)
+    assert stepper.step([pick("AAA")], "", None) is None
+    assert stepper.step([pick("AAA")], SESSIONS[0], None) is None
+    assert stepper.last_session is None and stepper.cash == 1e6
+    assert stepper.step((), "", None).session == SESSIONS[2]
+    with pytest.raises(LedgerInputError):
+        stepper.step((), SESSIONS[2], None)
+
+
+def _flat_world(*symbols: str, price: float = 100.0, n: int = 6):
+    return series(**{s: flat(price, n) for s in symbols})
+
+
+# Each case: (name, balance, bars, earlier days of picks, candidate, mode, optional inputs, reason or None).
+# Prices are flat, so the close a refusal sizes at is the open the next step buys at.
+def _refusal_cases():
+    crash = [Bar(100, 100, 100, 100), Bar(100, 100, 100, 100), Bar(65, 66, 64, 65), *flat(65.0, 3)]
+    fill = apply_slippage(100.0, "BUY")
+    stopped = [Bar(100, 100, 100, 100), Bar(100, 100, 100, 100), Bar(99, 99, fill * 0.95, 97), *flat(97.0, 3)]
+    gone = _flat_world("AAA")
+    gone[sid("AAA")].pop(SESSIONS[2])
+    gone[sid("AAA")].pop(SESSIONS[3])
+    five = [f"P{i}" for i in range(5)]
+    return [
+        ("buys", 1_000_000, _flat_world("AAA"), [], pick("AAA"), "NORMAL", {}, None),
+        ("defensive buys", 1_000_000, _flat_world("AAA"), [], pick("AAA"), "DEFENSIVE", {}, None),
+        (
+            "held back",
+            1_000_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA", block="risk"),
+            "NORMAL",
+            {},
+            "held_back: risk",
+        ),
+        (
+            "no new trades",
+            1_000_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NO_NEW_TRADES",
+            {},
+            "no_new_trades",
+        ),
+        ("unknown mode", 1_000_000, _flat_world("AAA"), [], pick("AAA"), "SIDEWAYS", {}, "no_new_trades"),
+        (
+            "drawdown halt",
+            1_000_000,
+            series(**dict.fromkeys([f"G{i}" for i in range(5)], crash), NEW=flat(100.0, 6)),
+            [[pick(f"G{i}") for i in range(5)], []],
+            pick("NEW"),
+            "NORMAL",
+            {},
+            "drawdown_halt",
+        ),
+        (
+            "already held",
+            1_000_000,
+            _flat_world("AAA"),
+            [[pick("AAA")]],
+            pick("AAA"),
+            "NORMAL",
+            {},
+            "already_held",
+        ),
+        (
+            "stop cooldown",
+            1_000_000,
+            series(AAA=stopped),
+            [[pick("AAA")], []],
+            pick("AAA"),
+            "NORMAL",
+            {},
+            "stop_cooldown",
+        ),
+        (
+            "avoid",
+            1_000_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"avoid": {SESSIONS[0]: {sid("AAA"): "results due"}}},
+            "avoid: results due",
+        ),
+        (
+            "no free slot",
+            50_000,
+            _flat_world("AAA", "BBB", "CCC", "DDD"),
+            [[pick("AAA", 0.9), pick("BBB", 0.8), pick("CCC", 0.7)]],
+            pick("DDD"),
+            "NORMAL",
+            {},
+            "no_free_slot",
+        ),
+        ("no price", 1_000_000, _flat_world("AAA"), [], pick("NOBARS"), "NORMAL", {}, "no_price"),
+        ("no price today", 1_000_000, gone, [[], []], pick("AAA"), "NORMAL", {}, "no_price"),
+        (
+            "cap tier unknown",
+            120_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"cap_tiers": {}},
+            "cap_tier_unknown",
+        ),
+        (
+            "cap tier",
+            120_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"cap_tiers": {sid("AAA"): "smallcap"}},
+            "cap_tier",
+        ),
+        (
+            "share price ceiling",
+            50_000,
+            _flat_world("DEAR", price=3_000.0),
+            [],
+            pick("DEAR"),
+            "NORMAL",
+            {},
+            "price_above_ladder_limit",
+        ),
+        (
+            "one per sector",
+            50_000,
+            _flat_world("AAA", "BBB"),
+            [[pick("AAA", sector="IT")]],
+            pick("BBB", sector="IT"),
+            "NORMAL",
+            {},
+            "sector_cap",
+        ),
+        (
+            "liquidity unknown",
+            1_200_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"liquidity": {}},
+            "liquidity_unknown",
+        ),
+        (
+            "liquidity",
+            1_200_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"liquidity": {sid("AAA"): dict.fromkeys(SESSIONS, 1_000_000.0)}},
+            "liquidity",
+        ),
+        (
+            "liquidity sizes",
+            1_200_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {"liquidity": {sid("AAA"): dict.fromkeys(SESSIONS, 3_000_000.0)}},
+            None,
+        ),
+        (
+            "below minimum",
+            10_000,
+            _flat_world("AAA"),
+            [],
+            pick("AAA"),
+            "NORMAL",
+            {},
+            "below_minimum_position",
+        ),
+        (
+            "insufficient cash",
+            150_000,
+            _flat_world(*five),
+            [[pick(n, 0.9 - i * 0.01) for i, n in enumerate(five[:4])]],
+            pick("P4"),
+            "NORMAL",
+            {},
+            "insufficient_cash",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("case", _refusal_cases(), ids=lambda case: case[0])
+def test_refusal_matches_step_blocks(case):
+    _name, balance, bars, earlier, cand, mode, inputs, reason = case
+    stepper = PortfolioStepper(spec(balance=balance), SESSIONS[:6], bars, RULES, **inputs)
+    stepper.step((), "", None)
+    for picks in earlier:
+        stepper.step(picks, stepper.last_session, None)
+    why, qty = stepper.refusal(cand, stepper.cash, mode)
+    assert why == reason
+    record = stepper.step([cand], stepper.last_session, mode)
+    if reason is None:
+        (bought,) = record.fills
+        assert qty == bought.qty > 0 and record.blocks == ()
+    else:
+        assert qty == 0 and record.fills == ()
+        assert [(b.security_id, b.reason) for b in record.blocks] == [(cand.security_id, reason)]
+
+
+def test_a_refusal_uses_the_cash_it_is_given_and_changes_nothing():
+    stepper = PortfolioStepper(spec(), SESSIONS[:4], _flat_world("AAA"), RULES)
+    stepper.step((), "", None)
+    before = (stepper.cash, stepper.equity, stepper.peak, stepper.open_positions())
+    assert stepper.refusal(pick("AAA"), stepper.cash, "NORMAL")[0] is None
+    assert stepper.refusal(pick("AAA"), 120_000.0, "NORMAL") == ("insufficient_cash", 0)  # 100k floor
+    assert (stepper.cash, stepper.equity, stepper.peak, stepper.open_positions()) == before
+    assert stepper.ledger().records == (stepper.ledger().records[0],)
+
+
+def test_a_stepper_ledger_lists_market_modes_as_not_applied_unless_every_step_had_one():
+    bars = _flat_world("AAA")
+    with_modes = PortfolioStepper(spec(), SESSIONS[:2], bars, RULES)
+    with_modes.step((), "", "NORMAL")
+    with_modes.step((), SESSIONS[0], "DEFENSIVE")
+    without = PortfolioStepper(spec(), SESSIONS[:2], bars, RULES)
+    without.step((), "", None)
+    without.step((), SESSIONS[0], None)
+    assert with_modes.ledger().records[1].market_mode == "DEFENSIVE"
+    assert without.ledger().records[1].market_mode == ""
+    assert OPTIONAL_INPUTS["market_modes"] not in with_modes.ledger().not_applied
+    assert OPTIONAL_INPUTS["market_modes"] in without.ledger().not_applied
+
+
+def test_a_step_refuses_picks_not_decided_at_the_previous_close():
+    bars = _flat_world("AAA")
+    stepper = PortfolioStepper(spec(), SESSIONS[:4], bars, RULES)
+    with pytest.raises(LedgerInputError):
+        stepper.step([pick("AAA")], SESSIONS[0], None)  # decided at the close of the day it would buy in
+    stepper.step((), "", None)  # "" is fine on the first session
+    for bad in (SESSIONS[1], SESSIONS[2], "", "2026-11-30"):
+        with pytest.raises(LedgerInputError):
+            stepper.step([pick("AAA")], bad, None)
+    assert stepper.last_session == SESSIONS[0]  # a refused step does not use up the session
+    assert stepper.step([pick("AAA")], SESSIONS[0], None).fills[0].symbol == "AAA"
+    late = PortfolioStepper(spec(offset=2), SESSIONS[:4], bars, RULES)
+    assert late.step((), "", None) is None and late.step((), SESSIONS[0], None) is None
+    with pytest.raises(LedgerInputError):
+        late.step((), SESSIONS[2], None)
+    assert late.step((), "", None).session == SESSIONS[2]
+
+
+def test_a_refusal_after_the_last_session_is_refused_like_a_step():
+    stepper = PortfolioStepper(spec(), SESSIONS[:1], _flat_world("AAA"), RULES)
+    stepper.step((), "", None)
+    with pytest.raises(LedgerInputError):
+        stepper.refusal(pick("AAA"), stepper.cash, "NORMAL")
+
+
+def _batch_cost(stepper, cands):
+    """The cash `step` would spend on `cands` at a flat 100 open, bought one after another."""
+    from swing_trade_ml.services.costs import compute_charges
+
+    spent, approved = 0.0, []
+    for c in cands:
+        why, qty = stepper.refusal(c, stepper.cash - spent, "NORMAL", approved)
+        assert why is None, (c.symbol, why)
+        fill = apply_slippage(100.0, "BUY")
+        spent += fill * qty + sum(compute_charges(fill * qty, "BUY"))
+        approved.append(c)
+    return spent, approved
+
+
+@pytest.mark.parametrize(
+    ("balance", "held", "batch", "last", "reason"),
+    [
+        # 50K rung: three slots. Two held, approve one more, the next has no free slot.
+        (50_000, ["AAA", "BBB"], [pick("CCC", 0.9)], pick("DDD", 0.8), "no_free_slot"),
+        # one stock per sector on the small rungs: approving IT leaves no room for another IT stock.
+        (50_000, [], [pick("AAA", 0.9, "IT")], pick("BBB", 0.8, "IT"), "sector_cap"),
+        # the same stock twice in one batch.
+        (1_000_000, [], [pick("AAA", 0.9)], Candidate(sid("AAA"), "AAA", 0.8, "sector-AAA"), "already_held"),
+        # 25% sector cap at 10L: 10% + 10% + the 5% left fill the IT bucket; a fourth IT stock has no room.
+        (
+            1_000_000,
+            [],
+            [pick("AAA", 0.9, "IT"), pick("BBB", 0.85, "IT"), pick("CCC", 0.82, "IT")],
+            pick("DDD", 0.8, "IT"),
+            "sector_cap",
+        ),
+        # nothing in the way: the approved picks change the size, not the answer.
+        (1_000_000, [], [pick("AAA", 0.9)], pick("BBB", 0.8), None),
+    ],
+    ids=["slot", "one-per-sector", "repeat", "sector-cap", "allowed"],
+)
+def test_a_refusal_sees_the_picks_already_approved_in_the_batch(balance, held, batch, last, reason):
+    bars = _flat_world("AAA", "BBB", "CCC", "DDD")
+    stepper = PortfolioStepper(spec(balance=balance), SESSIONS[:4], bars, RULES)
+    stepper.step((), "", None)
+    stepper.step([pick(s, 0.9 - i * 0.1) for i, s in enumerate(held)], SESSIONS[0], None)
+    alone = stepper.refusal(last, stepper.cash, "NORMAL")
+    spent, approved = _batch_cost(stepper, batch)
+    why, qty = stepper.refusal(last, stepper.cash - spent, "NORMAL", approved)
+    if reason is not None:
+        assert alone[0] is None  # without the batch the pick would wrongly pass
+    assert why == reason
+    record = stepper.step([*batch, last], SESSIONS[1], "NORMAL")
+    assert [f.security_id for f in record.fills][: len(batch)] == [c.security_id for c in batch]
+    if reason is None:
+        assert record.blocks == () and record.fills[-1].qty == qty > 0
+    else:
+        assert qty == 0 and [(b.security_id, b.reason) for b in record.blocks] == [(last.security_id, reason)]

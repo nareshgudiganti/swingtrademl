@@ -64,19 +64,47 @@ def test_m06_not_shared():
     assert not (bg.SHARED_MODULES & account_dependent)
     assert {"M01", "M02", "M04", "M05", "M09", "M10", "M11", "M12", "M13"} >= bg.SHARED_MODULES
 
+    from dataclasses import replace
+
     import swing_trade_ml.brain.modules  # noqa: F401
     from swing_trade_ml.brain.module import REGISTRY
     from swing_trade_ml.brain.pit_replay import PointInTimeRiskGate
 
     reg = bg.cached_registry({})
-    assert reg.get("M06") is REGISTRY.get("M06")  # never wrapped: it reads the account
-    assert reg.get("M07") is PointInTimeRiskGate  # the point-in-time gate, never cached
+    # account modules: never cached; only their time budget is lifted (`bg._unbudgeted`), their run is their own
+    assert reg.get("M06").run is REGISTRY.get("M06").run  # it reads the account
+    assert issubclass(reg.get("M07"), PointInTimeRiskGate)  # the point-in-time gate, never cached
+    assert reg.get("M07").run is PointInTimeRiskGate.run
     for mid in account_dependent - {"M07"}:
-        assert reg.get(mid) is REGISTRY.get(mid), mid
+        assert issubclass(reg.get(mid), REGISTRY.get(mid)) and reg.get(mid).run is REGISTRY.get(mid).run, mid
     for mid in bg.SHARED_MODULES:
         assert reg.get(mid) is not REGISTRY.get(mid) and issubclass(reg.get(mid), REGISTRY.get(mid)), mid
-        assert reg.get(mid).manifest is REGISTRY.get(mid).manifest
+        assert reg.get(mid).run is not REGISTRY.get(mid).run, mid  # cached
+    for cls in reg.all():
+        original = (
+            PointInTimeRiskGate if cls.manifest.id == "M07" else REGISTRY.get(cls.manifest.id)
+        ).manifest
+        assert cls.manifest == replace(
+            original, budget_s=bg.UNBUDGETED_S, intraday_budget_s=bg.UNBUDGETED_S
+        ), cls.manifest.id
     assert [c.manifest.id for c in reg.all()] == [c.manifest.id for c in REGISTRY.all()]
+
+
+def test_budgets_are_lifted_only_in_the_simulation_registry():
+    """The live registry and `pit_replay`'s own registry keep every module's time budget; nothing global changes."""
+    import swing_trade_ml.brain.modules  # noqa: F401
+    from swing_trade_ml.brain.module import REGISTRY
+    from swing_trade_ml.brain.pit_replay import pit_registry
+
+    live = {c.manifest.id: c.manifest.budget("nightly") for c in REGISTRY.all()}
+    bg.cached_registry({})
+    assert {c.manifest.id: c.manifest.budget("nightly") for c in REGISTRY.all()} == live
+    assert all(b < 1000 for b in live.values())
+    pit = pit_registry()
+    assert {c.manifest.id: c.manifest.budget("nightly") for c in pit.all()} == live
+    assert all(c.manifest.budget("intraday") <= c.manifest.budget("nightly") for c in pit.all())
+    sim = bg.cached_registry({})
+    assert {c.manifest.budget(k) for c in sim.all() for k in ("nightly", "intraday")} == {bg.UNBUDGETED_S}
 
 
 def test_model_only_candidates_take_the_buy_level_best_first():
@@ -629,3 +657,61 @@ def test_no_module_commits_during_a_brain_day(db_session, market, monkeypatch):
     )
     assert calls == [] and day.holding_reviews == {"GOLDUP": day.holding_reviews["GOLDUP"]}
     assert not day.dropped, day.dropped
+
+
+def _make_slow(monkeypatch, module_ids=("M12", "M03"), sleep_s=0.05, budget_s=0.001):
+    """Give modules a tiny budget and a run that sleeps past it, on the module classes themselves (restored after
+    the test), as a loaded machine would."""
+    import time
+    from dataclasses import replace
+
+    import swing_trade_ml.brain.modules  # noqa: F401
+    from swing_trade_ml.brain.module import REGISTRY
+
+    for mid in module_ids:
+        cls = REGISTRY.get(mid)
+        real = cls.run
+
+        def slow(self, view, _real=real):
+            time.sleep(sleep_s)
+            return _real(self, view)
+
+        monkeypatch.setattr(cls, "run", slow)
+        monkeypatch.setattr(
+            cls, "manifest", replace(cls.manifest, budget_s=budget_s, intraday_budget_s=budget_s)
+        )
+
+
+def test_a_slow_module_still_answers_in_a_simulation_but_not_in_a_live_registry(
+    db_session, market, monkeypatch
+):
+    """M12 (shared) and M03 (account) sleep past their budget. The simulation registry still uses their answer (no
+    fallback in BrainDay.dropped); `pit_replay`'s own registry, as live, drops them for being too slow."""
+    from swing_trade_ml.brain import service
+    from swing_trade_ml.brain.pit_replay import pit_registry
+
+    _make_slow(monkeypatch)
+    module_modes = service.load_modes(db_session)
+    scores = _scores(market)[SESSIONS[1]]
+    kw = {"modes": module_modes, "universe": _universe(market), "release": False}
+    sim = bg.brain_day(
+        db_session,
+        SESSIONS[1],
+        _holding(db_session, market, 1_000_000),
+        scores,
+        registry=bg.cached_registry({}, modes=module_modes),
+        **kw,
+    )
+    assert not any("too slow" in why for why in sim.dropped.values()), sim.dropped
+    assert "M12" not in sim.dropped and "M03" not in sim.dropped
+    live = bg.brain_day(
+        db_session,
+        SESSIONS[1],
+        _holding(db_session, market, 1_000_000),
+        scores,
+        registry=pit_registry(),
+        **kw,
+    )
+    assert "too slow" in live.dropped.get("M12", "") and "too slow" in live.dropped.get("M03", ""), (
+        live.dropped
+    )

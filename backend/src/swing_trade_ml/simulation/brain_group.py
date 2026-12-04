@@ -24,7 +24,12 @@ mode is never bolder than either.
 Shared work: modules whose result does not depend on the account (`SHARED_MODULES`) are computed once per session
 and held-symbol set and reused across portfolios (`cached_registry`). Several of them add the account's held symbols
 to the stocks they process, so the held symbols are part of the cache key. The account modules (M03, M06, M07, M08,
-M14, M15) always run per portfolio. `tests/test_simulation_brain_group.py` proves each shared module gives the same
+M14, M15) always run per portfolio.
+
+Time budgets: every module in the simulation registry runs without the live runner's time budget (`_unbudgeted`), so
+a module always gives its real answer and a re-run of the same window matches whatever the machine load (spec
+criterion 12). The live runner and `pit_replay`'s own registry keep their budgets; the run lists this
+(`NO_BUDGET_LIMITATION`). `tests/test_simulation_brain_group.py` proves each shared module gives the same
 contribution for two accounts with the same holdings but different cash and quantities.
 
 Prediction ids: every pick (approved, blocked, Model-only) carries its stored prediction's id and provenance class on
@@ -308,11 +313,30 @@ def _cached_module(cls, cache: dict, modes_fp: tuple):
     return type(f"Cached{cls.__name__}", (cls,), {"run": run, "__doc__": cls.__doc__})
 
 
+# Simulation runs give every Brain module as long as it needs (lead ruling, #284 criterion 12): the live runner drops
+# a module that overruns its time budget, which made a re-run depend on machine load. The live runner and
+# `pit_replay`'s own registry keep their budgets; only `cached_registry` (the simulation's registry) lifts them.
+UNBUDGETED_S = 1e9  # about 31 years: no Brain day ever reaches it
+NO_BUDGET_LIMITATION = (
+    "Brain module time budgets are not applied in simulation runs (live runs keep them); a live day where a module "
+    "timed out can differ"
+)
+
+
+def _unbudgeted(cls):
+    """A subclass of the module class whose manifest is the original with both time budgets lifted (everything else,
+    id, step, reads, writes, mode, version, unchanged). The module's own code is not touched."""
+    manifest = replace(cls.manifest, budget_s=UNBUDGETED_S, intraday_budget_s=UNBUDGETED_S)
+    return type(cls.__name__, (cls,), {"manifest": manifest, "__doc__": cls.__doc__})
+
+
 def cached_registry(cache: dict, base=None, *, modes: Mapping | None = None):
-    """`pit_replay.pit_registry(base)` with each SHARED module wrapped so its contribution is computed once per
-    `(session, module_id, frozenset(held symbols), modes_fingerprint(modes))` and reused. Account modules are left
-    exactly as they are. One `cache` belongs to one run (one stock list per session); a different list for a cached
-    key is refused. The registry is bound to `modes`: `brain_day` refuses to run it with different module modes."""
+    """`pit_replay.pit_registry(base)` with every module's time budget lifted (`_unbudgeted`, so a module always gives
+    its real answer and a re-run matches) and each SHARED module also wrapped so its contribution is computed once per
+    `(session, module_id, frozenset(held symbols), modes_fingerprint(modes))` and reused. Account modules are otherwise
+    left exactly as they are. One `cache` belongs to one run (one stock list per session); a different list for a
+    cached key is refused. The registry is bound to `modes`: `brain_day` refuses to run it with different module
+    modes."""
     import swing_trade_ml.brain.modules  # noqa: F401  (registers M01-M15)
     from swing_trade_ml.brain.module import REGISTRY, ModuleRegistry
     from swing_trade_ml.brain.pit_replay import pit_registry
@@ -320,7 +344,8 @@ def cached_registry(cache: dict, base=None, *, modes: Mapping | None = None):
     fp = modes_fingerprint(modes)
     reg = ModuleRegistry()
     for cls in pit_registry(REGISTRY if base is None else base).all():
-        reg.register(_cached_module(cls, cache, fp) if cls.manifest.id in SHARED_MODULES else cls)
+        free = _unbudgeted(cls)
+        reg.register(_cached_module(free, cache, fp) if cls.manifest.id in SHARED_MODULES else free)
     reg.bound_modes = fp  # checked by brain_day
     return reg
 

@@ -24,9 +24,13 @@ from swing_trade_ml.db.models import (
     SimRun,
 )
 from swing_trade_ml.db.models.market import Candle
+from swing_trade_ml.simulation import brain_group as bg
 from swing_trade_ml.simulation import runner, source, store
 from test_p0_end_to_end import MODEL_5D, MODEL_15D, SESSIONS, world  # noqa: F401 - `world` is a fixture
-from test_simulation_brain_group import market  # noqa: F401 - `market` is a fixture
+from test_simulation_brain_group import (
+    _make_slow,
+    market,  # noqa: F401 - `market` is a fixture
+)
 
 SIM_MODELS = (SimRun, SimPortfolio, SimNotApplied, SimDay, SimFill, SimExit, SimBlock, SimMark)
 RUN = "runner-test"
@@ -560,7 +564,8 @@ def test_brain_plan_dry_run_one_universe_honest_modes_and_nothing_stored(brain_w
     assert "survivor bias" in text and "deployable" in text
     assert report.integrity["ok"] is True and report.integrity["portfolio_days"] == 12
     assert report.integrity["equity_mismatches"] == 0 and report.integrity["negative_cash"] == 0
-    assert report.reproducibility["identical"] is True
+    assert report.reproducibility["identical"] is True and report.reproducibility["differences"] == []
+    assert bg.NO_BUDGET_LIMITATION in report.limitations
     assert {"momentum", "model_only", "brain_filtered"} <= set(report.timings["groups_s"])
     assert report.timings["brain_portfolio_days"] == 4  # 2 Brain portfolios x 2 decision days
 
@@ -646,6 +651,11 @@ def test_a_stored_run_repeats_without_new_rows_and_the_page_shows_the_reports_fi
         assert g["mean_return"] == pytest.approx(fig["mean_return"]), policy
         assert g["blocked"]["total"] == fig["blocked"], policy
         assert sum(r["fills"] for r in members) == fig["fills"], policy
+        # max drawdown: the report's figures (from the ledgers) match the page's (from the stored rows)
+        assert g["worst_drawdown"] == pytest.approx(fig["max_drawdown_worst"]), policy
+        assert {r["persona_key"]: r["max_drawdown"] for r in members} == pytest.approx(
+            fig["max_drawdown_by_portfolio"]
+        ), policy
     assert [v["persona_key"] for v in summary["validation_excluded"]] == [report.validation["persona_key"]]
     assert summary["limitations"] == {"source": "run", "items": run.limitations}
     assert summary["market_mode_coverage"] == {"source": "run", "counts": report.mode_source_counts}
@@ -746,3 +756,129 @@ def test_the_command_runs_a_policy_and_writes_the_report(monkeypatch, tmp_path):
         runner.main([*argv, "--policy", "hz-rules-v1/15D", "--universe", "A"])
     url = "postgresql+psycopg://u@localhost/swing_trade_ml"
     assert runner.main([*argv, "--policy", "brain-plan", "--universe", "A"], database_url=url) == 2
+
+
+# --- reproducibility (criterion 12) and max drawdown --------------------------------------------------
+
+
+def test_a_run_with_slow_modules_repeats_identically_with_no_fallback(brain_world, monkeypatch):
+    """M12 (shared) and M03 (account) overrun their (tiny) time budget on every day. In a simulation run they still
+    answer, so nothing falls back for being slow and the repeat run is identical; the limitation is listed."""
+    _make_slow(monkeypatch, sleep_s=0.02)
+    report = _brain_run(brain_world)
+    assert "M12" not in report.dropped_modules and "M03" not in report.dropped_modules, report.dropped_modules
+    for days in report.brain_days.values():
+        for day in days:
+            assert not any("too slow" in why for why in day.dropped.values()), day.dropped
+    assert report.reproducibility == {
+        "checked": True,
+        "identical": True,
+        "differences": [],
+        "repeat_s": report.reproducibility["repeat_s"],
+    }
+    assert bg.NO_BUDGET_LIMITATION in report.limitations
+    assert not any("too slow" in line for line in report.limitations)
+
+
+def _ledger(key, equities, balance=100.0, counts=True, policy=None):
+    from swing_trade_ml.simulation.cohorts import PortfolioSpec
+    from swing_trade_ml.simulation.identity import Policy
+    from swing_trade_ml.simulation.ledger import PortfolioLedger, SessionRecord
+
+    spec = PortfolioSpec(
+        persona_key=key,
+        policy=policy or Policy.MOMENTUM,
+        setup_key="setup-01",
+        balance_inr=balance,
+        start_offset=0,
+        counts_in_comparison=counts,
+    )
+    records = tuple(
+        SessionRecord(f"2026-09-{i + 1:02d}", (), (), (), e, (), e, False) for i, e in enumerate(equities)
+    )
+    return PortfolioLedger(spec, records)
+
+
+def test_max_drawdown_is_the_worst_peak_to_trough_fall_of_daily_equity():
+    from swing_trade_ml.services.paper_observatory import max_drawdown
+
+    up_down = _ledger("a", [110, 99, 120, 108, 125])  # 110 -> 99 is 10%, 120 -> 108 is 10%
+    below_start = _ledger("b", [80, 90, 70])  # the starting balance is the first peak: 100 -> 70 is 30%
+    flat = _ledger("c", [100, 100])
+    assert runner.ledger_max_drawdown(up_down) == pytest.approx(0.10)
+    assert runner.ledger_max_drawdown(below_start) == pytest.approx(0.30)
+    assert runner.ledger_max_drawdown(flat) == 0.0
+    for ledger in (up_down, below_start, flat):  # the same rule as the observatory page
+        assert runner.ledger_max_drawdown(ledger) == pytest.approx(
+            max_drawdown(ledger.spec.balance_inr, [r.equity for r in ledger.records])
+        )
+    figs = runner._drawdown_figures([below_start, up_down, flat])
+    assert figs["max_drawdown_worst"] == pytest.approx(0.30)
+    assert figs["max_drawdown_median"] == pytest.approx(0.10)
+    assert list(figs["max_drawdown_by_portfolio"]) == ["a", "b", "c"]
+    assert runner._drawdown_figures([]) == {
+        "max_drawdown_worst": None,
+        "max_drawdown_median": None,
+        "max_drawdown_by_portfolio": {},
+    }
+
+
+def test_the_reports_drawdown_figures_leave_the_validation_portfolio_out(brain_world):
+    report = _brain_run(brain_world, check_reproducible=False)
+    validation_key = report.validation["persona_key"]
+    for policy, fig in report.figures.items():
+        compared = {
+            k: v
+            for k, v in report.ledgers.items()
+            if v.spec.counts_in_comparison and v.spec.policy.value == policy
+        }
+        assert set(fig["max_drawdown_by_portfolio"]) == set(compared) and validation_key not in compared
+        assert fig["max_drawdown_worst"] == max(runner.ledger_max_drawdown(v) for v in compared.values())
+        assert fig["max_drawdown_median"] is not None
+    assert report.validation["max_drawdown"] == runner.ledger_max_drawdown(report.ledgers[validation_key])
+
+
+def test_report_differences_names_the_fields_that_differ():
+    a = runner.DryRunReport(
+        run_key="k",
+        policy_version="brain-plan:v1",
+        figures={"momentum": {"mean_return": 0.01, "fills": 3}},
+        dropped_modules={},
+        limitations=["x"],
+        timings={"total_s": 1.0},
+    )
+    b = runner.DryRunReport(
+        run_key="k",
+        policy_version="brain-plan:v1",
+        figures={"momentum": {"mean_return": 0.02, "fills": 3}},
+        dropped_modules={"M12": {"portfolio_days": 1, "reasons": ["too slow"]}},
+        limitations=["x", "y"],
+        timings={"total_s": 9.0},  # timings are never compared
+    )
+    assert runner.report_differences(a, a) == []
+    assert runner.report_differences(a, b) == [
+        "dropped_modules.M12 (only in the repeat run)",
+        "figures.momentum.mean_return",
+        "limitations (length 1 vs 2)",
+    ]
+
+
+def test_a_forced_mismatch_reports_the_differing_field(brain_world, monkeypatch):
+    """When the repeat differs, the reproducibility check names where (here: one group's mean return)."""
+    from dataclasses import replace
+
+    real, calls = runner._dry_run, []
+
+    def drifting(db, **kw):
+        report = real(db, **kw)
+        calls.append(1)
+        if len(calls) == 2:
+            figures = {k: dict(v) for k, v in report.figures.items()}
+            figures["momentum"]["mean_return"] += 0.001
+            report = replace(report, figures=figures)
+        return report
+
+    monkeypatch.setattr(runner, "_dry_run", drifting)
+    rep = _brain_run(brain_world).reproducibility
+    assert rep["identical"] is False
+    assert rep["differences"] == ["figures.momentum.mean_return"]

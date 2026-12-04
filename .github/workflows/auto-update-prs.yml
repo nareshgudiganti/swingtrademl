@@ -1,0 +1,55 @@
+name: auto-update PRs
+
+# main requires a PR branch to be up to date before it merges (owner, 4 Dec 2026). Each merge therefore leaves
+# every other auto-merge PR behind, and before this workflow someone had to update each one by hand (#680).
+# On every push to main, and when auto-merge is switched on, this updates each open, non-draft PR into main that
+# has auto-merge on. Its CI then reruns and auto-merge takes it when green. PRs still merge one after another.
+#
+# Needs the repository secret AUTO_UPDATE_TOKEN. GitHub does not start workflows for branch updates made with the
+# built-in GITHUB_TOKEN, so an update made with it would never run CI. Owner, once:
+#   GitHub > Settings (your account) > Developer settings > Fine-grained tokens > Generate new token:
+#   only this repository; permissions Contents: Read and write, Pull requests: Read and write; set an expiry.
+#   Then this repository > Settings > Secrets and variables > Actions > New repository secret: AUTO_UPDATE_TOKEN.
+# Without the secret the run fails with that message and changes nothing.
+#
+# Safe with pull_request_target: it never checks out or runs code from a PR; it only calls GitHub's API.
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [auto_merge_enabled]
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: auto-update-prs
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update open auto-merge PRs that are behind main
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_UPDATE_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Repository secret AUTO_UPDATE_TOKEN is missing; see the comment at the top of this workflow."
+            exit 1
+          fi
+          prs=$(gh pr list --repo "$REPO" --base main --state open --limit 100 \
+            --json number,isDraft,autoMergeRequest \
+            --jq '.[] | select((.isDraft | not) and .autoMergeRequest != null) | .number')
+          if [ -z "$prs" ]; then echo "No open auto-merge PRs."; exit 0; fi
+          for n in $prs; do
+            # 422 = already up to date (or a conflict, which needs a person); neither fails this run.
+            if out=$(gh api -X PUT "repos/$REPO/pulls/$n/update-branch" 2>&1); then
+              echo "#$n updated: brought main in; its CI reruns."
+            elif echo "$out" | grep -qi "no new commits"; then
+              echo "#$n already up to date."
+            else
+              echo "::warning::#$n not updated: $out"
+            fi
+          done

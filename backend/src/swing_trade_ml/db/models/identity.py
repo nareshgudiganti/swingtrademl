@@ -11,6 +11,7 @@ Nothing here is read by trading, sizing, exits, orders or the brain. All of it i
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -28,6 +29,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from swing_trade_ml.db.base import Base, TimestampMixin
@@ -121,6 +123,9 @@ class ScoreLedger(Base):
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     run_ref: Mapped[str | None] = mapped_column(String(64))
     note: Mapped[str | None] = mapped_column(Text)
+    # The input recipe the score was made with (#616). NULL = "recipe not recorded": rows written before it existed.
+    recipe_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    recipe: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     __table_args__ = (
         Index(

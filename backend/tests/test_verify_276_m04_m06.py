@@ -13,6 +13,8 @@ the stored model identity of a below-buy-level WAIT.
 
 from __future__ import annotations
 
+import pytest
+
 from brain_fakes import (
     FakeReader,
     allow_all_risk_gate,
@@ -35,11 +37,15 @@ POLICY = DecidePolicy()
 
 
 def _full_brain(*extra):
-    return registry(allow_all_risk_gate(max_qty=12), fresh_quality(), normal_market_judge(), *extra, DecisionEngine)
+    return registry(
+        allow_all_risk_gate(max_qty=12), fresh_quality(), normal_market_judge(), *extra, DecisionEngine
+    )
 
 
 def _m05(recall: c.Recall):
-    return make_module("M05", Step.REMEMBER, writes=("Recall@1",), run=lambda view: c.Contribution(recalls=(recall,)))
+    return make_module(
+        "M05", Step.REMEMBER, writes=("Recall@1",), run=lambda view: c.Contribution(recalls=(recall,))
+    )
 
 
 def _m12_setup_tags():
@@ -74,7 +80,9 @@ def test_m05_in_shadow_changes_nothing_in_the_decision_and_the_card_says_no_reco
     ctx = execute(request(), FakeReader(probabilities={"ABC": 0.9}), reg, modes={"M05": Mode.SHADOW})
     assert "ABC" not in ctx.recalls and ctx.shadow["M05"].recalls[0].n_similar == 120
     d = ctx.decisions["ABC"]
-    assert "No similar-case record yet" in d.evidence_text and "Similar cases" not in d.evidence_text
+    # The point: a shadow recall never reaches the card. The no-record wording changes in PR #644 (X8).
+    no_record = ("No similar-case record yet", "Similar-case check is not switched on yet")
+    assert any(t in d.evidence_text for t in no_record) and "Similar cases:" not in d.evidence_text
 
 
 def test_the_recall_manifest_default_is_shadow_for_m05_m06_and_m12_but_on_for_m04():
@@ -89,6 +97,10 @@ def test_the_recall_manifest_default_is_shadow_for_m05_m06_and_m12_but_on_for_m0
     }
 
 
+@pytest.mark.xfail(
+    strict=False,  # documents the defect; PR #644 (Feature 4 X8) fixes it. Remove this test after both merge.
+    reason="X8: under 30 similar cases the card hides the count",
+)
 def test_too_few_similar_cases_are_reported_as_no_record_not_as_a_small_count():
     """12 cases exist (the policy needs 30): the card says 'No similar-case record yet', which hides that 12 were found."""
     few = c.Recall(symbol="ABC", n_similar=12, hit_rate=0.6, p25=-0.02, p75=0.06)
@@ -117,7 +129,16 @@ def test_pattern_tags_do_not_change_the_decision_word_reasons_or_levels():
     )
     tagged = decide_idea(_idea(situations=tags), POLICY)
     assert tagged == base  # no rule reads these labels; only 'results soon' / 'event blackout' do
-    avoid = decide_idea(_idea(situations=(c.Situation(scope="stock", subject="ABC", label="event blackout", confidence=0.9, evidence=("x",)),)), POLICY)
+    avoid = decide_idea(
+        _idea(
+            situations=(
+                c.Situation(
+                    scope="stock", subject="ABC", label="event blackout", confidence=0.9, evidence=("x",)
+                ),
+            )
+        ),
+        POLICY,
+    )
     assert avoid.word is IdeaWord.AVOID  # control: a situation the rules DO read
 
 
@@ -125,15 +146,27 @@ def test_m12_setup_tags_run_through_a_full_brain_leave_the_stored_decision_uncha
     from swing_trade_ml.brain.runner import execute
 
     plain = execute(request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(), modes={})
-    tagged = execute(request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(_m12_setup_tags()), modes={"M12": Mode.ON})
-    assert [s.label for s in tagged.situations if s.subject == "ABC"].count("breakout") == 1  # the tag is in the run's situations
+    tagged = execute(
+        request(),
+        FakeReader(probabilities={"ABC": 0.9}),
+        _full_brain(_m12_setup_tags()),
+        modes={"M12": Mode.ON},
+    )
+    assert [s.label for s in tagged.situations if s.subject == "ABC"].count(
+        "breakout"
+    ) == 1  # the tag is in the run's situations
     assert tagged.decisions["ABC"] == plain.decisions["ABC"]
 
 
 def test_a_shadow_pattern_module_leaves_no_tag_in_the_run_situations():
     from swing_trade_ml.brain.runner import execute
 
-    ctx = execute(request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(_m12_setup_tags()), modes={"M12": Mode.SHADOW})
+    ctx = execute(
+        request(),
+        FakeReader(probabilities={"ABC": 0.9}),
+        _full_brain(_m12_setup_tags()),
+        modes={"M12": Mode.SHADOW},
+    )
     assert not any(s.label == "breakout" for s in ctx.situations)
     assert [e.status for e in ctx.trace if e.module_id == "M12"] == ["shadow"]
 
@@ -142,7 +175,18 @@ def test_a_shadow_pattern_module_leaves_no_tag_in_the_run_situations():
 
 
 def _decision_with_model(horizon: int | None, source: str = "model"):
-    return c.Opinion(source=source, symbol="ABC", stance=0.4, confidence=0.4, probability=0.7, threshold=0.6, horizon_days=horizon or 15, reasons=("The active model (swing_classifier v2) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",))
+    return c.Opinion(
+        source=source,
+        symbol="ABC",
+        stance=0.4,
+        confidence=0.4,
+        probability=0.7,
+        threshold=0.6,
+        horizon_days=horizon or 15,
+        reasons=(
+            "The active model (swing_classifier v2) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+        ),
+    )
 
 
 def test_a_trade_keeps_the_score_source_and_the_model_label_in_its_reasons_but_the_plan_horizon_stays_15():
@@ -153,7 +197,18 @@ def test_a_trade_keeps_the_score_source_and_the_model_label_in_its_reasons_but_t
 
 def test_a_below_buy_level_wait_names_no_model_and_no_score_horizon():
     """The row of a WAIT keeps the score and its source, but nothing on it says which model or which horizon."""
-    low = c.Opinion(source="model", symbol="ABC", stance=0.1, confidence=0.1, probability=0.55, threshold=0.6, horizon_days=5, reasons=("The active model (swing_classifier v2) scores this stock 55 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",))
+    low = c.Opinion(
+        source="model",
+        symbol="ABC",
+        stance=0.1,
+        confidence=0.1,
+        probability=0.55,
+        threshold=0.6,
+        horizon_days=5,
+        reasons=(
+            "The active model (swing_classifier v2) scores this stock 55 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+        ),
+    )
     d = decide_idea(_idea(opinion=low), POLICY)
     assert d.word is IdeaWord.WAIT and d.confidence == 0.55 and d.confidence_source == "model"
     text = " ".join((*d.reasons, d.evidence_text))
@@ -161,25 +216,54 @@ def test_a_below_buy_level_wait_names_no_model_and_no_score_horizon():
 
 
 def test_a_calibrated_opinion_beats_the_model_score_and_is_stored_as_combined():
-    combined = c.Opinion(source="combined", symbol="ABC", stance=0.5, confidence=0.5, probability=0.4, threshold=0.3, calibrated=True, evidence="Tested on 900 unseen stock-days (v3).", reasons=("Calibrated chance of +8% before -4%: 40% (needs 30% to pay after costs).",))
+    combined = c.Opinion(
+        source="combined",
+        symbol="ABC",
+        stance=0.5,
+        confidence=0.5,
+        probability=0.4,
+        threshold=0.3,
+        calibrated=True,
+        evidence="Tested on 900 unseen stock-days (v3).",
+        reasons=("Calibrated chance of +8% before -4%: 40% (needs 30% to pay after costs).",),
+    )
     from swing_trade_ml.brain.opinions import pick_opinion
 
     chosen = pick_opinion([_decision_with_model(5), combined])
     d = decide_idea(_idea(opinion=chosen), POLICY)
     assert d.confidence_source == "combined" and d.confidence == 0.4
-    assert "Tested on 900 unseen stock-days (v3)." in d.evidence_text  # the combiner's version is in the text only
+    assert (
+        "Tested on 900 unseen stock-days (v3)." in d.evidence_text
+    )  # the combiner's version is in the text only
 
 
 def test_m06_in_shadow_leaves_the_model_score_as_the_decision_source():
     from swing_trade_ml.brain.runner import execute
 
     def m06(view):
-        return c.Contribution(opinions=(c.Opinion(source="combined", symbol="ABC", stance=0.9, confidence=0.9, probability=0.9, threshold=0.2, calibrated=True, reasons=("Calibrated chance 90%.",)),))
+        return c.Contribution(
+            opinions=(
+                c.Opinion(
+                    source="combined",
+                    symbol="ABC",
+                    stance=0.9,
+                    confidence=0.9,
+                    probability=0.9,
+                    threshold=0.2,
+                    calibrated=True,
+                    reasons=("Calibrated chance 90%.",),
+                ),
+            )
+        )
 
     mod = make_module("M06", Step.REASON, writes=("Opinion@1",), run=m06)
-    shadow = execute(request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(mod), modes={"M06": Mode.SHADOW})
+    shadow = execute(
+        request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(mod), modes={"M06": Mode.SHADOW}
+    )
     assert shadow.decisions["ABC"].confidence_source == "model"
-    used = execute(request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(mod), modes={"M06": Mode.ON})
+    used = execute(
+        request(), FakeReader(probabilities={"ABC": 0.9}), _full_brain(mod), modes={"M06": Mode.ON}
+    )
     assert used.decisions["ABC"].confidence_source == "combined"  # control: switched on, it speaks
 
 
@@ -189,7 +273,14 @@ def test_m06_in_shadow_leaves_the_model_score_as_the_decision_source():
 def test_the_stored_decision_row_has_no_prediction_id_model_version_or_score_horizon_column():
     cols = set(BrainDecision.__table__.columns.keys())
     assert {"confidence", "score_source", "horizon_days", "evidence_text", "reasons"} <= cols
-    for wanted in ("prediction_id", "model_id", "model_version", "score_horizon_days", "checks", "inputs_as_of"):
+    for wanted in (
+        "prediction_id",
+        "model_id",
+        "model_version",
+        "score_horizon_days",
+        "checks",
+        "inputs_as_of",
+    ):
         assert wanted not in cols, f"{wanted} now exists: update the #276 note and #261 (AC-21/AC-22)"
 
 
@@ -204,4 +295,6 @@ def test_the_row_writer_does_not_read_shadow_output():
     from swing_trade_ml.brain import service
 
     src = inspect.getsource(service)
-    assert "ctx.shadow" not in src and ".shadow" not in src  # shadow M05/M06/M12 output is not stored anywhere
+    assert (
+        "ctx.shadow" not in src and ".shadow" not in src
+    )  # shadow M05/M06/M12 output is not stored anywhere

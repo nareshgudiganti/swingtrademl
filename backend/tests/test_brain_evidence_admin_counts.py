@@ -47,7 +47,7 @@ def test_daily_record_keeps_the_counts_and_warns_on_required_unavailable(db_sess
     assert r["run"]["check_counts"] == COUNTS
     line = next(c for c in r["checks"] if c["name"] == "Evidence")
     assert line["level"] == "warn" and not line["ok"]
-    assert "3 stocks had a required check unavailable" in line["detail"]
+    assert "required checks had no data 3 times" in line["detail"]  # counts checks, not stocks
     assert "data freshness 2" in line["detail"] and "risk gate 1" in line["detail"]
     assert "sector" not in line["detail"]
 

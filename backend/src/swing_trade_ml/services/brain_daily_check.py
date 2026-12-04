@@ -143,9 +143,10 @@ def check_evidence_counts(run: BrainRun | None) -> dict | None:
     names = {n: k for n, k in names.items() if k}
     if not names:
         return weekly._check("Evidence", True, "Every required check had its data for every stock.")
-    stocks = sum(names.values())  # per-check counts only: a stock missing two checks counts twice
+    # Stored counts are per check: this counts missing checks, not stocks (a stock missing two counts twice).
+    times = sum(names.values())
     listed = ", ".join(f"{n.replace('_', ' ')} {k}" for n, k in names.items())
-    detail = f"Evidence: {stocks} stocks had a required check unavailable ({listed})"
+    detail = f"Evidence: required checks had no data {times} times ({listed})"
     return weekly._check("Evidence", False, detail, "warn")
 
 

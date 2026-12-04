@@ -8,19 +8,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
 import type { GrowwBrainReview, SoldRecord, TrackerState, WatchTracker, WatchTrackerItem } from '../../api/types'
-import { useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { useSort, type Sorter } from '../sort'
 import StockLink from '../StockLink'
 import { halfText, planDays, stopText, targetText } from '../tradingRules'
 import { GLOSSARY } from '../vocab'
 import {
-  ACT_CARDS,
   BAR_HI,
   BAR_LO,
   FILTERS,
   STATE_LABEL,
+  actionText,
+  actionWord,
   barPosition,
+  buyDateKnown,
   dayNumber,
   deltaView,
   entryNote,
@@ -45,7 +46,7 @@ import {
   soldSummary,
   sortItems,
   stopTarget,
-  symbolsIn,
+  todayActions,
   todayIst,
   whatToDo,
   type EditForm,
@@ -54,7 +55,6 @@ import {
 import { useTrackerTab } from '../trackerTab'
 import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
 import { GrowwSyncStrip } from '../GrowwSyncStrip'
-import { AddStock } from './WatchlistNew'
 import { PRICE_UNAVAILABLE } from '../../lib/priceUnavailable'
 import '../newlook-w2.css'
 import '../newlook-tracker.css'
@@ -100,7 +100,6 @@ function HeadSort<K extends string>({ sorter, k, children }: { sorter: Sorter<K>
 export default function GrowwTracker() {
   const client = useQueryClient()
   const q = useQuery({ queryKey: TRACKER_KEY, queryFn: api.myWatchlistTracker, retry: false, staleTime: 30_000 })
-  const latest = useLatestRun()
   const [tabOn, setTabOn] = useTrackerTab()
   const [filter, setFilter] = useState<TrackerFilter>('all')
   const [picked, setPicked] = useState<string | null>(null)
@@ -113,22 +112,12 @@ export default function GrowwTracker() {
   const [editSym, setEditSym] = useState<string | null>(null)
   // Set when the person taps Confirm sale on a row: the panel opens with the sell form already open.
   const [sellSym, setSellSym] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const refresh = () => {
     void client.invalidateQueries({ queryKey: TRACKER_KEY })
     void client.invalidateQueries({ queryKey: SOLD_KEY })
     void client.invalidateQueries({ queryKey: ['myWatchlist'] })
   }
-  const add = useMutation({
-    mutationFn: (symbol: string) => api.myWatchlistAdd(symbol),
-    onSuccess: () => {
-      setError(null)
-      refresh()
-    },
-    onError: (e) => setError((e as Error).message),
-  })
 
   const data: WatchTracker | undefined = q.data
   const horizon = data?.horizon_days && data.horizon_days > 0 ? data.horizon_days : 15
@@ -207,20 +196,7 @@ export default function GrowwTracker() {
               )}
             </section>
           )}
-          {!soldView && (
-          <section className="gt-act" aria-label="Act today" data-testid="act-strip">
-            {ACT_CARDS.map((c) => {
-              const syms = symbolsIn(all, c.state)
-              return (
-                <div key={c.state} className={`gt-card k-${c.state}`}>
-                  <h3>{c.title}</h3>
-                  <div className="gt-big num">{syms.length}</div>
-                  <div className="gt-who">{syms.length ? syms.join(', ') : 'None'}</div>
-                </div>
-              )
-            })}
-          </section>
-          )}
+          {!soldView && all.length > 0 && <TodayBox items={all} onPick={(s) => { setPicked(s); setPanelOpen(true) }} />}
 
           <div className="gt-bar" role="group" aria-label="Filter">
             {FILTERS.map((f) => (
@@ -234,21 +210,12 @@ export default function GrowwTracker() {
             <button type="button" className="gt-chip" aria-pressed={soldView} onClick={() => setView('sold')} data-testid="sold-chip">
               Sold records ({soldItems.length})
             </button>
-            <button type="button" className="tmn-w2-primary gt-add" onClick={() => setAdding((a) => !a)} aria-expanded={adding} data-testid="add-bought">
-              {adding ? 'Close' : '+ Add stock I bought'}
-            </button>
           </div>
 
           {soldView ? (
             <SoldRecords q={soldQ} items={soldItems} />
           ) : (
             <>
-          {adding && <AddStock run={latest.data} onAdd={(s) => add.mutateAsync(s)} busy={add.isPending} />}
-          {error && (
-            <p className="tm-neg tmn-small" role="alert">
-              {error}
-            </p>
-          )}
 
           {all.length === 0 ? (
             <section className="tmn-card gt-empty" data-state="empty">
@@ -256,8 +223,8 @@ export default function GrowwTracker() {
                 <b>You are not following any stock yet.</b>
               </p>
               <p className="tm-dim">
-                When you buy a stock in Groww after the app’s advice, tap “Add stock I bought”. It will then be followed
-                here day by day, with a clear word on what to do.
+                Press Refresh above to bring in your Groww holdings. After that every stock you buy or sell in Groww shows
+                up here by itself, with a clear word on what to do.
               </p>
             </section>
           ) : (
@@ -271,10 +238,10 @@ export default function GrowwTracker() {
                   <HeadSort sorter={sorter} k="shares">Shares</HeadSort>
                   <HeadSort sorter={sorter} k="since">Since added</HeadSort>
                   <HeadSort sorter={sorter} k="today">Today</HeadSort>
-                  <HeadSort sorter={sorter} k="score">Score today</HeadSort>
+                  <HeadSort sorter={sorter} k="score">Score (5-day model)</HeadSort>
                   <HeadSort sorter={sorter} k="range">Stop ← → Target</HeadSort>
                   <HeadSort sorter={sorter} k="trend">Score, last days</HeadSort>
-                  <HeadSort sorter={sorter} k="status">Status</HeadSort>
+                  <HeadSort sorter={sorter} k="status">Do this</HeadSort>
                   <div>Edit</div>
                 </div>
                 {shown.length === 0 ? (
@@ -308,12 +275,6 @@ export default function GrowwTracker() {
                           setPanelOpen(true)
                           setSellSym(null)
                           setEditSym(k.symbol)
-                        }}
-                        onConfirmSale={() => {
-                          setPicked(k.symbol)
-                          setPanelOpen(true)
-                          setEditSym(null)
-                          setSellSym(k.symbol)
                         }}
                       />
                     ),
@@ -355,6 +316,44 @@ export default function GrowwTracker() {
         </>
       )}
     </div>
+  )
+}
+
+/** "What to do today" (#630): the plan's rules first, then the Brain's word. You act in Groww, never here. */
+function TodayBox({ items, onPick }: { items: WatchTrackerItem[]; onPick: (symbol: string) => void }) {
+  const { act, hold } = todayActions(items)
+  return (
+    <section className="tmn-card gt-today" aria-label="What to do today" data-testid="what-to-do-today">
+      <div className="gt-today-head">
+        <h3>What to do today</h3>
+        <span className="tm-dim tmn-small">
+          Your plan ({stopText()} stop, half out at {halfText()}, {targetText()} target, day {planDays()}) first, then the Brain's
+          review after the close. Do these in Groww.
+        </span>
+      </div>
+      {act.length === 0 ? (
+        <p className="tm-dim">Nothing to do today.</p>
+      ) : (
+        <div className="gt-today-list">
+          {act.map(({ item, action }) => (
+            <button
+              type="button"
+              key={item.symbol}
+              className={`gt-today-card a-${action.kind}`}
+              onClick={() => onPick(item.symbol)}
+              data-testid={`today-${item.symbol}`}
+            >
+              <b>
+                {actionWord(action)} {item.symbol}
+                {action.shares > 0 && <span className="num"> · {action.shares.toLocaleString('en-IN')} {action.shares === 1 ? 'share' : 'shares'}</span>}
+              </b>
+              <span className="tm-dim tmn-small">{action.reason}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {hold.length > 0 && <p className="tm-dim tmn-small">No action: {hold.join(', ')}.</p>}
+    </section>
   )
 }
 
@@ -413,6 +412,13 @@ function Spark({ scores }: { scores: { score: number }[] }) {
 }
 
 function DayCell({ k, horizon }: { k: WatchTrackerItem; horizon: number }) {
+  if (!buyDateKnown(k)) {
+    return (
+      <div title="Groww does not say when you bought it, so the day count and the day-15 exit are paused." data-testid={`day-unknown-${k.symbol}`}>
+        <span className="dim">Buy date unknown</span>
+      </div>
+    )
+  }
   return (
     <div>
       <b className="num">{dayNumber(k)}</b>
@@ -448,7 +454,13 @@ function MarketCells({ k }: { k: WatchTrackerItem }) {
         <Spark scores={k.scores} />
       </div>
       <div>
-        <StateChip state={k.state} held={!isNotHeld(k)} />
+        {k.action ? (
+          <span className={`gt-state a-${k.action.kind}`} title={k.action.reason} data-testid={`action-${k.symbol}`}>
+            {actionText(k.action)}
+          </span>
+        ) : (
+          <StateChip state={k.state} held={!isNotHeld(k)} />
+        )}
         {k.brain_review && <BrainTag symbol={k.symbol} r={k.brain_review} />}
       </div>
     </>
@@ -497,7 +509,7 @@ function BrainLine({ r }: { r: GrowwBrainReview }) {
 }
 
 // A div, not a button, so the Edit button inside it is valid HTML; Enter and Space still pick the row.
-function GrowwBadges({ k, onConfirmSale }: { k: WatchTrackerItem; onConfirmSale?: () => void }) {
+function GrowwBadges({ k }: { k: WatchTrackerItem }) {
   const fewer = k.pending_sale_qty != null && k.pending_sale_qty > 0 ? k.pending_sale_qty : null
   return (
     <>
@@ -512,19 +524,12 @@ function GrowwBadges({ k, onConfirmSale }: { k: WatchTrackerItem; onConfirmSale?
         </span>
       )}
       {fewer != null && (
-        <span className="gt-badge gt-badge-warn">
-          {`Groww shows ${fewer.toLocaleString('en-IN')} fewer ${fewer === 1 ? 'share' : 'shares'} —`}{' '}
-          <button
-            type="button"
-            className="gt-link"
-            data-testid={`confirm-sale-${k.symbol}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              onConfirmSale?.()
-            }}
-          >
-            Confirm sale
-          </button>
+        <span
+          className="gt-badge gt-badge-warn"
+          data-testid={`sale-pending-${k.symbol}`}
+          title="Groww shows fewer shares, but no Groww trade says at what price yet. Nothing is guessed: it stays here until the trade is found."
+        >
+          {`${fewer.toLocaleString('en-IN')} ${fewer === 1 ? 'share' : 'shares'} sold, price not known yet`}
         </span>
       )}
     </>
@@ -537,14 +542,12 @@ function Row({
   selected,
   onPick,
   onEdit,
-  onConfirmSale,
 }: {
   k: WatchTrackerItem
   horizon: number
   selected: boolean
   onPick: () => void
   onEdit: () => void
-  onConfirmSale?: () => void
 }) {
   return (
     <div
@@ -564,12 +567,12 @@ function Row({
       <div>
         <div className="gt-sym">{k.symbol}</div>
         <div className="gt-sub">{k.name ?? ''}</div>
-        <GrowwBadges k={k} onConfirmSale={onConfirmSale} />
+        <GrowwBadges k={k} />
         {k.note && <div className="gt-sub gt-notetext">{k.note}</div>}
       </div>
       <DayCell k={k} horizon={horizon} />
       <div className="num" data-testid={`bought-${k.symbol}`}>
-        {fmtBoughtOn(k.bought_on)}
+        {buyDateKnown(k) ? fmtBoughtOn(k.bought_on) : <span className="dim" title={`First seen in Groww on ${fmtBoughtOn(k.bought_on)}`}>Unknown</span>}
       </div>
       <div className="num" title={k.buy_price == null ? 'No Groww price saved. The close on the buy date is the start.' : undefined}>
         {fmtPrice(k.buy_price)}

@@ -398,6 +398,14 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     reviews = _brain_reviews(db, principal, rows)
     # Pending sales for every linked row: one read of the sales and one of the history, not one per row.
     pending = groww_apply.pending_sale_qty_for(db, [r for r in rows if _groww_linked(r)])
+    # "Half already sold" for the action: a recorded sale of the stock bought on the same day.
+    half_sold = set(
+        db.execute(
+            select(UserWatchlistSale.symbol, UserWatchlistSale.bought_on).where(
+                UserWatchlistSale.user_id == me.id, UserWatchlistSale.symbol.in_([r.symbol for r in rows])
+            )
+        ).all()
+    )
     for r in rows:
         iid, name = inst.get(r.symbol, (None, None))
         item = tracker.build_item(
@@ -410,8 +418,10 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
             candles=candles.get(iid, []),
             scores=scores.get(iid, []),
             today=tracker.today_ist(),
+            buy_date_known=r.buy_date_known,
         )
         item["source"] = r.source
+        item["rec_state"] = r.rec_state
         item["held_state"] = r.held_state
         item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)
@@ -420,6 +430,21 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
             review = reviews.get(r.id)
             fits = review is not None and review.buy_date == tracker.ist_date(r.added_at)
             item["brain_review"] = _review_out(review) if fits else None
+        word = (item.get("brain_review") or {}).get("word")
+        held = r.held_state != "not_held" and (r.quantity or 0) > 0
+        item["action"] = (
+            tracker.next_action(
+                ret=item["return_pct"],
+                day_number=item["day_number"],
+                quantity=r.quantity,
+                half_sold=(r.symbol, tracker.ist_date(r.added_at)) in half_sold,
+                brain_word=word,
+                score_first=item["score_first"],
+                score_today=item["score_today"],
+            )
+            if held
+            else None
+        )
         items.append(item)
     last_dates = [c[-1][0] for c in candles.values() if c]
     out = {

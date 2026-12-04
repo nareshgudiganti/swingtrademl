@@ -10,6 +10,9 @@ sizing, exits or the brain reads these rows. Rules (spec §6 "Applying to the tr
 - A stock linked to Groww that the sync no longer holds stays on the list, marked not held.
   Rows never linked to Groww are never marked not held.
 - Values are written only when they differ, so repeating the same sync writes no history.
+- #630: the quantity written is Groww's holdings plus the day's fills the holdings do not show yet
+  (`fills.shown_position`), so a stock sold today is not held today. A buy fill gives the real buy date;
+  without one the date is the sync day and `buy_date_known` is False. Each sell fill becomes one sale.
 
 None of these functions commit; the caller does (run_sync commits after applying).
 """
@@ -32,6 +35,7 @@ from swing_trade_ml.db.models.groww import (
     MATCH_CONFIRMED,
     MATCH_SUGGESTED,
     NOT_HELD,
+    SIDE_SELL,
     SOURCE_GROWW,
     SOURCE_MANUAL,
     SYNC_COMPLETE,
@@ -47,6 +51,8 @@ from swing_trade_ml.db.models.user_watchlist import (
     UserWatchlistItemChange,
     UserWatchlistSale,
 )
+from swing_trade_ml.services.groww import fills as groww_fills
+from swing_trade_ml.services.groww import recommendation
 
 PROVIDER = "groww"
 CHANGED_BY = "groww_sync"
@@ -180,6 +186,7 @@ def apply_sync(db: Session, sync: GrowwSync, *, user_id: int, only_isins: set[st
     counts["needs_matching"] += sum(len(by_symbol[sym]) for sym in conflicted_symbols)
     isin_symbol = {rows[0].isin: sym for sym, rows in by_symbol.items() if sym not in conflicted_symbols}
     day = sync_day(sync)
+    today = day.date()
 
     for symbol, rows in by_symbol.items():
         if symbol in conflicted_symbols:
@@ -192,12 +199,18 @@ def apply_sync(db: Session, sync: GrowwSync, *, user_id: int, only_isins: set[st
                 UserWatchlistItem.user_id == user_id, UserWatchlistItem.symbol == symbol
             )
         )
-        qty = h.quantity
         if item is not None and _changed_after(item, sync):
             continue
+        held = h.quantity if h.quantity is not None else 0.0
+        qty, avg, fills = groww_fills.shown_position(db, h.isin, held, h.average_price, today)
+        bought = groww_fills.first_buy_date(fills)
 
-        if qty is None or qty <= 0:
-            # Present with quantity 0: confirmed zero, only for a row linked to this ISIN.
+        if qty <= _EPS:
+            if item is None and held > _EPS and any(f.side == SIDE_SELL for f in fills):
+                # First seen on the day it was sold: keep it, so the sale is recorded and listed.
+                item = _new_item(db, user_id, symbol, h.isin, held, h.average_price, day, bought, sync)
+                counts["added"] += 1
+            # Present with quantity 0, or sold today: confirmed zero, only for a row linked to this ISIN.
             if item is not None and item.groww_isin == h.isin and _mark_not_held(db, item, sid):
                 counts["not_held"] += 1
                 if pending_sale_qty(db, item) is not None:
@@ -205,41 +218,14 @@ def apply_sync(db: Session, sync: GrowwSync, *, user_id: int, only_isins: set[st
             continue
 
         if item is None:
-            item = UserWatchlistItem(
-                user_id=user_id,
-                symbol=symbol,
-                source=SOURCE_GROWW,
-                groww_isin=h.isin,
-                quantity=qty,
-                buy_price=h.average_price,
-                added_at=day,
-                held_state=HELD,
-                note=None,
-                groww_synced_at=sync.finished_at,
-            )
-            db.add(item)
-            db.flush()
-            _record(db, item, "created", None, SOURCE_GROWW, sid)
+            _new_item(db, user_id, symbol, h.isin, qty, avg, day, bought, sync)
             counts["added"] += 1
             continue
 
-        changed = False
-        was_removed = item.removed_at is not None
-        if was_removed:
-            changed |= _set_dt(db, item, "removed_at", None, sid)
-        if item.held_state == NOT_HELD or was_removed:
-            # Re-buy after a confirmed zero, or a row the owner removed or sold by hand: a new holding,
-            # so the buy date and Day count restart (the old date stays in the change history).
-            changed |= _set_dt(db, item, "added_at", day, sid)
-        changed |= _set_text(db, item, "groww_isin", h.isin, sid)
-        old_qty = item.quantity
-        changed |= _set_num(db, item, "quantity", qty, sid)
-        changed |= _set_num(db, item, "buy_price", h.average_price, sid)
-        changed |= _set_text(db, item, "held_state", HELD, sid)
-        item.groww_synced_at = sync.finished_at
-        if changed:
+        changed = _update_item(db, item, h.isin, qty, avg, day, bought, sync)
+        if changed[0]:
             counts["updated"] += 1
-        if old_qty is not None and qty < old_qty - _EPS:
+        if changed[1]:
             counts["pending_sale"] += 1
 
     # Linked rows this sync no longer backs: their ISIN is absent, or it now belongs to another stock
@@ -261,14 +247,136 @@ def apply_sync(db: Session, sync: GrowwSync, *, user_id: int, only_isins: set[st
         moved = item.groww_isin in isin_symbol and isin_symbol[item.groww_isin] != item.symbol
         if not moved and item.groww_isin in present_isins:
             continue
+        if not moved:
+            # Absent from the holdings: still held if a buy the holdings do not list yet says so.
+            qty, avg, fills = groww_fills.shown_position(db, item.groww_isin, 0.0, None, today)
+            if qty > _EPS:
+                changed = _update_item(
+                    db, item, item.groww_isin, qty, avg, day, groww_fills.first_buy_date(fills), sync
+                )
+                counts["updated"] += int(changed[0])
+                continue
         if _mark_not_held(db, item, sid):
             counts["not_held"] += 1
             if pending_sale_qty(db, item) is not None:
                 counts["pending_sale"] += 1
         if moved:
             _set_text(db, item, "groww_isin", None, sid)
+    if only_isins is None:
+        counts["added"] += _add_bought_not_listed(db, user_id, sync, present_isins | conflicted_isins, day)
+    db.flush()
+    groww_fills.record_sales(db, user_id=user_id)
     db.flush()
     return counts
+
+
+def _new_item(db, user_id, symbol, isin, qty, avg, day, bought, sync) -> UserWatchlistItem:
+    """A tracker row for a Groww stock. With a buy fill the buy date and price are real; without one the date
+    is the sync day, marked unknown (#630 D4 D), and the recommendation link is unknown too."""
+    known = bought is not None
+    item = UserWatchlistItem(
+        user_id=user_id,
+        symbol=symbol,
+        source=SOURCE_GROWW,
+        groww_isin=isin,
+        quantity=qty,
+        buy_price=avg if avg is not None or not known else bought[1],
+        added_at=_ist_midnight(bought[0]) if known else day,
+        buy_date_known=known,
+        held_state=HELD,
+        note=None,
+        groww_synced_at=sync.finished_at,
+    )
+    db.add(item)
+    db.flush()
+    _record(db, item, "created", None, SOURCE_GROWW, sync.id)
+    recommendation.link(db, item)
+    return item
+
+
+def _update_item(db, item, isin, qty, avg, day, bought, sync) -> tuple[bool, bool]:
+    """Write a held stock's Groww values; returns (anything changed, quantity fell)."""
+    sid = sync.id
+    changed = False
+    was_removed = item.removed_at is not None
+    if was_removed:
+        changed |= _set_dt(db, item, "removed_at", None, sid)
+    if item.held_state == NOT_HELD or was_removed:
+        # Re-buy after a confirmed zero, or a row the owner removed or sold by hand: a new holding,
+        # so the buy date and Day count restart (the old date stays in the change history).
+        changed |= _set_dt(db, item, "added_at", _ist_midnight(bought[0]) if bought else day, sid)
+        if item.buy_date_known != (bought is not None):
+            _record(db, item, "buy_date_known", str(item.buy_date_known), str(bought is not None), sid)
+            item.buy_date_known = bought is not None
+        recommendation.link(db, item)
+    changed |= _set_text(db, item, "groww_isin", isin, sid)
+    old_qty = item.quantity
+    changed |= _set_num(db, item, "quantity", qty, sid)
+    changed |= _set_num(db, item, "buy_price", avg, sid)
+    changed |= _set_text(db, item, "held_state", HELD, sid)
+    item.groww_synced_at = sync.finished_at
+    return changed, old_qty is not None and qty < old_qty - _EPS
+
+
+def _ist_midnight(day) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=IST)
+
+
+def _add_bought_not_listed(db: Session, user_id: int, sync: GrowwSync, seen: set[str], day: datetime) -> int:
+    """Stocks bought recently that Groww's holdings list does not show yet and the tracker does not follow:
+    added from their buy fill when the fill's symbol names exactly one stock (saved match or one NSE
+    stock)."""
+    added = 0
+    for isin in sorted(groww_fills.buy_fill_isins(db, day.date()) - seen):
+        linked = db.scalar(
+            select(UserWatchlistItem.id).where(
+                UserWatchlistItem.user_id == user_id, UserWatchlistItem.groww_isin == isin
+            )
+        )
+        if linked is not None:
+            continue
+        qty, avg, fills = groww_fills.shown_position(db, isin, 0.0, None, day.date())
+        bought = groww_fills.first_buy_date(fills)
+        if qty <= _EPS or bought is None:
+            continue
+        symbol = _symbol_for(db, isin, next((f.trading_symbol for f in fills if f.trading_symbol), None))
+        if symbol is None:
+            continue
+        existing = db.scalar(
+            select(UserWatchlistItem)
+            .where(UserWatchlistItem.user_id == user_id)
+            .where(UserWatchlistItem.symbol == symbol)
+        )
+        if existing is not None:
+            if not _changed_after(existing, sync):
+                _update_item(db, existing, isin, qty, avg, day, bought, sync)
+            continue
+        _new_item(db, user_id, symbol, isin, qty, avg, day, bought, sync)
+        added += 1
+    return added
+
+
+def _symbol_for(db: Session, isin: str, groww_symbol: str | None) -> str | None:
+    """Our stock for a Groww ISIN: the saved match, else the one NSE stock with that symbol."""
+    from swing_trade_ml.services.groww.sync import clean_symbol
+
+    inst_id = db.scalar(
+        select(StockAlias.instrument_id)
+        .where(StockAlias.provider == PROVIDER)
+        .where(StockAlias.external_id == isin)
+    )
+    if inst_id is not None:
+        return db.scalar(select(Instrument.tradingsymbol).where(Instrument.id == inst_id))
+    if not groww_symbol:
+        return None
+    found = list(
+        db.scalars(
+            select(Instrument.tradingsymbol).where(
+                Instrument.exchange == "NSE", Instrument.tradingsymbol == clean_symbol(groww_symbol)
+            )
+        )
+    )
+    return found[0] if len(found) == 1 else None
 
 
 def _latest_stored_sync(db: Session) -> GrowwSync | None:

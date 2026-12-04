@@ -70,7 +70,7 @@ describe('Groww Tracker page', () => {
   it('shows the act strip, the table and the detail panel from the server data', () => {
     const html = render('/trademind/groww-tracker', DATA)
     expect(html).toContain('data-page="groww-tracker"')
-    expect(html).toContain('data-testid="act-strip"')
+    expect(html).toContain('data-testid="what-to-do-today"') // #630: replaces the four count cards
     expect(html).toContain('data-testid="tracker-table"')
     expect(html).toContain('Reaching target')
     expect(html).toContain('Score falling')
@@ -91,7 +91,7 @@ describe('Groww Tracker page', () => {
     expect(html).toContain('₹42,100')
     expect(html).toContain('+₹3,020')
     expect(html).toContain('I sold it in Groww')
-    expect(html).toContain('+ Add stock I bought')
+    expect(html).not.toContain('+ Add stock I bought') // #630 D5 B: Refresh brings every Groww stock in
     // KEI needs action first, so it is the picked stock
     expect(html).toMatch(/data-testid="tracker-detail" data-symbol="KEI"/)
     expect(html).toContain('₹4,042 (−4%) / ₹4,547 (+8%)') // stop / target from the entry price
@@ -322,10 +322,11 @@ describe('Groww Tracker page', () => {
         </QueryClientProvider>,
       )
       expect(html).toMatch(/aria-label="Shares sold for KEI"[^>]*value="4"|value="4"[^>]*aria-label="Shares sold for KEI"/)
-      // the row says why
+      // the row says why. A Groww row never asks for a typed price (#630, D1 A modified): the drop stays
+      // pending until a Groww trade explains it.
       const rows = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [k]))
-      expect(rows).toContain('Groww shows 4 fewer shares')
-      expect(rows).toContain('Confirm sale')
+      expect(rows).toContain('4 shares sold, price not known yet')
+      expect(rows).not.toContain('Confirm sale')
     })
 
     it('not held rows are labelled and excluded from the held total', () => {
@@ -356,7 +357,7 @@ describe('Groww Tracker page', () => {
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, items))
       expect(html).toContain('data-symbol="GONE"')
       expect(html).toContain('Not held')
-      expect(html).toMatch(/Near stop-loss<\/h3><div class="gt-big num">0</)
+      expect(html).not.toContain('data-testid="today-GONE"') // a stock no longer held has nothing to do
       expect(html).not.toContain('Near stop-loss</span>')
     })
 

@@ -31,6 +31,7 @@ from swing_trade_ml.notifications import alert_policy, notifier
 from swing_trade_ml.services import engine, held_read, ingestion, portfolio, scan_readiness
 from swing_trade_ml.services.groww import brain_review as groww_brain_review
 from swing_trade_ml.services.groww import client as groww_client
+from swing_trade_ml.services.groww import marks as groww_marks
 from swing_trade_ml.services.groww import sync as groww_sync
 from swing_trade_ml.services.groww.apply import groww_held_symbols
 from swing_trade_ml.workers import heartbeat, job_runs, scan_claim
@@ -530,6 +531,9 @@ def job_groww_brain_review() -> None:
                 return
             written = groww_brain_review.review_holdings(db, user_id)
             log.info("job.groww_brain_review.done", rows=written)
+            # #630: after the review, so each day's mark carries that day's Brain word.
+            marks = groww_marks.record_daily_marks(db, user_id)
+            log.info("job.groww_daily_marks.done", rows=marks)
     except Exception as exc:  # noqa: BLE001
         _report_error("groww_brain_review", _kind_only(exc))
 

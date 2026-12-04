@@ -24,7 +24,8 @@ from sqlalchemy import func, select, update
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.core.security import create_access_token
-from swing_trade_ml.db.models.groww import GrowwSync
+from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.groww import GrowwFill, GrowwSync
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.user_watchlist import (
@@ -36,6 +37,7 @@ from swing_trade_ml.services import plans as plan_service
 from swing_trade_ml.services import service_keys
 from swing_trade_ml.services import watchlist_tracker as tracker_rules
 from swing_trade_ml.services.groww import client as groww_client
+from swing_trade_ml.services.groww import sync as gsync
 
 API = "/api/v1"
 OWNER = "gwi-owner"
@@ -44,6 +46,8 @@ SHARED_KEY = "test-api-key"  # the placeholder the test environment pins (tests/
 
 TOKEN_REQUEST = ("POST", "api.groww.in", "/v1/token/api/access")
 HOLDINGS_REQUEST = ("GET", "api.groww.in", "/v1/holdings/user")
+ORDERS_REQUEST = ("GET", "api.groww.in", "/v1/order/list")  # #630: the day's orders, read-only
+TRADES_PREFIX = "/v1/order/trades/"  # and one order's fills, read-only
 
 ALPHA, BRAVO, CHARLIE, ECHO, DELTA = "ALPHA", "BRAVO", "CHARLIE", "ECHO", "DELTA"
 ISIN = {
@@ -87,11 +91,21 @@ class FakeGroww:
         self.mode = "ok"  # ok | http500 | auth401 | raw
         self.raw_body = b""
         self.requests: list[tuple[str, str, str]] = []
+        self.orders: list[dict] = []  # today's order list
+        self.trades: dict[str, list[dict]] = {}  # order id -> its fills
+        self.orders_fail = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append((request.method, request.url.host, request.url.path))
         if request.url.path == TOKEN_REQUEST[2]:
             return httpx.Response(200, json={"token": "gwi-fake-access-token"})
+        if request.url.path == ORDERS_REQUEST[2]:
+            if self.orders_fail:
+                return httpx.Response(500, json={"status": "FAILURE"})
+            return httpx.Response(200, json={"status": "SUCCESS", "payload": {"order_list": self.orders}})
+        if request.url.path.startswith(TRADES_PREFIX):
+            fills = self.trades.get(request.url.path.removeprefix(TRADES_PREFIX), [])
+            return httpx.Response(200, json={"status": "SUCCESS", "payload": {"trade_list": fills}})
         if request.url.path == HOLDINGS_REQUEST[2]:
             if self.mode == "http500":
                 return httpx.Response(500, json={"status": "FAILURE"})
@@ -110,6 +124,36 @@ def holding(name: str, qty, avg, *, isin: str | None = None, symbol: str | None 
         "quantity": qty,
         "average_price": avg,
         **extra,
+    }
+
+
+def _order(order_id: str, name: str, side: str, filled, *, product: str = "CNC", isin: str | None = None) -> dict:
+    return {
+        "groww_order_id": order_id,
+        "trading_symbol": name,
+        "isin": isin or ISIN.get(name, "INE0ZZZ01019"),
+        "transaction_type": side,
+        "order_status": "EXECUTED",
+        "product": product,
+        "quantity": filled,
+        "filled_quantity": filled,
+    }
+
+
+def _trade(trade_id, order_id, name, side, qty, price, *, at=None, product="CNC", isin=None) -> dict:
+    """A fill the way Groww's trade list sends it: exchange time in IST without a zone."""
+    when = at or datetime.now(IST).replace(microsecond=0, tzinfo=None) - timedelta(minutes=30)
+    return {
+        "groww_trade_id": trade_id,
+        "groww_order_id": order_id,
+        "trading_symbol": name,
+        "isin": isin or ISIN.get(name, "INE0ZZZ01019"),
+        "transaction_type": side,
+        "product": product,
+        "quantity": qty,
+        "price": price,
+        "trade_status": "EXECUTED",
+        "trade_date_time": when.isoformat(),
     }
 
 
@@ -158,8 +202,13 @@ def groww(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", _real_create_connection(socket.create_connection))
     fake.redis = redis
     yield fake
-    allowed = {TOKEN_REQUEST, HOLDINGS_REQUEST}
-    assert set(fake.requests) <= allowed, f"a request outside token and holdings was built: {set(fake.requests) - allowed}"
+    allowed = {TOKEN_REQUEST, HOLDINGS_REQUEST, ORDERS_REQUEST}
+    extra = {r for r in fake.requests if r not in allowed and not _is_trades_read(r)}
+    assert not extra, f"a request outside token, holdings, orders and trades was built: {extra}"
+
+
+def _is_trades_read(req: tuple[str, str, str]) -> bool:
+    return req[0] == "GET" and req[1] == "api.groww.in" and req[2].startswith(TRADES_PREFIX)
 
 
 # ------------------------------------------------------------------ helpers
@@ -269,11 +318,12 @@ def change_count(lab) -> int:
 
 
 def confirm_baseline(lab):
-    """A confirmed first state: four Groww holdings, the three matches confirmed. ALPHA/BRAVO/CHARLIE are linked."""
+    """A confirmed first state: three Groww holdings. Each names exactly one stock, so since #630 the sync
+    confirms them itself and "Confirm all" finds nothing left. ALPHA/BRAVO/CHARLIE are linked."""
     r = refresh(lab, [holding(ALPHA, 10, 100.5), holding(BRAVO, 4, 200.0), holding(CHARLIE, 7, 300.0)])
     assert r.status_code == 200 and r.json()["status"] == "complete", r.text
     r = lab.c.post(API + "/groww/matching/confirm-all", headers=lab.h)
-    assert r.status_code == 200 and r.json() == {"confirmed": 3}, r.text
+    assert r.status_code == 200 and r.json() == {"confirmed": 0}, r.text
 
 
 def pending(lab, symbol: str):
@@ -298,7 +348,8 @@ def test_full_journey_first_sync_matches_topup_partial_sale_zero_and_rebuy(lab):
     c, h = lab.c, lab.h
     delta_before = snapshot(lab, (DELTA,))
 
-    # 1. First sync: four holdings recorded; nothing is applied until the owner confirms matches.
+    # 1. First sync: four holdings recorded. The three that name exactly one stock are applied at once (#630:
+    # no confirm step); the unknown one waits in Needs matching.
     lab.groww.holdings = [
         holding(ALPHA, 10, 100.5),
         holding(BRAVO, 4, 200.0),
@@ -307,26 +358,21 @@ def test_full_journey_first_sync_matches_topup_partial_sale_zero_and_rebuy(lab):
     ]
     r = refresh(lab)
     assert r.status_code == 200 and (r.json()["status"], r.json()["holdings_count"]) == ("complete", 4)
-    seen = rows_of(lab)
-    assert (seen[ALPHA]["quantity"], seen[ALPHA]["buy_price"]) == (5, 50.0)  # untouched: not confirmed yet
-    assert ECHO not in seen and CHARLIE not in seen
     items = c.get(API + "/groww/matching", headers=h).json()["items"]
-    by_isin = {i["isin"]: i for i in items}
-    assert {i["match_state"] for i in items if i["isin"] != ISIN[ECHO]} == {"suggested"}
-    assert by_isin[ISIN[ALPHA]]["suggested_symbol"] == ALPHA
-    assert by_isin[ISIN[ALPHA]]["suggested_instrument_id"] == lab.stocks[ALPHA].id
-    assert by_isin[ISIN[ECHO]]["match_state"] == "needs_matching"
-    assert by_isin[ISIN[ECHO]]["suggested_symbol"] is None and by_isin[ISIN[ECHO]]["suggested_instrument_id"] is None
+    assert [(i["isin"], i["match_state"]) for i in items] == [(ISIN[ECHO], "needs_matching")]
+    assert items[0]["suggested_symbol"] is None and items[0]["suggested_instrument_id"] is None
 
-    # 2. Confirm the suggestions: manual rows take Groww's quantity and price; date and note stay.
+    # 2. Manual rows took Groww's quantity and price; date and note stay. Nothing is left to confirm.
     r = c.post(API + "/groww/matching/confirm-all", headers=h)
-    assert r.status_code == 200 and r.json() == {"confirmed": 3}
+    assert r.status_code == 200 and r.json() == {"confirmed": 0}
     seen = rows_of(lab)
     assert (seen[ALPHA]["quantity"], seen[ALPHA]["buy_price"], seen[ALPHA]["held_state"]) == (10, 100.5, "held")
     assert db_row(lab, ALPHA).note == "my note" and db_row(lab, ALPHA).added_at == OLD_BUY_DAY
     assert db_row(lab, BRAVO).note == "watching" and (seen[BRAVO]["quantity"], seen[BRAVO]["buy_price"]) == (4, 200.0)
     assert seen[CHARLIE]["source"] == "groww" and seen[CHARLIE]["quantity"] == 7
-    assert tracker_rules.ist_date(db_row(lab, CHARLIE).added_at) == today()  # a new row: bought on the sync day
+    assert tracker_rules.ist_date(db_row(lab, CHARLIE).added_at) == today()  # a new row: first seen on sync day
+    assert db_row(lab, CHARLIE).buy_date_known is False  # no buy fill: the real buy date is unknown (D4 D)
+    assert db_row(lab, CHARLIE).rec_state == "unknown"
     assert db_row(lab, CHARLIE).note is None
     assert seen[ALPHA]["groww_synced_at"] is not None
     assert ECHO not in seen  # still waiting for the owner
@@ -688,7 +734,7 @@ def test_the_shared_owner_key_may_use_the_routes_and_updates_the_groww_owners_tr
     assert call(lab, READS[0], shared).status_code == 200
     r = refresh(lab, [holding(ALPHA, 10, 100.5)], headers=shared)
     assert r.status_code == 200 and r.json()["status"] == "complete"
-    assert lab.c.post(API + "/groww/matching/confirm-all", headers=shared).json() == {"confirmed": 1}
+    assert lab.c.post(API + "/groww/matching/confirm-all", headers=shared).json() == {"confirmed": 0}  # #630
     assert rows_of(lab)[ALPHA]["quantity"] == 10  # the Groww owner's tracker, not a nameless one
 
 
@@ -739,7 +785,7 @@ def test_every_success_response_matches_the_contract(lab):
     matching = c.get(API + "/groww/matching", headers=h).json()
     _keys(matching, {"items", "without_isin"})
     assert matching["without_isin"] == 0
-    assert len(matching["items"]) == 2
+    assert len(matching["items"]) == 1  # #630: the exact match confirmed itself; only the unknown one waits
     for item in matching["items"]:
         _keys(item, MATCH_KEYS)
         assert item["match_state"] in {"suggested", "needs_matching"}
@@ -837,20 +883,38 @@ def test_the_guard_stops_a_real_request(lab):
         socket.socket().connect(("203.0.113.9", 443))  # a documentation address, never routed
 
 
-def test_the_client_builds_only_the_token_and_holdings_requests(lab):
+def test_the_client_builds_only_read_requests(lab):
     allowed_paths = set(groww_client.ALLOWED_PATHS)
-    assert allowed_paths == {TOKEN_REQUEST[2], HOLDINGS_REQUEST[2]}
-    assert not any("order" in p for p in groww_client.ALLOWED_PATHS)
-    for path in ("/v1/order/create", "/v1/orders/list", "/v1/holdings/user/extra"):
+    assert allowed_paths == {TOKEN_REQUEST[2], HOLDINGS_REQUEST[2], ORDERS_REQUEST[2]}
+    blocked = [
+        ("GET", "/v1/order/create"),
+        ("POST", "/v1/order/create"),
+        ("POST", "/v1/order/modify"),
+        ("POST", "/v1/order/cancel"),
+        ("GET", "/v1/orders/list"),
+        ("GET", "/v1/holdings/user/extra"),
+        ("POST", "/v1/order/list"),  # a read path, but not with POST
+        ("POST", "/v1/order/trades/GLTABC123"),
+        ("GET", "/v1/order/trades/GLT../create"),
+        ("GET", "/v1/order/trades/"),
+    ]
+    for method, path in blocked:
         with pytest.raises(groww_client.GrowwUnavailable):
-            groww_client._send(httpx.Request("GET", "https://api.groww.in" + path))
+            groww_client._send(httpx.Request(method, "https://api.groww.in" + path))
     assert lab.groww.requests == []  # a blocked path never reached the transport
 
 
-def test_a_whole_journey_builds_exactly_the_two_allowed_requests(lab):
+def test_a_whole_journey_builds_only_the_allowed_reads(lab):
     confirm_baseline(lab)
-    refresh(lab, [holding(ALPHA, 9, 110.0)])
-    assert set(lab.groww.requests) == {TOKEN_REQUEST, HOLDINGS_REQUEST}
+    lab.groww.orders = [_order("O1", ALPHA, "SELL", 1)]
+    lab.groww.trades = {"O1": [_trade("T1", "O1", ALPHA, "SELL", 1, 111.0)]}
+    refresh(lab, [holding(ALPHA, 10, 100.5)])
+    assert set(lab.groww.requests) == {
+        TOKEN_REQUEST,
+        HOLDINGS_REQUEST,
+        ORDERS_REQUEST,
+        ("GET", "api.groww.in", TRADES_PREFIX + "O1"),
+    }
     assert lab.groww.requests.count(TOKEN_REQUEST) == 1  # the token is cached for the rest of the day
 
 
@@ -887,7 +951,7 @@ def test_d1_a_hand_entered_stock_marked_sold_by_hand_then_bought_in_groww_restar
     r = lab.c.post(API + f"/me/watchlist/{ALPHA}/sold", json={"sell_price": 60.0}, headers=lab.h)
     assert r.status_code == 200 and db_row(lab, ALPHA).removed_at is not None
     refresh(lab, [holding(ALPHA, 3, 130.0)])
-    assert lab.c.post(API + "/groww/matching/confirm-all", headers=lab.h).json() == {"confirmed": 1}
+    assert lab.c.post(API + "/groww/matching/confirm-all", headers=lab.h).json() == {"confirmed": 0}  # #630
     assert db_row(lab, ALPHA).quantity == 3
     assert_restarted(lab, ALPHA, OLD_BUY_DAY.date())
 
@@ -895,7 +959,7 @@ def test_d1_a_hand_entered_stock_marked_sold_by_hand_then_bought_in_groww_restar
 def test_d1_a_hand_entered_stock_removed_by_hand_then_bought_in_groww_restarts_its_buy_date(lab):
     assert lab.c.delete(API + f"/me/watchlist/{ALPHA}", headers=lab.h).status_code == 200
     refresh(lab, [holding(ALPHA, 3, 130.0)])
-    assert lab.c.post(API + "/groww/matching/confirm-all", headers=lab.h).json() == {"confirmed": 1}
+    assert lab.c.post(API + "/groww/matching/confirm-all", headers=lab.h).json() == {"confirmed": 0}  # #630
     assert_restarted(lab, ALPHA, OLD_BUY_DAY.date())
 
 
@@ -1012,3 +1076,209 @@ def test_held_symbols_for_prices_leave_out_rows_the_owner_removed(lab):
     assert BRAVO in groww_apply.groww_held_symbols(lab.db)
     assert lab.c.delete(API + f"/me/watchlist/{BRAVO}", headers=lab.h).status_code == 200
     assert BRAVO not in groww_apply.groww_held_symbols(lab.db)
+
+
+# ================================================================== #630: the day's fills from Groww orders
+# Orders placed by hand in the Groww app are listed with their fills (checked on the owner's account,
+# 2026-12-04). Each fill is used once; a drop no fill explains stays pending; a stock sold today is not held
+# today even though Groww's holdings list keeps it until settlement.
+
+EIGHT = [f"STK{n}" for n in range(1, 9)]
+
+
+def _isin8(name: str) -> str:
+    return f"INE{name[-1]}{name[-1]}8A01010"
+
+
+def _eight(lab, names=EIGHT) -> list[dict]:
+    return [holding(n, 10, 100.0 + i, isin=_isin8(n)) for i, n in enumerate(EIGHT) if n in names]
+
+
+def _held(lab) -> list[str]:
+    return sorted(s for s, r in rows_of(lab).items() if r["held_state"] == "held" and s in EIGHT)
+
+
+def _sales(lab) -> list[tuple]:
+    return sorted(
+        (s.symbol, s.quantity, s.sell_price, s.sold_on)
+        for s in lab.db.scalars(select(UserWatchlistSale).where(UserWatchlistSale.symbol.in_(EIGHT)))
+    )
+
+
+def _quantity_changes(lab, symbol: str) -> int:
+    return sum(1 for f, *_ in history(lab, symbol) if f == "quantity")
+
+
+def _one_day_earlier(lab) -> None:
+    """Move everything recorded so far to yesterday, as if the next refresh ran the next morning."""
+    day = timedelta(days=1)
+    lab.db.execute(update(GrowwSync).values(started_at=GrowwSync.started_at - day, finished_at=GrowwSync.finished_at - day))
+    lab.db.execute(update(GrowwFill).values(traded_at=GrowwFill.traded_at - day, trade_date=GrowwFill.trade_date - day))
+    lab.db.execute(update(UserWatchlistSale).values(sold_on=UserWatchlistSale.sold_on - day, created_at=UserWatchlistSale.created_at - day))
+    lab.db.execute(update(UserWatchlistItemChange).values(changed_at=UserWatchlistItemChange.changed_at - day))
+    lab.db.flush()
+
+
+def test_8_to_6_sold_today_repeated_refresh_and_snapshot_catch_up(lab):
+    for n in EIGHT:
+        stock(lab.db, n)
+    assert refresh(lab, _eight(lab)).json()["status"] == "complete"
+    assert _held(lab) == EIGHT
+
+    # Two stocks sold in the Groww app today: one order in two fills, one order in one fill. Groww's holdings
+    # list still shows all eight (the sales settle tomorrow).
+    lab.groww.orders = [
+        _order("O3", "STK3", "SELL", 10, isin=_isin8("STK3")),
+        _order("O7", "STK7", "SELL", 10, isin=_isin8("STK7")),
+    ]
+    lab.groww.trades = {
+        "O3": [
+            _trade("O3T1", "O3", "STK3", "SELL", 4, 95.5, isin=_isin8("STK3")),
+            _trade("O3T2", "O3", "STK3", "SELL", 6, 95.5, isin=_isin8("STK3")),
+        ],
+        "O7": [_trade("O7T1", "O7", "STK7", "SELL", 10, 130.0, isin=_isin8("STK7"))],
+    }
+    sold_today = today()
+    for _ in range(3):  # repeated refreshes: the same fills come back every time
+        assert refresh(lab, _eight(lab)).json()["status"] == "complete"
+        assert _held(lab) == [n for n in EIGHT if n not in ("STK3", "STK7")]
+        assert _sales(lab) == [
+            ("STK3", 4.0, 95.5, sold_today),
+            ("STK3", 6.0, 95.5, sold_today),
+            ("STK7", 10.0, 130.0, sold_today),
+        ]
+        assert pending(lab, "STK3") is None and pending(lab, "STK7") is None
+        assert rows_of(lab)["STK3"]["quantity"] == 0
+    assert lab.db.scalar(select(func.count()).select_from(GrowwFill)) == 3
+    assert _quantity_changes(lab, "STK3") == 1  # 10 -> 0 once, not once per refresh
+
+    # Next morning, before settlement: holdings still list all eight, today's order list is empty.
+    _one_day_earlier(lab)
+    lab.groww.orders, lab.groww.trades = [], {}
+    assert refresh(lab, _eight(lab)).json()["status"] == "complete"
+    assert len(_held(lab)) == 6 and len(_sales(lab)) == 3
+    assert pending(lab, "STK3") is None and _quantity_changes(lab, "STK3") == 1
+
+    # After settlement the holdings catch up to six: nothing moves again.
+    assert refresh(lab, _eight(lab, [n for n in EIGHT if n not in ("STK3", "STK7")])).json()["status"] == "complete"
+    assert len(_held(lab)) == 6 and len(_sales(lab)) == 3
+    assert pending(lab, "STK3") is None and pending(lab, "STK7") is None
+    assert _quantity_changes(lab, "STK3") == 1 and _quantity_changes(lab, "STK7") == 1
+
+
+def test_a_fill_sent_twice_is_stored_and_used_once(lab):
+    stock(lab.db, "STK1")
+    refresh(lab, _eight(lab, ["STK1"]))
+    fill = _trade("T1", "O1", "STK1", "SELL", 4, 111.0, isin=_isin8("STK1"))
+    lab.groww.orders = [_order("O1", "STK1", "SELL", 4, isin=_isin8("STK1")), _order("O2", "STK1", "SELL", 4, isin=_isin8("STK1"))]
+    lab.groww.trades = {"O1": [fill], "O2": [fill]}  # Groww repeats the same trade id
+    for _ in range(2):
+        refresh(lab, _eight(lab, ["STK1"]))
+    assert lab.db.scalar(select(func.count()).select_from(GrowwFill)) == 1
+    assert _sales(lab) == [("STK1", 4.0, 111.0, today())]
+    assert rows_of(lab)["STK1"]["quantity"] == 6 and pending(lab, "STK1") is None
+
+
+def test_a_drop_with_no_fill_stays_pending_until_a_fill_explains_it(lab):
+    stock(lab.db, "STK2")
+    lab.groww.holdings = _eight(lab, ["STK2"])
+    first = gsync.run_sync(lab.db, user_id=lab.owner.id, trigger="manual")
+    first.started_at = datetime.now(UTC) - timedelta(minutes=60)
+
+    # Groww shows 4 fewer shares, but no fill says at what price (a day the sync missed): no guess.
+    lab.groww.holdings = [holding("STK2", 6, 101.0, isin=_isin8("STK2"))]
+    second = gsync.run_sync(lab.db, user_id=lab.owner.id, trigger="manual")
+    second.started_at = datetime.now(UTC) - timedelta(minutes=30)
+    lab.db.flush()
+    assert rows_of(lab)["STK2"]["quantity"] == 6 and pending(lab, "STK2") == 4.0
+    assert _sales(lab) == []
+
+    # The fill turns up later (traded between the two snapshots): one sale at its price, nothing pending,
+    # and the quantity does not move a second time.
+    at = (datetime.now(IST) - timedelta(minutes=45)).replace(microsecond=0, tzinfo=None)
+    lab.groww.orders = [_order("O9", "STK2", "SELL", 4, isin=_isin8("STK2"))]
+    lab.groww.trades = {"O9": [_trade("O9T1", "O9", "STK2", "SELL", 4, 99.0, at=at, isin=_isin8("STK2"))]}
+    gsync.run_sync(lab.db, user_id=lab.owner.id, trigger="manual")
+    assert _sales(lab) == [("STK2", 4.0, 99.0, at.date())]
+    assert rows_of(lab)["STK2"]["quantity"] == 6 and pending(lab, "STK2") is None
+
+
+def test_a_buy_before_the_holdings_list_shows_it_is_added_with_its_real_date_once(lab):
+    for n in ("STK4", "STK5"):
+        stock(lab.db, n)
+    refresh(lab, _eight(lab, ["STK5"]))
+    lab.groww.orders = [_order("B4", "STK4", "BUY", 12, isin=_isin8("STK4"))]
+    lab.groww.trades = {"B4": [_trade("B4T1", "B4", "STK4", "BUY", 12, 250.0, isin=_isin8("STK4"))]}
+    refresh(lab, _eight(lab, ["STK5"]))  # not in the holdings list yet
+    row = db_row(lab, "STK4")
+    assert (row.quantity, row.buy_price, row.buy_date_known) == (12, 250.0, True)
+    assert tracker_rules.ist_date(row.added_at) == today() and row.rec_state == "own_pick"
+    # The holdings list catches up (12 shares): still 12, not 24.
+    refresh(lab, [*_eight(lab, ["STK5"]), holding("STK4", 12, 250.0, isin=_isin8("STK4"))])
+    assert db_row(lab, "STK4").quantity == 12 and db_row(lab, "STK4").buy_date_known is True
+
+
+def test_a_buy_after_a_brain_trade_idea_is_linked_to_that_idea(lab):
+    stock(lab.db, "STK6")
+    stock(lab.db, "STK1")  # something else held: an empty holdings answer still waits for the owner
+    run = BrainRun(id="run-630", kind="nightly", as_of=datetime.now(UTC) - timedelta(days=1), book="paper")
+    lab.db.add(run)
+    lab.db.flush()
+    idea = BrainDecision(run_id=run.id, symbol="STK6", kind="idea", word="TRADE")
+    lab.db.add(idea)
+    lab.db.flush()
+    lab.groww.orders = [_order("B6", "STK6", "BUY", 5, isin=_isin8("STK6"))]
+    lab.groww.trades = {"B6": [_trade("B6T1", "B6", "STK6", "BUY", 5, 300.0, isin=_isin8("STK6"))]}
+    refresh(lab, _eight(lab, ["STK1"]))
+    row = db_row(lab, "STK6")
+    assert (row.rec_state, row.rec_brain_decision_id) == ("followed", idea.id)
+
+
+def test_a_failed_fill_read_still_applies_the_holdings_and_says_so(lab):
+    stock(lab.db, "STK8")
+    lab.groww.orders_fail = True
+    r = refresh(lab, _eight(lab, ["STK8"]))
+    assert r.json()["status"] == "complete"
+    sync = lab.db.scalars(select(GrowwSync).order_by(GrowwSync.id.desc())).first()
+    assert sync.fills_status == "failed" and sync.fills_count is None
+    assert rows_of(lab)["STK8"]["quantity"] == 10
+
+
+def test_daily_marks_save_close_score_and_brain_word_once_per_day(lab):
+    from swing_trade_ml.db.models.groww import GrowwDailyMark
+    from swing_trade_ml.db.models.groww_review import GrowwBrainReview
+    from swing_trade_ml.db.models.market import Candle
+    from swing_trade_ml.db.models.trading import StockScore
+    from swing_trade_ml.services.groww import marks
+
+    inst = stock(lab.db, "STK1")
+    refresh(lab, _eight(lab, ["STK1"]))
+    item = db_row(lab, "STK1")
+    session = datetime(2026, 12, 3).date()  # a Thursday; marks are written after the close
+    now = datetime(2026, 12, 3, 10, 40, tzinfo=UTC)  # 16:10 IST
+    lab.db.add(Candle(instrument_id=inst.id, interval="day", ts=datetime(2026, 12, 2, 18, 30, tzinfo=UTC),
+                      open=1, high=1, low=1, close=104.5, volume=1))
+    lab.db.add(StockScore(instrument_id=inst.id, as_of=session, score=66.0, band="strong", model_name="m5"))
+    lab.db.add(GrowwBrainReview(user_id=lab.owner.id, item_id=item.id, symbol="STK1", buy_date=session,
+                                session_date=session, word="MONITOR"))
+    lab.db.flush()
+    assert marks.record_daily_marks(lab.db, lab.owner.id, now) == 1
+    assert marks.record_daily_marks(lab.db, lab.owner.id, now) == 1  # a rerun rewrites, never duplicates
+    rows = lab.db.scalars(select(GrowwDailyMark)).all()
+    assert [(m.session_date, m.close, m.quantity, m.model_score, m.model_name, m.brain_word) for m in rows] == [
+        (session, 104.5, 10.0, 66.0, "m5", "MONITOR")
+    ]
+
+
+def test_the_tracker_says_what_to_do_and_marks_an_unknown_buy_date(lab):
+    for n in ("STK1", "STK3"):
+        stock(lab.db, n)
+    refresh(lab, _eight(lab, ["STK1", "STK3"]))
+    lab.groww.orders = [_order("O3", "STK3", "SELL", 10, isin=_isin8("STK3"))]
+    lab.groww.trades = {"O3": [_trade("O3T1", "O3", "STK3", "SELL", 10, 95.5, isin=_isin8("STK3"))]}
+    refresh(lab, _eight(lab, ["STK1", "STK3"]))
+    seen = rows_of(lab)
+    one = seen["STK1"]
+    assert one["buy_date_known"] is False and one["day_number"] is None and one["rec_state"] == "unknown"
+    assert set(one["action"]) == {"kind", "shares", "reason"} and one["action"]["kind"] in {"hold", "watch"}
+    assert seen["STK3"]["held_state"] == "not_held" and seen["STK3"]["action"] is None  # sold today

@@ -762,6 +762,11 @@ export interface WatchTrackerItem {
   entry_price: number | null
   entry_source: TrackerEntrySource | null
   last_price: number | null
+  /** #685: the close last_price is (YYYY-MM-DD), and shares × that close. */
+  price_date?: string | null
+  current_value?: number | null
+  /** Why there is no price, in plain words; null when there is one. */
+  price_missing?: string | null
   return_pct: number | null
   today_pct: number | null
   days_done: number
@@ -830,6 +835,43 @@ export interface GrowwStatus {
   last_attempt_at: string | null
   /** The sync to confirm when it came back empty. */
   last_sync_id?: number | null
+  /** #685: what the last GOOD sync brought in (a failed sync after it keeps these). */
+  holdings_count?: number | null
+  fills_status?: 'ok' | 'failed' | null
+  fills_count?: number | null
+}
+
+/** #685: one Groww holding next to the tracker. */
+export type ReconcileStatus = 'match' | 'fills' | 'check' | 'unmatched'
+export interface GrowwReconcileRow {
+  isin: string
+  groww_symbol: string | null
+  symbol: string | null
+  groww_qty: number
+  groww_avg: number | null
+  shown_qty: number
+  app_qty: number | null
+  app_avg: number | null
+  pending_sale_qty: number | null
+  status: ReconcileStatus
+  note: string
+}
+export interface GrowwReconcile {
+  synced_at: string | null
+  rows: GrowwReconcileRow[]
+  counts: Partial<Record<ReconcileStatus, number>>
+}
+
+/** #685: held stocks valued at ONE close; rows on an older close or with no price are counted, not added. */
+export interface TrackerTotals {
+  price_date: string | null
+  invested: number | null
+  value: number | null
+  pnl: number | null
+  pnl_pct: number | null
+  priced: number
+  older_price: number
+  no_price: number
 }
 
 export interface GrowwSyncResult {
@@ -866,6 +908,7 @@ export interface WatchTracker {
   horizon_days: number
   items: WatchTrackerItem[]
   groww?: GrowwStatus
+  totals?: TrackerTotals
 }
 
 export interface WatchlistHit {

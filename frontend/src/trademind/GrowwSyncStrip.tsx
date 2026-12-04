@@ -7,7 +7,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { GrowwStatus, GrowwSyncResult } from '../api/types'
 import { GROWW_MATCH_KEY } from './GrowwMatchingPanel'
-import { SYNC_BADGE, fmtDayMonth, fmtIstStamp, fmtSyncStamp, refusalText, syncState } from './trackerRules'
+import { GROWW_RECONCILE_KEY } from './GrowwReconcilePanel'
+import { SYNC_BADGE, fillsText, fmtDayMonth, fmtIstStamp, fmtSyncStamp, refusalText, syncState } from './trackerRules'
 
 export { refusalText }
 
@@ -46,6 +47,7 @@ export function GrowwSyncStrip({ groww, priceDate }: { groww: GrowwStatus; price
   const reload = () => {
     void client.invalidateQueries({ queryKey: TRACKER_KEY })
     void client.invalidateQueries({ queryKey: GROWW_MATCH_KEY })
+    void client.invalidateQueries({ queryKey: GROWW_RECONCILE_KEY })
   }
   const [busy, setBusy] = useState<string | null>(null)
   const sync = useMutation({
@@ -73,6 +75,7 @@ export function GrowwSyncStrip({ groww, priceDate }: { groww: GrowwStatus; price
   const priced = fmtDayMonth(priceDate)
   const state = syncState(groww, failed !== null)
   const showFail = state === 'failed'
+  const facts = fillsText(groww)
   const empty = groww.last_status === 'empty_unconfirmed' && groww.last_sync_id != null
 
   return (
@@ -114,6 +117,11 @@ export function GrowwSyncStrip({ groww, priceDate }: { groww: GrowwStatus; price
           </span>
         )}
       </div>
+      {state !== 'off' && facts && (
+        <p className={`gt-gsync-facts${groww.fills_status === 'failed' ? ' warn' : ''}`} data-testid="groww-facts">
+          {facts}
+        </p>
+      )}
       {showFail && (
         <p className="tm-neg tmn-small" role="alert" data-testid="groww-fail">
           {failed ?? 'The last refresh did not finish'} —{' '}

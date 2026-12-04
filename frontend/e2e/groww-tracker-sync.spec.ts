@@ -102,6 +102,19 @@ async function growwWorld(page: Page, role: Role, over: Partial<World> = {}): Pr
       if (method === 'GET' && path === '/me/watchlist/sold') return json({ items: [] })
       if (method === 'GET' && path === '/instruments') return json([{ id: 5, instrument_token: 5, tradingsymbol: 'ECHO', name: 'Echo Ltd', exchange: 'NSE', instrument_type: 'EQ', lot_size: 1, tick_size: 0.05, is_watchlisted: false, is_active: true }])
       if (method === 'GET' && path === '/groww/matching') return json({ items: world.matching })
+      if (method === 'GET' && path === '/groww/reconcile') {
+        // #685: invented rows, one of each result
+        return json({
+          synced_at: '2026-11-20T10:05:00Z',
+          counts: { match: 1, fills: 1, check: 1, unmatched: 1 },
+          rows: [
+            { isin: 'INE0AAA01011', groww_symbol: 'GWROW-EQ', symbol: 'GWROW', groww_qty: 7, groww_avg: 300, shown_qty: 7, app_qty: 7, app_avg: 300, pending_sale_qty: null, status: 'match', note: 'Same as Groww' },
+            { isin: 'INE0BBB01012', groww_symbol: 'ALPHA-EQ', symbol: 'ALPHA', groww_qty: 9, groww_avg: 300, shown_qty: 3, app_qty: 3, app_avg: 300, pending_sale_qty: null, status: 'fills', note: "6 shares sold today; Groww's holdings list shows them after settlement" },
+            { isin: 'INE0CCC01013', groww_symbol: 'DELTA-EQ', symbol: 'DELTA', groww_qty: 4, groww_avg: 70, shown_qty: 4, app_qty: 2, app_avg: 70, pending_sale_qty: null, status: 'check', note: "Tracker shows 2 shares; Groww shows 4 shares after today's trades" },
+            { isin: ISIN_ECHO, groww_symbol: 'ECHOX-EQ', symbol: null, groww_qty: 3, groww_avg: 400, shown_qty: 3, app_qty: null, app_avg: null, pending_sale_qty: null, status: 'unmatched', note: 'Groww holds this, but it is not matched to an NSE stock yet, so it is not in the table' },
+          ],
+        })
+      }
       if (method === 'POST' && path === '/groww/sync') {
         if (world.refreshFails) return json({ detail: 'Groww was refreshed less than a minute ago. Try again soon.' }, 429)
         world.status = { ...STATUS_OK, last_status: world.refreshStatus }
@@ -196,6 +209,21 @@ test.describe('Groww Tracker sync: the owner', () => {
     await openPage(page, PATH)
     await expect(page.getByTestId('groww-strip')).toContainText('Groww has not synced yet.')
     await expect(page.getByTestId('groww-fail')).toHaveCount(0)
+  })
+
+  test('#685: the check against Groww opens on request and puts the rows that need a look first', async ({ page }) => {
+    const world = await growwWorld(page, 'owner')
+    await openPage(page, PATH)
+    const panel = page.getByTestId('groww-reconcile')
+    await expect(panel).toBeVisible()
+    expect(world.calls.some((c) => c.path === '/groww/reconcile')).toBe(false) // nothing read until asked
+    await page.getByTestId('reconcile-toggle').click()
+    await expect(page.getByTestId('reconcile-summary')).toContainText('2 of 4 need a look.')
+    const statuses = await panel.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-status')))
+    expect(statuses).toEqual(['check', 'unmatched', 'fills', 'match'])
+    await expect(page.getByTestId('reconcile-ECHOX-EQ')).toContainText('Not matched')
+    await expect(page.getByTestId('reconcile-ALPHA')).toContainText("Today's trades explain it")
+    expect(world.calls.filter((c) => c.method !== 'GET' && c.path.startsWith('/groww'))).toEqual([]) // read-only
   })
 
   test('not set up on the server: no Refresh button and no matching panel', async ({ page }) => {

@@ -28,14 +28,18 @@ case "$status" in In\ Progress|Review|Done) refuse "#$n is already '$status' on 
 # "Not now" is the owner's call: only the owner moves an issue out of it on the board. No override here.
 [ "$status" != "Not now" ] || refuse "#$n is 'Not now' on the board. Only the owner can move it back; pick another issue."
 
-# Dependency-blocked: an OPEN issue in GitHub's "blocked by" list.
-blockers=$(gh api "repos/$repo/issues/$n/dependencies/blocked_by" \
-  -q '.[] | select(.state=="open") | "#\(.number)"' 2>/dev/null || true)
+# Dependency-blocked: an OPEN issue in GitHub's "blocked by" list. Fails closed: if the list cannot be read,
+# nothing is claimed.
+if ! blockers=$(gh api --paginate "repos/$repo/issues/$n/dependencies/blocked_by" \
+  -q '.[] | select(.state=="open") | "#\(.number)"'); then
+  refuse "could not read the blocked-by list for #$n; try again."
+fi
 [ -z "$blockers" ] || refuse "#$n is blocked by open $(echo "$blockers" | tr '\n' ' ')- finish those first."
 
 # Gated in its title, e.g. "Bug (Gated, post-h05)": the gate is not a GitHub link, so the title is the signal.
-# Claim only with the owner's go-ahead: CLAIM_GATED_OK=1 bash scripts/gh-claim-issue.sh <n> "<who>".
-if [[ "$title" == *"(Gated"* ]] && [ "${CLAIM_GATED_OK:-}" != "1" ]; then
+# Only this gate has an override: claim only with the owner's go-ahead,
+# CLAIM_GATED_OK=1 bash scripts/gh-claim-issue.sh <n> "<who>". Not now and blocked-by have none.
+if [[ "${title,,}" == *"(gated"* ]] && [ "${CLAIM_GATED_OK:-}" != "1" ]; then
   refuse "#$n is gated ('$title'). Claim it only with the owner's go-ahead (CLAIM_GATED_OK=1)."
 fi
 

@@ -164,8 +164,8 @@ REGISTRY: tuple[Module, ...] = (
     ),
     Module(
         "reports",
-        "Reports (real-account report and weekly paper report)",
-        route_prefixes=("/real-report", "/research/weekly-report"),
+        "Reports (real-account report, weekly paper report and the paper-portfolio observatory)",
+        route_prefixes=("/real-report", "/research/weekly-report", "/paper/observatory"),
         jobs=("weekly_paper_report",),
         packages=("swing_trade_ml.services.real_report", "swing_trade_ml.services.weekly_paper_report"),
     ),

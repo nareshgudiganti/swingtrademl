@@ -20,7 +20,9 @@ from swing_trade_ml.services.brain_golive.compare import (
     NEEDED_FINISHED,
     finished_blocked_brain_ideas,
     finished_brain_ideas,
+    finished_research_brain_ideas,
 )
+from swing_trade_ml.services.recommendation_status import ELIGIBILITY_NOTE
 
 STAGES = ("shadow", "approval", "auto")
 AUTO_BY = "automatic stage"  # decided_by on an OK the automatic stage gave (approvals.py)
@@ -120,6 +122,7 @@ def set_stage(db: Session, stage: str, by: str, reason: str, actor: User | None 
             raise StageRefusedError(
                 f"Only {finished} of {NEEDED_FINISHED} brain ideas have finished so far. The brain stays in "
                 f"practice until {NEEDED_FINISHED} have, so there is enough evidence to judge it."
+                + (f" ({ELIGIBILITY_NOTE}.)" if not finished else "")
             )
         gate = _trial_gate_or_closed(db)
         if gate["word"] != "pass":
@@ -232,6 +235,9 @@ def stage_overview(db: Session, history_limit: int = 20) -> dict:
         "plain": PLAIN[stage],
         "finished": finished,
         "finished_blocked": finished_blocked_brain_ideas(db),
+        # #697: only validated recommendations count; the zero is on purpose and says why.
+        "finished_research_only": finished_research_brain_ideas(db),
+        "eligibility_note": ELIGIBILITY_NOTE if not finished else None,
         "needed": NEEDED_FINISHED,
         "ready": ready,
         "sealed": sealed,

@@ -28,6 +28,7 @@ from swing_trade_ml.services.portfolio import (
     performance_stats,
     trial_start,
 )
+from swing_trade_ml.services.recommendation_status import ELIGIBILITY_NOTE
 
 
 def _charges(turnover: float, side: str) -> float:
@@ -282,6 +283,7 @@ def evidence_summary(db: Session) -> dict:
         nifty = period_change_pct(db, nifty_ids, since)
         every = period_change_pct(db, watch_ids, since)
 
+    brain_finished = finished_brain_ideas(db)
     return {
         "paper_label": PAPER_LABEL,
         "bot": {
@@ -299,7 +301,8 @@ def evidence_summary(db: Session) -> dict:
         },
         "brain_trial": {
             "since": BRAIN_TRIAL_START.isoformat(),
-            "finished": finished_brain_ideas(db),
+            "finished": brain_finished,  # only validated recommendations count (#697)
+            "eligibility_note": ELIGIBILITY_NOTE if not brain_finished else None,
             "needed": NEEDED_FINISHED,
             "sealed": True,
             "sealed_note": SEALED_NOTE,
@@ -419,13 +422,14 @@ def _brief_no_score_reason(db: Session, dec, run, current: bool) -> dict | None:
     return None
 
 
-def stock_brief(db: Session, symbol: str, today: date) -> dict:
+def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) -> dict:
     """Six plain answers about one stock, from stored data only (never runs the brain).
 
     Raises LookupError for a symbol that is not an instrument we hold.
     """
     from swing_trade_ml.core.market_session import next_trading_day
     from swing_trade_ml.db.models.brain import BrainDecision
+    from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.strategies.brain import effective_word, why
 
     symbol = symbol.upper()
@@ -475,10 +479,14 @@ def stock_brief(db: Session, symbol: str, today: date) -> dict:
     else:
         # The owner's overrule (always more careful) wins over the brain's own word.
         word = effective_word(dec)
+        # #697: a research experiment is never presented as a buy idea, whatever word it carries.
+        status = recommendation_status.classify_in_run(dec, run)
+        research = status.status == recommendation_status.RESEARCH_EXPERIMENT
+        shown_word = f"{word} ({recommendation_status.RESEARCH_SHORT.lower()})" if research else word
         if dec.overruled_word:
-            said = f"{word} — {why(dec)} (the brain itself said {dec.word})"
+            said = f"{shown_word} — {why(dec)} (the brain itself said {dec.word})"
         else:
-            said = f"{word}: " + ("; ".join(dec.reasons or []) or "no reasons recorded")
+            said = f"{shown_word}: " + ("; ".join(dec.reasons or []) or "no reasons recorded")
         out["q2_brain"] = {
             "answer": said,
             "available": True,
@@ -495,8 +503,9 @@ def stock_brief(db: Session, symbol: str, today: date) -> dict:
                 "entry_high": dec.entry_high,
                 "target": dec.target,
                 "stop": dec.stop,
-                "qty": dec.qty,
+                "qty": None if (research and not owner) else dec.qty,
                 "horizon_days": dec.horizon_days,
+                **recommendation_status.contract_fields(dec, status),
                 "confidence": dec.confidence,
                 "honest_score": None,
                 "evidence_text": dec.evidence_text,
@@ -524,7 +533,8 @@ def stock_brief(db: Session, symbol: str, today: date) -> dict:
             # The percentages are the Brain's own policy, the same numbers that set dec.target and dec.stop
             # (#239 gap G10). The v1 ml_swing settings are a different book and must not reach this plan.
             out["q3_plan"] = {
-                "answer": f"Buy between {dec.entry_low:g} and {dec.entry_high:g}, sell half at +"
+                "answer": ("Research plan, not a recommendation: " if research else "")
+                + f"Buy between {dec.entry_low:g} and {dec.entry_high:g}, sell half at +"
                 f"{DEFAULT_POLICY.first_target_pct:.0%}, target {dec.target:g}, stop {dec.stop:g}, "
                 f"out by {_day_text(day)}",
                 "available": True,
@@ -537,9 +547,15 @@ def stock_brief(db: Session, symbol: str, today: date) -> dict:
                 "stop": dec.stop,
                 "stop_pct": DEFAULT_POLICY.stop_pct,
                 "last_exit_day": day.isoformat(),
+                "label": "plan",
             }
             money = money_at_stake(entry, dec.stop, dec.target, dec.qty or 0)
-            if money["available"]:
+            if research:
+                money = _gap(
+                    "No money figures: this is a research experiment, not a recommendation",
+                    "No buy is suggested, so there is nothing to size",
+                )
+            elif money["available"]:
                 money = {
                     "answer": f"About ₹{money['invested']:,.0f} in; ₹{money['loss_if_stop']:,.0f} lost "
                     f"if the stop hits; ₹{money['gain_if_target']:,.0f} gained at the target (after charges)",

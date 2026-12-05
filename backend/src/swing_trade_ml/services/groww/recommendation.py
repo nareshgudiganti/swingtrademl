@@ -89,9 +89,13 @@ def _published(run_col_finished, run_col_started):
 
 
 def _latest_idea(db: Session, symbol: str, start: datetime, end: datetime) -> int | None:
+    """The newest TRADE idea in the window that is a validated recommendation (#697). A research experiment
+    is not a recommendation, so a buy after one is never described as following a recommendation."""
+    from swing_trade_ml.services import recommendation_status
+
     published = _published(BrainRun.finished_at, BrainRun.started_at)
-    return db.scalar(
-        select(BrainDecision.id)
+    rows = db.scalars(
+        select(BrainDecision)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(
             BrainDecision.symbol == symbol,
@@ -102,8 +106,11 @@ def _latest_idea(db: Session, symbol: str, start: datetime, end: datetime) -> in
             published < end,
         )
         .order_by(published.desc(), BrainDecision.id.desc())
-        .limit(1)
     )
+    for d in rows:
+        if recommendation_status.classify_with_db(db, d).actionable:
+            return d.id
+    return None
 
 
 def _latest_signal(db: Session, symbol: str, start: datetime, end: datetime) -> int | None:

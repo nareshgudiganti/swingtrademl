@@ -34,6 +34,10 @@ class DecisionView:
     target: float | None = None
     stop: float | None = None
     overruled_word: str | None = None
+    # #697: False = a research experiment (read-time classification): never worded as a buy idea.
+    # Defaults to True so a caller that does not classify behaves as before; the run view always classifies.
+    actionable: bool = True
+    experiment: str | None = None
 
     @property
     def effective(self) -> str:
@@ -90,6 +94,11 @@ def _trade_text(d: DecisionView) -> str:
     return " — ".join([parts[0], ", ".join(parts[1:])]) if len(parts) > 1 else f"{parts[0]} — {d.reason}"
 
 
+def _research_text(d: DecisionView) -> str:
+    """A research experiment is never called a buy idea: no TRADE word, no shares, no buy zone."""
+    return f"{d.symbol}: {d.experiment or 'research experiment'}, not a recommendation, do not buy on this"
+
+
 def _new_trades(cur: RunView, prev: RunView | None) -> list[AlertItem]:
     items = []
     for d in cur.decisions.values():
@@ -97,7 +106,12 @@ def _new_trades(cur: RunView, prev: RunView | None) -> list[AlertItem]:
             continue
         before = prev.decisions.get(d.symbol) if prev else None
         if before is None or before.effective != "TRADE":
-            items.append(AlertItem(f"trade:{d.symbol}", "trade", d.symbol, _trade_text(d), PRIORITY["TRADE"]))
+            if d.actionable:
+                trade = AlertItem(f"trade:{d.symbol}", "trade", d.symbol, _trade_text(d), PRIORITY["TRADE"])
+                items.append(trade)
+            else:
+                text = _research_text(d)
+                items.append(AlertItem(f"research:{d.symbol}", "research", d.symbol, text, PRIORITY["TRADE"]))
     return items
 
 

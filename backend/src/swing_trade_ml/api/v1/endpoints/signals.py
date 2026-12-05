@@ -15,7 +15,7 @@ from swing_trade_ml.core.market_session import IST, last_closed_trading_day, pre
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position, Signal, Strategy, Trade
 from swing_trade_ml.schemas import SignalOut
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import recommendation_status, trial_seal
 from swing_trade_ml.services.plans import history_cutoff, owner_private_strategy_ids, strategy_visible
 from swing_trade_ml.strategies.brain import BLOCKED_BY_RISK_KEY
 from swing_trade_ml.strategies.tier import cap_tier
@@ -27,6 +27,19 @@ def _practice_evidence(sig: Signal) -> bool:
     """A practice-brain idea the risk limits blocked: kept only as scored
     evidence for the Brain page, never shown as something to buy."""
     return bool((sig.features or {}).get(BLOCKED_BY_RISK_KEY))
+
+
+def _status_dict(db, sig: Signal, cache: dict) -> dict | None:
+    """The contract's `recommendation` object for a Brain signal; None for any other strategy's signal."""
+    status = recommendation_status.classify_signal(db, sig.features, cache)
+    return status.as_dict() if status is not None else None
+
+
+def _brain_not_actionable(db, sig: Signal, cache: dict) -> bool:
+    """True for a Brain signal whose idea is not a validated recommendation (#697): it never appears in a
+    buy source list. Signals from other strategies are never affected."""
+    status = recommendation_status.classify_signal(db, sig.features, cache)
+    return status is not None and not status.actionable
 
 
 @router.get("", response_model=list[SignalOut])
@@ -106,6 +119,9 @@ def latest_actionable(
     else:
         stmt = stmt.where(Signal.signal_type.in_(["BUY", "SELL", "EXIT"]))
     rows = db.execute(stmt.limit(limit)).all()
+    cache: dict = {}
+    if not symbol:  # the cross-strategy feed lists BUYs to act on: a research experiment is not one (#697)
+        rows = [r for r in rows if not (r[0].signal_type == "BUY" and _brain_not_actionable(db, r[0], cache))]
 
     return [
         {
@@ -113,6 +129,7 @@ def latest_actionable(
             "symbol": symbol,
             "name": name,
             "signal": signal.signal_type,
+            "recommendation": _status_dict(db, signal, cache),
             "price": signal.price,
             "confidence": signal.confidence,
             "quantity": signal.suggested_quantity,
@@ -181,8 +198,9 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
     ).all()
 
     best: dict[str, dict] = {}
+    cache: dict = {}
     for sig, symbol, name, strategy in rows:
-        if _practice_evidence(sig):
+        if _practice_evidence(sig) or _brain_not_actionable(db, sig, cache):
             continue
         if symbol in best or not strategy_visible(strategy, access):
             continue
@@ -273,8 +291,9 @@ def top_picks(
         max_picks = min(max_picks, access.picks_per_day)
 
     candidates: list[dict] = []
+    cache: dict = {}
     for sig, symbol, name, strategy in rows:
-        if _practice_evidence(sig):
+        if _practice_evidence(sig) or _brain_not_actionable(db, sig, cache):
             continue
         if not strategy_visible(strategy, access):
             continue
@@ -397,6 +416,7 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
     # One row per stock: rows are ordered by confidence, so the first BUY seen for a stock is its best.
     seen: set[int] = set()
     rows = [r for r in rows if not (r[0].instrument_id in seen or seen.add(r[0].instrument_id))]
+    cache: dict = {}
 
     return [
         {
@@ -411,7 +431,7 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "generated_at": sig.generated_at,
         }
         for sig, symbol, name, strategy in rows
-        if not _practice_evidence(sig)
+        if not _practice_evidence(sig) and not _brain_not_actionable(db, sig, cache)
     ]
 
 
@@ -445,6 +465,7 @@ def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
     show_trade = access.has("bot_performance")
 
     out: list[dict] = []
+    cache: dict = {}
     for sig, symbol, name, strategy in rows:
         if _practice_evidence(sig):
             continue
@@ -498,5 +519,7 @@ def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "trade_net_pnl": trade_row.net_pnl if trade_row else None,
             "trade_return_pct": trade_row.return_pct if trade_row else None,
             "sealed": sealed,
+            # #697: a Brain signal says whether it is a recommendation or a research experiment.
+            "recommendation": _status_dict(db, sig, cache),
         })
     return out

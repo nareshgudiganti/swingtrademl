@@ -38,6 +38,7 @@ from swing_trade_ml.brain.trial_constants import (  # noqa: F401
     TRIAL_START,
 )
 from swing_trade_ml.brain.walk_forward import daily_edge, outcomes_for
+from swing_trade_ml.services.recommendation_status import ELIGIBILITY_NOTE, classify_in_run
 
 IST = ZoneInfo("Asia/Kolkata")
 CLEARLY_WORSE = -0.01  # an average daily gap below every stock beyond this is called out first
@@ -68,6 +69,10 @@ class Idea:
     # The brain said TRADE but the risk check (version 1's limits) lowered it to WATCH. Reported as
     # its own set so a stressed market still produces evidence; never counted toward the gate.
     blocked: bool = False
+    # #697: False = a research experiment (read-time classification, services/recommendation_status.py).
+    # Only a validated recommendation counts toward the gate. Defaults to True so a caller that does not
+    # classify (tests, pure callers) behaves as before; `load_sessions` always classifies.
+    eligible: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +88,8 @@ def picks_for(session: Session, v1: Sequence[str] = ()) -> dict[str, list[str]]:
         (i for i in session.ideas if i.score is not None), key=lambda i: (-i.score, i.symbol)
     )
     return {
-        "brain_trade": sorted(i.symbol for i in session.ideas if i.word == "TRADE"),
+        # Only validated recommendations count (#697); research-experiment TRADE words are counted apart.
+        "brain_trade": sorted(i.symbol for i in session.ideas if i.word == "TRADE" and i.eligible),
         "brain_blocked": sorted(i.symbol for i in session.ideas if i.blocked),
         "brain_top5": [i.symbol for i in scored[:TOP_N]],
         "brain_over_80": [i.symbol for i in scored if i.score >= SCORE_LINE][:TOP_N],
@@ -223,6 +229,10 @@ def build_journal(
         "last_day": days[-1].isoformat() if days else None,
         "enough_sessions": n >= MIN_SESSIONS,
         "summaries": summaries,
+        # #697: TRADE words that were research experiments: recorded and shown, never counted by the gate.
+        "research_trade_ideas": sum(
+            1 for s in sessions for i in s.ideas if i.word == "TRADE" and not i.eligible
+        ),
         # Reported apart, never used by the gate (item B): the gate reads `summaries` above.
         "change_date": TV22_CHANGE_DATE.isoformat(),
         "periods": periods,
@@ -245,6 +255,9 @@ def gate(journal: dict) -> dict:
         "beats_random": edge is not None and edge > 0,
         "clearly_worse": edge is not None and edge < CLEARLY_WORSE,
     }
+    research = journal.get("research_trade_ideas", 0)
+    if research and not finished:
+        out["note"] = ELIGIBILITY_NOTE
     if journal["sessions"] < MIN_SESSIONS or finished < GATE_MIN_IDEAS:
         out["word"] = "too early"
     else:
@@ -313,6 +326,7 @@ def load_sessions(
                 d.overruled_word or d.word,
                 d.confidence if d.score_source else None,
                 blocked=blocked_by_risk(d),
+                eligible=classify_in_run(d, run).status == "recommendation",
             )
             for d in rows
         )
@@ -502,7 +516,7 @@ def _gate_text(g: dict) -> str:
     if g["word"] == "too early":
         return (
             f"Needs {MIN_SESSIONS} sessions and {GATE_MIN_IDEAS} finished TRADE ideas; "
-            f"has {g['sessions']} and {g['finished']}."
+            f"has {g['sessions']} and {g['finished']}." + (f" {g['note']}" if g.get("note") else "")
         )
     parts = [
         "profit after costs: " + ("yes" if g["profit"] else "no"),

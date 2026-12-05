@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-from swing_trade_ml.services import public_verdict
+from swing_trade_ml.services import public_verdict, recommendation_status
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -114,6 +114,8 @@ def _side(
         "rank": rank[0] if rank else None,
         "rank_of": rank[1] if rank else None,
         "score_kind": rank[2] if rank else None,
+        # #697: the score's horizon, the plan's horizon and whether this idea is a recommendation.
+        **recommendation_status.contract_fields(d, recommendation_status.classify_in_run(d, run)),
     }
     if owner:
         return side

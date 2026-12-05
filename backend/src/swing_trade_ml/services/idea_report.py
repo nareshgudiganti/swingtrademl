@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from swing_trade_ml.core.market_session import is_trading_day
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import recommendation_status, trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -64,6 +64,10 @@ class Obs:
     overruled_word: str | None = None
     overruled_at: datetime | None = None
     overrule_reason: str | None = None
+    # #697: the score's own horizon and the read-time recommendation status (a dict, the API contract's
+    # `recommendation`). None = not classified, which is shown as a research experiment (the cautious read).
+    prediction_horizon_days: int | None = None
+    recommendation: dict | None = None
 
 
 def band_of(score: float | None) -> str | None:
@@ -144,6 +148,9 @@ def _row(first: Obs, streak_end: date, latest: Obs, last_day: date, overrule: Ob
         "latest_word": latest.word,
         "still_this_word": streak_end == last_day and latest.word == first.word,
         "horizon_days": first.horizon_days,
+        "plan_horizon_days": first.horizon_days,
+        "prediction_horizon_days": first.prediction_horizon_days,
+        "recommendation": first.recommendation or recommendation_status.unclassified().as_dict(),
         "days_done": min(done, first.horizon_days),
         "days_left": max(0, first.horizon_days - done),
         "regime": first.regime,
@@ -297,6 +304,8 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                     overruled_word=d.overruled_word,
                     overruled_at=d.overruled_at,
                     overrule_reason=d.overrule_reason,
+                    prediction_horizon_days=d.prediction_horizon_days,
+                    recommendation=recommendation_status.classify_in_run(d, run).as_dict(),
                 )
             )
     return obs, sorted(latest)

@@ -40,7 +40,7 @@ from swing_trade_ml.db.models.brain_golive import BrainApproval
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
 from swing_trade_ml.notifications import alert_policy, notifier
-from swing_trade_ml.services import risk
+from swing_trade_ml.services import recommendation_status, risk
 from swing_trade_ml.services.brain_golive.stage import AUTO_BY, current_stage
 from swing_trade_ml.services.entry_lock import EntryLockBusy, entry_lock
 from swing_trade_ml.services.execution import BLOCKED_BY_RISK_KEY, open_position
@@ -301,6 +301,11 @@ def _check(db: Session, a: BrainApproval, now: datetime, automatic: bool, live: 
         raise ApprovalExpired(
             f"The brain no longer says TRADE for {a.symbol} ({word}): {brain_strategy.why(d)}"
         )
+    # #697: only a validated recommendation can be bought. A research experiment (e.g. 5-day score, 15-day
+    # plan) is never approved, whatever word it carries. Checked fresh, at the order boundary too.
+    status = recommendation_status.classify_with_db(db, d)
+    if not status.actionable:
+        raise ApprovalExpired(recommendation_status.refusal_text(a.symbol, status))
     # Same plan rule as the brain's final check (constitution C12), applied again at the order boundary
     # so a later change upstream can never send a buy without real, ordered prices.
     if not (
@@ -525,12 +530,18 @@ def create_pending(db: Session, today: date) -> list[BrainApproval]:
         .order_by(Signal.generated_at.desc(), Signal.id.desc())
     ).all()
     seen: set[str] = set()
+    status_cache: dict = {}
     created: list[BrainApproval] = []
     for sig, symbol in rows:
         # Practice-only evidence (a blocked idea) is never something to approve.
         if (sig.features or {}).get(BLOCKED_BY_RISK_KEY):
             continue
         if symbol in seen:  # the newest scan's signal wins
+            continue
+        # #697: no approval from an idea that is not a validated recommendation. A signal whose decision
+        # cannot be found or classified is skipped too (the cautious read).
+        status = recommendation_status.classify_signal(db, sig.features, status_cache)
+        if status is None or not status.actionable:
             continue
         seen.add(symbol)
         mine = [k for k in known if k.symbol == symbol]
@@ -759,8 +770,16 @@ def after_scan(db: Session, today: date) -> dict:
     return {"created": len(created), "approved": len(approved)}
 
 
-def approval_out(a: BrainApproval) -> dict:
+def approval_out(a: BrainApproval, db: Session | None = None) -> dict:
+    """With `db`, each row also carries the read-time `recommendation` of the idea behind it (#697); a row
+    whose idea cannot be found is shown as a research experiment (the cautious read)."""
+    status = None
+    if db is not None:
+        sig = db.get(Signal, a.signal_id)
+        status = recommendation_status.classify_signal(db, sig.features if sig else None)
+        status = status or recommendation_status.unclassified()
     return {
+        "recommendation": status.as_dict() if status is not None else None,
         "id": a.id,
         "symbol": a.symbol,
         "decision_day": a.decision_day.isoformat(),

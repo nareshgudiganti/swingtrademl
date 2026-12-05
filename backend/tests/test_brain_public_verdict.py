@@ -303,7 +303,8 @@ def test_non_owner_sees_the_stock_verdict_and_nothing_of_the_account(client, db_
     assert ideas["MIXCO"]["word"] == "WATCH"  # mixed reasons are never restored
     assert "HELDCO" not in ideas  # the bot's holdings are the test portfolio's
     assert body["portfolio"] == {}
-    assert ideas["TRADECO"]["qty"] == 0 and ideas["ROOMCO"]["qty"] == 0
+    # #697: no model is recorded for these ideas, so they are research experiments: no quantity at all (null)
+    assert ideas["TRADECO"]["qty"] is None and ideas["ROOMCO"]["qty"] is None
     text = r.text
     assert "₹5,000" not in text and "minimum position" not in text and "market-conditions limit" not in text
     assert "123456" not in text

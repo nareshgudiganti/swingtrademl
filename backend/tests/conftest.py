@@ -158,3 +158,55 @@ def _telegram_retries_stay_inside_tests(request, monkeypatch, tmp_path):
 
     monkeypatch.setattr(telegram, "_spawn", lambda make: None)
     monkeypatch.setattr(settings, "MODEL_ARTIFACT_DIR", str(tmp_path / "models"))
+
+
+# Test modules written before #697 that are about order / approval / gate MECHANICS with hand-built brain
+# rows. Their ideas carry no model record, so the read-time classification (services/recommendation_status.py)
+# would call them research experiments and these tests would stop testing their own subject. For them every
+# Brain idea counts as a validated recommendation. Classification itself is tested in
+# test_recommendation_status.py and test_recommendation_surfaces.py, which never use this switch.
+LEGACY_MECHANICS_MODULES = (
+    "test_brain_m18_approvals",
+    "test_brain_m18_compare",
+    "test_brain_m18_stage",
+    "test_approval_spend_lock",
+    "test_beginner_stock",
+    "test_brain_alerts_service",
+    "test_brain_trial_journal_api",
+    "test_beginner_evidence",
+    "test_brain_audit_safety_stage_417",
+    "test_brain_blocked_practice_ideas",
+    "test_brain_idea_reaches_counter",
+    "test_brain_results_exclude_human_picks",
+    "test_brain_risk_downgrade_evidence",
+    "test_groww_integration",
+    "test_trial_seal_leaks",
+    "test_tv22_reserved_slot",
+    "test_saved_screens_310",
+    "test_brain_observatory_outcomes",
+    "test_brain_observatory_evidence",
+)
+
+
+@pytest.fixture(autouse=True)
+def _legacy_ideas_count_as_recommendations(request, monkeypatch):
+    if request.module.__name__ not in LEGACY_MECHANICS_MODULES:
+        return
+    from swing_trade_ml.brain import trial_journal
+    from swing_trade_ml.services import recommendation_status as rs
+
+    ok = rs.RecommendationStatus(rs.RECOMMENDATION, True)
+
+    class _Everything:
+        def __contains__(self, item):
+            return True
+
+    def classify(decision, **kw):
+        if rs._get(decision, "kind") != "idea":
+            return rs.RecommendationStatus(rs.NOT_APPLICABLE, False)
+        return ok
+
+    monkeypatch.setattr(rs, "classify", classify)
+    monkeypatch.setattr(trial_journal, "classify_in_run", lambda d, run: classify(d))
+    monkeypatch.setattr(rs, "classify_signal", lambda db, features, cache=None: ok)
+    monkeypatch.setattr(rs, "recommendation_ids", lambda db, ids: _Everything())

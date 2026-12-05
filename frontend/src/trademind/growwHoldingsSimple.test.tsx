@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { WatchTracker, WatchTrackerItem } from '../api/types'
-import { GrowwHoldingsSimple, HoldingPopup, doText, noScoreText } from './GrowwHoldingsSimple'
+import { GrowwHoldingsSimple, HoldingPopup, doText, nextSort, noScoreText, sortRows } from './GrowwHoldingsSimple'
 
 const item = (symbol: string, over: Partial<WatchTrackerItem> = {}): WatchTrackerItem =>
   ({
@@ -75,7 +75,7 @@ describe('simple Groww holdings page (#715)', () => {
       ]),
     )
     for (const head of ['Stock', 'Shares', 'Avg buy', 'Now', 'Profit', 'Our score', 'Brain', 'What to do']) {
-      expect(html).toContain(`>${head}</th>`)
+      expect(html).toContain(`>${head}<span`)
     }
     expect(html).toContain('data-testid="simple-ALPHA"')
     expect(html).toContain('>84</b>')
@@ -157,7 +157,7 @@ describe('simple Groww holdings page (#715)', () => {
 
   it('shows which day of holding today is, and says when the buy date is not known', () => {
     const html = render(data([item('ALPHA', { held_since: '2026-11-25', held_day: 8 }), item('BETA')]))
-    expect(html).toContain('>Day held</th>')
+    expect(html).toContain('>Day held<span')
     expect(html).toContain('>Day 8</b>')
     expect(html).toContain('Not known')
   })
@@ -174,5 +174,17 @@ describe('simple Groww holdings page (#715)', () => {
     for (const text of ['₹530', 'Groww, 4 Dec', '₹5,300', 'Valued from your Groww report', 'No price: check in Groww']) {
       expect(html).toContain(text)
     }
+  })
+
+  it('sorts by any column, keeping empty values at the bottom, and reverses on a second click', () => {
+    const rows = [item('BETA', { quantity: 5, held_day: 3 }), item('ALPHA', { quantity: 20 }), item('GAMMA', { quantity: 1, held_day: 9 })]
+    const names = (r: WatchTrackerItem[]) => r.map((x) => x.symbol)
+    expect(names(sortRows(rows, null))).toEqual(['BETA', 'ALPHA', 'GAMMA'])
+    expect(names(sortRows(rows, { key: 'stock', dir: 'asc' }))).toEqual(['ALPHA', 'BETA', 'GAMMA'])
+    expect(names(sortRows(rows, { key: 'shares', dir: 'desc' }))).toEqual(['ALPHA', 'BETA', 'GAMMA'])
+    expect(names(sortRows(rows, { key: 'day', dir: 'asc' }))).toEqual(['BETA', 'GAMMA', 'ALPHA'])
+    expect(names(sortRows(rows, { key: 'day', dir: 'desc' }))).toEqual(['GAMMA', 'BETA', 'ALPHA'])
+    expect(nextSort(null, 'profit', true)).toEqual({ key: 'profit', dir: 'desc' })
+    expect(nextSort({ key: 'profit', dir: 'desc' }, 'profit', true)).toEqual({ key: 'profit', dir: 'asc' })
   })
 })

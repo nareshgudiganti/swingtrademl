@@ -334,6 +334,9 @@ class HorizonDecision:
     target_pct: float | None = None
     stop_pct: float | None = None
     half_out_pct: float | None = None
+    # #697 L4: this horizon's own similar cases and measured score record (display records).
+    memory: dict | None = None
+    score_evidence: dict | None = None
 
 
 def downgrade(decision: Decision, to: Word, reason: str) -> Decision:

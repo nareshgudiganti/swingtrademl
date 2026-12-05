@@ -14,6 +14,8 @@ from swing_trade_ml.db.models.brain import (
     BrainAlert,
     BrainDecision,
     BrainHorizonDecision,
+    BrainHorizonOutcome,
+    BrainHorizonExperience,
     BrainModuleSetting,
     BrainRun,
     FeatureSnapshot,
@@ -87,6 +89,7 @@ from swing_trade_ml.db.models.simulation import (
     SimPortfolio,
     SimRun,
 )
+from swing_trade_ml.db.models.position_policy import PositionPolicy
 from swing_trade_ml.db.models.trading import (
     CapitalDeposit,
     Order,
@@ -120,6 +123,8 @@ __all__ = [
     "BrainApproval",
     "BrainDecision",
     "BrainHorizonDecision",
+    "BrainHorizonOutcome",
+    "BrainHorizonExperience",
     "BrainModuleSetting",
     "BrainRun",
     "BrainStageChange",
@@ -179,6 +184,7 @@ __all__ = [
     "PlanSettings",
     "PortfolioSnapshot",
     "Position",
+    "PositionPolicy",
     "PositionAdjustment",
     "PositionScore",
     "Prediction",

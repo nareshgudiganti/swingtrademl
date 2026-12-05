@@ -43,6 +43,13 @@ MIN_BAND_WINDOWS = 3  # ...or fewer market windows than this
 APPLIES_TO = {"label_kind": "barrier", "horizon_days": 15, "target_return": 0.08, "stop_return": 0.04}
 RULE = "+8% target before the -4% stop, within 15 trading days"
 CAVEAT = "Past results do not guarantee future results."
+# #697 L4: one evidence file per horizon. Only the 15-session question has been measured; a horizon with no
+# file of its own has no measured record, and is never lent another horizon's.
+EVIDENCE_FILES: dict[int, Path] = {15: EVIDENCE_FILE}
+
+
+def applies_to(horizon: int, target: float, stop: float) -> dict:
+    return {"label_kind": "barrier", "horizon_days": horizon, "target_return": target, "stop_return": stop}
 
 
 def _band(p: float) -> int:
@@ -52,7 +59,14 @@ def _band(p: float) -> int:
     return len(BANDS) - 2
 
 
-def build(rows: list[dict], generated_on: str, measured_on: dict | None = None) -> dict:
+def build(
+    rows: list[dict],
+    generated_on: str,
+    measured_on: dict | None = None,
+    *,
+    applies: dict = APPLIES_TO,
+    rule: str = RULE,
+) -> dict:
     """`rows`: one per finished stock-day the model scored on unseen days:
     {"fold": window start, "end": window end, "day", "p": raw score, "hit": 0/1}.
     `measured_on`: the one model the rows came from (`model_identity` keys plus a "protocol" line).
@@ -87,8 +101,8 @@ def build(rows: list[dict], generated_on: str, measured_on: dict | None = None) 
         )
     out = {
         "version": 1,
-        "applies_to": APPLIES_TO,
-        "rule": RULE,
+        "applies_to": applies,
+        "rule": rule,
         "generated_on": generated_on,
         "stock_days": len(rows),
         "windows": len({r["fold"] for r in rows}),
@@ -237,13 +251,13 @@ class Choice:
     identity: dict | None = None
 
 
-def choose(identity: dict | None, evidence: dict | None) -> Choice:
+def choose(identity: dict | None, evidence: dict | None, applies: dict = APPLIES_TO) -> Choice:
     """The evidence a score may quote, given the identity of the model that produced it."""
     if evidence is None:
         return Choice(None, "none", identity)
     if identity is None:
         return Choice(None, "unverified_model", None)
-    if any(identity.get(k) != v for k, v in APPLIES_TO.items()):
+    if any(identity.get(k) != v for k, v in applies.items()):
         return Choice(None, "other_question", identity)
     measured_on = evidence.get("measured_on")
     if not isinstance(measured_on, dict) or not measured_on.get("protocol"):
@@ -265,6 +279,16 @@ def choose(identity: dict | None, evidence: dict | None) -> Choice:
 def evidence_for(identity: dict | None) -> Choice:
     """The evidence for the model that produced a score, by that model's recorded identity."""
     return choose(identity, load())
+
+
+def evidence_for_rule(identity: dict | None, horizon: int, target: float, stop: float) -> Choice:
+    """#697 L4: `evidence_for`, for one horizon's rule: its own file, measured on that exact rule."""
+    wanted = applies_to(horizon, target, stop)
+    path = EVIDENCE_FILES.get(horizon)
+    evidence = load(path) if path else None
+    if evidence is not None and evidence.get("applies_to") != wanted:
+        evidence = None
+    return choose(identity, evidence, wanted)
 
 
 def one_in(rate: float) -> str:

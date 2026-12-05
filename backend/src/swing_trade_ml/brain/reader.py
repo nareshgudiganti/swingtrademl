@@ -317,6 +317,13 @@ class DatedReader:
 
         return load_experience(self.db, self.as_of.astimezone(IST).date())
 
+    def horizon_experience(self, horizon: int, target_pct: float, stop_pct: float) -> pd.DataFrame:
+        """#697 L4: past cases of one horizon's own rule, known by the run's IST date."""
+        from swing_trade_ml.brain import horizon_memory
+
+        day = self.as_of.astimezone(IST).date()
+        return horizon_memory.load(self.db, day, horizon, target_pct, stop_pct)
+
     def index_closes(self) -> pd.Series:
         return self._closes(settings.BENCHMARK_INDEX_SYMBOL)
 

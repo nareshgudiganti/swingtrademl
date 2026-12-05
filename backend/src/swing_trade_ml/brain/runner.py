@@ -111,6 +111,10 @@ def execute(
                     ms=_ms(started),
                 )
             )
+        if request.multi_horizon and step is Step.REMEMBER:
+            from swing_trade_ml.brain import horizon_memory  # late: it reads the installed modules
+
+            horizon_memory.attach(ctx)  # outside every module's budget; never raises (#697 L4)
         if on_step is not None:
             on_step(n, len(steps), step.value)
     constitution.enforce(ctx)

@@ -3,6 +3,10 @@
 For every horizon: its own opinion, its own policy from the rules table (policy.py), a compatibility check,
 and an explicit state when it cannot decide. Scores are never averaged or borrowed across horizons. The
 results are records beside the experiment's decisions; nothing buys or sizes from them. Pure.
+
+NOT FOR EVALUATING A HORIZON: each record inherits the experiment's risk-gate answer. M07 judged the
+opinion the experiment picked (not this horizon's) and sized on the experiment's -4% stop, so a record's
+word can reflect another score's verdict. Per-horizon risk answers need an M07 change that is not made.
 """
 
 from __future__ import annotations
@@ -109,10 +113,15 @@ def _judge(facts: IdeaFacts, rule: HorizonPolicy, opinion: c.Opinion, base: Deci
         base.target_pct,
         base.stop_pct,
     )
-    d = decide_idea(replace(facts, opinion=opinion, recall=facts.recall if same_question else None), policy)
-    if d.word is c.IdeaWord.TRADE and opinion.probability < rule.trade_min_score:
+    # The experiment's risk answer (see the module docstring); its note is about the experiment's order.
+    verdict = None if facts.verdict is None else replace(facts.verdict, note="")
+    recall = facts.recall if same_question else None
+    d = decide_idea(replace(facts, opinion=opinion, verdict=verdict, recall=recall), policy)
+    # The policy's score floor holds whatever the engine said; downgrade() only ever lowers.
+    if opinion.probability < rule.trade_min_score:
         lower = c.IdeaWord.WATCH if opinion.probability >= rule.watch_min_score else c.IdeaWord.WAIT
-        why = f"Score {pts(opinion.probability)} is below the {pts(rule.trade_min_score)} {rule.code} needs."
+        needs = rule.trade_min_score if lower is c.IdeaWord.WATCH else rule.watch_min_score
+        why = f"Score {pts(opinion.probability)} is below the {pts(needs)} {rule.code} needs."
         d = c.downgrade(d, lower, why)
     evidence = d.evidence_text
     if not same_question:

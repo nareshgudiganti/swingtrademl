@@ -217,3 +217,67 @@ def test_only_the_decide_step_may_write_horizon_decisions():
     )
     ctx = run(extra=(bad,))
     assert any(e.module_id == "M98" and e.status == "rejected" for e in ctx.trace)
+
+
+def _gate(allowed: bool, note: str = ""):
+    def judge(view):
+        verdict = c.RiskVerdict(symbol="ABC", allowed=allowed, max_qty=5, reason="No room.", note=note)
+        return c.Contribution(verdicts=(verdict,))
+
+    return make_module(
+        "M07", Step.RISK, reads=("Opinion@1",), writes=("RiskVerdict@1",), run=judge, mandatory=True
+    )
+
+
+def _run_with_gate(gate, *opinions):
+    source = make_module(
+        "M99", Step.REASON, writes=("Opinion@1",), run=lambda v: c.Contribution(opinions=opinions)
+    )
+    modules = [fresh_quality(), normal_market_judge(), source, DecisionEngine]
+    if gate is not None:
+        modules.append(gate)
+    req = replace(request(universe=("ABC",)), multi_horizon=True)
+    return execute(req, FakeReader(symbols=("ABC",)), registry(*modules), {})
+
+
+@pytest.mark.parametrize("gate", [_gate(False), None], ids=["refused", "absent"])
+def test_the_policy_score_floor_applies_whatever_the_engine_word(validated, gate):
+    validated(entry(5))
+    ctx = _run_with_gate(gate, opinion(5, 0.50, threshold=0.40))  # the 5D policy needs 0.60 to watch
+    assert ctx.horizon_decisions["ABC", 5].decision.word is c.IdeaWord.WAIT
+
+
+def test_the_floor_never_raises_a_word(validated):
+    validated(entry(5))
+    ctx = _run_with_gate(_gate(False), opinion(5, 0.70, threshold=0.80))  # below its own buy level
+    assert ctx.horizon_decisions["ABC", 5].decision.word is c.IdeaWord.WAIT
+
+
+def test_the_experiments_risk_note_is_not_copied_into_horizon_reasons(validated):
+    validated(entry(5))
+    ctx = _run_with_gate(_gate(True, note="Judged after XYZ."), opinion(5))
+    assert "Judged after XYZ." in ctx.decisions["ABC"].reasons
+    assert "Judged after XYZ." not in ctx.horizon_decisions["ABC", 5].decision.reasons
+
+
+def test_an_invalid_horizon_record_does_not_cost_the_experiment_its_decisions(validated, monkeypatch):
+    from swing_trade_ml.brain import horizon_judge
+
+    forged = c.HorizonDecision(symbol="ABC", horizon=5, state="nonsense", reason="x")
+    monkeypatch.setattr(horizon_judge, "judge_horizons", lambda *a, **k: (forged,))
+    ctx = run(opinion(5))
+    assert ctx.decisions == run(opinion(5), multi=False).decisions
+    assert states(ctx) == {5: "missing", 10: "missing", 15: "missing"}
+
+
+def test_a_failure_holding_horizon_records_never_breaks_the_run(validated, monkeypatch):
+    from swing_trade_ml.brain import constitution
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    validated(entry(5))
+    monkeypatch.setattr(constitution, "_enforce_horizons", boom)
+    ctx = run(opinion(5))
+    assert ctx.decisions == run(opinion(5), multi=False).decisions
+    assert ctx.horizon_decisions == {}  # never kept without the constitution's caps

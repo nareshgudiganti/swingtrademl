@@ -26,6 +26,9 @@ from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import BrainContext
 from swing_trade_ml.brain.market_mode import effective_mode
 from swing_trade_ml.core import research_config
+from swing_trade_ml.core.logging import get_logger
+
+log = get_logger(__name__)
 
 NO_RISK_GATE = "The risk gate is not installed or did not run, so the brain will not suggest new trades."
 NOT_APPROVED = "The risk gate did not approve this trade."
@@ -229,4 +232,8 @@ def enforce(ctx: BrainContext) -> None:
         ctx.decisions[symbol] = _cap_trade(ctx, decision, stop_reasons, score_model)
 
     if ctx.request.multi_horizon:
-        _enforce_horizons(ctx, stop_reasons)
+        try:
+            _enforce_horizons(ctx, stop_reasons)
+        except Exception as exc:  # noqa: BLE001 - research records never fail a run
+            ctx.horizon_decisions.clear()  # none is kept without these caps
+            log.warning("brain.horizons.not_enforced", run_id=ctx.request.run_id, error=str(exc))

@@ -426,6 +426,9 @@ def _store_horizon_decisions(db: Session, ctx: BrainContext) -> None:
     """#697 L1: the per-horizon records, each with its own identity. In a savepoint: a research record
     (or a missing table) never fails or changes the run's own decisions."""
     run_id = ctx.request.run_id
+    # begin_nested() flushes whatever is pending: flush the run's own rows first, outside the try, so their
+    # errors surface instead of being swallowed here with the run lost.
+    db.flush()
     try:
         with db.begin_nested():
             for h in ctx.horizon_decisions.values():

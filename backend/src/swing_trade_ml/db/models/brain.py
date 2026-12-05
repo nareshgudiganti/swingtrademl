@@ -126,7 +126,10 @@ class BrainDecision(Base):
 class BrainHorizonDecision(Base):
     """#697 L1: one stock judged on one horizon in one run, with the identity of the evidence used. Written
     only when BRAIN_MULTI_HORIZON is on, beside `brain_decisions`, never instead of it: no screen, alert,
-    order or learning loop reads it. `state` other than "decided" has no word, levels or evidence text."""
+    order or learning loop reads it. `state` other than "decided" has no word, levels or evidence text.
+
+    Do not use these rows to evaluate a horizon: the word inherits the experiment's risk-gate answer
+    (see brain/horizon_judge.py)."""
 
     __tablename__ = "brain_horizon_decisions"
     __table_args__ = (

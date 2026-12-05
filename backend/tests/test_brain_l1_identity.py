@@ -5,11 +5,13 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import DataError
 
 from brain_fakes import FakeReader, allow_all_risk_gate, fresh_quality, normal_market_judge, registry, request
 from swing_trade_ml.brain import service
@@ -97,3 +99,18 @@ def test_migration_upgrades_and_downgrades_without_touching_existing_tables(db_e
             assert connection.execute(text("SELECT id FROM brain_runs")).scalar_one() == "old"
         finally:
             transaction.rollback()
+
+
+@pytest.mark.parametrize("multi", [False, True])
+def test_a_failed_main_row_is_never_swallowed_by_the_horizon_save(db_session, multi):
+    """The horizon savepoint flushes what is pending: a main-row error must surface, switch on or off."""
+    from dataclasses import replace
+
+    long = "X" * 80  # brain_decisions.symbol is 64 characters
+    reg = registry(fresh_quality(), normal_market_judge(), allow_all_risk_gate(), DecisionEngine)
+    req = replace(request(kind="why", universe=(long,)), run_id="bad", multi_horizon=multi)
+    ctx = execute(req, FakeReader(symbols=(long,)), reg, {})
+    with pytest.raises(DataError):
+        service._store(db_session, ctx, reg, {}, 0)
+        db_session.commit()
+    db_session.rollback()

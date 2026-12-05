@@ -145,9 +145,10 @@ class DecisionEngine(BrainModule):
         horizon_decisions: tuple[c.HorizonDecision, ...] = ()
         if view.request.multi_horizon:
             try:  # a research record never changes or loses the experiment's own decisions
-                horizon_decisions = horizon_judge.judge_horizons(
-                    idea_facts, view.horizon_opinions.values(), policy
-                )
+                judged = horizon_judge.judge_horizons(idea_facts, view.horizon_opinions.values(), policy)
+                for record in judged:  # a bad record must not make the runner drop all of M08
+                    c.validate_record(record)
+                horizon_decisions = judged
             except Exception as exc:  # noqa: BLE001
                 log.warning("brain.horizons.not_judged", run_id=view.request.run_id, error=str(exc))
 

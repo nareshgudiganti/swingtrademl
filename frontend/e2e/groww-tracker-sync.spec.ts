@@ -149,7 +149,9 @@ async function growwWorld(page: Page, role: Role, over: Partial<World> = {}): Pr
 const sold = (w: World) => w.calls.filter((c) => /\/sold$/.test(c.path))
 
 test.describe('Groww Tracker sync: the owner', () => {
-  test('first screen: synced time, matching panel, refresh, not-held row, pending sale', async ({ page }) => {
+  // #715 (owner, 5 Dec): the Groww owner sees only holdings and the app's view of each. Matching, activity,
+  // reconciliation, edits and sold records are switched off for them.
+  test('first screen: synced time, held rows only, refresh, no switched-off panels', async ({ page }) => {
     const world = await growwWorld(page, 'owner')
     await openPage(page, PATH)
 
@@ -158,33 +160,16 @@ test.describe('Groww Tracker sync: the owner', () => {
     await expect(strip).toContainText('Groww synced 20 Nov, 15:35 IST')
     await expect(strip).toContainText('prices from 20 Nov close')
     await expect(page.getByTestId('groww-fail')).toHaveCount(0)
-
-    // Needs matching: one suggestion, one unknown. "Confirm all" clears the suggestion; the unknown stays.
-    const panel = page.getByTestId('groww-matching')
-    await expect(panel).toBeVisible()
-    await expect(panel.locator('[data-isin]')).toHaveCount(2)
-    await expect(panel).toContainText('Suggested: ALPHA')
-    await panel.getByRole('button', { name: 'Confirm all suggestions' }).click()
-    await expect(panel.locator('[data-isin]')).toHaveCount(1)
-    expect(world.calls.some((c) => c.method === 'POST' && c.path === '/groww/matching/confirm-all')).toBe(true)
-
-    // Pick the stock for the unknown holding by search: the request carries that stock's id.
-    await panel.getByLabel(`Find the stock for ${ISIN_ECHO}`).fill('ECH')
-    await panel.getByRole('button', { name: /ECHO/ }).click()
-    await expect(page.getByTestId('groww-matching')).toHaveCount(0)
-    const picked = world.calls.find((c) => c.path === `/groww/matching/${ISIN_ECHO}`)
-    expect(picked?.body).toEqual({ instrument_id: 5 })
+    await expect(page.getByTestId('simple-GWROW')).toBeVisible()
+    await expect(page.getByTestId('simple-GONE')).toHaveCount(0)
+    for (const off of ['groww-matching', 'groww-reconcile', 'tracker-table', 'edit-ALPHA']) {
+      await expect(page.getByTestId(off)).toHaveCount(0)
+    }
 
     // Refresh says what came back.
     await page.getByTestId('groww-refresh').click()
     await expect(strip).toContainText('Done. 3 holdings from Groww.')
     expect(world.calls.filter((c) => c.path === '/groww/sync')).toHaveLength(1)
-
-    // A stock Groww no longer lists is marked. Shares Groww shows as gone with no Groww trade to price them stay
-    // pending: no price is typed or guessed (#630, D1 A modified), and no sale is sent.
-    await expect(page.getByText('Not held').first()).toBeVisible()
-    await expect(page.getByTestId('sale-pending-ALPHA')).toContainText('6 shares sold, price not known yet')
-    await expect(page.getByTestId('confirm-sale-ALPHA')).toHaveCount(0)
     expect(sold(world)).toHaveLength(0)
   })
 
@@ -201,7 +186,7 @@ test.describe('Groww Tracker sync: the owner', () => {
     const fail = page.getByTestId('groww-fail')
     await expect(fail).toContainText('The last refresh did not finish')
     await expect(fail).toContainText('showing holdings from 20 Nov, 15:35 IST')
-    await expect(page.getByTestId('tracker-table')).toContainText('GWROW')
+    await expect(page.getByTestId('groww-simple')).toContainText('GWROW')
   })
 
   test('never synced: says so, and nothing says holdings are stale', async ({ page }) => {
@@ -209,21 +194,6 @@ test.describe('Groww Tracker sync: the owner', () => {
     await openPage(page, PATH)
     await expect(page.getByTestId('groww-strip')).toContainText('Groww has not synced yet.')
     await expect(page.getByTestId('groww-fail')).toHaveCount(0)
-  })
-
-  test('#685: the check against Groww opens on request and puts the rows that need a look first', async ({ page }) => {
-    const world = await growwWorld(page, 'owner')
-    await openPage(page, PATH)
-    const panel = page.getByTestId('groww-reconcile')
-    await expect(panel).toBeVisible()
-    expect(world.calls.some((c) => c.path === '/groww/reconcile')).toBe(false) // nothing read until asked
-    await page.getByTestId('reconcile-toggle').click()
-    await expect(page.getByTestId('reconcile-summary')).toContainText('2 of 4 need a look.')
-    const statuses = await panel.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-status')))
-    expect(statuses).toEqual(['check', 'unmatched', 'fills', 'match'])
-    await expect(page.getByTestId('reconcile-ECHOX-EQ')).toContainText('Not matched')
-    await expect(page.getByTestId('reconcile-ALPHA')).toContainText("Today's trades explain it")
-    expect(world.calls.filter((c) => c.method !== 'GET' && c.path.startsWith('/groww'))).toEqual([]) // read-only
   })
 
   test('not set up on the server: no Refresh button and no matching panel', async ({ page }) => {
@@ -269,58 +239,17 @@ test.describe('Groww Tracker sync: the owner', () => {
     await expect(page.getByTestId('groww-strip')).toHaveCount(0)
     await expect(page.getByTestId('tracker-table')).toHaveCount(0)
   })
-
-  // A hand-entered row that the first sync linked has source 'manual'; held_state tells the screen it is Groww's now.
-  test('a hand-entered row that Groww now owns shows no editable shares or price', async ({ page }) => {
-    await growwWorld(page, 'owner')
-    await openPage(page, PATH)
-    await page.getByTestId('edit-ALPHA').click()
-    await expect(page.getByLabel('Shares of ALPHA')).toHaveCount(0)
-    await expect(page.getByLabel('Price you paid in Groww for ALPHA')).toHaveCount(0)
-  })
-})
-
-for (const role of ['member', 'tester'] as const) {
-  test.describe(`Groww Tracker sync: a ${role}`, () => {
-    test('sees no Groww strip, no matching panel and never calls a /groww route', async ({ page }) => {
-      const world = await growwWorld(page, role, {
-        status: null,
-        items: [row('DELTA', { quantity: 2, buy_price: 70, entry_price: 70 })],
-        matching: [],
-      })
-      await openPage(page, PATH)
-      await expect(page.getByRole('heading', { name: 'Groww Tracker' })).toBeVisible()
-      await expect(page.getByTestId('tracker-table')).toContainText('DELTA')
-      await expect(page.getByTestId('groww-strip')).toHaveCount(0)
-      await expect(page.getByTestId('groww-matching')).toHaveCount(0)
-      await expect(page.getByTestId('groww-refresh')).toHaveCount(0)
-      await expect(page.getByText('from Groww')).toHaveCount(0)
-      expect(world.calls.filter((c) => c.path.startsWith('/groww'))).toEqual([])
-    })
-  })
-}
-
-test.describe('Groww Tracker sync: a second owner (the server sends no groww key)', () => {
-  test('sees no strip, no matching panel and never calls a /groww route', async ({ page }) => {
-    const world = await growwWorld(page, 'owner', { status: null, items: [row('DELTA')], matching: [] })
-    await openPage(page, PATH)
-    await expect(page.getByTestId('tracker-table')).toContainText('DELTA')
-    await expect(page.getByTestId('groww-strip')).toHaveCount(0)
-    await expect(page.getByTestId('groww-matching')).toHaveCount(0)
-    await expect(page.getByTestId('groww-refresh')).toHaveCount(0)
-    expect(world.calls.filter((c) => c.path.startsWith('/groww'))).toEqual([])
-  })
 })
 
 test.describe('Groww Tracker sync: a 360 px phone', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
-  test('the owner can read the strip, matching panel and a pending sale without sideways page scrolling', async ({ page }) => {
+  test('the owner can read the strip and holdings without sideways page scrolling', async ({ page }) => {
     await growwWorld(page, 'owner')
     await openPage(page, PATH)
     const strip = page.getByTestId('groww-strip')
     await expect(strip).toBeVisible()
-    await expect(page.getByTestId('groww-matching')).toBeVisible()
+    await expect(page.getByTestId('groww-simple')).toBeVisible()
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, 'the page itself must not scroll sideways').toBeLessThanOrEqual(1)
@@ -331,10 +260,6 @@ test.describe('Groww Tracker sync: a 360 px phone', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(360)
     expect(box!.height).toBeGreaterThanOrEqual(28)
-
-    const pendingBadge = await page.getByTestId('sale-pending-ALPHA').boundingBox()
-    expect(pendingBadge).not.toBeNull()
-    expect(pendingBadge!.x).toBeGreaterThanOrEqual(0)
   })
 
   test('a non-owner on a phone sees the plain tracker with no Groww controls', async ({ page }) => {

@@ -348,6 +348,11 @@ def market(db_session):
     """The golden-day market plus INDIA VIX; returns {symbol: security id} (instrument ids stand in)."""
     from swing_trade_ml.db.models.market import Candle, Instrument
     from test_brain_golden_day import GOLDEN_DAY, _build_market
+    from swing_trade_ml.ml import market_context
+
+    # The loaders cache per process: an empty series left by an earlier test file in the same run would
+    # reach M02 here.
+    market_context.clear_cache()
 
     _build_market(db_session)
     symbol, token, price = VIX
@@ -373,7 +378,8 @@ def market(db_session):
         )
     db_session.flush()
     rows = db_session.query(Instrument.tradingsymbol, Instrument.id).all()
-    return {s: i for s, i in rows if s.startswith("GOLD")}
+    yield {s: i for s, i in rows if s.startswith("GOLD")}
+    market_context.clear_cache()
 
 
 def _bars(db, sid_of) -> dict[int, dict[str, Bar]]:
@@ -559,13 +565,16 @@ def test_held_stock_outside_universe_reviewed(db_session, market):
     assert "GOLDDOWN" not in {c.symbol for c in day.approved}
 
 
-def test_brain_holds_back_what_model_only_buys(db_session, market):
+def test_brain_holds_back_what_model_only_buys(db_session, market, monkeypatch):
     """The 4.3 table as a test: every stock scores above the buy level, so all three are in Model-only's list. The
     replayed Brain is DEFENSIVE on this market (too little NIFTY history), so its risk gate approves only the 2
     strongest; the third is held back and the Brain-filtered ledger records the Brain's reason. The governing mode
     (recorded NORMAL) differs from the Brain's banner on both decision days, and that is counted."""
+    from brain_fakes import name_the_scoring_model
     from swing_trade_ml.brain import service
 
+    # The stored scores come from a named model version (A4, #664: a score with no known model version is held at WATCH).
+    name_the_scoring_model(monkeypatch)
     scores = _scores(market)
     level = bg.replay_buy_level()
     model_only = {c.security_id for c in bg.model_only_candidates(scores[SESSIONS[0]], level)}

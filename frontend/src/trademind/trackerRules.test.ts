@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import type { WatchTrackerItem } from '../api/types'
 import {
+  RECONCILE_LABEL,
+  fillsText,
+  totalsNote,
+  SYNC_BADGE,
+  fmtSyncStamp,
+  syncState,
   actionText,
   barPosition,
   buyDateKnown,
@@ -190,5 +196,85 @@ describe('what to do today (#630)', () => {
     expect(buyDateKnown({ buy_date_known: false })).toBe(false)
     expect(buyDateKnown({ buy_date_known: true })).toBe(true)
     expect(buyDateKnown({})).toBe(true)
+  })
+})
+
+describe('Groww sync strip state (#666)', () => {
+  // 4 Dec 2026, 17:30 IST
+  const NOW = Date.parse('2026-12-04T12:00:00Z')
+  const ok = { configured: true, last_status: 'complete', last_success_at: '2026-12-04T11:56:00Z' } // 17:26 IST
+
+  it('is up to date when the last good sync was today in IST', () => {
+    expect(syncState(ok, false, NOW)).toBe('fresh')
+  })
+
+  it('uses the IST day: 00:10 IST is today even though it is the previous day in UTC', () => {
+    expect(syncState({ ...ok, last_success_at: '2026-12-03T18:40:00Z' }, false, NOW)).toBe('fresh')
+    expect(syncState({ ...ok, last_success_at: '2026-12-03T18:20:00Z' }, false, NOW)).toBe('old')
+  })
+
+  it('is old data when the last good sync was on an earlier day', () => {
+    expect(syncState({ ...ok, last_success_at: '2026-12-02T10:05:00Z' }, false, NOW)).toBe('old')
+  })
+
+  it('is failed when the last sync failed or was partial, or this Refresh failed', () => {
+    expect(syncState({ ...ok, last_status: 'failed' }, false, NOW)).toBe('failed')
+    expect(syncState({ ...ok, last_status: 'partial' }, false, NOW)).toBe('failed')
+    expect(syncState(ok, true, NOW)).toBe('failed')
+  })
+
+  it('is not set up without keys, whatever the history says', () => {
+    expect(syncState({ ...ok, configured: false, last_status: 'failed' }, true, NOW)).toBe('off')
+  })
+
+  it('is never synced when keys exist but no sync has succeeded', () => {
+    expect(syncState({ configured: true, last_status: null, last_success_at: null }, false, NOW)).toBe('never')
+  })
+
+  it('has a plain badge word for every state', () => {
+    expect(SYNC_BADGE).toEqual({
+      fresh: 'Up to date',
+      old: 'Old data',
+      failed: 'Failed',
+      off: 'Not set up',
+      never: 'Not synced',
+    })
+  })
+
+  it('says "today" for a sync today and the date otherwise', () => {
+    expect(fmtSyncStamp('2026-12-04T11:56:00Z', NOW)).toBe('today, 17:26 IST')
+    expect(fmtSyncStamp('2026-12-02T10:05:00Z', NOW)).toBe('2 Dec, 15:35 IST')
+    expect(fmtSyncStamp(null, NOW)).toBeNull()
+  })
+})
+
+describe('Groww check and totals wording (#685)', () => {
+  it('says what the last good sync brought in', () => {
+    expect(fillsText({ holdings_count: 6, fills_status: 'ok', fills_count: 6 })).toBe("6 holdings · today's trades read (6 fills)")
+    expect(fillsText({ holdings_count: 1, fills_status: 'ok', fills_count: 0 })).toBe("1 holding · no trades today")
+    expect(fillsText({ holdings_count: 6, fills_status: 'failed', fills_count: null })).toBe(
+      "6 holdings · today's trades could not be read",
+    )
+    expect(fillsText({ holdings_count: null, fills_status: null, fills_count: null })).toBeNull()
+  })
+
+  it('has a plain label for every check result', () => {
+    expect(RECONCILE_LABEL).toEqual({
+      match: 'Same as Groww',
+      fills: "Today's trades explain it",
+      check: 'Check this',
+      unmatched: 'Not matched',
+    })
+  })
+
+  it('says which close the totals use and what is left out', () => {
+    const base = { invested: 1500, value: 1550, pnl: 50, pnl_pct: 3.3, priced: 2, older_price: 0, no_price: 0 }
+    expect(totalsNote({ ...base, price_date: '2026-12-04' })).toBe('Valued at the 4 Dec close.')
+    expect(totalsNote({ ...base, price_date: '2026-12-04', older_price: 1, no_price: 2 })).toBe(
+      'Valued at the 4 Dec close. 1 stock has an older close and 2 have no price, so they are not added.',
+    )
+    expect(totalsNote({ ...base, price_date: null, priced: 0, no_price: 1 })).toBe(
+      'No closing prices yet. 1 stock has no price, so it is not added.',
+    )
   })
 })

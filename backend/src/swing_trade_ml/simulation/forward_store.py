@@ -46,6 +46,15 @@ def active_runs(db: Any) -> list[str]:
     return list(db.scalars(select(run.run_key).where(run.active.is_(True)).order_by(run.run_key)))
 
 
+def set_active(db: Any, run_key: str, active: bool) -> bool:
+    row = db.get(_m().SimForwardRun, run_key)
+    if row is None:
+        return False
+    row.active = active
+    db.flush()
+    return True
+
+
 def job_days(db: Any, run_key: str) -> dict[str, Any]:
     from sqlalchemy import select
 

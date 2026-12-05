@@ -15,6 +15,7 @@ export interface ForwardPortfolio {
 export interface ForwardCheck { session_date?: string; name: string; component: string; expected: string; actual: string; passed?: boolean }
 export interface ForwardToday {
   run_key: string; run_id: number | null; active: boolean; model: string; start_session: string; stocks: number
+  prediction_horizon_days?: number | null; holding_sessions?: number | null
   observation_day: number; planned_sessions: number; provisional: boolean; late_days: number
   last_job: { session_date: string; status: string; reason: string; runtime_s: number | null } | null
   figures_as_of: string | null; market_mode: string | null; mode_source: string | null
@@ -71,7 +72,6 @@ export const CHECK_LABEL: Record<string, string> = {
   fills_traced: 'Every buy has a recorded reason',
   portfolios_separate: 'Portfolios are kept apart',
   prices_fresh: 'Prices are new, not copied',
-  history_matches_rebuild: 'Past days still add up the same',
 }
 
 export const scopeLabel = (scope: string) =>
@@ -107,5 +107,10 @@ export function reasonText(reason: string | null): string {
 
 export const FORWARD_CAVEATS = [
   'Momentum and Model only ignore the market mode, so they are looser than the app. The Brain does not.',
-  'The model predicts a 2% rise within 5 trading days; the trading plan aims for 8% within 15. They do not ask the same question.',
 ]
+
+/** Said only when the model looks over a different number of days than the plan holds, from the stored run. */
+export function horizonCaveat(predicts?: number | null, holds?: number | null): string | null {
+  if (!predicts || !holds || predicts === holds) return null
+  return `The model looks ${predicts} trading days ahead; the trading plan holds up to ${holds}. They do not ask the same question.`
+}

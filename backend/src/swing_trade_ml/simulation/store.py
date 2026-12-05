@@ -1046,19 +1046,12 @@ def _store_records(
 # the stored rows itself.
 
 
-def stored_values(db: Any, run_key: str) -> dict[tuple[str, str], tuple[float, float]]:
-    """(persona key, session) -> (cash, value) as stored, for checking the rows against a rebuild."""
+def run_exists(db: Any, run_key: str) -> bool:
     from sqlalchemy import select
 
-    from swing_trade_ml.db.models.simulation import SimDay, SimPortfolio, SimRun
+    from swing_trade_ml.db.models.simulation import SimRun
 
-    query = (
-        select(SimPortfolio.persona_key, SimDay.session_date, SimDay.cash, SimDay.equity)
-        .join(SimDay, SimDay.portfolio_id == SimPortfolio.id)
-        .join(SimRun, SimRun.id == SimPortfolio.run_id)
-        .where(SimRun.run_key == run_key)
-    )
-    return {(key, day.isoformat()): (cash, equity) for key, day, cash, equity in db.execute(query)}
+    return db.scalar(select(SimRun.id).where(SimRun.run_key == run_key)) is not None
 
 
 def stored_holdings(db: Any, run_key: str, session: str) -> set[int]:

@@ -106,7 +106,8 @@ def _checks(s: _Forward, run_key: str) -> list[dict]:
 
 def _stored(s: _Forward, run_key: str) -> dict:
     """The run's ledger rows, as the store wrote them. Empty until the first day is processed."""
-    empty = {"run_id": None, **{k: [] for k in ("portfolios", "days", "fills", "exits", "blocks", "marks")}}
+    lists = ("portfolios", "days", "fills", "exits", "blocks", "marks")
+    empty = {"run_id": None, "run": {}, **{k: [] for k in lists}}
     runs = s.t("sim_runs")
     found = [] if runs is None else s.of("sim_runs", runs.c.run_key == run_key)
     if not found:
@@ -115,7 +116,7 @@ def _stored(s: _Forward, run_key: str) -> dict:
     pt = s.t("sim_portfolios")
     portfolios = sorted(s.of("sim_portfolios", pt.c.run_id == run_id), key=lambda p: p["persona_key"])
     ids = [p["id"] for p in portfolios]
-    out = {"run_id": run_id, "portfolios": portfolios}
+    out = {"run_id": run_id, "run": found[0], "portfolios": portfolios}
     for key in ("days", "fills", "exits", "blocks", "marks"):
         t = s.t(f"sim_{key}") if key else None
         out[key] = [] if t is None or not ids else s.of(f"sim_{key}", t.c.portfolio_id.in_(ids))
@@ -279,6 +280,8 @@ def today(db: Any, run_key: str) -> dict:
         "run_id": stored["run_id"],
         "active": run["active"],
         "model": config.get("model"),
+        "prediction_horizon_days": stored["run"].get("prediction_horizon_days"),
+        "holding_sessions": stored["run"].get("holding_period_sessions"),
         "start_session": config.get("start_session"),
         "stocks": len(config.get("universe") or []),
         "observation_day": len(done),

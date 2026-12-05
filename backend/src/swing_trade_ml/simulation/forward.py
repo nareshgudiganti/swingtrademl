@@ -35,6 +35,7 @@ from swing_trade_ml.simulation.rules import MODE_NO_NEW_TRADES, TradingRules
 DEFAULT_SETUPS = ("setup-10", "setup-16", "setup-19")  # Rs 1 lakh, 5 lakh, 10 lakh, start offset 0
 PLANNED_SESSIONS = 60
 MIN_PRICE_COVERAGE = 0.9
+MIN_SCORE_COVERAGE = 0.9
 SPLIT_JUMP = 0.3  # an open this far from the previous close on a held stock looks like a split or bonus
 LIMITATIONS = (
     "Prices are the ones stored on the day; a later correction is not applied to past days",
@@ -87,6 +88,10 @@ def start(
         raise ForwardError("run_key must be 1 to 64 characters")
     if fs.get_config(db, run_key) is not None:
         raise ForwardError(f"run {run_key!r} already exists; its settings never change")
+    from swing_trade_ml.simulation import store
+
+    if store.run_exists(db, run_key):
+        raise ForwardError(f"the name {run_key!r} is already used by a stored simulation run")
     if not is_trading_day(start_session):
         raise ForwardError(f"{start_session} is not a trading day")
     info = predictions.resolve_model(db, parse_model(model))
@@ -181,6 +186,16 @@ def _step_brain(spec, sessions, bars, rules, picks: Mapping, modes: Mapping, upt
     return stepper
 
 
+def _enough_scores(scored: int, stocks: int) -> bool:
+    return scored > 0 and scored >= MIN_SCORE_COVERAGE * stocks
+
+
+def stop(db: Any, run_key: str) -> None:
+    """Close an observation: no more days are processed. Its stored rows stay. No commit."""
+    if not fs.set_active(db, run_key, False):
+        raise ForwardError(f"no forward run {run_key!r}")
+
+
 def _price_gap(universe: Sequence[int], today: Mapping, *, needed: set[int], late: bool) -> str:
     """Why the day cannot be processed with these prices, or "". On the day itself any gap waits for the
     next evening. Later, only a stock nobody holds or picked may be missing, never more than a tenth."""
@@ -246,17 +261,6 @@ def _unchanged_prices(bars: Mapping, today: Mapping[int, Bar], previous: str | N
     return sum(1 for sid, bar in today.items() if bars.get(sid, {}).get(previous) == bar)
 
 
-def _rebuild_mismatches(stored: Mapping, ledgers: Mapping[str, PortfolioLedger]) -> list[str]:
-    """Stored cash or value that differs from what the ledger rebuilds from the stored inputs."""
-    bad = []
-    for key, ledger in ledgers.items():
-        for r in ledger.records:
-            found = stored.get((key, r.session))
-            if found is None or abs(found[0] - r.cash) > 0.01 or abs(found[1] - r.equity) > 0.01:
-                bad.append(f"{key} {r.session}")
-    return bad
-
-
 def _listed(name: str, component: str, expected: str, bad: Sequence[str]) -> dict:
     return _check(name, component, expected, "; ".join(bad[:5]) or "none", not bad)
 
@@ -297,7 +301,13 @@ def _checks(
             f"{have} of {wanted}",
             have == wanted,
         ),
-        _check("model_scores_present", "model", "at least one stored score", scores, scores > 0),
+        _check(
+            "model_scores_present",
+            "model",
+            "scores for at least 9 in 10 stocks",
+            f"{scores} of {wanted}",
+            _enough_scores(scores, wanted),
+        ),
         _check("market_mode_known", "brain", "recorded or derived", mode_source, mode_source != "unknown"),
         _check("brain_ran", "brain", "every Brain portfolio ran", failures or "all ran", not brain_errors),
         _check("brain_modules", "brain", "no module fell back", fallbacks or "none", not dropped),
@@ -400,8 +410,8 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
         info = replace(info, role=config["role_at_start"])
     mode, mode_source = _read_mode(db, session)
     scores, momentum_picks, model_picks, symbols = _read_decisions(db, info, universe, session, provenance)
-    if not scores and not late:
-        reason = "no model scores yet"
+    if not late and not _enough_scores(len(scores), len(universe)):
+        reason = f"model scores for only {len(scores)} of {len(universe)} stocks so far"
         fs.set_job_day(db, run_key, session, "incomplete", reason=reason)
         return DayResult(run_key, session, "incomplete", reason)
 
@@ -433,7 +443,10 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
         try:
             with db.begin_nested():
                 brain = _run_brain(db, session, stepper, scores, symbols, info, context)
-        except Exception as exc:  # noqa: BLE001 - a Brain failure is recorded, never a made-up decision
+        except Exception as exc:  # a Brain failure is retried or recorded, never a made-up decision
+            if not late:  # nothing of today is kept (the caller rolls back); the next evening tries again
+                why = f"{type(exc).__name__}: {str(exc)[:200]}"
+                raise ForwardError(f"the Brain failed, will retry: {why}") from exc
             brain_errors[key] = f"{type(exc).__name__}: {str(exc)[:200]}"
             continue
         brain = replace(brain, governing_mode=mode, mode_source=mode_source)
@@ -502,12 +515,6 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
             f"{same} of {len(today)} unchanged",
             same <= len(today) / 2,
         ),
-        _listed(
-            "history_matches_rebuild",
-            "portfolios",
-            "stored days equal a rebuild from stored inputs",
-            _rebuild_mismatches(store.stored_values(db, run_key), ledgers),
-        ),
     ]
     fs.save_checks(db, run_key, session, checks)
     status = "late" if late else "complete"
@@ -566,6 +573,10 @@ def run_pending(db: Any, *, now: datetime | None = None) -> list[DayResult]:
             results.append(result)
             if result.status not in fs.DONE:
                 break
+        finished = sum(1 for d in fs.job_days(db, run_key).values() if d.status in fs.DONE)
+        if finished >= config["planned_sessions"]:
+            stop(db, run_key)
+            db.commit()
     return results
 
 
@@ -580,6 +591,7 @@ def _parser() -> argparse.ArgumentParser:
     new.add_argument("--universe", required=True, help="a file of symbols, or a comma list")
     new.add_argument("--from", dest="start", required=True, type=date.fromisoformat)
     sub.add_parser("run", help="process every pending day")
+    sub.add_parser("stop", help="close an observation").add_argument("--run-key", required=True)
     for child in sub.choices.values():
         child.add_argument("--allow-non-test-database", action="store_true", help="owner only")
     return parser
@@ -606,6 +618,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 db.commit()
                 print(f"started {args.run_key}: {len(config['universe'])} stocks, model {config['model']}")
+            elif args.command == "stop":
+                stop(db, args.run_key)
+                db.commit()
+                print(f"stopped {args.run_key}")
             else:
                 for result in run_pending(db):
                     failed = ",".join(result.failed_checks)

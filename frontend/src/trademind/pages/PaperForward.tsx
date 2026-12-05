@@ -8,7 +8,7 @@ import { Card } from '../ui'
 import { QueryNotice } from '../PageState'
 import { EXIT_LABEL, inrText, pctText } from '../paperObservatory'
 import {
-  CHECK_LABEL, FORWARD_CAVEATS, REVIEW_LABEL, STATUS_LABEL, reasonText, scopeLabel,
+  CHECK_LABEL, FORWARD_CAVEATS, REVIEW_LABEL, STATUS_LABEL, horizonCaveat, reasonText, scopeLabel,
   type ForwardCheck, type ForwardDay, type ForwardReview, type ForwardToday, type ReviewStatus,
 } from '../paperForward'
 
@@ -88,7 +88,8 @@ export function TodayView({ t }: { t: ForwardToday }) {
             ] : []),
           ] : []} />
         {!b.available && <p className="tm-dim" data-testid="paper-today-nobench">Market comparison not available. {b.note}</p>}
-        {FORWARD_CAVEATS.map((c) => <p key={c} className="tm-dim">{c}</p>)}
+        {[...FORWARD_CAVEATS, horizonCaveat(t.prediction_horizon_days, t.holding_sessions)]
+          .filter(Boolean).map((c) => <p key={c} className="tm-dim">{c}</p>)}
       </Card>
 
       <Card title="Each paper portfolio">

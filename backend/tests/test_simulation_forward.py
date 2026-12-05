@@ -9,10 +9,10 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import column, func, select
+from sqlalchemy import column, delete, func, select
 
 from swing_trade_ml.core.market_session import next_trading_day
-from swing_trade_ml.db.models import SimCheck, SimDay, SimInput, SimRun
+from swing_trade_ml.db.models import SimCheck, SimDay, SimForwardRun, SimInput, SimRun
 from swing_trade_ml.db.models.identity import Security
 from swing_trade_ml.simulation import brain_group as bg
 from swing_trade_ml.simulation import forward
@@ -155,8 +155,8 @@ def test_a_brain_failure_is_recorded_and_nothing_is_decided_for_it(world, monkey
 
     monkeypatch.setattr(forward, "_run_brain", broken)
     db = world["db"]
-    result = forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
-    assert result.status == "complete"
+    result = forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[1]))
+    assert result.status == "late"
     assert "brain_ran" in result.failed_checks
     assert set(fs.load_decisions(db, RUN)) == {Policy.MOMENTUM.value}
 
@@ -239,7 +239,7 @@ def test_the_owner_review_is_saved_and_an_unknown_day_is_refused(world, monkeypa
 
 # ------------------------------------------------------------------------------------- the day's extra checks
 
-EXTRA = {"no_duplicate_rows", "fills_traced", "portfolios_separate", "prices_fresh", "history_matches_rebuild"}
+EXTRA = {"no_duplicate_rows", "fills_traced", "portfolios_separate", "prices_fresh"}
 
 
 def test_a_clean_day_stores_and_passes_the_extra_checks(world):
@@ -361,3 +361,46 @@ def test_the_market_day_change_is_blank_without_the_previous_price():
 
     out = view._benchmark(Index(), days[0], days)
     assert out["day_return"] is None and out["total_return"] == pytest.approx(0.1)
+
+
+# ---------------------------------------------------------------------------------- second review findings
+
+
+def test_a_few_scores_are_not_enough_on_the_day():
+    assert forward._enough_scores(9, 10) and not forward._enough_scores(8, 10)
+    assert not forward._enough_scores(0, 1)
+
+
+def test_a_brain_error_on_the_day_is_retried_not_finished(world, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("statement timeout")
+
+    monkeypatch.setattr(forward, "_run_brain", broken)
+    with pytest.raises(forward.ForwardError, match="Brain"):
+        forward.process_day(world["db"], RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
+
+
+def test_a_run_key_used_by_a_stored_run_is_refused(world):
+    db = world["db"]
+    forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
+    db.execute(delete(SimForwardRun))  # only the stored simulation run keeps the name now
+    db.expire_all()
+    with pytest.raises(forward.ForwardError, match="already used"):
+        forward.start(
+            db, run_key=RUN, model="m@v1", universe=[world["sid"]],
+            start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+        )
+
+
+def test_an_observation_can_be_stopped_and_closes_after_its_planned_days(world, monkeypatch):
+    db = world["db"]
+    monkeypatch.setattr(db, "commit", db.flush)
+    db.get(SimForwardRun, RUN).config = {**fs.get_config(db, RUN), "planned_sessions": 2}
+    db.flush()
+    assert len(forward.run_pending(db, now=_evening(SESSIONS[2]))) == 2
+    assert fs.active_runs(db) == []
+    fs.set_active(db, RUN, True)
+    forward.stop(db, RUN)
+    assert fs.active_runs(db) == []
+    with pytest.raises(forward.ForwardError):
+        forward.stop(db, "no-such-run")

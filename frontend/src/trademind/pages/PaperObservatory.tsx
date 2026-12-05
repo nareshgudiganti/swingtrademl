@@ -83,7 +83,7 @@ export function PaperObservatoryPage() {
       </Card>
 
       {tab === 'Today' && runKey && <TodayTab runKey={runKey} />}
-      {tab === 'Journal' && runKey && <JournalTab runKey={runKey} />}
+      {tab === 'Journal' && runKey && <JournalTab key={runKey} runKey={runKey} />}
       {tab === 'Checks' && runKey && <ChecksTab runKey={runKey} />}
 
       {tab === 'Portfolios' && chosen !== null && (

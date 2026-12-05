@@ -203,9 +203,12 @@ def test_the_expected_bar_follows_the_ist_clock_not_utc(utc_time, expected):
 # --- F. Which checks the real policy depends on (D2) -------------------------------------------
 
 
-def test_market_state_unavailable_but_breadth_known_is_defensive_not_a_stop():
-    """D2 wording check: with the market judge missing and breadth known, the banner is DEFENSIVE (smaller,
-    fewer trades) and a liked stock can STILL be a TRADE. Only missing breadth too gives NO NEW TRADES."""
+def test_market_state_unavailable_means_no_new_trades_even_with_breadth_known():
+    """A4 (#261 AC-23, owner decision Q1 = A, 4 Dec 2026): the market judge is a required check, so when it
+    did not answer there are no new trades, even when breadth is known and the backup would have said
+    DEFENSIVE. (Before A4 a liked stock could still be a TRADE at half size here.) Missing breadth too keeps
+    the backup's own reason on the banner."""
+    from swing_trade_ml.brain.constitution import MARKET_JUDGE_MISSING
     from swing_trade_ml.brain.fallbacks import NO_BREADTH
 
     classes = [cls for cls in _pure_classes() if cls.manifest.id != "M10"]
@@ -215,10 +218,11 @@ def test_market_state_unavailable_but_breadth_known_is_defensive_not_a_stop():
             return pd.Series([0.6, 0.6])
 
     ctx = _pure_run(WithBreadth(probabilities={"ABC": ABC_LIKED, "XYZ": XYZ_WEAK}), classes=classes)
-    assert ctx.banner.mode is c.MarketMode.DEFENSIVE
-    assert ctx.decisions["ABC"].word is c.IdeaWord.TRADE
+    assert ctx.banner.mode is c.MarketMode.NO_NEW_TRADES
+    assert ctx.banner.headline == MARKET_JUDGE_MISSING
+    assert ctx.decisions["ABC"].word is c.IdeaWord.WATCH
 
     ctx = _pure_run(DrillReader(probabilities={"ABC": ABC_LIKED, "XYZ": XYZ_WEAK}), classes=classes)
     assert ctx.banner.mode is c.MarketMode.NO_NEW_TRADES
-    assert ctx.banner.reasons[0] == NO_BREADTH
+    assert NO_BREADTH in ctx.banner.reasons
     assert ctx.decisions["ABC"].word is c.IdeaWord.WATCH

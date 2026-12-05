@@ -29,7 +29,7 @@ def test_a_full_run_gives_a_trade_with_zone_levels_size_and_evidence():
 
 
 def test_the_banner_comes_from_m08():
-    reg = registry(allow_all_risk_gate(), fresh_quality(), DecisionEngine)
+    reg = registry(allow_all_risk_gate(), fresh_quality(), normal_market_judge(), DecisionEngine)
     ctx = execute(request(), FakeReader(probabilities={"ABC": 0.9}), reg, modes={})
     assert ctx.banner.headline == ctx.market.reasons[0]
 

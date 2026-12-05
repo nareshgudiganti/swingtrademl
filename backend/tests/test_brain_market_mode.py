@@ -46,7 +46,7 @@ def _run(with_decide=True):
         return c.Contribution(situations=(CRASH,))
 
     mods = [
-        make_module("M03", Step.STATE, writes=("MarketState@1",), run=state),
+        make_module("M10", Step.STATE, writes=("MarketState@1",), run=state),
         make_module("M04", Step.RECOGNISE, writes=("Situation@1",), run=recognise),
         allow_all_risk_gate(),
         fresh_quality(),
@@ -74,7 +74,7 @@ def test_the_constitution_catches_a_decide_module_that_ignored_it():
         )
 
     reg = registry(
-        make_module("M03", Step.STATE, writes=("MarketState@1",), run=lambda v: c.Contribution(market=CALM)),
+        make_module("M10", Step.STATE, writes=("MarketState@1",), run=lambda v: c.Contribution(market=CALM)),
         make_module(
             "M04", Step.RECOGNISE, writes=("Situation@1",), run=lambda v: c.Contribution(situations=(CRASH,))
         ),

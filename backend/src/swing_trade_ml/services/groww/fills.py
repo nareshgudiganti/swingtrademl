@@ -33,6 +33,7 @@ from swing_trade_ml.db.models.groww import (
     GrowwSync,
 )
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
+from swing_trade_ml.services.groww import security as groww_security
 
 PRODUCT_DELIVERY = "CNC"
 EXECUTED = "EXECUTED"
@@ -208,9 +209,10 @@ def store_fills(db: Session, sync_id: int | None, raw_fills: Iterable[Any]) -> i
         if _adopt_import_row(db, sync_id, values):
             added += 1
             continue
+        security_id = groww_security.security_for_groww(db, isin=values["isin"])
         new_id = db.scalar(
             pg_insert(GrowwFill)
-            .values(first_sync_id=sync_id, **values)
+            .values(first_sync_id=sync_id, security_id=security_id, **values)
             .on_conflict_do_nothing(constraint="uq_groww_fills_trade_id")
             .returning(GrowwFill.id)
         )

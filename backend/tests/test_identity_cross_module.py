@@ -33,7 +33,13 @@ IDENTITY_PACKAGE = "services/identity/"
 
 # Modules that key by stock today. A new one must be added HERE, with a behavioural check below: that is the review hook.
 KEYED_MODULES = {
+    "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows show security_id + unresolved flag (#715 G1); test_groww_security_id.py
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
+    "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
+    "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py
+    "services/groww/importer.py",  # report-imported fills carry security_id (#715 G1); test_groww_security_id.py
+    "services/groww/security.py",  # the one Groww -> security_id function and the backfill (#715 G1); test_groww_security_id.py
+    "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
@@ -52,7 +58,9 @@ KEYED_MODULES = {
 # first time it is scored; everything else only reads. The admin command lives inside the identity package.
 # horizon_nightly links a followed stock that has no security yet through the writer's own idempotent path (and skips it on
 # an identity conflict); it never builds a stock row itself.
-WRITER_USERS = {"services/score_history.py", "services/horizon_nightly.py"}
+# groww/apply records the Groww mapping as an alias (writer.add_alias) only when the owner confirms a match, and only for a
+# security that already exists; it creates nothing (#715 G1).
+WRITER_USERS = {"services/score_history.py", "services/horizon_nightly.py", "services/groww/apply.py"}
 # Only these may read the identity tables directly instead of through the read API. KNOWN: the simulation source lists
 # every security id to read horizon records for them; it should ask the read API instead.
 DIRECT_TABLE_READERS = {"db/models/__init__.py", "simulation/source.py"}

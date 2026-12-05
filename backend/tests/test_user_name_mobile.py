@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["simulation03"]  # simulation provenance (#284) sits on the Groww trade backfill (#687)
+    assert heads == ["growwsecid01"]  # Groww security_id (#715 G1) sits on simulation provenance (#284)
+    assert script.get_revision("growwsecid01").down_revision == "simulation03"
     assert script.get_revision("simulation03").down_revision == "growwbackfill01"
     assert script.get_revision("growwbackfill01").down_revision == "braindecevid01"
     assert script.get_revision("braindecevid01").down_revision == "scorerecipe01"

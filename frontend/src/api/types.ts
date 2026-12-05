@@ -785,6 +785,10 @@ export interface WatchTrackerItem {
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null
+  /** The stock's permanent identity; null until recognised. `security_unresolved` is true for a Groww row without one. */
+  security_id?: number | null
+  security_unresolved?: boolean
+  security_unresolved_reason?: 'not_recognised' | 'conflict' | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */
   pending_sale_qty?: number | null
   /** The Brain's latest review of this holding (#388 phase 2). Groww account owner only; absent otherwise. */

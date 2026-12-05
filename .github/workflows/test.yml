@@ -1,34 +1,77 @@
-# Lint and test on every push to develop and on every pull request.
+# Risk-based checks (owner decision, 5 Dec 2026).
 #
-# Deliberately NON-BLOCKING for now (continue-on-error on the lint step, and no
-# required-status-check configured): the repo carries ~70 pre-existing ruff
-# findings, mostly long lines in tests, and failing every build on debt that
-# predates this workflow would train everyone to ignore it. Tests, which are
-# green today, DO fail the build.
+#   pull request       only what the changed files need (.github/scripts/ci_scope.py decides)
+#   nightly, deploy,   full regression. A commit that already passed a full run is not run again.
+#   manual run
 #
-# Promote lint to blocking once the existing findings are cleared.
+# Branch protection requires ONE check from this file: `ci-gate`. It fails unless every part the change
+# needed has passed, so a job skipped by mistake cannot let a PR through. Keep that job id.
+# Lint stays advisory until the old findings are cleared; tests, types and migrations block.
 
 name: test
 
 on:
-  push:
-    branches: [develop]
   pull_request:
   workflow_dispatch: {}
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch or commit to test (empty = the caller's own commit)
+        type: string
+        default: ""
 
 concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: true
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The backend runs as three parts so a PR waits ~10 minutes, not ~30 (#639):
-  #   backend-checks  install, migrations from an empty database, migration drift, lint
-  #   backend-tests   the pytest suite split into 6 shards that run at the same time
-  #   backend         the required status check: passes only when both parts passed, then combines the
-  #                   shards' coverage and applies the money-code coverage floor (as before the split).
-  # Keep the job id `backend`: branch protection requires a check with that name.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.plan.outputs.backend }}
+      tests: ${{ steps.plan.outputs.tests }}
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_total: ${{ steps.plan.outputs.shard_total }}
+      frontend: ${{ steps.plan.outputs.frontend }}
+      audit: ${{ steps.plan.outputs.audit }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 2
+
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Did this commit already pass a full run?
+        id: done
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: .full-regression
+          key: full-regression-${{ steps.sha.outputs.sha }}
+          lookup-only: true
+
+      - name: Decide what to run
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          DONE: ${{ steps.done.outputs.cache-hit }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            # HEAD is the merge commit; its first parent is the base branch.
+            git diff --name-only --no-renames HEAD^1 HEAD | python3 .github/scripts/ci_scope.py
+          elif [ "$DONE" = true ]; then
+            echo "::notice::This commit already passed a full regression; not running it again."
+            python3 .github/scripts/ci_scope.py --none
+          else
+            python3 .github/scripts/ci_scope.py --full
+          fi
+
   backend-checks:
+    needs: scope
+    if: needs.scope.outputs.backend != 'none'
     runs-on: ubuntu-latest
 
     services:
@@ -50,6 +93,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.sha }}
 
       - uses: actions/setup-python@v7
         with:
@@ -99,12 +144,14 @@ jobs:
         run: ruff check src tests
 
   backend-tests:
+    needs: scope
+    if: needs.scope.outputs.backend != 'none'
     runs-on: ubuntu-latest
     strategy:
       # Every shard finishes, so one run reports every failing test, not just the first shard's.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: ${{ fromJSON(needs.scope.outputs.shards) }}
 
     services:
       postgres:
@@ -127,6 +174,7 @@ jobs:
           # Full history and tags: the Observatory's verdict tests check that a frozen protocol's tag
           # still points at the recorded commit (tests/test_brain_observatory_verdicts_ci.py, E1).
           fetch-depth: 0
+          ref: ${{ needs.scope.outputs.sha }}
 
       - uses: actions/setup-python@v7
         with:
@@ -150,19 +198,22 @@ jobs:
             -c "CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;" \
             -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
 
-      - name: Test (shard ${{ matrix.shard }} of 6)
+      - name: Test (shard ${{ matrix.shard }} of ${{ needs.scope.outputs.shard_total }})
         # tests/_sharding.py keeps whole files together and balances them by tests/test_durations.json.
         working-directory: backend
         env:
           # conftest.py pins the rest; this must point at the service above.
           DATABASE_URL: postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_test
-          TEST_SHARD_TOTAL: "6"
+          TEST_SHARD_TOTAL: ${{ needs.scope.outputs.shard_total }}
+          # Empty for a full run, which then collects every test.
+          TESTS: ${{ needs.scope.outputs.tests }}
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           COVERAGE_FILE: coverage-shard-${{ matrix.shard }}.dat
-        run: pytest -q --cov=swing_trade_ml --cov-report=
+        run: pytest -q --cov=swing_trade_ml --cov-report= $TESTS
 
       - name: Keep this shard's coverage for the combined floor check
         # Line-hit counts for our own source files only, kept for one day.
+        if: needs.scope.outputs.backend == 'full'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-shard-${{ matrix.shard }}
@@ -171,17 +222,14 @@ jobs:
           retention-days: 1
 
   backend:
-    needs: [backend-checks, backend-tests]
-    if: always()
+    needs: [scope, backend-checks, backend-tests]
+    # Coverage floors only mean something over the whole suite.
+    if: needs.scope.outputs.backend == 'full'
     runs-on: ubuntu-latest
     steps:
-      - name: Every backend part passed
-        run: |
-          echo "checks=${{ needs.backend-checks.result }} tests=${{ needs.backend-tests.result }}"
-          test "${{ needs.backend-checks.result }}" = success
-          test "${{ needs.backend-tests.result }}" = success
-
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.sha }}
 
       - uses: actions/setup-python@v7
         with:
@@ -210,9 +258,13 @@ jobs:
           python scripts/check_money_coverage.py coverage.json
 
   frontend:
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -245,9 +297,13 @@ jobs:
   # Browser journeys (qa1) and accessibility checks (qa10). No backend: every API call is answered from
   # frontend/e2e/fixtures. Chromium only. Nothing is uploaded (no traces, screenshots or reports): the repo is public.
   e2e:
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.scope.outputs.sha }}
 
       - uses: actions/setup-node@v7
         with:
@@ -270,3 +326,50 @@ jobs:
       - name: Browser and accessibility tests
         working-directory: frontend
         run: npm run e2e
+
+  audit:
+    needs: scope
+    if: needs.scope.outputs.audit == 'true'
+    uses: ./.github/workflows/dependency-audit.yml
+
+  # The one required check. Every part the plan asked for must have SUCCEEDED, not merely not failed.
+  ci-gate:
+    needs: [scope, backend-checks, backend-tests, backend, frontend, e2e, audit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Everything this change needed has passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          result = {name: job["result"] for name, job in needs.items()}
+          plan = needs["scope"]["outputs"]
+          required = ["scope"]
+          if plan.get("backend") != "none":
+              required += ["backend-checks", "backend-tests"]
+          if plan.get("backend") == "full":
+              required += ["backend"]
+          if plan.get("frontend") == "true":
+              required += ["frontend", "e2e"]
+          if plan.get("audit") == "true":
+              required += ["audit"]
+          print(result)
+          bad = [n for n in required if result[n] != "success"]
+          bad += [n for n, r in result.items() if r not in ("success", "skipped") and n not in bad]
+          if bad:
+              sys.exit("Not passed: " + ", ".join(bad))
+          PY
+
+      # Remember a passed full run, so the same commit is not tested twice (nightly, then deploy).
+      - name: Mark this commit
+        if: github.event_name != 'pull_request' && needs.scope.outputs.backend == 'full' && needs.scope.outputs.frontend == 'true'
+        run: echo "${{ needs.scope.outputs.sha }}" > .full-regression
+      - name: Save the mark
+        if: github.event_name != 'pull_request' && needs.scope.outputs.backend == 'full' && needs.scope.outputs.frontend == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .full-regression
+          key: full-regression-${{ needs.scope.outputs.sha }}

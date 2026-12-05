@@ -862,6 +862,58 @@ export interface GrowwReconcile {
   counts: Partial<Record<ReconcileStatus, number>>
 }
 
+/** #688: realized profit on Groww sales, with estimated charges. */
+export type ReportLink = 'linked' | 'unlinked' | 'unresolved'
+export interface GrowwReportCharges {
+  brokerage: number
+  stt: number
+  exchange: number
+  sebi: number
+  stamp: number
+  dp: number
+  gst: number
+  total: number
+  kind: 'estimated'
+  complete: boolean
+  note: string | null
+}
+export interface GrowwReportTrade {
+  key: string
+  symbol: string
+  isin: string | null
+  source: 'groww_fill' | 'recorded_by_hand'
+  link_state: ReportLink
+  status: 'closed' | 'pending'
+  pending_reason: string | null
+  sold_on: string
+  quantity: number
+  sell_price: number
+  gross: number | null
+  net: number | null
+  charges: GrowwReportCharges | null
+  cost_method?: 'fifo' | 'average' | 'mixed'
+  slices: { qty: number; cost: number; bought_on: string | null; method: 'fifo' | 'average'; gross: number }[]
+  fills: { kind: 'buy' | 'sell'; trade_id: string | null; date: string; qty: number; price: number }[]
+}
+export interface GrowwReport {
+  period: { key: string; start: string; end: string; date_basis: string }
+  coverage: { state: 'empty' | 'partial' | 'full'; start: string | null; note: string; manual_sales_included: boolean }
+  link_filter: string
+  counts: Record<ReportLink, number>
+  summary: {
+    trades: number
+    pending: number
+    gross: number
+    charges: number
+    net: number
+    charge_parts: Record<string, number>
+    charges_kind: 'estimated'
+    charges_complete: boolean
+  }
+  schedule: { source_url: string; checked_on: string; effective_from: string | null; kind: 'estimated'; unverified: string[] }
+  trades: GrowwReportTrade[]
+}
+
 /** #685: held stocks valued at ONE close; rows on an older close or with no price are counted, not added. */
 export interface TrackerTotals {
   price_date: string | null

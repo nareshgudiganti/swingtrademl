@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
-import { Card, GlowArea } from '../ui'
+import { Card, GlowArea, Tabs } from '../ui'
+import { ChecksTab, JournalTab, TodayTab } from './PaperForward'
 import { QueryNotice } from '../PageState'
 import {
   CAUSE_LABEL, DECIDED_BY_LABEL, EXIT_LABEL, MODE_LABEL, NOT_RECORDED, PAPER_BANNER, PROVENANCE_LABEL,
@@ -21,7 +22,17 @@ export default function PaperObservatory() {
   return <ObservatoryBoundary title="Paper Trading Observatory"><PaperObservatoryPage /></ObservatoryBoundary>
 }
 
+const TABS = ['Today', 'Portfolios', 'Journal', 'Checks'] as const
+
 export function PaperObservatoryPage() {
+  const [picked, setPicked] = useState<(typeof TABS)[number] | null>(null)
+  const [observation, setObservation] = useState<string | null>(null)
+  const forward = useQuery({ queryKey: ['paper-forward-runs'], queryFn: api.paperForwardRuns })
+  const observations = forward.data?.runs ?? []
+  const runKey = observation ?? observations[0]?.run_key ?? null
+  // Today is the page to open on; with no daily observation stored yet, the stored runs are.
+  const tab = picked ?? (runKey ? 'Today' : 'Portfolios')
+
   const [runId, setRunId] = useState<number | null>(null)
   const [portfolioId, setPortfolioId] = useState<number | null>(null)
   const [fillId, setFillId] = useState<number | null>(null)
@@ -41,7 +52,19 @@ export function PaperObservatoryPage() {
     <div className="tm-page tm-grid" data-testid="paper-obs-page">
       <Card title="Paper Trading Observatory" sub="Owner only · Read-only · Simulated paper portfolios">
         <p className="tm-warn" data-testid="paper-obs-banner"><b>{PAPER_BANNER}</b></p>
-        <div className="tm-toolbar">
+        <Tabs tabs={TABS} active={tab} onChange={setPicked} />
+        {tab !== 'Portfolios' && observations.length > 1 && (
+          <div className="tm-toolbar">
+            <label>Observation{' '}
+              <select className="tm-select" value={runKey ?? ''} onChange={(e) => setObservation(e.target.value)}>
+                {observations.map((r) => <option key={r.run_key} value={r.run_key}>{r.run_key} · from {r.start_session}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        {tab !== 'Portfolios' && <QueryNotice q={forward} what="the daily observations" />}
+        {tab !== 'Portfolios' && forward.data && runKey === null && <p className="tm-dim">No daily observation has been started yet.</p>}
+        {tab === 'Portfolios' && <><div className="tm-toolbar">
           <label>Run{' '}
             <select className="tm-select" data-testid="paper-obs-run-select" value={chosen ?? ''}
               disabled={runList.length === 0} onChange={(e) => pick(Number(e.target.value))}>
@@ -56,9 +79,14 @@ export function PaperObservatoryPage() {
             {runs.data.note ? ` ${runs.data.note}` : ''}
           </p>
         )}
+        </>}
       </Card>
 
-      {chosen !== null && (
+      {tab === 'Today' && runKey && <TodayTab runKey={runKey} />}
+      {tab === 'Journal' && runKey && <JournalTab runKey={runKey} />}
+      {tab === 'Checks' && runKey && <ChecksTab runKey={runKey} />}
+
+      {tab === 'Portfolios' && chosen !== null && (
         <>
           <QueryNotice q={summary} what="this run" notFound="This run is no longer stored." />
           {summary.data && (

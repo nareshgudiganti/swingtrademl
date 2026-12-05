@@ -47,6 +47,8 @@ KEYED_MODULES = {
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
     "services/score_history.py",
     "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)
+    "simulation/forward.py",  # daily forward observation by security id (#284); test_simulation_forward.py
+    "simulation/forward_store.py",  # stored inputs and decisions by security id; test_simulation_forward.py
     "simulation/ledger.py",
     "simulation/momentum.py",  # picks by security id; behaviour checked in test_simulation_momentum.py (ids, ties, declared universe)
     "simulation/predictions.py",  # stored scores read through the identity read API, keyed by security id (check below)

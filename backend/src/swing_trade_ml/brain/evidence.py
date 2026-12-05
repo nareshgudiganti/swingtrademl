@@ -277,7 +277,7 @@ def _opinion_checks(
         "stance": round(opinion.stance, 4),
         "buy_level": opinion.threshold,
         # The score's own horizon: the combiner states it; for the active model it comes from the model record
-        # (the fallback stamps 15 when it does not know, fallbacks.py), so unknown stays None, never a guess.
+        # (the fallback leaves it None when it does not know, fallbacks.py, M5 #697): unknown stays None, never a guess.
         "horizon_days": (
             opinion.horizon_days if opinion.source == "combined" else (score_model or {}).get("horizon_days")
         ),

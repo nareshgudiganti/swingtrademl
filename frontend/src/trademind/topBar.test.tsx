@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import latestRun from '../../e2e/fixtures/brain-latest-run.json'
 import { AccountMenuList, logOut } from './AccountMenu'
 import TradeMindApp from './TradeMindApp'
-import { ADMIN_SECTION } from './menu'
+import { ADMIN_ENTRIES } from './menu'
 import { STATUS_CHIP, statusChip, type BrainStatus } from './statusChip'
 
 const store = new Map<string, string>()
@@ -69,16 +69,16 @@ describe('the account menu', () => {
   const draw = (el: ReactElement) => renderToString(<MemoryRouter>{el}</MemoryRouter>)
 
   it('lists the Admin pages, then Log out as the last item (a menu item button)', () => {
-    const html = draw(<AccountMenuList pages={ADMIN_SECTION.pages} />)
-    const items = [...html.matchAll(/<(a|button)[^>]*role="menuitem"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]])
-    expect(items.map((i) => i[1])).toEqual([...ADMIN_SECTION.pages.map((p) => p.label), 'Log out'])
+    const html = draw(<AccountMenuList pages={ADMIN_ENTRIES} />)
+    const items = [...html.matchAll(/<(a|button)[^>]*role="menuitem"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]!.replace(/&amp;/g, '&')])
+    expect(items.map((i) => i[1])).toEqual([...ADMIN_ENTRIES.map((p) => p.label), 'Log out'])
     expect(items.at(-1)).toEqual(['button', 'Log out'])
     expect(html).toMatch(/<button type="button" role="menuitem"/) // a real button: Tab reaches it, Enter/Space press it
   })
 
   it('Log out in the menu calls the log-out action', () => {
     const onLogOut = vi.fn()
-    const tree = AccountMenuList({ pages: ADMIN_SECTION.pages, onLogOut })
+    const tree = AccountMenuList({ pages: ADMIN_ENTRIES, onLogOut })
     const find = (n: ReactNode): ReactElement<{ onClick?: () => void; children?: ReactNode }> | undefined => {
       if (Array.isArray(n)) return n.map(find).find(Boolean)
       if (!isValidElement<{ onClick?: () => void; children?: ReactNode }>(n)) return undefined

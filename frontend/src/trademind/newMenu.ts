@@ -43,13 +43,11 @@ export const NAV: NavItem[] = [
     label: 'Evidence',
     pages: [
       { to: '/trademind/learn', label: 'Learning & trial' },
-      { to: '/trademind/observatory', label: 'Observatory', ownerOnly: true },
-      { to: '/trademind/paper-observatory', label: 'Paper Observatory', ownerOnly: true },
     ],
   },
   { id: 'history', label: 'History', pages: [{ to: '/trademind/records', label: 'History' }] },
-  // Wave 3: the new look opens Admin on its status page (/trademind/admin); the classic Admin pages follow.
-  { id: 'admin', label: 'Admin', pages: [{ to: '/trademind/admin', label: 'Status' }, ...ADMIN_SECTION.pages], ownerOnly: true },
+  // Admin: the same six entries as the classic look (menu.ts ADMIN_GROUPS), opening on Overview.
+  { id: 'admin', label: 'Admin', pages: ADMIN_SECTION.pages, ownerOnly: true },
 ]
 
 function holds(item: NavItem, path: string): boolean {

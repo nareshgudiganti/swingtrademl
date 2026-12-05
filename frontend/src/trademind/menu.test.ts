@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import rootAppSource from '../App.tsx?raw'
 import appSource from './TradeMindApp.tsx?raw'
 import stockSource from './pages/StockDetail.tsx?raw'
-import { ADMIN_SECTION, SECTIONS, findSection, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
+import { ADMIN_GROUPS, ADMIN_SECTION, SECTIONS, adminGroupFor, findSection, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
 
 // Every TradeMind path that existed before the redesign, and the section it now belongs to.
 const EXPECTED: Record<string, string> = {
@@ -50,7 +51,8 @@ describe('the five sections', () => {
   it('list no page twice', () => {
     const all = SECTIONS.flatMap((s) => s.pages.map((p) => p.to))
     expect(new Set(all).size).toBe(all.length)
-    expect(all.every((to) => to.startsWith('/trademind'))).toBe(true)
+    // Sign-in is the one page outside TradeMind: the old Settings screen, listed under Admin.
+    expect(all.filter((to) => !to.startsWith('/trademind'))).toEqual(['/settings'])
   })
 
   it('make Admin the only owner-only section, holding the same pages the avatar menu lists', () => {
@@ -148,6 +150,7 @@ describe('owner-only pages are guarded by their route, not only hidden from the 
   const ownerPaths = [...SECTIONS.flatMap((s) => s.pages.map((p) => ({ section: s, page: p })))]
     .filter(({ section, page }) => section.ownerOnly || page.ownerOnly)
     .map(({ page }) => page.to)
+    .filter((to) => to !== '/settings') // outside this route table (App.tsx)
 
   it('read the route table', () => {
     expect(ownerPaths.length).toBeGreaterThanOrEqual(9)
@@ -274,5 +277,32 @@ describe('the admin console is an Admin page for the owner only', () => {
 
   it('is behind the owner check on direct navigation (a non-owner is sent back to Today)', () => {
     expect(appSource).toMatch(/<Route path="people" element=\{ownerConsole \? <div className="tm-page"><AdminUsers \/><\/div> : <Navigate to="\/trademind" replace \/>\} \/>/)
+  })
+})
+
+describe('Admin has six groups', () => {
+  it('in this order', () => {
+    expect(ADMIN_GROUPS.map((g) => g.label)).toEqual(['Overview', 'Observatory', 'Models & Research', 'Safety & Risk', 'System & Data', 'Settings'])
+  })
+
+  it('keeps every page of the old Admin menu in exactly one group', () => {
+    const all = ADMIN_GROUPS.flatMap((g) => g.pages.map((p) => p.to))
+    expect(new Set(all).size).toBe(all.length)
+    for (const p of ['control', 'golive', 'risk', 'system', 'setup', 'alerts', 'observatory', 'paper-observatory', 'jobs', 'invites', 'people', 'plans']) {
+      expect(all).toContain(`/trademind/${p}`)
+    }
+    expect(ADMIN_SECTION.pages.map((p) => p.to)).toEqual(all)
+  })
+
+  it('finds the group for a path', () => {
+    expect(adminGroupFor('/trademind/people')?.id).toBe('settings')
+    expect(adminGroupFor('/trademind/golive')?.id).toBe('safety')
+    expect(adminGroupFor('/trademind/market')).toBeUndefined()
+  })
+})
+
+describe('General Setup is the old Settings screen', () => {
+  it('has a way back to Admin for the owner who lives in TradeMind', () => {
+    expect(rootAppSource).toContain('to="/trademind/setup"')
   })
 })

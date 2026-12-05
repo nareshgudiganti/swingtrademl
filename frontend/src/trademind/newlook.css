@@ -1003,3 +1003,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Admin's six entries as their own row on a phone; on a wider screen they are in the sidebar. */
+.tm-new .tmn-admin-phone {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .tm-new .tmn-admin-phone {
+    display: flex;
+  }
+}

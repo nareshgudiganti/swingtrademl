@@ -384,6 +384,8 @@ function AppShell() {
       return (
         <div className="layout">
           <main className="content">
+            {/* Settings is listed under Admin > Settings > General Setup. */}
+            <NavLink to="/trademind/setup">← Back to Admin</NavLink>
             <Settings />
           </main>
         </div>

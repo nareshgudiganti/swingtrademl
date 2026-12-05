@@ -1,0 +1,3091 @@
+{
+ "engine": {
+  "decisions": [
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.91,
+       "source": "model",
+       "stance": 0.82
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "The active model (swing_classifier v1) scores this stock 91 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "TRADE"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.91,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 91 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine:idea:ABC",
+    "primary_reason_code": null,
+    "qty": 10,
+    "reasons": [
+     "The active model (swing_classifier v1) scores this stock 91 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "ABC",
+    "target": 108.0,
+    "word": "TRADE"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": "BELOW_BUY_LEVEL",
+      "required": true,
+      "state": "BLOCK",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.2,
+       "source": "model",
+       "stance": -0.6
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "Model score 20 is below the buy level 60 (a ranking, not a chance).",
+      "reason_code": "UNMAPPED",
+      "required": true,
+      "state": "BLOCK",
+      "value": "WAIT"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.2,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": null,
+    "entry_low": null,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 20 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine:idea:LOW",
+    "primary_reason_code": "UNMAPPED",
+    "qty": 0,
+    "reasons": [
+     "Model score 20 is below the buy level 60 (a ranking, not a chance)."
+    ],
+    "resolved_on": null,
+    "run_id": "engine",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": null,
+    "symbol": "LOW",
+    "target": null,
+    "word": "WAIT"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.7,
+       "source": "model",
+       "stance": 0.4
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "The active model (swing_classifier v1) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "TRADE"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.7,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 70 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine:idea:XYZ",
+    "primary_reason_code": null,
+    "qty": 10,
+    "reasons": [
+     "The active model (swing_classifier v1) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "XYZ",
+    "target": 108.0,
+    "word": "TRADE"
+   }
+  ],
+  "run": {
+   "alerts_checked_at": null,
+   "as_of": "2026-09-29 10:20:00+00:00",
+   "banner_headline": "Test market is calm.",
+   "banner_mode": "NORMAL",
+   "book": "paper",
+   "context": {
+    "check_counts": {
+     "data_freshness": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "data_quality": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "decision_rules": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "market_state": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "model_opinion": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "news_events": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "prediction_identity": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "risk_gate": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "sector": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "setups": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "similar_cases": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     }
+    },
+    "data_manifest": {
+     "as_of": "2026-09-29",
+     "feature_set_version": "f10305faa513",
+     "live": true,
+     "policy": {
+      "values": {
+       "cost_notional_inr": 100000.0,
+       "disabled": [],
+       "entry_atr_fraction": 0.25,
+       "entry_cap_pct": 0.01,
+       "first_target_pct": 0.05,
+       "horizon_days": 15,
+       "lagging_vs_nifty": -0.1,
+       "min_similar_cases": 30,
+       "playbook_gate": false,
+       "sector_gate_top_n": 0,
+       "stop_pct": 0.04,
+       "target_pct": 0.08,
+       "uncertain_below": 0.3
+      },
+      "version": "4a8dce5bc6a65603"
+     },
+     "score_model": {
+      "artifact_sha256": null,
+      "horizon_days": 5,
+      "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+      "label_kind": "endpoint",
+      "model_id": 1,
+      "name": "swing_classifier",
+      "stop_return": null,
+      "target_return": 0.02,
+      "version": "v1"
+     },
+     "universe_count": 3,
+     "universe_snapshot_date": null,
+     "universe_snapshot_symbol_count": 0
+    },
+    "portfolio": {
+     "holdings_moving_together": [],
+     "largest_position": null,
+     "top_sector": null
+    },
+    "sectors": [],
+    "situations": []
+   },
+   "error": null,
+   "kind": "nightly",
+   "live": true,
+   "modules": {
+    "M01": "on",
+    "M07": "on",
+    "M08": "on",
+    "M10": "on"
+   },
+   "progress": null,
+   "quality": {
+    "overall": null,
+    "stale": []
+   },
+   "request": null,
+   "requested_by": null,
+   "status": "done",
+   "trace": [
+    {
+     "module_id": "M01",
+     "reason": "",
+     "status": "used",
+     "step": "perceive",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M10",
+     "reason": "",
+     "status": "used",
+     "step": "state",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "recognise",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "remember",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "reason",
+     "version": ""
+    },
+    {
+     "module_id": "M07",
+     "reason": "",
+     "status": "used",
+     "step": "risk",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M08",
+     "reason": "",
+     "status": "used",
+     "step": "decide",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "learn",
+     "version": ""
+    }
+   ]
+  }
+ },
+ "engine_halted_with_holding": {
+  "decisions": [
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "constitution",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NO_NEW_TRADES",
+      "required": true,
+      "state": "BLOCK",
+      "value": "NO_NEW_TRADES"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.91,
+       "source": "model",
+       "stance": 0.82
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NEW_BUYS_PAUSED",
+      "required": true,
+      "state": "BLOCK",
+      "value": "WATCH"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.91,
+    "downgrade_reason": "Owner paused new buys: Owner paused.",
+    "downgraded_from": "TRADE",
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 91 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine_halted_with_holding:idea:ABC",
+    "primary_reason_code": "NEW_BUYS_PAUSED",
+    "qty": 0,
+    "reasons": [
+     "Owner paused new buys: Owner paused.",
+     "The active model (swing_classifier v1) scores this stock 91 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_halted_with_holding",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "ABC",
+    "target": 108.0,
+    "word": "WATCH"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "constitution",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NO_NEW_TRADES",
+      "required": true,
+      "state": "BLOCK",
+      "value": "NO_NEW_TRADES"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": null,
+      "mode": "on",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": "NOT_USED_FOR_HOLDINGS",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": null,
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": "NOT_USED_FOR_HOLDINGS",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": null,
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": "NOT_USED_FOR_HOLDINGS",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "No price today to review this holding.",
+      "reason_code": "UNMAPPED",
+      "required": true,
+      "state": "PASS",
+      "value": "MONITOR"
+     }
+    ],
+    "confidence": null,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": null,
+    "entry_low": null,
+    "evidence_text": null,
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "holding",
+    "max_down": null,
+    "max_up": null,
+    "model_id": null,
+    "model_name": null,
+    "model_version": null,
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": null,
+    "prediction_id": "engine_halted_with_holding:holding:HELD",
+    "primary_reason_code": "UNMAPPED",
+    "qty": 0,
+    "reasons": [
+     "No price today to review this holding."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_halted_with_holding",
+    "score_source": null,
+    "secondary_reason_codes": null,
+    "stop": null,
+    "symbol": "HELD",
+    "target": null,
+    "word": "MONITOR"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "constitution",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NO_NEW_TRADES",
+      "required": true,
+      "state": "BLOCK",
+      "value": "NO_NEW_TRADES"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": "BELOW_BUY_LEVEL",
+      "required": true,
+      "state": "BLOCK",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.2,
+       "source": "model",
+       "stance": -0.6
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "Model score 20 is below the buy level 60 (a ranking, not a chance).",
+      "reason_code": "UNMAPPED",
+      "required": true,
+      "state": "BLOCK",
+      "value": "WAIT"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.2,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": null,
+    "entry_low": null,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 20 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine_halted_with_holding:idea:LOW",
+    "primary_reason_code": "UNMAPPED",
+    "qty": 0,
+    "reasons": [
+     "Model score 20 is below the buy level 60 (a ranking, not a chance)."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_halted_with_holding",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": null,
+    "symbol": "LOW",
+    "target": null,
+    "word": "WAIT"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "constitution",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NO_NEW_TRADES",
+      "required": true,
+      "state": "BLOCK",
+      "value": "NO_NEW_TRADES"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.7,
+       "source": "model",
+       "stance": 0.4
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "Owner paused new buys: Owner paused.",
+      "reason_code": "NEW_BUYS_PAUSED",
+      "required": true,
+      "state": "BLOCK",
+      "value": "WATCH"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.7,
+    "downgrade_reason": "Owner paused new buys: Owner paused.",
+    "downgraded_from": "TRADE",
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 70 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "engine_halted_with_holding:idea:XYZ",
+    "primary_reason_code": "NEW_BUYS_PAUSED",
+    "qty": 0,
+    "reasons": [
+     "Owner paused new buys: Owner paused.",
+     "The active model (swing_classifier v1) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_halted_with_holding",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "XYZ",
+    "target": 108.0,
+    "word": "WATCH"
+   }
+  ],
+  "run": {
+   "alerts_checked_at": null,
+   "as_of": "2026-09-29 10:20:00+00:00",
+   "banner_headline": "Owner paused new buys: Owner paused.",
+   "banner_mode": "NO_NEW_TRADES",
+   "book": "paper",
+   "context": {
+    "check_counts": {
+     "data_freshness": {
+      "BLOCK": 0,
+      "PASS": 4,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "data_quality": {
+      "BLOCK": 0,
+      "PASS": 4,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "decision_rules": {
+      "BLOCK": 3,
+      "PASS": 1,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "market_state": {
+      "BLOCK": 4,
+      "PASS": 0,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "model_opinion": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 1,
+      "UNAVAILABLE": 0
+     },
+     "news_events": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "prediction_identity": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 1,
+      "UNAVAILABLE": 0
+     },
+     "risk_gate": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 1,
+      "UNAVAILABLE": 0
+     },
+     "sector": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "setups": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "similar_cases": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     }
+    },
+    "data_manifest": {
+     "as_of": "2026-09-29",
+     "feature_set_version": "f10305faa513",
+     "live": true,
+     "policy": {
+      "values": {
+       "cost_notional_inr": 100000.0,
+       "disabled": [],
+       "entry_atr_fraction": 0.25,
+       "entry_cap_pct": 0.01,
+       "first_target_pct": 0.05,
+       "horizon_days": 15,
+       "lagging_vs_nifty": -0.1,
+       "min_similar_cases": 30,
+       "playbook_gate": false,
+       "sector_gate_top_n": 0,
+       "stop_pct": 0.04,
+       "target_pct": 0.08,
+       "uncertain_below": 0.3
+      },
+      "version": "4a8dce5bc6a65603"
+     },
+     "score_model": {
+      "artifact_sha256": null,
+      "horizon_days": 5,
+      "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+      "label_kind": "endpoint",
+      "model_id": 1,
+      "name": "swing_classifier",
+      "stop_return": null,
+      "target_return": 0.02,
+      "version": "v1"
+     },
+     "universe_count": 4,
+     "universe_snapshot_date": null,
+     "universe_snapshot_symbol_count": 0
+    },
+    "portfolio": {
+     "holdings_moving_together": [],
+     "largest_position": null,
+     "top_sector": null
+    },
+    "sectors": [],
+    "situations": []
+   },
+   "error": null,
+   "kind": "nightly",
+   "live": true,
+   "modules": {
+    "M01": "on",
+    "M07": "on",
+    "M08": "on",
+    "M10": "on"
+   },
+   "progress": null,
+   "quality": {
+    "overall": null,
+    "stale": []
+   },
+   "request": null,
+   "requested_by": null,
+   "status": "done",
+   "trace": [
+    {
+     "module_id": "M01",
+     "reason": "",
+     "status": "used",
+     "step": "perceive",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M10",
+     "reason": "",
+     "status": "used",
+     "step": "state",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "recognise",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "remember",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "reason",
+     "version": ""
+    },
+    {
+     "module_id": "M07",
+     "reason": "",
+     "status": "used",
+     "step": "risk",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M08",
+     "reason": "",
+     "status": "used",
+     "step": "decide",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "learn",
+     "version": ""
+    }
+   ]
+  }
+ },
+ "engine_unknown_horizon": {
+  "decisions": [
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": null,
+       "score": 0.91,
+       "source": "model",
+       "stance": 0.82
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": null,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "The active model (swing_classifier v1) scores this stock 91 out of 100; its buy level is 60. This is a ranking, not a chance.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "TRADE"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.91,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 91 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": null,
+    "prediction_id": "engine_unknown_horizon:idea:ABC",
+    "primary_reason_code": null,
+    "qty": 10,
+    "reasons": [
+     "The active model (swing_classifier v1) scores this stock 91 out of 100; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score's horizon is not recorded, so it is a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_unknown_horizon",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "ABC",
+    "target": 108.0,
+    "word": "TRADE"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": "BELOW_BUY_LEVEL",
+      "required": true,
+      "state": "BLOCK",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": null,
+       "score": 0.2,
+       "source": "model",
+       "stance": -0.6
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": null,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "Model score 20 is below the buy level 60 (a ranking, not a chance).",
+      "reason_code": "UNMAPPED",
+      "required": true,
+      "state": "BLOCK",
+      "value": "WAIT"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.2,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": null,
+    "entry_low": null,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 20 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": null,
+    "prediction_id": "engine_unknown_horizon:idea:LOW",
+    "primary_reason_code": "UNMAPPED",
+    "qty": 0,
+    "reasons": [
+     "Model score 20 is below the buy level 60 (a ranking, not a chance)."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_unknown_horizon",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": null,
+    "symbol": "LOW",
+    "target": null,
+    "word": "WAIT"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": null,
+       "score": 0.7,
+       "source": "model",
+       "stance": 0.4
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": null,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M08",
+      "reason": "The active model (swing_classifier v1) scores this stock 70 out of 100; its buy level is 60. This is a ranking, not a chance.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "TRADE"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.7,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": "Similar-case check is not switched on yet. So the chance of reaching the target first is not known. The model scores this stock 70 out of 100 against a buy level of 60; that score ranks stocks, it is not a probability.",
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": null,
+    "prediction_id": "engine_unknown_horizon:idea:XYZ",
+    "primary_reason_code": null,
+    "qty": 10,
+    "reasons": [
+     "The active model (swing_classifier v1) scores this stock 70 out of 100; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: buy around \u20b9100 to \u20b9100, target \u20b9108 (+8%), stop \u20b996 (-4%), sold within 15 trading days at the latest. The score's horizon is not recorded, so it is a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "engine_unknown_horizon",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "XYZ",
+    "target": 108.0,
+    "word": "TRADE"
+   }
+  ],
+  "run": {
+   "alerts_checked_at": null,
+   "as_of": "2026-09-29 10:20:00+00:00",
+   "banner_headline": "Test market is calm.",
+   "banner_mode": "NORMAL",
+   "book": "paper",
+   "context": {
+    "check_counts": {
+     "data_freshness": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "data_quality": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "decision_rules": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "market_state": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "model_opinion": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "news_events": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "prediction_identity": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "risk_gate": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "sector": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "setups": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "similar_cases": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     }
+    },
+    "data_manifest": {
+     "as_of": "2026-09-29",
+     "feature_set_version": "f10305faa513",
+     "live": true,
+     "policy": {
+      "values": {
+       "cost_notional_inr": 100000.0,
+       "disabled": [],
+       "entry_atr_fraction": 0.25,
+       "entry_cap_pct": 0.01,
+       "first_target_pct": 0.05,
+       "horizon_days": 15,
+       "lagging_vs_nifty": -0.1,
+       "min_similar_cases": 30,
+       "playbook_gate": false,
+       "sector_gate_top_n": 0,
+       "stop_pct": 0.04,
+       "target_pct": 0.08,
+       "uncertain_below": 0.3
+      },
+      "version": "4a8dce5bc6a65603"
+     },
+     "score_model": {
+      "artifact_sha256": null,
+      "horizon_days": null,
+      "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+      "label_kind": "endpoint",
+      "model_id": 1,
+      "name": "swing_classifier",
+      "stop_return": null,
+      "target_return": 0.02,
+      "version": "v1"
+     },
+     "universe_count": 3,
+     "universe_snapshot_date": null,
+     "universe_snapshot_symbol_count": 0
+    },
+    "portfolio": {
+     "holdings_moving_together": [],
+     "largest_position": null,
+     "top_sector": null
+    },
+    "sectors": [],
+    "situations": []
+   },
+   "error": null,
+   "kind": "nightly",
+   "live": true,
+   "modules": {
+    "M01": "on",
+    "M07": "on",
+    "M08": "on",
+    "M10": "on"
+   },
+   "progress": null,
+   "quality": {
+    "overall": null,
+    "stale": []
+   },
+   "request": null,
+   "requested_by": null,
+   "status": "done",
+   "trace": [
+    {
+     "module_id": "M01",
+     "reason": "",
+     "status": "used",
+     "step": "perceive",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M10",
+     "reason": "",
+     "status": "used",
+     "step": "state",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "recognise",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "remember",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "reason",
+     "version": ""
+    },
+    {
+     "module_id": "M07",
+     "reason": "",
+     "status": "used",
+     "step": "risk",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M08",
+     "reason": "",
+     "status": "used",
+     "step": "decide",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "learn",
+     "version": ""
+    }
+   ]
+  }
+ },
+ "fallback_decide": {
+  "decisions": [
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.91,
+       "source": "model",
+       "stance": 0.82
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "M08",
+      "reason": "The decision rules did not run today, so this idea is held at WATCH.",
+      "reason_code": "DECISION_RULES_NOT_RUN",
+      "required": true,
+      "state": "UNAVAILABLE",
+      "value": "WATCH"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.91,
+    "downgrade_reason": "The decision rules did not run today, so this idea is held at WATCH.",
+    "downgraded_from": "TRADE",
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": null,
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "fallback_decide:idea:ABC",
+    "primary_reason_code": "DECISION_RULES_NOT_RUN",
+    "qty": 0,
+    "reasons": [
+     "The decision rules did not run today, so this idea is held at WATCH.",
+     "The active model (swing_classifier v1) scores this stock 91 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: target +8%, stop -4% (plan levels, not a forecast), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "fallback_decide",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "ABC",
+    "target": 108.0,
+    "word": "WATCH"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": "BELOW_BUY_LEVEL",
+      "required": true,
+      "state": "BLOCK",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.2,
+       "source": "model",
+       "stance": -0.6
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "M08",
+      "reason": "The decision rules did not run today, so this idea is held at WATCH.",
+      "reason_code": "DECISION_RULES_NOT_RUN",
+      "required": true,
+      "state": "UNAVAILABLE",
+      "value": "WAIT"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.2,
+    "downgrade_reason": null,
+    "downgraded_from": null,
+    "entry_high": null,
+    "entry_low": null,
+    "evidence_text": null,
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "fallback_decide:idea:LOW",
+    "primary_reason_code": "DECISION_RULES_NOT_RUN",
+    "qty": 0,
+    "reasons": [
+     "Model score 20 is below the buy level 60 (a ranking, not a chance)."
+    ],
+    "resolved_on": null,
+    "run_id": "fallback_decide",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": null,
+    "symbol": "LOW",
+    "target": null,
+    "word": "WAIT"
+   },
+   {
+    "checks": [
+     {
+      "check": "data_quality",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": 1.0
+     },
+     {
+      "check": "data_freshness",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M01",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": null
+     },
+     {
+      "check": "market_state",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M10",
+      "reason": "Test market is calm.",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": "NORMAL"
+     },
+     {
+      "check": "model_opinion",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "fallback",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "buy_level": 0.6,
+       "horizon_days": 5,
+       "score": 0.7,
+       "source": "model",
+       "stance": 0.4
+      }
+     },
+     {
+      "check": "prediction_identity",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "run",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "artifact_sha256": null,
+       "horizon_days": 5,
+       "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+       "label_kind": "endpoint",
+       "model_id": 1,
+       "name": "swing_classifier",
+       "stop_return": null,
+       "target_return": 0.02,
+       "version": "v1"
+      }
+     },
+     {
+      "check": "risk_gate",
+      "inputs_as_of": "2026-09-29",
+      "mode": "on",
+      "module": "M07",
+      "reason": "",
+      "reason_code": null,
+      "required": true,
+      "state": "PASS",
+      "value": {
+       "max_qty": 10
+      }
+     },
+     {
+      "check": "decision_rules",
+      "inputs_as_of": "2026-09-29",
+      "mode": "fallback",
+      "module": "M08",
+      "reason": "The decision rules did not run today, so this idea is held at WATCH.",
+      "reason_code": "DECISION_RULES_NOT_RUN",
+      "required": true,
+      "state": "UNAVAILABLE",
+      "value": "WATCH"
+     },
+     {
+      "check": "sector",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M11",
+      "reason": "The strongest-sectors gate is off.",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "setups",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M12",
+      "reason": "",
+      "reason_code": "GATE_OFF",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "similar_cases",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M05",
+      "reason": "Similar-case memory is not switched on.",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     },
+     {
+      "check": "news_events",
+      "inputs_as_of": null,
+      "mode": "off",
+      "module": "M13",
+      "reason": "",
+      "reason_code": "MODULE_NOT_ON",
+      "required": false,
+      "state": "SKIPPED",
+      "value": null
+     }
+    ],
+    "confidence": 0.7,
+    "downgrade_reason": "The decision rules did not run today, so this idea is held at WATCH.",
+    "downgraded_from": "TRADE",
+    "entry_high": 100.0,
+    "entry_low": 100.0,
+    "evidence_text": null,
+    "evidence_version": 1,
+    "horizon_days": 15,
+    "input_cutoff": "2026-09-28 18:30:00+00:00",
+    "kind": "idea",
+    "max_down": null,
+    "max_up": null,
+    "model_id": 1,
+    "model_name": "swing_classifier",
+    "model_version": "v1",
+    "outcome": null,
+    "outcome_days": null,
+    "outcome_return": null,
+    "overrule_reason": null,
+    "overruled_at": null,
+    "overruled_by": null,
+    "overruled_word": null,
+    "prediction_horizon_days": 5,
+    "prediction_id": "fallback_decide:idea:XYZ",
+    "primary_reason_code": "DECISION_RULES_NOT_RUN",
+    "qty": 0,
+    "reasons": [
+     "The decision rules did not run today, so this idea is held at WATCH.",
+     "The active model (swing_classifier v1) scores this stock 70 out of 100 on its 5-day ranking; its buy level is 60. This is a ranking, not a chance.",
+     "Plan: target +8%, stop -4% (plan levels, not a forecast), sold within 15 trading days at the latest. The score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan."
+    ],
+    "resolved_on": null,
+    "run_id": "fallback_decide",
+    "score_source": "model",
+    "secondary_reason_codes": null,
+    "stop": 96.0,
+    "symbol": "XYZ",
+    "target": 108.0,
+    "word": "WATCH"
+   }
+  ],
+  "run": {
+   "alerts_checked_at": null,
+   "as_of": "2026-09-29 10:20:00+00:00",
+   "banner_headline": "Test market is calm.",
+   "banner_mode": "NORMAL",
+   "book": "paper",
+   "context": {
+    "check_counts": {
+     "data_freshness": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "data_quality": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "decision_rules": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 3
+     },
+     "market_state": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "model_opinion": {
+      "BLOCK": 1,
+      "PASS": 2,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "news_events": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "prediction_identity": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "risk_gate": {
+      "BLOCK": 0,
+      "PASS": 3,
+      "SKIPPED": 0,
+      "UNAVAILABLE": 0
+     },
+     "sector": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "setups": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     },
+     "similar_cases": {
+      "BLOCK": 0,
+      "PASS": 0,
+      "SKIPPED": 3,
+      "UNAVAILABLE": 0
+     }
+    },
+    "data_manifest": {
+     "as_of": "2026-09-29",
+     "feature_set_version": "f10305faa513",
+     "live": true,
+     "policy": {
+      "values": {
+       "cost_notional_inr": 100000.0,
+       "disabled": [],
+       "entry_atr_fraction": 0.25,
+       "entry_cap_pct": 0.01,
+       "first_target_pct": 0.05,
+       "horizon_days": 15,
+       "lagging_vs_nifty": -0.1,
+       "min_similar_cases": 30,
+       "playbook_gate": false,
+       "sector_gate_top_n": 0,
+       "stop_pct": 0.04,
+       "target_pct": 0.08,
+       "uncertain_below": 0.3
+      },
+      "version": "4a8dce5bc6a65603"
+     },
+     "score_model": {
+      "artifact_sha256": null,
+      "horizon_days": 5,
+      "inputs_fingerprint": "cc64e0cb11f8babfd4104487289d7c2504fce3abf8f4f4269397ffa4b1032cba",
+      "label_kind": "endpoint",
+      "model_id": 1,
+      "name": "swing_classifier",
+      "stop_return": null,
+      "target_return": 0.02,
+      "version": "v1"
+     },
+     "universe_count": 3,
+     "universe_snapshot_date": null,
+     "universe_snapshot_symbol_count": 0
+    },
+    "portfolio": {
+     "holdings_moving_together": [],
+     "largest_position": null,
+     "top_sector": null
+    },
+    "sectors": [],
+    "situations": []
+   },
+   "error": null,
+   "kind": "nightly",
+   "live": true,
+   "modules": {
+    "M01": "on",
+    "M07": "on",
+    "M10": "on"
+   },
+   "progress": null,
+   "quality": {
+    "overall": null,
+    "stale": []
+   },
+   "request": null,
+   "requested_by": null,
+   "status": "done",
+   "trace": [
+    {
+     "module_id": "M01",
+     "reason": "",
+     "status": "used",
+     "step": "perceive",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "M10",
+     "reason": "",
+     "status": "used",
+     "step": "state",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "recognise",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "remember",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "reason",
+     "version": ""
+    },
+    {
+     "module_id": "M07",
+     "reason": "",
+     "status": "used",
+     "step": "risk",
+     "version": "1.0.0"
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "decide",
+     "version": ""
+    },
+    {
+     "module_id": "fallback",
+     "reason": "no module answered",
+     "status": "fallback",
+     "step": "learn",
+     "version": ""
+    }
+   ]
+  }
+ }
+}

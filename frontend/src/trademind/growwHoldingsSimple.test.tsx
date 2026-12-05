@@ -1,0 +1,122 @@
+// #715: the Groww owner's page is holdings + the app's view of each, nothing else.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderToString } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it } from 'vitest'
+
+import type { WatchTracker, WatchTrackerItem } from '../api/types'
+import { GrowwHoldingsSimple, HoldingPopup, doText, noScoreText } from './GrowwHoldingsSimple'
+
+const item = (symbol: string, over: Partial<WatchTrackerItem> = {}): WatchTrackerItem =>
+  ({
+    symbol,
+    name: `${symbol} Ltd`,
+    added_at: '2026-11-24T05:00:00Z',
+    note: null,
+    buy_price: 500,
+    bought_on: '2026-11-24',
+    quantity: 10,
+    invested: 5000,
+    profit_amount: 200,
+    entry_price: 500,
+    entry_source: 'your_price',
+    last_price: 520,
+    return_pct: 4,
+    today_pct: 0.5,
+    days_done: 8,
+    day_number: 9,
+    score_today: 84,
+    score_prev: 82,
+    score_delta: 2,
+    score_first: 80,
+    scores: [],
+    closes: [],
+    state: 'ok',
+    source: 'groww',
+    held_state: 'held',
+    groww_synced_at: '2026-12-04T10:05:00Z',
+    pending_sale_qty: null,
+    action: { kind: 'hold', shares: 0, reason: 'Inside the stop and the target' },
+    brain_review: { word: 'HOLD', reasons: [], session_date: '2026-12-04', market_mode: 'NORMAL' },
+    ...over,
+  }) as WatchTrackerItem
+
+const data = (items: WatchTrackerItem[]): WatchTracker => ({
+  as_of: '2026-12-04',
+  horizon_days: 15,
+  items,
+  groww: {
+    configured: true,
+    last_success_at: '2026-12-04T10:05:00Z',
+    last_status: 'complete',
+    last_attempt_at: '2026-12-04T10:05:00Z',
+    last_sync_id: 3,
+  },
+})
+
+const render = (d: WatchTracker) =>
+  renderToString(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <GrowwHoldingsSimple data={d} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  ).replace(/<!-- -->/g, '')
+
+describe('simple Groww holdings page (#715)', () => {
+  it('shows each held stock with shares, avg buy, now, profit, our score, the Brain word and what to do', () => {
+    const html = render(
+      data([
+        item('ALPHA'),
+        item('GAMMA', {
+          action: { kind: 'sell_all', shares: 10, reason: 'Below the -4% stop' },
+          brain_review: { word: 'EXIT', reasons: [], session_date: '2026-12-04', market_mode: 'NORMAL' },
+        }),
+      ]),
+    )
+    for (const head of ['Stock', 'Shares', 'Avg buy', 'Now', 'Profit', 'Our score', 'Brain', 'What to do']) {
+      expect(html).toContain(`>${head}</th>`)
+    }
+    expect(html).toContain('data-testid="simple-ALPHA"')
+    expect(html).toContain('>84</b>')
+    expect(html).toContain('>HOLD</td>')
+    expect(html).toContain('>EXIT</td>')
+    expect(html).toContain('data-testid="groww-strip"') // Refresh stays
+  })
+
+  it('leaves out sold stocks and everything else (no activity, reports, reconciliation or sold records)', () => {
+    const html = render(data([item('ALPHA'), item('SOLD', { held_state: 'not_held', quantity: 0, action: null })]))
+    expect(html).not.toContain('simple-SOLD')
+    for (const gone of ['Trade Activity', 'Reports', 'Check against Groww', 'Sold records', 'groww-matching']) {
+      expect(html).not.toContain(gone)
+    }
+  })
+
+  it('says why a stock has no score, never 0', () => {
+    const base = { score_today: null, action: null } as Partial<WatchTrackerItem>
+    expect(noScoreText(item('A', { ...base, security_unresolved: true }))).toBe('Stock not matched')
+    expect(noScoreText(item('B', { ...base, score_state: 'not_in_coverage' } as Partial<WatchTrackerItem>))).toBe(
+      'Not in research coverage',
+    )
+    expect(doText(item('C', base))).toBe('No score yet')
+    expect(noScoreText(item('D'))).toBeNull()
+  })
+
+  it('tells the owner to press Refresh when nothing is held yet', () => {
+    expect(render(data([]))).toContain('No Groww holdings yet. Press Refresh to bring them in.')
+  })
+
+  it('opens no details until a stock is clicked; the popup shows them', () => {
+    expect(render(data([item('ALPHA')]))).not.toContain('holding-popup')
+    const html = renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <HoldingPopup k={item('ALPHA')} onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ).replace(/<!-- -->/g, '')
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('What to do: ')
+    expect(html).toContain('Brain: HOLD')
+  })
+})

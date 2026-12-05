@@ -1,0 +1,14 @@
+# Installed by scripts/refresh-local.ps1 as compose.override.yml next to main-local's compose.yml (#690).
+# Docker Compose reads it automatically. It mounts main-local's BACKEND code from its app/ checkout, so the API
+# picks up a refresh with a restart; its image is rebuilt only when a package list changes.
+# The screens are NOT mounted: Vite reading thousands of files through a Windows folder took 40-60 s per page.
+# refresh-local.ps1 rebuilds the screens image instead (packages cached, so about a minute).
+# Holds no settings or passwords: those stay in main-local's own compose.yml.
+services:
+  api:
+    environment:
+      PYTHONPATH: /app/src
+    volumes:
+      - ./app/backend/src:/app/src:ro
+      - ./app/backend/alembic:/app/alembic:ro
+      - ./app/backend/alembic.ini:/app/alembic.ini:ro

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from brain_fakes import FAKE_MODEL
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import pit_replay as pr
 from swing_trade_ml.brain.context import BrainContext
@@ -494,7 +495,7 @@ def test_a_rules_only_day_is_approved_on_the_replay_account_but_never_on_a_plain
         account,
         registry=pr.pit_registry(),
         modes=modes,
-        asof_model=object(),
+        asof_model=FAKE_MODEL,  # a frozen model with a version (C13 names it; flat_score scores)
         flat_score=0.6,
         release=False,  # keep the test's transaction (and its market) alive
     )
@@ -504,7 +505,7 @@ def test_a_rules_only_day_is_approved_on_the_replay_account_but_never_on_a_plain
 
     # the same day and inputs with the ordinary risk gate: every liked idea refused ("REPLAY")
     as_of = as_of_end_of_ist_day(day)
-    reader = pr.PointInTimeReader(db_session, as_of, account, asof_model=object(), flat_score=0.6)
+    reader = pr.PointInTimeReader(db_session, as_of, account, asof_model=FAKE_MODEL, flat_score=0.6)
     req = c.RunRequest(run_id="y", kind="nightly", as_of=as_of, universe=tuple(symbols), live=False)
     plain = pr.execute_with_holdings(req, reader, REGISTRY, modes)
     assert all(v.rule == "REPLAY" for v in plain.verdicts.values() if not v.allowed)

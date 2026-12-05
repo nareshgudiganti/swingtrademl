@@ -446,6 +446,9 @@ def test_status_route_follows_the_journey(lab):
         "last_status": None,
         "last_attempt_at": None,
         "last_sync_id": None,
+        "holdings_count": None,
+        "fills_status": None,
+        "fills_count": None,
     }
     confirm_baseline(lab)
     s = lab.c.get(API + "/groww/status", headers=lab.h).json()
@@ -726,7 +729,7 @@ def test_no_groww_key_or_row_reaches_another_persons_tracker(lab):
 
 def test_the_groww_owner_alone_gets_the_groww_status_in_the_tracker(lab):
     body = tracker(lab)
-    assert set(body["groww"]) == {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"}
+    assert set(body["groww"]) == STATUS_KEYS
 
 
 def test_the_shared_owner_key_may_use_the_routes_and_updates_the_groww_owners_tracker(lab):
@@ -749,7 +752,9 @@ def _iso_or_none(value) -> None:
     assert value is None or (isinstance(value, str) and datetime.fromisoformat(value).tzinfo is not None)
 
 
-STATUS_KEYS = {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"}
+# #685: what the last good sync brought in, for the status strip
+FILL_KEYS = {"holdings_count", "fills_status", "fills_count"}
+STATUS_KEYS = {"configured", "last_success_at", "last_status", "last_attempt_at", "last_sync_id"} | FILL_KEYS
 MATCH_KEYS = {
     "isin",
     "trading_symbol",
@@ -1226,7 +1231,10 @@ def test_a_buy_before_the_holdings_list_shows_it_is_added_with_its_real_date_onc
 def test_a_buy_after_a_brain_trade_idea_is_linked_to_that_idea(lab):
     stock(lab.db, "STK6")
     stock(lab.db, "STK1")  # something else held: an empty holdings answer still waits for the owner
-    run = BrainRun(id="run-630", kind="nightly", as_of=datetime.now(UTC) - timedelta(days=1), book="paper")
+    published = datetime.now(UTC) - timedelta(days=1)  # out before the buy (#687: advice must predate the trade)
+    run = BrainRun(
+        id="run-630", kind="nightly", as_of=published, book="paper", started_at=published, finished_at=published
+    )
     lab.db.add(run)
     lab.db.flush()
     idea = BrainDecision(run_id=run.id, symbol="STK6", kind="idea", word="TRADE")

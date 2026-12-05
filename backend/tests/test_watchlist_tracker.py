@@ -306,3 +306,66 @@ def test_mark_sold_moves_stock_to_sold_records(client, db_session, monkeypatch):
     assert [s["symbol"] for s in sold] == ["SOLDTEST"] and sold[0]["name"] == "Sold Test"
     assert client.get(f"{URL}/sold", headers=other).json()["items"] == []
     assert client.post(f"{URL}/SOLDTEST/sold", json={"sell_price": 94.0}, headers=me).status_code == 404  # already gone
+
+
+# ======================================================== #685 valuation: current value, price date, missing price
+def _row(candles, quantity=10.0, buy_price=100.0):
+    return t.build_item(
+        symbol="VALX",
+        name="Val Ltd",
+        added_at=datetime(2026, 11, 2, 5, 0, tzinfo=UTC),
+        note=None,
+        buy_price=buy_price,
+        quantity=quantity,
+        candles=candles,
+        scores=[],
+        today=date(2026, 11, 6),
+    )
+
+
+def test_current_value_and_price_date_come_from_the_same_close():
+    row = _row([(date(2026, 11, 3), 104.0), (date(2026, 11, 5), 110.0)])
+    assert row["last_price"] == 110.0 and row["price_date"] == "2026-11-05"
+    assert row["current_value"] == pytest.approx(1100.0)
+    assert row["invested"] == pytest.approx(1000.0) and row["profit_amount"] == pytest.approx(100.0)
+    # value = invested + open P&L, at one price
+    assert row["current_value"] == pytest.approx(row["invested"] + row["profit_amount"])
+    assert row["price_missing"] is None
+
+
+def test_no_close_yet_shows_no_value_and_says_why():
+    row = _row([])
+    assert (row["last_price"], row["price_date"], row["current_value"]) == (None, None, None)
+    assert row["price_missing"] == "No closing price for this stock yet"
+
+
+def test_no_shares_has_no_value_but_the_price_still_shows():
+    row = _row([(date(2026, 11, 5), 110.0)], quantity=None)
+    assert row["last_price"] == 110.0 and row["current_value"] is None and row["price_missing"] is None
+
+
+def test_totals_add_only_rows_priced_on_the_common_date_and_count_the_rest():
+    rows = [
+        {"held": True, "invested": 1000.0, "current_value": 1100.0, "price_date": "2026-11-05"},
+        {"held": True, "invested": 500.0, "current_value": 450.0, "price_date": "2026-11-05"},
+        {"held": True, "invested": 300.0, "current_value": 330.0, "price_date": "2026-11-03"},  # older close
+        {"held": True, "invested": 200.0, "current_value": None, "price_date": None},  # no price
+        {"held": False, "invested": 900.0, "current_value": 990.0, "price_date": "2026-11-05"},  # sold
+    ]
+    out = t.totals(rows, "2026-11-05")
+    assert out == {
+        "price_date": "2026-11-05",
+        "invested": pytest.approx(1500.0),
+        "value": pytest.approx(1550.0),
+        "pnl": pytest.approx(50.0),
+        "pnl_pct": pytest.approx(50.0 / 1500.0 * 100),
+        "priced": 2,
+        "older_price": 1,
+        "no_price": 1,
+    }
+
+
+def test_totals_with_nothing_priced_are_empty_not_zero():
+    out = t.totals([{"held": True, "invested": 200.0, "current_value": None, "price_date": None}], None)
+    assert (out["invested"], out["value"], out["pnl"], out["pnl_pct"]) == (None, None, None, None)
+    assert out["no_price"] == 1

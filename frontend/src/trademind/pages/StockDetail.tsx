@@ -10,6 +10,7 @@ import { finalWord, shownWord, stockSituations, useBrainStatus, useLatestRun, us
 import { wordClassName, wordTone } from '../vocab'
 import { Term, TermIf, WordTag } from '../term'
 import ScoreTrail from '../ScoreTrail'
+import { ScoreRecipes } from '../ScoreRecipes'
 import { Confirm } from '../Confirm'
 import { CapFlag, useSymbolCaps } from '../cap'
 import { ActionPill, BrainGate, Candles, Card, CheckItem, Icon, NotConnected, Seg, Tabs, Tag, inr, signed, toneClass } from '../ui'
@@ -21,6 +22,7 @@ import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
+import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
 import { SCORE_HINT, decisionScore, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
 
 // bx1 + bx3 + bx8: six plain questions (with ₹ at stake for a TRADE idea and what is coming up). Read-only
@@ -373,6 +375,9 @@ function StockDetailBody() {
               />
             )}
           </Card>
+
+          <GrowwHoldingHistoryCard symbol={symbol} />
+          <ScoreRecipes symbol={symbol} />
 
           <div className="tm-grid tm-cols-2">
             <Card title="Situations recognised for this stock">

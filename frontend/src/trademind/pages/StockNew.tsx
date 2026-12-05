@@ -16,6 +16,7 @@ import {
   StockHeader,
   useStockData,
 } from '../stockParts'
+import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
 import StockDetail from './StockDetail'
 
 export const CAP_LABEL: Record<string, string> = { large: 'LARGE', midcap: 'MID', smallcap: 'SMALL' }
@@ -66,6 +67,7 @@ function StockNewView({ decision, run }: { decision: BrainDecision; run: BrainRu
         runAt={`Brain’s run on ${formatDateTime(run.started_at)}`}
       />
       <BrainFlow decision={decision} run={run} analysisTo={analysisTo} compact />
+      <GrowwHoldingHistoryCard symbol={decision.symbol} />
       <FullCta to={analysisTo} />
     </div>
   )

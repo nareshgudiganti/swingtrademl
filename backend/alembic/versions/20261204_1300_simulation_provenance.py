@@ -19,11 +19,11 @@ Additive only. No table is dropped and no existing row is rewritten:
 - New table `sim_brain_days`: the replayed Brain's banner, market-mode source, approved / held-back ideas and dropped
   modules for one Brain-filtered portfolio and session.
 
-Migration chain: sits on `growwfills01`, the head of origin/main on 4 Dec 2026. Another open PR adds `braindecevid01`,
-also on `growwfills01`; whichever of the two merges second must re-point its `down_revision` at the other's revision.
+Migration chain: sits on `growwbackfill01`, the head of origin/main on 5 Dec 2026
+(growwfills01 -> scorerecipe01 -> braindecevid01 -> growwbackfill01 -> simulation03).
 
 Revision ID: simulation03
-Revises: growwfills01
+Revises: growwbackfill01
 Create Date: 2026-12-04 13:00:00.000000+00:00
 """
 
@@ -36,7 +36,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "simulation03"
-down_revision: str | None = "growwfills01"
+down_revision: str | None = "growwbackfill01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -199,6 +199,11 @@ def _context(decision, verdict=None, *, halted=False, overall_fresh=True, gate=T
         reader=None,
         risk_gate_ran=gate,
     )
+    # A normal run: the market judge and the decision rules answered (constitution C2 / C13, #261 AC-23).
+    ctx.trace = [
+        c.TraceEvent(step="state", module_id="M10", status="used"),
+        c.TraceEvent(step="decide", module_id="M08", status="used"),
+    ]
     ctx.market = c.MarketState(mode=MarketMode.NORMAL)
     ctx.banner = c.Banner(mode=MarketMode.NORMAL, headline="Normal")
     if halted:

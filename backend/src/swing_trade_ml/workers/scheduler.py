@@ -304,6 +304,14 @@ def start_scheduler() -> None:
     # set HORIZON_NIGHTLY_ENABLED. It reads predictions and writes horizon_records only; it never trades.
     add_horizon_nightly_job(scheduler)
 
+    # 10- and 15-session RESEARCH records (each disabled by default): a job exists only when the owner has set
+    # HORIZON10_NIGHTLY_ENABLED / HORIZON15_NIGHTLY_ENABLED. Research records only; never trades.
+    add_horizon_research_jobs(scheduler)
+
+    # Scan record and per-horizon ranks for the final evening pass (disabled by default): the job exists only
+    # when the owner has set SCAN_RANK_WRITER_ENABLED. It reads horizon_records; writes scan_runs, horizon_ranks.
+    add_scan_rank_job(scheduler)
+
     # Leave out the jobs of any module that is switched off (core/modules.py). Every module is on by default,
     # so this removes nothing unless a module was switched off in this process. The horizon nightly job is not
     # named by any module (it is off by default), so the registry leaves it alone.
@@ -376,6 +384,19 @@ def add_lane_job(target: BackgroundScheduler) -> bool:
         return False
 
 
+def add_scan_rank_job(target: BackgroundScheduler) -> bool:
+    """Register the scan record and ranks job only if SCAN_RANK_WRITER_ENABLED is true. Never raises."""
+    try:
+        from swing_trade_ml.services import scan_rank_writer
+
+        added = scan_rank_writer.register(target)
+        log.info("scan_rank.job", registered=added)
+        return added
+    except Exception as exc:  # noqa: BLE001
+        log.error("scan_rank.job_registration_failed", error_kind=type(exc).__name__)
+        return False
+
+
 def add_horizon_nightly_job(target: BackgroundScheduler) -> bool:
     """Register the 5-session record job only if HORIZON_NIGHTLY_ENABLED is true. Never raises. Disabled (the
     default) imports only the job module's tiny settings class."""
@@ -388,6 +409,19 @@ def add_horizon_nightly_job(target: BackgroundScheduler) -> bool:
     except Exception as exc:  # noqa: BLE001
         log.error("horizon5.job_registration_failed", error_kind=type(exc).__name__)
         return False
+
+
+def add_horizon_research_jobs(target: BackgroundScheduler) -> dict[int, bool]:
+    """Register the 10- and 15-session research record jobs, each only if its own switch is true. Never raises."""
+    try:
+        from swing_trade_ml.services import horizon_research_nightly
+
+        added = horizon_research_nightly.register_all(target)
+        log.info("horizon_research.jobs", registered=added)
+        return added
+    except Exception as exc:  # noqa: BLE001
+        log.error("horizon_research.job_registration_failed", error_kind=type(exc).__name__)
+        return {}
 
 
 def add_brain_jobs(target: BackgroundScheduler) -> None:

@@ -87,12 +87,6 @@ def test_control_a_clean_last_bar_is_fresh():
     assert quality.fresh and quality.score == 1.0
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: M01 scores a bar whose close is NaN as fresh with full marks "
-    "(quality.py comparisons with NaN are all False), so a NaN NIFTY or stock bar passes the data check.",
-)
 def test_a_nan_close_on_the_newest_bar_is_not_fresh():
     bars, last = _bars(NAN)
     quality = assess_bars("X", bars, last, set())
@@ -104,12 +98,6 @@ def test_control_a_crash_on_the_last_day_means_no_new_trades():
     assert state.mode is c.MarketMode.NO_NEW_TRADES
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: the judge drops NaN closes (judge.py `_last`/`_day_change`), so a NaN close on the crash "
-    "day hides the crash and the mode becomes bolder (NO_NEW_TRADES -> DEFENSIVE or better).",
-)
 def test_a_nan_close_on_a_crash_day_is_never_bolder_than_the_crash():
     base = _inputs(breadth=0.65, last_index_move=-0.05)
     index = base.index_close.copy()
@@ -140,12 +128,6 @@ def test_control_stale_nifty_makes_the_market_unfresh(db_session, market):  # no
     assert not overall.fresh and any("NIFTY" in i for i in overall.issues)
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #645 (X1-X3); non-strict so merge order is free. Remove after both merge.
-    raises=AssertionError,
-    reason="DEFECT: a week-old India VIX reaches the market judge (reader.vix_closes) and M01 says nothing "
-    "(module.py checks NIFTY, stocks and side feeds only). VIX has a vote in the market mode.",
-)
 def test_a_week_old_india_vix_is_reported_by_the_data_check(db_session, market):  # noqa: F811
     _drop_after(db_session, "INDIA VIX", date(2026, 9, 18))
     ctx = _m01_run(db_session)
@@ -221,9 +203,12 @@ def test_the_expected_bar_follows_the_ist_clock_not_utc(utc_time, expected):
 # --- F. Which checks the real policy depends on (D2) -------------------------------------------
 
 
-def test_market_state_unavailable_but_breadth_known_is_defensive_not_a_stop():
-    """D2 wording check: with the market judge missing and breadth known, the banner is DEFENSIVE (smaller,
-    fewer trades) and a liked stock can STILL be a TRADE. Only missing breadth too gives NO NEW TRADES."""
+def test_market_state_unavailable_means_no_new_trades_even_with_breadth_known():
+    """A4 (#261 AC-23, owner decision Q1 = A, 4 Dec 2026): the market judge is a required check, so when it
+    did not answer there are no new trades, even when breadth is known and the backup would have said
+    DEFENSIVE. (Before A4 a liked stock could still be a TRADE at half size here.) Missing breadth too keeps
+    the backup's own reason on the banner."""
+    from swing_trade_ml.brain.constitution import MARKET_JUDGE_MISSING
     from swing_trade_ml.brain.fallbacks import NO_BREADTH
 
     classes = [cls for cls in _pure_classes() if cls.manifest.id != "M10"]
@@ -233,10 +218,11 @@ def test_market_state_unavailable_but_breadth_known_is_defensive_not_a_stop():
             return pd.Series([0.6, 0.6])
 
     ctx = _pure_run(WithBreadth(probabilities={"ABC": ABC_LIKED, "XYZ": XYZ_WEAK}), classes=classes)
-    assert ctx.banner.mode is c.MarketMode.DEFENSIVE
-    assert ctx.decisions["ABC"].word is c.IdeaWord.TRADE
+    assert ctx.banner.mode is c.MarketMode.NO_NEW_TRADES
+    assert ctx.banner.headline == MARKET_JUDGE_MISSING
+    assert ctx.decisions["ABC"].word is c.IdeaWord.WATCH
 
     ctx = _pure_run(DrillReader(probabilities={"ABC": ABC_LIKED, "XYZ": XYZ_WEAK}), classes=classes)
     assert ctx.banner.mode is c.MarketMode.NO_NEW_TRADES
-    assert ctx.banner.reasons[0] == NO_BREADTH
+    assert NO_BREADTH in ctx.banner.reasons
     assert ctx.decisions["ABC"].word is c.IdeaWord.WATCH

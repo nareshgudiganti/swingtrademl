@@ -15,15 +15,19 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
+    func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from swing_trade_ml.core.enums import ModelStatus
@@ -144,3 +148,42 @@ class Prediction(Base):
 
     def __repr__(self) -> str:
         return f"<Prediction inst={self.instrument_id} p={self.probability:.3f} @{self.ts}>"
+
+
+class PredictionRevision(Base):
+    """Every different score of the same bar, kept forever (#616, Option R). Append-only: a database trigger
+    refuses UPDATE, DELETE and TRUNCATE (migration scorerecipe01).
+
+    `predictions` still holds the current score for the bar (refreshed only while it has no outcome);
+    this table keeps each earlier and later value with the recipe it was made with. `recipe_id` NULL means
+    "recipe not recorded" (a revision seeded from a row written before recipes existed).
+    """
+
+    __tablename__ = "prediction_revisions"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    model_id: Mapped[int] = mapped_column(ForeignKey("ml_models.id", ondelete="RESTRICT"))
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id", ondelete="RESTRICT"))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revision: Mapped[int] = mapped_column(Integer)
+    predicted_class: Mapped[int] = mapped_column(Integer)
+    probability: Mapped[float] = mapped_column(Float)
+    price_at_prediction: Mapped[float] = mapped_column(Float)
+    features: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    label_kind: Mapped[str | None] = mapped_column(String(16))
+    recipe_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    recipe: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    supersedes_id: Mapped[int | None] = mapped_column(
+        ForeignKey("prediction_revisions.id", ondelete="RESTRICT")
+    )
+    bar_final: Mapped[bool | None] = mapped_column(Boolean)
+    # Copied from the model at write time: ml_models.prediction_horizon_days is mutable, so a revision must
+    # carry its own horizon. No 5/10/15 CHECK: older models may hold other values.
+    horizon_days: Mapped[int] = mapped_column(SmallInteger)
+
+    __table_args__ = (
+        Index("uq_prediction_revisions_key", "model_id", "instrument_id", "ts", "revision", unique=True),
+        CheckConstraint("revision >= 1", name="revision"),
+        CheckConstraint("horizon_days >= 1", name="horizon_days"),
+    )

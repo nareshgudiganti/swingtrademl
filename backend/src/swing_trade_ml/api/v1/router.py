@@ -26,6 +26,7 @@ from swing_trade_ml.api.v1.endpoints import (
     experiments,
     finance,
     groww,
+    groww_history,
     h05,
     instruments,
     invites,
@@ -147,6 +148,7 @@ api_router.include_router(beginner.router, dependencies=switchable("today"))
 api_router.include_router(my_watchlist.router, dependencies=switchable("watchlist"))
 # Groww holdings sync: owner only (each route also requires require_real_account), display only.
 api_router.include_router(groww.router, dependencies=switchable("watchlist"))
+api_router.include_router(groww_history.router, dependencies=switchable("watchlist"))
 # Saved screens (part of Discover): self-service CRUD (SELF_SERVICE_ROUTES) and two Pro digests
 # (core/plans.py ROUTE_RULES).
 api_router.include_router(my_screens.router, dependencies=switchable("discover"))

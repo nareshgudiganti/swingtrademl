@@ -18,6 +18,7 @@ from brain_fakes import (
     normal_market_judge,
     registry,
     request,
+    threshold_decision_rules,
 )
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.contracts import HoldingWord, IdeaWord, MarketMode
@@ -69,7 +70,9 @@ def test_a_stock_with_no_price_data_is_wait_with_a_reason():
 
 
 def test_with_risk_gate_and_fresh_data_a_strong_stock_is_a_trade():
-    reg = registry(allow_all_risk_gate(max_qty=12), fresh_quality(), normal_market_judge())
+    reg = registry(
+        allow_all_risk_gate(max_qty=12), fresh_quality(), normal_market_judge(), threshold_decision_rules()
+    )
     ctx = execute(request(), FakeReader(probabilities={"ABC": 0.9}), reg, modes={})
     abc = ctx.decisions["ABC"]
     assert abc.word is IdeaWord.TRADE
@@ -141,7 +144,7 @@ def test_owner_halt_means_no_new_trades():
 
 
 def test_the_risk_gate_cannot_be_switched_off():
-    reg = registry(allow_all_risk_gate(), fresh_quality(), normal_market_judge())
+    reg = registry(allow_all_risk_gate(), fresh_quality(), normal_market_judge(), threshold_decision_rules())
     ctx = execute(request(), FakeReader(probabilities={"ABC": 0.9}), reg, modes={"M07": Mode.OFF})
     assert ctx.decisions["ABC"].word is IdeaWord.TRADE
     assert _trace(ctx, "M07")[0].status == "used"

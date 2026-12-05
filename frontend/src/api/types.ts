@@ -762,6 +762,11 @@ export interface WatchTrackerItem {
   entry_price: number | null
   entry_source: TrackerEntrySource | null
   last_price: number | null
+  /** #685: the close last_price is (YYYY-MM-DD), and shares × that close. */
+  price_date?: string | null
+  current_value?: number | null
+  /** Why there is no price, in plain words; null when there is one. */
+  price_missing?: string | null
   return_pct: number | null
   today_pct: number | null
   days_done: number
@@ -830,6 +835,95 @@ export interface GrowwStatus {
   last_attempt_at: string | null
   /** The sync to confirm when it came back empty. */
   last_sync_id?: number | null
+  /** #685: what the last GOOD sync brought in (a failed sync after it keeps these). */
+  holdings_count?: number | null
+  fills_status?: 'ok' | 'failed' | null
+  fills_count?: number | null
+}
+
+/** #685: one Groww holding next to the tracker. */
+export type ReconcileStatus = 'match' | 'fills' | 'check' | 'unmatched'
+export interface GrowwReconcileRow {
+  isin: string
+  groww_symbol: string | null
+  symbol: string | null
+  groww_qty: number
+  groww_avg: number | null
+  shown_qty: number
+  app_qty: number | null
+  app_avg: number | null
+  pending_sale_qty: number | null
+  status: ReconcileStatus
+  note: string
+}
+export interface GrowwReconcile {
+  synced_at: string | null
+  rows: GrowwReconcileRow[]
+  counts: Partial<Record<ReconcileStatus, number>>
+}
+
+/** #688: realized profit on Groww sales, with estimated charges. */
+export type ReportLink = 'linked' | 'unlinked' | 'unresolved'
+export interface GrowwReportCharges {
+  brokerage: number
+  stt: number
+  exchange: number
+  sebi: number
+  stamp: number
+  dp: number
+  gst: number
+  total: number
+  kind: 'estimated'
+  complete: boolean
+  note: string | null
+}
+export interface GrowwReportTrade {
+  key: string
+  symbol: string
+  isin: string | null
+  source: 'groww_fill' | 'recorded_by_hand'
+  link_state: ReportLink
+  status: 'closed' | 'pending'
+  pending_reason: string | null
+  sold_on: string
+  quantity: number
+  sell_price: number
+  gross: number | null
+  net: number | null
+  charges: GrowwReportCharges | null
+  cost_method?: 'fifo' | 'average' | 'mixed'
+  slices: { qty: number; cost: number; bought_on: string | null; method: 'fifo' | 'average'; gross: number }[]
+  fills: { kind: 'buy' | 'sell'; trade_id: string | null; date: string; qty: number; price: number }[]
+}
+export interface GrowwReport {
+  period: { key: string; start: string; end: string; date_basis: string }
+  coverage: { state: 'empty' | 'partial' | 'full'; start: string | null; note: string; manual_sales_included: boolean }
+  link_filter: string
+  counts: Record<ReportLink, number>
+  summary: {
+    trades: number
+    pending: number
+    gross: number
+    charges: number
+    net: number
+    charge_parts: Record<string, number>
+    charges_kind: 'estimated'
+    charges_complete: boolean
+  }
+  schedule: { source_url: string; checked_on: string; effective_from: string | null; kind: 'estimated'; unverified: string[] }
+  trades: GrowwReportTrade[]
+}
+
+/** #685: held stocks valued at ONE close; rows on an older close or with no price are counted, not added. */
+export interface TrackerTotals {
+  price_date: string | null
+  invested: number | null
+  value: number | null
+  pnl: number | null
+  pnl_pct: number | null
+  priced: number
+  older_price: number
+  no_price: number
 }
 
 export interface GrowwSyncResult {
@@ -866,6 +960,7 @@ export interface WatchTracker {
   horizon_days: number
   items: WatchTrackerItem[]
   groww?: GrowwStatus
+  totals?: TrackerTotals
 }
 
 export interface WatchlistHit {
@@ -905,6 +1000,16 @@ export interface Prediction {
   actual_return: number | null
   was_correct: boolean | null
   evaluated_at: string | null
+}
+
+/** GET /ml/thresholds: the buy and exit levels the v1 bot really uses. */
+export interface MlThresholds {
+  buy_bar: number
+  downtrend_boost: number
+  downtrend_buy_bar: number
+  exit_confidence: number
+  watch_gap: number
+  strong_gap: number
 }
 
 export interface MarketRegime {
@@ -1434,7 +1539,7 @@ export interface BrainRun extends BrainRunSummary {
 export interface BrainTraceEvent {
   step: string
   module_id: string
-  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected'
+  status: 'used' | 'shadow' | 'fallback' | 'skipped' | 'rejected' | 'finished' // finished: failed run's steps (X5)
   reason: string
   ms: number
   version: string
@@ -1791,8 +1896,17 @@ export interface ObsRunDetail {
   words: { idea: Record<string, number>; holding: Record<string, number>; ideas_total: number; holdings_total: number }
   universe_relation: { state: string; universe?: number; ideas: number; holdings: number; allowed?: number[]; why?: string }
   recording: { card: string; phase: string; not_recorded: string[]; versions: string }
+  check_counts: Record<string, Record<'PASS' | 'BLOCK' | 'UNAVAILABLE' | 'SKIPPED', number>> | null
   redacted_fields: string[]
 }
+export interface ObsEvidenceCheck { check: string; required: boolean; state: string; reason: string | null }
+export type ObsEvidence =
+  | { state: 'not_recorded' }
+  | {
+      state: 'recorded'; checks: ObsEvidenceCheck[]; primary_reason_code: string | null
+      prediction_id: string | null; model_name: string | null; model_version: string | null
+      prediction_horizon_days: number | null; input_cutoff: string | null
+    }
 export interface ObsStockBrief { id: number; symbol: string; kind: string; word: string; confidence: number | null; score_source: string | null }
 export interface ObsStocks { items: ObsStockBrief[]; next_cursor: { after_id: number } | null }
 export interface ObsStockDetail {
@@ -1807,6 +1921,7 @@ export interface ObsStockDetail {
     } | null
   }
   features: { state: string; why?: string; close?: number; atr_14?: number | null; bar_date?: string }
+  evidence: ObsEvidence
   stale: { listed_stale?: boolean; note?: string; state?: string }
   tracker: { book?: string; label: string; rows: { day: string; day_n: number; ret: number; status: string; reason: string }[] }
   instrument: { label: string; current: { exchange: string; instrument_token: number }[] }
@@ -2321,4 +2436,59 @@ export interface IdeaReportQuery {
   current_only?: boolean
   /** Only stocks we hold or have sold (the server's default). False = every idea. */
   mine_only?: boolean
+}
+
+// ---- Groww holding score history (#686): GET /groww/history/{symbol}, owner only, read only ----
+export interface GrowwHistoryModel {
+  score: number
+  name: string
+  version: string | null
+  horizon_days: number | null
+  source: 'daily_marks' | 'stock_scores'
+}
+export interface GrowwHistorySession {
+  session_date: string
+  plan_day: number | null
+  missing: boolean
+  brain: { word: string; market_mode: string | null } | null
+  model: GrowwHistoryModel | null
+  delta: number | null
+  new_segment: boolean
+  action: { text: string; reason: string | null } | null
+}
+export interface GrowwHoldingHistory {
+  holding: {
+    item_id: number
+    symbol: string
+    isin: string | null
+    start_date: string
+    start_known: boolean
+    held: boolean
+    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null }
+  } | null
+  instrument: { id: number; symbol: string; name: string | null } | null
+  analysis_available: boolean
+  coverage_start: string | null
+  latest: { session_date: string; brain: { word: string } | null; model: GrowwHistoryModel | null } | null
+  sessions: GrowwHistorySession[]
+}
+
+/** How each recorded score of one stock was made (GET /ml/score-recipes/{symbol}, owner only; #616 row 8). */
+export interface StockScoreRecipes {
+  symbol: string
+  /** One group per horizon (5, 10, 15 days, or null = horizon not recorded). Never mixed in one list. */
+  groups: {
+    horizon_days: number | null
+    label: string
+    rows: {
+      id: number
+      date: string
+      horizon_days: number | null
+      score: number
+      source: string
+      model: string | null
+      recipe_id: string | null
+      recipe_text: string
+    }[]
+  }[]
 }

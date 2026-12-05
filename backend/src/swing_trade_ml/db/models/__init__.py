@@ -44,7 +44,14 @@ from swing_trade_ml.db.models.finance import (
     FinanceRecurringBillPayment,
     FinanceTransaction,
 )
-from swing_trade_ml.db.models.groww import GrowwDailyMark, GrowwFill, GrowwHolding, GrowwSync, StockAlias
+from swing_trade_ml.db.models.groww import (
+    GrowwDailyMark,
+    GrowwFill,
+    GrowwHolding,
+    GrowwImportBatch,
+    GrowwSync,
+    StockAlias,
+)
 from swing_trade_ml.db.models.groww_review import GrowwBrainReview
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.identity import ScoreLedger, Security, SecurityAlias, SecuritySymbol
@@ -59,7 +66,7 @@ from swing_trade_ml.db.models.market import (
     Quote,
     WatchlistSnapshot,
 )
-from swing_trade_ml.db.models.ml import MLModel, Prediction
+from swing_trade_ml.db.models.ml import MLModel, Prediction, PredictionRevision
 from swing_trade_ml.db.models.module_switch import ModuleSwitch
 from swing_trade_ml.db.models.mutual_funds import MutualFund, MutualFundHolding, MutualFundNav
 from swing_trade_ml.db.models.registry import ModelResearchSlot
@@ -101,6 +108,7 @@ __all__ = [
     "GrowwDailyMark",
     "GrowwFill",
     "GrowwHolding",
+    "GrowwImportBatch",
     "GrowwSync",
     "StockAlias",
     "AlertOutbox",
@@ -172,6 +180,7 @@ __all__ = [
     "PositionAdjustment",
     "PositionScore",
     "Prediction",
+    "PredictionRevision",
     "Quote",
     "RiskEvent",
     "ScanRunRow",

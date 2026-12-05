@@ -426,6 +426,8 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
             today=tracker.today_ist(),
             buy_date_known=r.buy_date_known,
         )
+        if iid is None and item["last_price"] is None:
+            item["price_missing"] = tracker.NOT_MATCHED
         item["source"] = r.source
         item["rec_state"] = r.rec_state
         item["held_state"] = r.held_state
@@ -453,10 +455,13 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         )
         items.append(item)
     last_dates = [c[-1][0] for c in candles.values() if c]
+    as_of = max(last_dates).isoformat() if last_dates else None
+    held_rows = [{**i, "held": i["action"] is not None} for i in items]
     out = {
-        "as_of": max(last_dates).isoformat() if last_dates else None,
+        "as_of": as_of,
         "horizon_days": tracker.HORIZON_DAYS,
         "items": items,
+        "totals": tracker.totals(held_rows, as_of),
     }
     return _with_groww(out, db, principal)
 

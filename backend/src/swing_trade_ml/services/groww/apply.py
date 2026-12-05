@@ -25,6 +25,7 @@ from datetime import datetime, time
 from typing import Any
 
 from sqlalchemy import and_, or_, select, tuple_, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
@@ -436,7 +437,9 @@ def _record_identity(db: Session, isin: str, instrument_id: int) -> None:
     sid = groww_security.security_for_groww(db, isin=isin, instrument_id=instrument_id)
     if sid is None:
         return
-    with contextlib.suppress(identity_writer.IdentityConflictError):
+    # A savepoint, so an alias saved at the same moment by another request (IntegrityError) cannot break the
+    # owner's confirm; the alias then already exists, which is the outcome wanted.
+    with contextlib.suppress(identity_writer.IdentityConflictError, IntegrityError), db.begin_nested():
         identity_writer.add_alias(db, sid, PROVIDER_GROWW, isin)
     for model in (GrowwHolding, GrowwFill):
         db.execute(

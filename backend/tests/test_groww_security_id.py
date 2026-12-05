@@ -383,7 +383,7 @@ def _cols(connection, name, table):
     return {c["name"]: c for c in inspect(connection).get_columns(table, schema=name)}
 
 
-def test_migration_downgrade_then_upgrade_is_additive_and_backfills(schema):
+def test_migration_downgrade_then_upgrade_is_additive_and_keeps_every_row(schema):
     connection, name = schema
     migration = _migration()
     assert (migration.revision, migration.down_revision) == ("growwsecid01", "simulation03")
@@ -417,10 +417,11 @@ def test_migration_downgrade_then_upgrade_is_additive_and_backfills(schema):
     for table in migration.TABLES:
         col = _cols(connection, name, table)["security_id"]
         assert col["nullable"] is True
+    # DDL only (#715 review): the upgrade keeps every row and value and links nothing; the first sync does.
     got = connection.execute(text("select isin, security_id, quantity from groww_holdings order by id")).all()
-    assert got == [(ISIN_A, 9001, 2.0), (ISIN_UNKNOWN, None, 3.0)]
+    assert got == [(ISIN_A, None, 2.0), (ISIN_UNKNOWN, None, 3.0)]
     assert connection.execute(text("select security_id, quantity, price from groww_fills")).all() == [
-        (9001, 1.0, 9.0)
+        (None, 1.0, 9.0)
     ]
 
 
@@ -430,3 +431,47 @@ def test_migration_upgrade_on_empty_tables_is_clean(schema):
     _run(connection, migration.downgrade)
     _run(connection, migration.upgrade)
     assert connection.execute(text("select count(*) from groww_holdings")).scalar() == 0
+
+
+# --- review fixes (#715) ------------------------------------------------------------------------------------
+
+
+def test_backfill_never_links_through_an_unconfirmed_suggestion(db_session, user):
+    """A suggested match (one exact NSE symbol, not confirmed) must not give a security: wrong beats NULL."""
+    inst, _sid = _stock(db_session, "G1SUGG")
+    sync = _sync(db_session)
+    row = GrowwHolding(
+        sync_id=sync.id,
+        isin=ISIN_UNKNOWN,
+        trading_symbol="G1SUGG",
+        quantity=5,
+        average_price=7.0,
+        instrument_id=inst.id,
+        match_state="suggested",
+    )
+    db_session.add(row)
+    db_session.flush()
+    gsec.backfill_security_ids(db_session)
+    db_session.refresh(row)
+    assert row.security_id is None
+
+
+def test_every_sync_runs_the_backfill_and_a_backfill_failure_never_fails_the_sync(
+    db_session, user, monkeypatch
+):
+    sid_a = _seed_old_rows(db_session, user)
+    monkeypatch.setattr(db_session, "commit", db_session.flush)
+    gsync._backfill_security_safely(db_session)
+    linked = db_session.scalar(
+        select(GrowwHolding.security_id).where(
+            GrowwHolding.isin == ISIN_A, GrowwHolding.trading_symbol == "G1BACKA"
+        )
+    )
+    assert linked == sid_a
+
+    def boom(db, **kw):
+        raise RuntimeError("identity store down")
+
+    monkeypatch.setattr(gsec, "backfill_security_ids", boom)
+    monkeypatch.setattr(db_session, "rollback", lambda: None)
+    gsync._backfill_security_safely(db_session)  # logged, not raised

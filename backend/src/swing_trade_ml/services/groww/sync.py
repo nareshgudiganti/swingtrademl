@@ -287,6 +287,19 @@ def _mark_apply_failed(db: Session, sync: GrowwSync) -> None:
         db.rollback()
 
 
+def _backfill_security_safely(db: Session) -> None:
+    """Link Groww rows still without a security_id (#715 G1): rows stored before the column existed and any
+    the owner has confirmed since. Idempotent; writes nothing but security_id; a failure is logged and never
+    fails the sync."""
+    try:
+        with db.begin_nested():
+            groww_security.backfill_security_ids(db)
+        db.commit()
+    except Exception as exc:  # noqa: BLE001 - logged, never raised to the caller
+        logger.error("groww security_id backfill failed (%s)", type(exc).__name__)
+        db.rollback()
+
+
 def run_sync(db: Session, *, user_id: int, trigger: str) -> GrowwSync:
     """Fetch, classify, match and record one sync. Never raises except SyncAlreadyRunning."""
     lock = _acquire_lock()
@@ -330,6 +343,7 @@ def run_sync(db: Session, *, user_id: int, trigger: str) -> GrowwSync:
                 else:
                     if sync.status == SYNC_COMPLETE:
                         _apply_safely(db, sync, user_id)
+                    _backfill_security_safely(db)
                     return sync
         sync = GrowwSync(
             started_at=started, finished_at=utcnow(), trigger=trigger, status=SYNC_FAILED, error_code=error

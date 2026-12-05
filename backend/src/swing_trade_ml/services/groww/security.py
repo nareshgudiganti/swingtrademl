@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.db.models.groww import GrowwFill, GrowwHolding, StockAlias
+from swing_trade_ml.db.models.groww import MATCH_CONFIRMED, GrowwFill, GrowwHolding, StockAlias
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services.identity import PROVIDER_GROWW, normalize_isin, resolve
 from swing_trade_ml.services.identity.consumers import security_for_instrument
@@ -117,7 +117,11 @@ def backfill_security_ids(db: Session, *, today: date | None = None) -> dict[str
         db,
         GrowwHolding,
         holdings,
-        lambda r: (("isin", r.isin or None), ("instrument_id", r.instrument_id)),
+        # A suggested (unconfirmed) match never counts: wrong is worse than NULL (#715 review).
+        lambda r: (
+            ("isin", r.isin or None),
+            ("instrument_id", r.instrument_id if r.match_state == MATCH_CONFIRMED else None),
+        ),
         counts,
         "holdings",
     )

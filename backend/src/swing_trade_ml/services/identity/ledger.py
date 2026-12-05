@@ -344,8 +344,8 @@ def session_state(
 def append_from_brain_run(db: Session, run_id: str) -> int:
     """Record one finished brain run's decisions in the ledger (source `brain`), with the run id as provenance.
 
-    The brain stores no model identity on a decision, so `model_name`/`model_version` stay empty (null, never
-    guessed) and the decision's `score_source` goes in the note. A decision with no confidence is a `missing` row.
+    `model_name`/`model_version` stay empty (null, never guessed); the horizon is the decision's own
+    `prediction_horizon_days` (#697, new rows only) and the decision's `score_source` goes in the note. A decision with no confidence is a `missing` row.
     A re-run of the same run is a no-op. On-demand `why` runs are not scans and are skipped. Returns rows written."""
     from swing_trade_ml.core.market_session import IST
     from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
@@ -380,14 +380,26 @@ def append_from_brain_run(db: Session, run_id: str) -> int:
                 security_id = writer.ensure_for_instrument(db, instrument)
         except writer.IdentityConflictError:
             continue
+        if decision.prediction_horizon_days is not None and db.scalar(
+            select(ScoreLedger.id)
+            .where(
+                ScoreLedger.source == "brain",
+                ScoreLedger.run_ref == run_id,
+                ScoreLedger.security_id == security_id,
+                ScoreLedger.horizon_days.is_(None),
+            )
+            .limit(1)
+        ):
+            continue  # written before #697 with an empty horizon: new rows only, never a second copy
         note = f"brain {decision.kind}; score_source={decision.score_source or 'unknown'}"
         common = {
             "security_id": security_id,
             "session_date": session_date,
             "source": "brain",
-            # None, not decision.horizon_days: the brain stamps a frozen default of 15 on a score that may come from a
-            # 5-session model (#385). Until that is fixed the evidence ledger must not carry the label.
-            "horizon_days": None,
+            # The SCORE's own horizon (brain_decisions.prediction_horizon_days, e.g. 5 for a 5-session model), never
+            # decision.horizon_days: that is the plan's horizon, a frozen 15 (#385). None when the decision does not
+            # record one (unknown is never guessed). Rows written before #697 keep their empty horizon.
+            "horizon_days": decision.prediction_horizon_days,
             "scan_key": f"brain:{run.kind}:{session_date.isoformat()}:{run.book}",
             "run_ref": run_id,
         }

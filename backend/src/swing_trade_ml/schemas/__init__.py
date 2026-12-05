@@ -316,6 +316,8 @@ class SignalOut(BaseModel):
     rejection_reason: str | None
     advisory_only: bool
     generated_at: datetime
+    #: Brain signals only (#697): recommendation or research experiment. None for every other strategy.
+    recommendation: dict[str, Any] | None = None
 
 
 # ------------------------------------------------------------------ orders --

@@ -40,10 +40,20 @@ def alert_kind(items: list[AlertItem]) -> str | None:
     settings (ux3). One that mentions a held stock or a market-mode change is always sent."""
     from swing_trade_ml.notifications.alert_policy import TRADE_IDEAS
 
-    return TRADE_IDEAS if items and all(i.kind == "trade" for i in items) else None
+    return TRADE_IDEAS if items and all(i.kind in ("trade", "research") for i in items) else None
+
+
+def _status_fields(status) -> dict:
+    """Holdings are not ideas (the detectors never read these for them); an idea that is not a recommendation
+    is worded as a research experiment, never as a buy idea (#697)."""
+    ok = status.actionable or status.status == "not_applicable"
+    return {"actionable": ok, "experiment": status.experiment}
 
 
 def _view(db: Session, run: BrainRun) -> RunView:
+    from swing_trade_ml.services import recommendation_status as rs
+
+    model, policy = rs.run_records(run)
     rows = db.execute(select(BrainDecision).where(BrainDecision.run_id == run.id)).scalars()
     decisions = {
         d.symbol: DecisionView(
@@ -57,6 +67,7 @@ def _view(db: Session, run: BrainRun) -> RunView:
             target=d.target,
             stop=d.stop,
             overruled_word=d.overruled_word,
+            **_status_fields(rs.classify(d, model_record=model, run_policy=policy)),
         )
         for d in rows
     }

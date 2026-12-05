@@ -1,6 +1,7 @@
 // #687 plain-English words for Trade Activity and the report import. No numbers are worked out here: the
 // server decides every state; this file only names them.
 
+import { researchLabel } from './growwResearch'
 import { fmtDayMonth, fmtIstStamp } from './trackerRules'
 import type { GrowwTrade, ImportResult, ImportRowState, TradeLinkState } from './growwTradeTypes'
 
@@ -33,7 +34,7 @@ export function tradeWhen(t: Pick<GrowwTrade, 'traded_at' | 'trade_date'>): stri
 /** The link cell: the label, and the reason when the app could not tie the buy to its advice. */
 export function linkText(link: GrowwTrade['link']): { label: string; reason: string | null } {
   if (!link) return { label: '—', reason: null }
-  return { label: LINK_LABEL[link.state], reason: link.state === 'linked' ? null : link.text }
+  return { label: researchLabel(link) ?? LINK_LABEL[link.state], reason: link.state === 'linked' ? null : link.text }
 }
 
 /** One plain sentence for the preview or the apply result. */

@@ -357,12 +357,12 @@ def test_the_api_record_of_a_risk_refused_top_score_carries_the_recorded_reason_
     text = "Banks would go to 31% of your money — over your 25% limit for one sector (you already hold ₹2,40,000 there)"
     d = _refused_idea("SECTOR_CAP", text)
     owner = _decision_out(_stored(d), run=RUN, owner=True, db=None)
-    assert owner["word"] == "WATCH" and owner["stock_verdict"] == "WATCH" and owner["qty"] == 0
+    assert owner["word"] == "WATCH" and owner["stock_verdict"] == "WATCH" and owner["qty"] is None
     assert owner["reasons"][0] == RISK_PREFIX + text  # the recorded reason, untouched, for the owner
     assert owner["downgrade_reason"] == owner["reasons"][0]
     assert owner["what_would_change"], "the screen has a line for what would change"
     customer = _decision_out(_stored(d), run=RUN, owner=False, db=None)
-    assert customer["word"] == "WATCH" and customer["stock_verdict"] == "WATCH" and customer["qty"] == 0
+    assert customer["word"] == "WATCH" and customer["stock_verdict"] == "WATCH" and customer["qty"] is None
     shown = " ".join([*customer["reasons"], customer["downgrade_reason"] or ""])
     # no account number (the stock's own plan prices are not the account's, so a rupee sign alone is fine)
     assert "2,40,000" not in shown and "you already hold" not in shown and "31%" not in shown
@@ -375,7 +375,7 @@ def test_a_capacity_only_block_keeps_the_stored_watch_and_the_customer_sees_the_
 
     d = _refused_idea(*REFUSALS["slots"])
     owner = _decision_out(_stored(d), run=RUN, owner=True, db=None)
-    assert owner["word"] == "WATCH" and owner["qty"] == 0  # the portfolio's decision is never rewritten
+    assert owner["word"] == "WATCH" and owner["qty"] is None  # the portfolio's decision is never rewritten
     assert (
         owner["stock_verdict"] == "TRADE" and owner["stock_verdict_restored"] is True
     )  # a design choice, see doc

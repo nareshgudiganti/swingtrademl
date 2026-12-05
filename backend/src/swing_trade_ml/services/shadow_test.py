@@ -28,7 +28,7 @@ from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import recommendation_status, trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -60,6 +60,8 @@ class Idea:
     ret: float | None = None
     days: int | None = None
     resolved_on: date | None = None
+    # #697: read-time recommendation status (a dict); None = not classified, shown as a research experiment.
+    recommendation: dict | None = None
 
 
 def rank_ideas(scored: list[tuple[int, float]]) -> dict[int, int]:
@@ -176,7 +178,7 @@ def _load_ideas(db: Session) -> list[Idea]:
     """Every ranked idea of every live nightly run still in force (superseded runs are left out so a day is
     never counted twice)."""
     rows = db.execute(
-        select(BrainDecision, BrainRun.as_of)
+        select(BrainDecision, BrainRun)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(
             BrainDecision.kind == "idea",
@@ -186,13 +188,14 @@ def _load_ideas(db: Session) -> list[Idea]:
             BrainRun.status == "done",
         )
     ).all()
-    by_run: dict[str, list[tuple[BrainDecision, date]]] = {}
-    for decision, as_of in rows:
-        by_run.setdefault(decision.run_id, []).append((decision, as_of.astimezone(IST).date()))
+    by_run: dict[str, list[tuple[BrainDecision, date, dict]]] = {}
+    for decision, run in rows:
+        status = recommendation_status.classify_in_run(decision, run).as_dict()
+        by_run.setdefault(decision.run_id, []).append((decision, run.as_of.astimezone(IST).date(), status))
     ideas: list[Idea] = []
     for members in by_run.values():
-        ranks = rank_ideas([(d.id, float(d.confidence)) for d, _ in members])
-        for d, day in members:
+        ranks = rank_ideas([(d.id, float(d.confidence)) for d, _, _ in members])
+        for d, day, status in members:
             if d.outcome == "noscore":  # can never be graded: not followed
                 continue
             ideas.append(
@@ -207,6 +210,7 @@ def _load_ideas(db: Session) -> list[Idea]:
                     ret=d.outcome_return,
                     days=d.outcome_days,
                     resolved_on=d.resolved_on,
+                    recommendation=status,
                 )
             )
     return ideas
@@ -287,6 +291,7 @@ def build_view(db: Session, now: datetime) -> dict:
                 "group": group_of(r.rank),
                 "score": round(r.score * 100),
                 "word": r.word,
+                "recommendation": r.recommendation or recommendation_status.unclassified().as_dict(),
                 "ranked_on": r.day,
                 "paper_bought": bought(r),
                 **prog,
@@ -298,6 +303,7 @@ def build_view(db: Session, now: datetime) -> dict:
             "symbol": r.symbol,
             "rank": r.rank,
             "group": group_of(r.rank),
+            "recommendation": r.recommendation or recommendation_status.unclassified().as_dict(),
             "ranked_on": r.day,
             "ended_on": r.resolved_on,
             "outcome": r.outcome,

@@ -185,6 +185,22 @@ def test_a_broken_section_does_not_hide_the_others(client, db_session, monkeypat
     assert "drawdown_pct" in body["risk"]
 
 
+def test_digest_never_lists_a_research_brain_signal_as_a_buy(client, db_session):
+    """#697: the scan section lists buys; a Brain research experiment is not one. v1 buys stay."""
+    from brain_m18_fixtures import brain_strategy, instrument, signal, v1_strategy
+
+    day = datetime.now(UTC).astimezone(ops_digest.IST).date()
+    brain, v1 = brain_strategy(db_session), v1_strategy(db_session)
+    brain.owner_private = v1.owner_private = False  # the digest never describes private books
+    research = signal(db_session, brain, instrument(db_session, "OPSRES", 918801), day)
+    research.features = {"brain_decision_id": 10**9}  # no such decision: stays research
+    signal(db_session, v1, instrument(db_session, "OPSVONE", 918802), day)
+    db_session.flush()
+    section = ops_digest._v1_scan_section(db_session, day)
+    symbols = {r["symbol"] for r in section["top_buy_signals"]}
+    assert "OPSVONE" in symbols and "OPSRES" not in symbols
+
+
 def test_digest_is_read_only_no_rows_written(client, db_session):
     from sqlalchemy import func, select
 

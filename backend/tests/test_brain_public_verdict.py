@@ -303,7 +303,8 @@ def test_non_owner_sees_the_stock_verdict_and_nothing_of_the_account(client, db_
     assert ideas["MIXCO"]["word"] == "WATCH"  # mixed reasons are never restored
     assert "HELDCO" not in ideas  # the bot's holdings are the test portfolio's
     assert body["portfolio"] == {}
-    assert ideas["TRADECO"]["qty"] == 0 and ideas["ROOMCO"]["qty"] == 0
+    # #697: no model is recorded for these ideas, so they are research experiments: no quantity at all (null)
+    assert ideas["TRADECO"]["qty"] is None and ideas["ROOMCO"]["qty"] is None
     text = r.text
     assert "₹5,000" not in text and "minimum position" not in text and "market-conditions limit" not in text
     assert "123456" not in text
@@ -322,7 +323,7 @@ def test_owner_keeps_both_answers_and_the_stored_rows_are_untouched(client, db_s
     assert ideas["ROOMCO"]["stock_verdict"] == "TRADE" and ideas["ROOMCO"]["stock_verdict_restored"] is True
     assert ideas["SECTCO"]["stock_verdict"] == "WATCH" and ideas["SECTCO"]["stock_verdict_restored"] is False
     assert ideas["ROOMCO"]["downgrade_reason"] == ROOM  # the owner still sees the account's own text
-    assert ideas["TRADECO"]["qty"] == 40 and "HELDCO" in ideas
+    assert ideas["TRADECO"]["qty"] is None and "HELDCO" in ideas  # #697: research idea, no quantity
     assert body["portfolio"] == {"cash": 123456, "holdings": 3}
     db_session.expire_all()
     after = [

@@ -14,7 +14,14 @@ export interface GrowwTrade {
   /** api = captured live from Groww, import = backfilled from a report. */
   source: 'api' | 'import'
   /** Buys only: the advice that was out before the trade; null for sells. */
-  link: { state: TradeLinkState; reason: string | null; text: string | null } | null
+  link: {
+    state: TradeLinkState
+    reason: string | null
+    text: string | null
+    /** #697: the linked idea was a research experiment. */
+    research_experiment?: boolean
+    research_label?: string | null
+  } | null
 }
 
 export type ImportRowState = 'new' | 'already_present' | 'unresolved' | 'invalid'

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
 import type { BrainApproval, BrainApprovalStatus, BrainCompareSummary, BrainStageName } from '../../api/types'
+import { experimentNote } from '../recommendation'
 import { formatCurrency, formatDateTime, formatSignedPercent } from '../../lib/format'
 import { Confirm } from '../Confirm'
 import { BrainGate, Card, PageHead, Tag } from '../ui'
@@ -301,7 +302,7 @@ function StageCard() {
   )
 }
 
-function ApprovalItem({
+export function ApprovalItem({
   a,
   canDecide,
   onApprove,
@@ -312,6 +313,8 @@ function ApprovalItem({
   onApprove: (a: BrainApproval) => void
   onReject: (a: BrainApproval) => void
 }) {
+  // #697: only an actionable recommendation may be approved or sized.
+  const actionable = a.recommendation?.actionable === true
   return (
     <div className="tm-gl-item">
       <div className="tm-between">
@@ -319,12 +322,13 @@ function ApprovalItem({
         <Tag tone={STATUS_TONE[a.status]}>{a.status_plain}</Tag>
       </div>
       <div className="tm-dim">{a.reason}</div>
+      {!actionable && <div className="tm-dim">{experimentNote({ recommendation: a.recommendation }).label}</div>}
       <div>
         {formatCurrency(a.price)}
         <span className="tm-faint">
-          {a.stop_loss !== null && ` · Stop ${formatCurrency(a.stop_loss)}`}
-          {a.take_profit !== null && ` · Target ${formatCurrency(a.take_profit)}`}
-          {a.suggested_qty !== null && ` · about ${a.suggested_qty} shares`}
+          {a.stop_loss !== null && ` · Plan stop ${formatCurrency(a.stop_loss)}`}
+          {a.take_profit !== null && ` · Plan target ${formatCurrency(a.take_profit)}`}
+          {actionable && a.suggested_qty !== null && ` · about ${a.suggested_qty} shares`}
         </span>
       </div>
       {a.valid_until && <div className="tm-faint">Open until {formatDateTime(a.valid_until)}</div>}
@@ -332,7 +336,7 @@ function ApprovalItem({
       {a.result_note && <div className="tm-faint">{a.result_note}</div>}
       {a.status === 'pending' && (
         <div className="tm-gl-actions" style={{ marginTop: '0.3rem' }}>
-          {canDecide && (
+          {canDecide && actionable && (
             <button className="tm-btn" onClick={() => onApprove(a)}>
               Approve
             </button>

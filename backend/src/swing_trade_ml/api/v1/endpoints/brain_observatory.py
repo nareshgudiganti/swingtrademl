@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.api.deps import require_owner
 from swing_trade_ml.core.config import settings
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import recommendation_status, trial_seal
 from swing_trade_ml.services.brain_observatory import (
     counts,
     health,
@@ -209,7 +209,9 @@ def run_detail(run_id: str, db: ReadOnlyDb) -> dict:
     )
 
 
-def _decision_brief(d) -> dict:
+def _decision_brief(d, run=None) -> dict:
+    # #697: the score's horizon, the plan's horizon and the read-time recommendation status.
+    status = recommendation_status.classify_in_run(d, run)
     return {
         "id": d.id,
         "symbol": d.symbol,
@@ -217,6 +219,7 @@ def _decision_brief(d) -> dict:
         "word": d.word,
         "confidence": d.confidence,
         "score_source": d.score_source,
+        **recommendation_status.contract_fields(d, status),
     }
 
 
@@ -228,13 +231,14 @@ def stocks(
     limit: int = Query(200, ge=1, le=queries.PAGE_MAX),
     symbol: str | None = None,
 ) -> dict:
-    if queries.run(db, run_id) is None:
+    run = queries.run(db, run_id)
+    if run is None:
         raise HTTPException(404, "No such run.")
     rows = queries.decisions(db, run_id, after_id, limit, symbol)
     page, more = rows[:limit], len(rows) > limit
     return redact_response(
         {
-            "items": [_decision_brief(d) for d in page],
+            "items": [_decision_brief(d, run) for d in page],
             "next_cursor": {"after_id": page[-1].id} if more and page else None,
         }
     )
@@ -310,15 +314,18 @@ def stock_detail(run_id: str, decision_id: int, db: ReadOnlyDb) -> dict:
         if snap
         else {"state": "not_observed", "why": "No feature snapshot stored by this run for this stock."}
     )
+    brief = _decision_brief(d, r)
+    # #697: no quantity for an idea that is not actionable (the stored row is unchanged).
+    no_qty = d.kind == "idea" and not brief["recommendation"]["actionable"]
     return redact_response(
         {
             "decision": {
-                **_decision_brief(d),
+                **brief,
                 "entry_low": d.entry_low,
                 "entry_high": d.entry_high,
                 "target": d.target,
                 "stop": d.stop,
-                "qty": d.qty,
+                "qty": None if no_qty else d.qty,
                 "horizon_days": d.horizon_days,
                 "reasons": list(d.reasons or []),
                 "evidence_text": d.evidence_text,

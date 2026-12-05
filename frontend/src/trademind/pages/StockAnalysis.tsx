@@ -16,7 +16,6 @@ import { ROOM_NOTE, stockSituations, useLatestRun } from '../live'
 import { barsFrom } from '../live-stock'
 import { decisionScore, scorePoints, SCORE_HINT } from '../scoreText'
 import { BrainGate, Candles, inr } from '../ui'
-import { wordLabel } from '../vocab'
 import {
   BrainFlow,
   buyLevel,
@@ -34,11 +33,13 @@ import {
   useStockData,
   WhyNoTrade,
   wordSay,
+  wordLabelFor, wordSayFor,
   wordTone,
   type TrailPoint,
   type TrailSource,
 } from '../stockParts'
 import { brainSteps, stopOf } from '../brainSteps'
+import { isActionable, isExperimentTrade } from '../recommendation'
 import { CompanyTab } from '../CompanyTab'
 import { CaseAnalysis, ModelEvidence } from '../CaseAnalysis'
 import { CAP_LABEL } from './StockNew'
@@ -76,9 +77,9 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
   const stop = stopOf(d, false)
   const answer = stop
     ? `Not a BUY today. ${d.symbol} passed ${passed} of ${applicable} steps and stopped at step ${steps.findIndex((x) => x.n === stop.step) + 1}.`
-    : word === 'TRADE'
+    : word === 'TRADE' && isActionable(d)
       ? `Every check passed. ${wordSay(word)}`
-      : wordSay(word)
+      : wordSayFor(d, word)
   const bars = barsFrom(data.candleRows)
 
   return (
@@ -123,9 +124,9 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
         <CompanyTab symbol={d.symbol} />
       ) : (
         <>
-      <section className="sp-answer" data-tone={wordTone(word)} data-testid="analysis-answer">
+      <section className="sp-answer" data-tone={isExperimentTrade(d) ? 'amber' : wordTone(word)} data-testid="analysis-answer">
         <div className="sp-row" style={{ gap: 16, flexWrap: 'wrap' }}>
-          <span className="sp-answer-word">{wordLabel(word)}</span>
+          <span className="sp-answer-word">{wordLabelFor(d, word)}</span>
           <span className="sp-answer-text">{answer}</span>
         </div>
         {canManage && d.stock_verdict_restored && !d.overruled_word && (
@@ -323,16 +324,16 @@ function Stories({ brief }: { brief?: StockBriefData }) {
         {m?.available && (
           <>
             <p className="sp-bigtext">
-              Risk about ₹{inr(loss, 0)} to make about ₹{inr(gain, 0)}.
+              If the plan stop is reached, about ₹{inr(loss, 0)} lost. If the plan target is reached, about ₹{inr(gain, 0)} (plan arithmetic, not a forecast).
             </p>
             <div className="sp-stack" style={{ gap: 8 }}>
               <div className="sp-bar-row">
-                <span>If it works</span>
-                <div><i style={{ width: `${(gain / top) * 100}%`, background: 'var(--sp-green)' }} /></div>
-                <b className="sp-pos">+₹{inr(gain, 0)}</b>
+                <span>If the plan target is reached</span>
+                <div><i style={{ width: `${(gain / top) * 100}%`, background: 'var(--sp-muted, #8a94a6)' }} /></div>
+                <b>+₹{inr(gain, 0)}</b>
               </div>
               <div className="sp-bar-row">
-                <span>If it fails</span>
+                <span>If the plan stop is reached</span>
                 <div><i style={{ width: `${(loss / top) * 100}%`, background: 'var(--sp-red)' }} /></div>
                 <b className="sp-neg">−₹{inr(loss, 0)}</b>
               </div>

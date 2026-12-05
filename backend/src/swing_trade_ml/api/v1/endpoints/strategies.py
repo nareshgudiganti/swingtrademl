@@ -30,7 +30,7 @@ from swing_trade_ml.schemas import (
     StrategyTypeInfo,
     StrategyUpdate,
 )
-from swing_trade_ml.services import engine
+from swing_trade_ml.services import engine, recommendation_status
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.strategies import STRATEGY_REGISTRY
 from swing_trade_ml.strategies.tier import cap_tier
@@ -390,6 +390,7 @@ def strategy_signals(
         .order_by(Signal.generated_at.desc())
         .limit(limit)
     ).all()
+    cache: dict = {}
     return [
         {
             "id": signal.id,
@@ -401,11 +402,10 @@ def strategy_signals(
             "mode": signal.mode,
             "price": signal.price,
             "confidence": signal.confidence,
-            "suggested_quantity": signal.suggested_quantity,
             "stop_loss": signal.stop_loss,
             "take_profit": signal.take_profit,
             "reason": signal.reason,
-            "features": signal.features,
+            **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
             "rejection_reason": signal.rejection_reason,
             "advisory_only": signal.advisory_only,

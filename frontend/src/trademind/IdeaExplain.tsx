@@ -112,7 +112,7 @@ function ChangeDetail({ c, previousDay }: { c: IdeaChange; previousDay: string }
           </div>
         </div>
       )}
-      {c.kind === 'word' && c.wordBefore !== 'TRADE' && c.whyBefore.length > 0 && (
+      {c.kind === 'word' && c.wordBefore !== 'TRADE' && c.wordBefore !== 'EXPERIMENT' && c.whyBefore.length > 0 && (
         <details className="tm-note" style={{ marginTop: '0.3rem' }}>
           <summary style={{ cursor: 'pointer' }}>Why it was {c.wordBefore} yesterday</summary>
           <WhyList items={c.whyBefore} />

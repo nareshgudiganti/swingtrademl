@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { useStockBrief } from './api'
+import { isActionable } from '../recommendation'
 import IdeaCard, { effectiveWord, type PlanData } from './IdeaCard'
 import type { BeginnerDecision, MoneyAtStakeData } from './types'
 
@@ -19,7 +20,7 @@ export default function LiveIdeaCard({
   dayScores?: readonly (number | null)[]
   tags?: ReactNode
 }) {
-  const isTrade = d.kind === 'idea' && effectiveWord(d) === 'TRADE'
+  const isTrade = d.kind === 'idea' && effectiveWord(d) === 'TRADE' && isActionable(d)
   // An empty symbol leaves the query switched off.
   const brief = useStockBrief(isTrade ? d.symbol : '')
   const data = brief.data

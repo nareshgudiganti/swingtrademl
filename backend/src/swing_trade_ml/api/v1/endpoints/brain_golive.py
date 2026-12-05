@@ -105,7 +105,7 @@ def list_approvals(
     limit: int = Query(50, ge=1, le=200),
 ) -> list[dict]:
     approvals.expire_stale(db)
-    return [approvals.approval_out(a) for a in approvals.list_approvals(db, status, limit)]
+    return [approvals.approval_out(a, db) for a in approvals.list_approvals(db, status, limit)]
 
 
 def _audit_decision(

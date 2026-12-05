@@ -10,7 +10,8 @@
 
 import type { BrainDecision, BrainRun, DecisionCheck } from '../api/types'
 import { finalWord, shownWord, stockSituations } from './live'
-import { SCORE_VS_PLAN_SHORT } from './scoreVsPlan'
+import { EXPERIMENT_LABEL, experimentNote, isExperiment, predictionHorizon } from './recommendation'
+import { scoreVsPlanShort } from './scoreVsPlan'
 import { rankText, scorePoints, scoreRank } from './scoreText'
 import { plan, stopText, targetText } from './tradingRules'
 import { MARKET_LABEL, MARKET_PLAIN } from './vocab'
@@ -55,8 +56,12 @@ const LIMITS_OFF = /switched off for testing/i
 export const NOT_RECORDED = 'Not recorded for this stock: the brain keeps only the step that stopped it.'
 
 // A function, not a constant: the plan's numbers come from the server (tradingRules.ts) after the app has loaded.
-const wordPlain = (): Record<string, string> => ({
-  TRADE: `Buy it, with the Brain's ${plan().days}-day plan (${targetText()} target, ${stopText()} stop, out within ${plan().days} trading days). ${SCORE_VS_PLAN_SHORT}`,
+// #697: only an idea the server calls actionable reads as "Buy it"; anything else is a research experiment.
+const wordPlain = (d: BrainDecision): Record<string, string> => ({
+  TRADE:
+    d.kind === 'idea' && isExperiment(d)
+      ? `${EXPERIMENT_LABEL}. ${experimentNote(d).reason} Plan levels (${targetText()} plan target, ${stopText()} plan stop, out within ${plan().days} trading days) are shown for information, not as a forecast. ${scoreVsPlanShort(predictionHorizon(d))}`
+      : `Buy it, with the Brain's ${plan().days}-day plan (${targetText()} plan target, ${stopText()} plan stop, out within ${plan().days} trading days). ${scoreVsPlanShort(predictionHorizon(d))}`,
   WATCH: 'Not a BUY today. Keep an eye on it.',
   WAIT: 'Nothing to do today.',
   AVOID: 'Stay away for now.',
@@ -151,7 +156,7 @@ export function brainSteps(d: BrainDecision, run: BrainRun, owner = true): Brain
   else push(6, NOT_RECORDED, 'none', 'Not recorded')
 
   // 7 · decide
-  const plainWords = wordPlain()
+  const plainWords = wordPlain(d)
   if (stopAt === 7) push(7, `${stop!.why.text} ${plainWords[word] ?? ''}`.trim(), 'word', word)
   else push(7, plainWords[word] ?? word, 'word', word)
 

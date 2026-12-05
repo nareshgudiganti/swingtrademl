@@ -1,6 +1,7 @@
 // The one recommendation card (bx6, oa12). Today and Discover show every brain idea with it, so a stock reads
 // the same wherever it appears. Display only: every figure comes from the brain's stored decision or the
 // read-only /beginner/stock brief. Nothing here works out a price, a size or a rule.
+import { experimentNote, isActionable, isExperiment } from '../recommendation'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -29,6 +30,8 @@ export const effectiveWord = (d: BeginnerDecision) => d.overruled_word ?? d.word
 
 function Word({ d }: { d: BeginnerDecision }) {
   const word = effectiveWord(d)
+  // #697: an idea that is not an actionable recommendation never wears the BUY pill.
+  if (d.kind === 'idea' && word === 'TRADE' && !isActionable(d)) return <Tag tone="amber">Research idea</Tag>
   return d.kind === 'idea' ? <ActionPill action={word as Action} /> : <Tag tone="blue">{word as HoldingWord}</Tag>
 }
 
@@ -57,7 +60,7 @@ function riskVerdict(d: BeginnerDecision, isTrade: boolean, rule: string | undef
     }`
   }
   if (isTrade) {
-    if (d.qty > 0) return `Risk verdict: passed — the paper account may buy ${d.qty} shares.`
+    if (d.qty != null && d.qty > 0) return `Risk verdict: passed — the paper account may buy ${d.qty} shares.`
     return rule ? `No shares allowed: ${withoutScorePercent(rule)}` : 'No shares allowed: the brain stored no reason.'
   }
   return `Risk verdict: nothing to check — the final decision is ${effectiveWord(d)}, so there is no trade.`
@@ -119,7 +122,9 @@ export default function IdeaCard({
   const word = effectiveWord(d)
   // Only a TRADE idea comes with a buy plan and rupees at stake; WATCH/WAIT/AVOID, holdings
   // and an owner overrule away from TRADE never show a buy zone (a beginner reads it as advice).
-  const isTrade = d.kind === 'idea' && word === 'TRADE'
+  const experiment = d.kind === 'idea' && isExperiment(d)
+  const note = experiment ? experimentNote(d) : null
+  const isTrade = d.kind === 'idea' && word === 'TRADE' && isActionable(d)
   const planWhy = plan ? (plan.why ?? 'no reason given') : 'the plan details were not loaded'
   const reasons = reasonLines(d)
   const shown = compact ? reasons.slice(0, 1) : reasons
@@ -148,7 +153,7 @@ export default function IdeaCard({
           <span>{scoreLabelLong(decisionScore(d), dayScores)}</span>
         )}
         <div className="bx-small">{SCORE_HINT}</div>
-        {isCalibrated(d) && (
+        {isCalibrated(d) && !experiment && (
           <div className="bx-small" title={chanceTitle(d)}>{`Estimated chance, measured on past days: ${chanceText(d)}${chanceScale(d) ? `; ${chanceScale(d)}` : ''}`}</div>
         )}
       </div>
@@ -157,11 +162,18 @@ export default function IdeaCard({
         <p className="tm-note">{`You overruled the brain to ${d.overruled_word}: ${d.overrule_reason ?? 'no reason given'} (the brain itself said ${d.word})`}</p>
       )}
 
+      {note && (
+        <div className="tm-note" data-part="experiment">
+          <strong>{note.label}</strong>
+          <div>{note.reason}</div>
+        </div>
+      )}
+
       {isTrade ? (
         <ul className="bx-plan" data-part="plan">
           <li>{`Buy zone: ${entry}`}</li>
-          <li>{`Target: ${d.target == null ? `${NA} — plan incomplete` : price(d.target)}`}</li>
-          <li>{`Stop: ${d.stop == null ? `${NA} — plan incomplete` : price(d.stop)}`}</li>
+          <li>{`Plan target: ${d.target == null ? `${NA} — plan incomplete` : price(d.target)} (plan level, not a forecast)`}</li>
+          <li>{`Plan stop: ${d.stop == null ? `${NA} — plan incomplete` : price(d.stop)}`}</li>
           <li>
             {plan?.available && plan.sell_half_price != null
               ? `Sell half at: ${price(plan.sell_half_price)}`
@@ -174,12 +186,12 @@ export default function IdeaCard({
           </li>
         </ul>
       ) : (
-        <div data-part="plan">{`No buy plan — the brain says ${word}`}</div>
+        <div data-part="plan">{experiment ? 'No buy plan: this is a research experiment, not a recommendation' : `No buy plan — the brain says ${word}`}</div>
       )}
 
       <div data-part="risk">{riskVerdict(d, isTrade, rule)}</div>
 
-      {isTrade && d.qty > 0 && (
+      {isTrade && d.qty != null && d.qty > 0 && (
         <div data-part="money">
           <div>{`Shares (paper account): ${d.qty}`}</div>
           <MoneyAtStake
@@ -227,7 +239,7 @@ export default function IdeaCard({
         {MODEL_STATUS}
       </p>
 
-      {actions && <div className="bx-actions">{actions}</div>}
+      {actions && isActionable(d) && <div className="bx-actions">{actions}</div>}
     </div>
   )
 }

@@ -21,7 +21,7 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict
+from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -153,6 +153,9 @@ def _decision_out(
 ) -> dict:
     banner_mode = run.banner_mode if run is not None else None
     banner_headline = run.banner_headline if run is not None else None
+    if run is None and db is not None:
+        run = db.get(BrainRun, d.run_id)  # the classification needs the run's recorded model and policy
+    status = recommendation_status.classify_in_run(d, run)
     out = {
         "id": d.id,
         "run_id": d.run_id,
@@ -170,6 +173,8 @@ def _decision_out(
         "stop": d.stop,
         "qty": d.qty,
         "horizon_days": d.horizon_days,
+        # #697: the score's horizon, the plan's horizon and the read-time recommendation status.
+        **recommendation_status.contract_fields(d, status),
         "confidence": d.confidence,
         # Display only (#325 M3): what `confidence` is. "model"/"combined" = a model score; empty = another
         # opinion's conviction, which a screen must not show as a score. Stored, never derived.
@@ -201,6 +206,7 @@ def _decision_out(
         # stock-level one the public screens show.
         verdict = public_verdict.stock_verdict(**fields)
         out["stock_verdict"] = verdict.word
+        recommendation_status.without_quantity_if_not_actionable(out, status)  # qty None, levels "plan"
         out["stock_verdict_restored"] = verdict.restored
         # "What would change it" never quotes the account's room or minimum position, for the owner too: it is
         # read from the scrubbed record (the stored decision and reasons are untouched).
@@ -216,6 +222,7 @@ def _decision_out(
     public = public_verdict.public_fields(**fields)
     out.update(public)
     out["qty"] = 0
+    recommendation_status.without_quantity_if_not_actionable(out, status)  # qty None, levels labelled "plan"
     out["overrule_reason"] = None
     out["overruled_by"] = None
     out["what_would_change"] = public_verdict.public_what_would_change(
@@ -396,7 +403,9 @@ def overrule(
     except service.OverruleRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
     run = db.get(BrainRun, d.run_id)
-    return _decision_out(d, _score_evidence(db, run), no_score=_no_score_reasons(db, run, [d]))
+    return _decision_out(
+        d, _score_evidence(db, run), run=run, db=db, no_score=_no_score_reasons(db, run, [d])
+    )
 
 
 @router.get("/health")

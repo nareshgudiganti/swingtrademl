@@ -72,3 +72,13 @@ export function trial() {
   return { start: t.start, minSessions: t.min_sessions, sessionsSoFar: t.sessions_so_far }
 }
 export const holidays = (): readonly string[] => loaded().calendar.holidays
+
+/** #697: has a model been validated for this window? Read from the served `horizon_validation`; a missing value
+ * (older server, rules not loaded) is null, and screens then fall back to "not validated", never "validated". */
+export function servedValidation(days: number): 'validated' | 'not_validated' | null {
+  if (current === null) return null
+  return current.horizon_validation?.[String(days)] ?? null
+}
+
+/** #697: the validated models the server lists for a window (empty today). */
+export const validatedModelsFor = (days: number) => (current?.validated_models ?? []).filter((m) => m.horizon_days === days)

@@ -23,6 +23,7 @@ from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services import score_history
+from swing_trade_ml.services.groww import recommendation
 
 MAX_SESSIONS = 90
 
@@ -65,7 +66,7 @@ def _horizons(db: Session, versions: set[str]) -> dict[str, int]:
     return out
 
 
-def _holding(item: UserWatchlistItem, start: date) -> dict:
+def _holding(db: Session, item: UserWatchlistItem, start: date) -> dict:
     return {
         "item_id": item.id,
         "symbol": item.symbol,
@@ -78,6 +79,7 @@ def _holding(item: UserWatchlistItem, start: date) -> dict:
             "brain_decision_id": item.rec_brain_decision_id,
             "signal_id": item.rec_signal_id,
             "state": item.rec_state,
+            **recommendation.research_label(db, item.rec_brain_decision_id, item.rec_signal_id),
         },
     }
 
@@ -102,7 +104,7 @@ def build(db: Session, user_id: int, symbol: str, now: datetime) -> dict | None:
         select(Instrument).where(Instrument.exchange == "NSE", Instrument.tradingsymbol == symbol)
     ).first()
     out = {
-        "holding": _holding(item, start),
+        "holding": _holding(db, item, start),
         "instrument": {"id": inst.id, "symbol": inst.tradingsymbol, "name": inst.name} if inst else None,
         "analysis_available": inst is not None,
         "coverage_start": None,

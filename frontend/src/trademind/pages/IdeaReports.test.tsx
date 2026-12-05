@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { IdeaReport, IdeaReportRow } from '../../api/types'
 import IdeaReports from './IdeaReports'
+import { ACTIONABLE } from '../recommendationFixtures'
 
 const row = (over: Partial<IdeaReportRow> = {}): IdeaReportRow => ({
   symbol: 'CYIENT', word: 'WATCH', entry_day: '2026-11-06', entry_score: 72, score_band: '70-80', latest_score: 76,
@@ -53,7 +54,7 @@ describe('IdeaReports', () => {
   it('shows an overrule in its own column while the idea stays under its saved word', () => {
     const html = draw(
       report(
-        [row({ word: 'TRADE', overruled_word: 'WAIT', overruled_at: '2026-11-07T10:30:00+05:30', overrule_reason: 'results due' })],
+        [row({ word: 'TRADE', recommendation: ACTIONABLE, overruled_word: 'WAIT', overruled_at: '2026-11-07T10:30:00+05:30', overrule_reason: 'results due' })],
         true,
       ),
     )

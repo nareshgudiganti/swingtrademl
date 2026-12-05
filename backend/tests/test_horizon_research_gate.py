@@ -116,7 +116,21 @@ def test_only_known_owner_only_files_read_lane_records():
     # #352: services/horizon_research_nightly.py (10D/15D, each off by default) writes RESEARCH records only: it calls
     # the workflow with research_caller=True, the rows are stamped research_only, and it never feeds a customer screen
     # or a Brain decision.
+    # #697: services/recommendation_status.py imports only the pure guard and policy modules (the horizon
+    # match and the approved plan numbers). It reads no lane or horizon record and runs no workflow; the
+    # check below holds it to that.
+    pure = {"swing_trade_ml.brain.horizons.guard", "swing_trade_ml.brain.horizons.policy"}
+    used = {
+        m
+        for m in _imports(SRC / "services/recommendation_status.py")
+        if m.startswith("swing_trade_ml.brain.horizons")
+    }
+    assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), used
+    assert "services/recommendation_status.py" not in _importers(
+        (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
+    )
     assert outside == {
+        "services/recommendation_status.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",
         "services/scan_rank_writer.py",

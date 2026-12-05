@@ -16,7 +16,7 @@ import Today from './Today'
 let nextId = 1
 const dec = (symbol: string, word: string, confidence: number | null, over: Partial<BrainDecision> = {}): BrainDecision =>
   ({
-    id: nextId++, run_id: 'r1', symbol, kind: 'idea', word, reasons: [`${symbol} reason`], entry_low: 100,
+    id: nextId++, run_id: 'r1', symbol, kind: 'idea', recommendation: ACTIONABLE, word, reasons: [`${symbol} reason`], entry_low: 100,
     entry_high: 102, target: 108, stop: 96, qty: word === 'TRADE' ? 10 : 0, horizon_days: 15, confidence,
     honest_score: null, evidence_text: null, downgraded_from: null, downgrade_reason: null, overruled_word: null,
     overrule_reason: null, overruled_by: null, overruled_at: null, ...over,
@@ -38,6 +38,8 @@ const run = {
     dec('HELDBAD', 'EXIT', 0.2, { kind: 'holding', reasons: ['Scored 20% and fell below its stop.'] }),
   ],
 } as unknown as BrainRun
+
+import { ACTIONABLE } from '../recommendationFixtures'
 
 type Seed = Record<string, unknown>
 function render(opts: { owner?: boolean; run?: BrainRun | null; seed?: Seed; errors?: string[]; path?: string } = {}): string {
@@ -70,7 +72,7 @@ const OWNER_SEED: Seed = {
   '["riskLimits"]': { max_drawdown_pct: 0.15 },
   '["equityCurve",400]': [{ date: '2026-10-22', total_value: 1, cash: 1, holdings_value: 0, day_pnl: 0, drawdown_pct: 0.03, open_positions: 0 }],
   '["brainApprovals"]': [
-    { id: 1, symbol: 'WAITOK', decision_day: '2026-10-22', price: 1234.5, stop_loss: 1185, take_profit: 1333, suggested_qty: 3, reason: 'r', status: 'pending', status_plain: 'Waiting', decided_by: null, decided_at: null, decided_note: null, position_id: null, result_note: null, created_at: null, valid_until: null },
+    { recommendation: ACTIONABLE, id: 1, symbol: 'WAITOK', decision_day: '2026-10-22', price: 1234.5, stop_loss: 1185, take_profit: 1333, suggested_qty: 3, reason: 'r', status: 'pending', status_plain: 'Waiting', decided_by: null, decided_at: null, decided_note: null, position_id: null, result_note: null, created_at: null, valid_until: null },
     { id: 2, symbol: 'ALREADYDONE', decision_day: '2026-10-21', price: 10, stop_loss: null, take_profit: null, suggested_qty: null, reason: 'r', status: 'approved', status_plain: 'Approved', decided_by: 'owner', decided_at: null, decided_note: null, position_id: null, result_note: null, created_at: null, valid_until: null },
   ],
   '["brainProposals"]': [
@@ -102,7 +104,7 @@ describe('Today: top 5 cards with the horizon selector', () => {
       expect(text(c)).toContain('Experimental, unproven')
     }
     expect(text(cs[0]!)).toContain('Buy zone')
-    expect(text(cs[0]!)).toContain('Stop')
+    expect(text(cs[0]!)).toContain('Plan stop')
   })
 
   it('never shows the model score with a %; only the calibrated idea shows a % chance', () => {

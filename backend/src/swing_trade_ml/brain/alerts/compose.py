@@ -12,7 +12,12 @@ from zoneinfo import ZoneInfo
 from swing_trade_ml.brain.alerts.detectors import AlertItem, RunView
 
 IST = ZoneInfo("Asia/Kolkata")
-SECTIONS = (("banner", None), ("holding", "Holdings needing attention"), ("trade", "New ideas"))
+SECTIONS = (
+    ("banner", None),
+    ("holding", "Holdings needing attention"),
+    ("trade", "New ideas"),
+    ("research", "Research experiments (not recommendations)"),
+)
 
 
 def compose(items: list[AlertItem], run: RunView) -> str | None:

@@ -1396,6 +1396,13 @@ export interface BrainHonestScore {
   }
 }
 
+/** One check a Brain decision saved (#261), as sent for display (#386): no reason text or values. */
+export interface DecisionCheck {
+  check: string
+  state: 'PASS' | 'BLOCK' | 'UNAVAILABLE' | 'SKIPPED'
+  required: boolean
+}
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1417,6 +1424,8 @@ export interface BrainDecision {
   /** Why there is no score (#618): set only when an idea/holding has none. Absent on an older backend. */
   no_score_reason?: { code: string; text: string; observed?: string } | null
   evidence_text: string | null
+  /** #386: the checks this decision saved (#261); null when none were saved. */
+  checks?: DecisionCheck[] | null
   downgraded_from: string | null
   downgrade_reason: string | null
   overruled_word: string | null

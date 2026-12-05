@@ -1,0 +1,79 @@
+/* #386 reusable progress chain: connected circles; icon + word + colour for every state. */
+.pc-chain {
+  --pc-done: var(--tm-green, #10a37f);
+  --pc-running: var(--tm-blue, #3b82f6);
+  --pc-waiting: var(--tm-amber, #d4a017);
+  --pc-blocked: #e8772e;
+  --pc-failed: var(--tm-red, #dc2626);
+  --pc-pending: var(--tm-line-strong, #9aa0b4);
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 2px;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+}
+.pc-node {
+  position: relative;
+  flex: 1 0 64px;
+  min-width: 64px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 2px;
+  --pc: var(--pc-pending);
+}
+/* the connector to the next circle */
+.pc-node:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: calc(50% + 15px);
+  right: calc(-50% + 15px);
+  height: 2px;
+  background: var(--tm-line, #d8dbe5);
+}
+.pc-node[data-state='done'] { --pc: var(--pc-done); }
+.pc-node[data-state='running'] { --pc: var(--pc-running); }
+.pc-node[data-state='waiting'] { --pc: var(--pc-waiting); }
+.pc-node[data-state='blocked'] { --pc: var(--pc-blocked); }
+.pc-node[data-state='failed'] { --pc: var(--pc-failed); }
+.pc-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--pc);
+  border: 2px solid var(--pc);
+}
+.pc-node[data-state='pending'] .pc-dot,
+.pc-node[data-state='skipped'] .pc-dot,
+.pc-node[data-state='unavailable'] .pc-dot {
+  background: transparent;
+  color: var(--tm-dim, #6b7088);
+  border-style: dashed;
+}
+.pc-node[data-current='true'] .pc-dot {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pc) 25%, transparent);
+}
+.pc-label { font-size: 12px; font-weight: 600; }
+.pc-sub { font-size: 11px; color: var(--tm-dim, #6b7088); }
+.pc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.pc-vertical { flex-direction: column; gap: 14px; }
+.pc-vertical .pc-node { justify-items: start; grid-template-columns: 28px 1fr; text-align: left; column-gap: 10px; }
+.pc-vertical .pc-dot { grid-row: span 2; }
+.pc-vertical .pc-node:not(:last-child)::after { top: 30px; bottom: -14px; left: 13px; right: auto; width: 2px; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .pc-node[data-current='true'] .pc-dot { transition: box-shadow 0.3s ease; }
+}

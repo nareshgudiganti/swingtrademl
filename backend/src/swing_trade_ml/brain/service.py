@@ -162,6 +162,7 @@ def run_brain(
         raise
     if kind == "nightly" and live:
         _sync_episodes(db, reader, registry, modes)
+        _record_in_ledger(db, run_id)
     log.info(
         "brain.run.done",
         run_id=run_id,
@@ -198,6 +199,21 @@ def _sync_episodes(db: Session, reader: DatedReader, registry: ModuleRegistry, m
             db.commit()
         except Exception as exc:  # noqa: BLE001 — memory is a by-product, not the run
             log.warning("brain.afterrun.job_failed", module=module_id, error=str(exc))
+
+
+def _record_in_ledger(db: Session, run_id: str) -> None:
+    """After a live nightly run, add its decisions to the stock score ledger (#389), so each stock's daily
+    history carries the Brain's word next to the model scores. A failure here never fails the run."""
+    from swing_trade_ml.services.identity import ledger
+
+    try:
+        with db.begin_nested():
+            written = ledger.append_from_brain_run(db, run_id)
+        db.commit()
+        log.info("brain.afterrun.ledger", run_id=run_id, written=written)
+    except Exception as exc:  # noqa: BLE001 — the ledger is a by-product, not the run
+        db.rollback()
+        log.warning("brain.afterrun.ledger_failed", run_id=run_id, error=str(exc))
 
 
 def new_run_id(kind: str, now: datetime | None = None) -> str:

@@ -56,3 +56,38 @@ describe('GrowwHoldingHistoryView', () => {
     expect(renderToString(<GrowwHoldingHistoryView data={{ ...base, holding: null }} />)).toBe('')
   })
 })
+
+describe('holding day chain (#386 part 2)', () => {
+  it('one circle per saved day, oldest first, newest marked current; a missing day is never a pass', async () => {
+    const { holdingChainNodes } = await import('./GrowwHoldingHistory')
+    const nodes = holdingChainNodes(base.sessions)
+    expect(nodes.map((n) => n.state)).toEqual(['done', 'unavailable', 'waiting'])
+    expect(nodes.map((n) => n.sub)).toEqual(['Keep it', 'Nothing saved', 'Watch closely'])
+    expect(nodes[2]!.current).toBe(true)
+    expect(nodes[0]!.current).toBeFalsy()
+    expect(nodes[1]!.detail).toContain('Nothing was saved')
+  })
+
+  it('a day with a model score but no Brain word says the Brain word was not saved', async () => {
+    const { holdingChainNodes } = await import('./GrowwHoldingHistory')
+    const s = { ...base.sessions[0]!, brain: null }
+    expect(holdingChainNodes([s])[0]).toMatchObject({ state: 'unavailable', sub: 'Brain not saved' })
+  })
+
+  it('shows only the last 15 days', async () => {
+    const { holdingChainNodes } = await import('./GrowwHoldingHistory')
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      ...base.sessions[0]!,
+      session_date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+    }))
+    const nodes = holdingChainNodes(many)
+    expect(nodes).toHaveLength(15)
+    expect(nodes[0]!.key).toBe('2026-11-06')
+  })
+
+  it('the card shows the chain above the table', () => {
+    const html = renderToString(<GrowwHoldingHistoryView data={base} />)
+    expect(html).toContain('data-testid="groww-history-chain"')
+    expect(html.indexOf('groww-history-chain')).toBeLessThan(html.indexOf('data-testid="groww-history"'))
+  })
+})

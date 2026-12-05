@@ -1,5 +1,5 @@
 // #688 Owner only: "Reports & charges" for the Groww Tracker. What you made on the shares you actually sold in Groww
-// (by sale date, IST), the charges (always an estimate), and which sales followed an idea from the app.
+// (by sale date, IST), the charges (always an estimate), and which sales are matched to an idea from the app.
 // Closed until opened (one read then). Read-only: nothing here places or changes an order.
 
 import { useState } from 'react'
@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
+import { researchLabel } from './growwResearch'
 import type { GrowwReportTrade, ReportLink, TrackerTotals } from '../api/types'
 import { fmtBoughtOn, fmtPrice, signClass } from './trackerRules'
 
@@ -21,7 +22,7 @@ const PERIODS: { id: Period; label: string }[] = [
 ]
 const LINKS: { id: 'all' | ReportLink; label: string; hint: string }[] = [
   { id: 'all', label: 'All', hint: 'Every sale' },
-  { id: 'linked', label: 'Linked', hint: 'You bought after the app’s advice' },
+  { id: 'linked', label: 'Linked', hint: 'Matched to an idea the app showed. Research experiments are marked.' },
   { id: 'unlinked', label: 'Unlinked', hint: 'Your own pick, not from the app' },
   { id: 'unresolved', label: 'Unresolved', hint: 'The app cannot tell yet' },
 ]
@@ -38,13 +39,14 @@ const CHARGE_LABEL: Record<string, string> = {
 const rs = (x: number | null | undefined) =>
   x == null ? '—' : `${x < 0 ? '−' : ''}₹${Math.abs(x).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-function TradeRow({ t }: { t: GrowwReportTrade }) {
+export function TradeRow({ t }: { t: GrowwReportTrade }) {
   const pending = t.status === 'pending'
   return (
     <tr data-testid={`report-${t.key}`} data-status={t.status} data-link={t.link_state}>
       <th scope="row">
         <div className="gt-sym">{t.symbol}</div>
         <div className="gt-sub">{t.source === 'recorded_by_hand' ? 'Recorded by you' : 'From Groww trades'}</div>
+        {researchLabel(t) && <div className="gt-sub">{researchLabel(t)}</div>}
       </th>
       <td>{fmtBoughtOn(t.sold_on)}</td>
       <td className="num">{t.quantity.toLocaleString('en-IN')}</td>

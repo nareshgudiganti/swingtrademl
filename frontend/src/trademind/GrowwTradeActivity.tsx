@@ -161,7 +161,7 @@ export default function GrowwTradeActivity() {
                 <th scope="col">Shares</th>
                 <th scope="col">Price</th>
                 <th scope="col">Source</th>
-                <th scope="col">Advice</th>
+                <th scope="col">App idea</th>
               </tr>
             </thead>
             <tbody>

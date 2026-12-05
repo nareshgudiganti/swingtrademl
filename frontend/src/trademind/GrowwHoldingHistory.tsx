@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import { researchLabel } from './growwResearch'
 import type { GrowwHoldingHistory, GrowwHistorySession } from '../api/types'
 import { formatDate } from '../lib/format'
 import { type ChainNode, type ChainState, ProgressChain } from './ProgressChain'
@@ -68,9 +69,11 @@ export function GrowwHoldingHistoryView({ data }: { data: GrowwHoldingHistory })
   const h = data.holding
   if (!h) return null
   const since = `Holding since ${formatDate(h.start_date)}${h.start_known ? '' : ' (buy date not known: the day Groww first showed it)'}`
+  const research = researchLabel(h.recommendation)
   if (!data.analysis_available) {
     return (
       <Card title="Your Groww holding: score history" sub={since}>
+        {research && <p className="tm-dim">{research}</p>}
         <p className="tm-dim" data-testid="groww-history-unavailable">
           Analysis unavailable: this holding is not matched to a stock we score yet.
         </p>
@@ -82,6 +85,7 @@ export function GrowwHoldingHistoryView({ data }: { data: GrowwHoldingHistory })
     : 'No scores have been saved for this holding yet.'
   return (
     <Card title="Your Groww holding: score history" sub={`${since}. ${coverage}`}>
+      {research && <p className="tm-dim">{research}</p>}
       {data.sessions.length === 0 ? (
         <p className="tm-dim">No market session has closed since this holding started.</p>
       ) : (

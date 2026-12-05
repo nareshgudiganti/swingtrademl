@@ -802,6 +802,9 @@ export interface WatchTrackerItem {
   buy_date_known?: boolean
   /** The app recommendation the buy followed: followed | own_pick | unknown (#630). */
   rec_state?: 'followed' | 'own_pick' | 'unknown' | null
+  /** #697: true when everything this buy is linked to was a research experiment; then show `research_label`. */
+  research_experiment?: boolean
+  research_label?: string | null
   /** What to do today (#630): the plan's rules first, then the Brain. Null when not held. */
   action?: TrackerAction | null
 }
@@ -887,6 +890,9 @@ export interface GrowwReportCharges {
   note: string | null
 }
 export interface GrowwReportTrade {
+  /** #697: true when everything this buy is linked to was a research experiment; then show `research_label`. */
+  research_experiment?: boolean
+  research_label?: string | null
   key: string
   symbol: string
   isin: string | null
@@ -2519,7 +2525,7 @@ export interface GrowwHoldingHistory {
     start_date: string
     start_known: boolean
     held: boolean
-    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null }
+    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null; research_experiment?: boolean; research_label?: string | null }
   } | null
   instrument: { id: number; symbol: string; name: string | null } | null
   analysis_available: boolean

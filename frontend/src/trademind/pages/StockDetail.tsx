@@ -20,7 +20,7 @@ import { WhatWouldChange } from '../WhatWouldChange'
 import { IdeaExplain } from '../IdeaExplain'
 import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
-import { experimentNote, isExperiment, isExperimentTrade, predictionHorizon } from '../recommendation'
+import { isActionable, experimentNote, isExperiment, isExperimentTrade, predictionHorizon } from '../recommendation'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
 import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
@@ -302,7 +302,7 @@ function StockDetailBody() {
               <WhatWouldChange decision={decision} />
               <Overrule decision={decision} />
               <div className="tm-grid tm-cols-2" style={{ marginTop: '0.9rem', gap: '0.7rem' }}>
-                {!experiment && decision.entry_low != null && (
+                {isActionable(decision) && decision.entry_low != null && (
                   <div>
                     <div className="tm-stat-label">
                       <Term k="buy_zone">Buy around</Term>
@@ -333,7 +333,7 @@ function StockDetailBody() {
                     </div>
                   </div>
                 )}
-                {!experiment && decision.qty != null && (
+                {isActionable(decision) && decision.qty != null && (
                   <div>
                     <div className="tm-stat-label">Shares suggested</div>
                     <div className="tm-stat-value">{decision.qty}</div>

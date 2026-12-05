@@ -17,8 +17,9 @@ export function isActionable(d: Rec): boolean {
   return d.recommendation?.actionable === true
 }
 
-/** True for an idea that must show as an experiment (no action, no size). */
-export const isExperiment = (d: Rec): boolean => !isActionable(d)
+/** True for an idea that must be LABELLED a research experiment. A validated WATCH / WAIT / AVOID idea is not one,
+ *  though it is not actionable either: buy, approve and quantity go by `isActionable`, never by this. */
+export const isExperiment = (d: Rec): boolean => !isHolding(d) && d.recommendation?.status !== 'recommendation'
 
 /** The plain label plus the first reason's text. */
 export function experimentNote(d: Rec): { label: string; reason: string } {

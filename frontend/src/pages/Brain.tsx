@@ -243,7 +243,7 @@ export function DecisionDetail({
 
       {finalWord(decision) === 'TRADE' && decision.entry_low != null && (
         <div className="grid brain-levels">
-          {!isExperiment(decision) && (
+          {isActionable(decision) && (
             <div>
               <div className="stat-sub">Buy around</div>
               <strong>{formatCurrency(decision.entry_low)}</strong>
@@ -257,7 +257,7 @@ export function DecisionDetail({
             <div className="stat-sub">Plan stop ({stopText()}, {planDays()}-day plan)</div>
             <strong>{decision.stop != null ? formatCurrency(decision.stop) : '—'}</strong>
           </div>
-          {!isExperiment(decision) && (
+          {isActionable(decision) && (
             <div>
               <div className="stat-sub">Shares</div>
               <strong>{decision.qty ?? '—'}</strong>
@@ -332,7 +332,7 @@ export function DecisionRow({ d, onOpen }: { d: BrainDecision; onOpen: () => voi
         {d.reasons[0]}
         {finalWord(d) === 'TRADE' && d.entry_low != null && (
           <div className="stat-sub">
-            {isExperiment(d) ? 'Research only · ' : `${d.qty ?? '—'} shares near ${formatCurrency(d.entry_low)} · `}plan target{' '}
+            {!isActionable(d) ? 'Research only · ' : `${d.qty ?? '—'} shares near ${formatCurrency(d.entry_low)} · `}plan target{' '}
             {d.target != null ? formatCurrency(d.target) : '—'} · plan stop {d.stop != null ? formatCurrency(d.stop) : '—'}
           </div>
         )}

@@ -10,7 +10,7 @@
 //
 // `data-feature` attributes name the rows of the oa5 feature list (./featureList.ts), so its test can find them.
 
-import { EXPERIMENT_LABEL, experimentNote, isExperiment, predictionHorizon } from '../recommendation'
+import { isActionable, EXPERIMENT_LABEL, experimentNote, isExperiment, predictionHorizon } from '../recommendation'
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -571,7 +571,7 @@ function PickDetail({
             </strong>
             <span>Holding period</span>
             <strong>up to {d.horizon_days} trading days</strong>
-            {!experiment && (
+            {isActionable(d) && (
               <>
                 <span>Position size</span>
                 <strong>{d.qty != null && d.qty > 0 ? `${d.qty} shares, set by your risk rules` : 'As per your risk rules'}</strong>

@@ -154,7 +154,7 @@ def reason(ctx: BrainContext) -> c.Contribution:
                 confidence=min(1.0, abs(2 * p - 1)),
                 probability=p,
                 threshold=threshold,
-                horizon_days=horizon if horizon is not None else 15,
+                horizon_days=horizon,  # unknown stays unknown, never the 15 default (M5, #697)
                 reasons=(
                     f"The active model ({model}) scores this stock {pts(p)} out of 100"
                     f"{f' on its {horizon}-day ranking' if horizon is not None else ''}; "
@@ -254,7 +254,7 @@ def decide(ctx: BrainContext) -> c.Contribution:
                 horizon_days=ctx.request.horizon_days,
                 reasons=(
                     *opinion.reasons,
-                    f"Plan: target +8%, stop -4%, {plan_days}{note}",
+                    f"Plan: target +8%, stop -4% (plan levels, not a forecast), {plan_days}{note}",
                 ),
             )
         )

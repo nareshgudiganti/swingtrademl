@@ -15,6 +15,7 @@ import { horizonById, type HorizonId } from '../horizons'
 import { ChangesSummaryCard } from '../IdeaExplain'
 import { finalWord, ideasFrom, marketSituation, useLearning } from '../live'
 import { PageState } from '../PageState'
+import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { Card, CheckItem } from '../ui'
 import { holdingsNeedingAttention } from './HoldingsNeedsYou'
@@ -26,6 +27,8 @@ export const TOP_IDEAS = 5
 export function ideaCounts(run: BrainRun): Record<IdeaWord, number> {
   const counts: Record<IdeaWord, number> = { TRADE: 0, WATCH: 0, WAIT: 0, AVOID: 0 }
   for (const d of ideasFrom(run)) {
+    // #697: a TRADE the server does not call actionable is a research experiment, not a new buy.
+    if (isExperimentTrade(d)) continue
     const w = finalWord(d)
     if (w in counts) counts[w as IdeaWord] += 1
   }
@@ -40,7 +43,8 @@ export function TodayIdeas({ run, win, onWin }: { run: BrainRun; win: HorizonId;
   const dayScores = ideas.map((d) => d.confidence)
   const counts = ideaCounts(run)
   // Why there are no TRADE ideas, from the run's own banner only (null when there are some).
-  const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE)
+  const experiments = ideas.filter(isExperimentTrade).length
+  const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE, experiments)
   const active = horizonById(win)
 
   return (

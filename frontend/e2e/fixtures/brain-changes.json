@@ -8,13 +8,13 @@
       "symbol": "HDFCBANK",
       "held_now": false,
       "before": {
-        "word": "WATCH", "brain_word": "WATCH", "overruled_word": null, "overrule_reason": null,
+        "word": "WATCH", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}}, "brain_word": "WATCH", "overruled_word": null, "overrule_reason": null,
         "reasons": ["The market is careful and this stock is falling, so the brain waits for it to turn up."],
         "downgraded_from": "TRADE", "downgrade_reason": "The market is careful and this stock is falling, so the brain waits for it to turn up.",
         "rank": 3, "rank_of": 3, "score_kind": "model"
       },
       "now": {
-        "word": "WATCH", "brain_word": "WATCH", "overruled_word": null, "overrule_reason": null,
+        "word": "WATCH", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}}, "brain_word": "WATCH", "overruled_word": null, "overrule_reason": null,
         "reasons": ["Good idea, but the risk check said no: Bank sector is already near its limit.", "Trend is improving but not confirmed."],
         "downgraded_from": "TRADE", "downgrade_reason": "Good idea, but the risk check said no: Bank sector is already near its limit.",
         "rank": 2, "rank_of": 3, "score_kind": "model"
@@ -24,13 +24,13 @@
       "symbol": "INFY",
       "held_now": false,
       "before": {
-        "word": "WAIT", "brain_word": "WAIT", "overruled_word": null, "overrule_reason": null,
+        "word": "WAIT", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}}, "brain_word": "WAIT", "overruled_word": null, "overrule_reason": null,
         "reasons": ["Model score 52% is below the buy level 55%."],
         "downgraded_from": null, "downgrade_reason": null,
         "rank": 1, "rank_of": 3, "score_kind": "model"
       },
       "now": {
-        "word": "TRADE", "brain_word": "TRADE", "overruled_word": null, "overrule_reason": null,
+        "word": "TRADE", "recommendation": {"status": "recommendation", "actionable": true, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}}, "brain_word": "TRADE", "overruled_word": null, "overrule_reason": null,
         "reasons": ["Strong upward move with rising volume."],
         "downgraded_from": null, "downgrade_reason": null,
         "rank": 1, "rank_of": 3, "score_kind": "model"
@@ -41,7 +41,7 @@
       "held_now": false,
       "before": null,
       "now": {
-        "word": "WAIT", "brain_word": "WAIT", "overruled_word": null, "overrule_reason": null,
+        "word": "WAIT", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}}, "brain_word": "WAIT", "overruled_word": null, "overrule_reason": null,
         "reasons": ["No clear direction."],
         "downgraded_from": null, "downgrade_reason": null,
         "rank": 3, "rank_of": 3, "score_kind": "model"

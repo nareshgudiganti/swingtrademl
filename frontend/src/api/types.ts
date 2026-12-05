@@ -300,6 +300,8 @@ export interface DetailedPosition {
 }
 
 export interface LatestSignal {
+  /** #697: set on Brain signals only (their quantity is then null unless actionable). */
+  recommendation?: IdeaRecommendation | null
   id: number
   symbol: string
   name: string | null
@@ -339,6 +341,8 @@ export interface BuyListRow {
 // is the per-signal row behind the "Scan Results" tab (see
 // docs/superpowers/specs/2026-09-12-signal-track-record-design.md).
 export interface TrackRecordSignal {
+  /** #697: set on Brain signals only; null for version 1. */
+  recommendation?: IdeaRecommendation | null
   signal_id: number
   symbol: string
   name: string | null
@@ -482,6 +486,8 @@ export interface Candle {
 }
 
 export interface StrategySignal {
+  /** #697: set on Brain signals only; null for version 1. */
+  recommendation?: IdeaRecommendation | null
   id: number
   strategy_id: number
   instrument_id: number
@@ -1802,6 +1808,8 @@ export interface BrainApproval {
   result_note: string | null
   created_at: string | null
   valid_until: string | null
+  /** #697: whether the idea behind this approval may be bought. Absent = NOT actionable. */
+  recommendation?: IdeaRecommendation | null
 }
 
 /** The trading numbers, the trial's session count and the holiday list (GET /config/trading-rules). Fractions: 0.08 is +8%. */
@@ -2330,6 +2338,9 @@ export interface LanePickRow {
 
 // ---- Portfolio > Reports: brain ideas by word / score / horizon / market mood (owner, read-only) ----
 export interface IdeaReportRow {
+  /** #697: the first day's score horizon and recommendation answer. Absent on an older backend. */
+  prediction_horizon_days?: number | null
+  recommendation?: IdeaRecommendation | null
   symbol: string
   word: string
   entry_day: string

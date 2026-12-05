@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { BrainApproval, BrainCompareSummary, BrainStageName } from '../api/types'
 import { formatCurrency, formatDateTime, formatSignedPercent } from '../lib/format'
+import { experimentNote } from '../trademind/recommendation'
 import { Empty, ErrorBox, Loading } from './Loading'
 
 /* Brain go-live (build book M18): the brain as a practice strategy next to
@@ -273,18 +274,21 @@ function ApprovalRow({ a, canDecide, busy, onApprove, onReject }: {
   onReject: (id: number, reason: string) => void
 }) {
   const [text, setText] = useState('')
+  // #697: only an actionable recommendation may be approved or sized.
+  const actionable = a.recommendation?.actionable === true
   return (
     <tr>
       <td>
         <strong>{a.symbol}</strong>
         <div className="stat-sub">{a.reason}</div>
+        {!actionable && <div className="stat-sub">{experimentNote({ recommendation: a.recommendation }).label}</div>}
       </td>
       <td>
         {formatCurrency(a.price)}
         <div className="stat-sub">
-          {a.stop_loss !== null && `Stop ${formatCurrency(a.stop_loss)}`}
-          {a.take_profit !== null && ` · Target ${formatCurrency(a.take_profit)}`}
-          {a.suggested_qty !== null && ` · about ${a.suggested_qty} shares`}
+          {a.stop_loss !== null && `Plan stop ${formatCurrency(a.stop_loss)}`}
+          {a.take_profit !== null && ` · Plan target ${formatCurrency(a.take_profit)}`}
+          {actionable && a.suggested_qty !== null && ` · about ${a.suggested_qty} shares`}
         </div>
       </td>
       <td>
@@ -299,10 +303,10 @@ function ApprovalRow({ a, canDecide, busy, onApprove, onReject }: {
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={canDecide ? 'Note (needed to reject)' : 'Why? (needed to reject)'}
+              placeholder={canDecide && actionable ? 'Note (needed to reject)' : 'Why? (needed to reject)'}
               aria-label={`Note for ${a.symbol}`}
             />
-            {canDecide && (
+            {canDecide && actionable && (
               <button className="primary" disabled={busy} onClick={() => onApprove(a.id, text)}>
                 Approve
               </button>

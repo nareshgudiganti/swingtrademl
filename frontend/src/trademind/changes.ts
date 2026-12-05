@@ -7,6 +7,8 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import type { IdeaRecommendation } from '../api/types'
+import { gatedWord } from './recommendation'
 import { whyKey, whyNotTrade, type WhyItem } from './whyNotTrade'
 
 export interface BrainChangeSide {
@@ -20,6 +22,8 @@ export interface BrainChangeSide {
   rank: number | null
   rank_of: number | null
   score_kind: string | null
+  /** #697: absent on an older backend = NOT actionable. */
+  recommendation?: IdeaRecommendation | null
 }
 
 export interface BrainChangeRow {
@@ -86,8 +90,9 @@ export function ideaChange(row: BrainChangeRow): IdeaChange {
   return {
     symbol: row.symbol,
     kind,
-    wordBefore: before?.word ?? null,
-    wordNow: now?.word ?? null,
+    // #697: a TRADE that is not a recommendation never reads as BUY.
+    wordBefore: before ? gatedWord(before.word, before.recommendation) : null,
+    wordNow: now ? gatedWord(now.word, now.recommendation) : null,
     whyBefore,
     whyNow,
     placesMoved,

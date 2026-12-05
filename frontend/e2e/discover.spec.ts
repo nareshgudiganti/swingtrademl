@@ -154,7 +154,7 @@ test.describe('Discover (#227)', () => {
     await expect(plan).toContainText('₹1,610') // the stored target
     await expect(plan).toContainText('₹1,430') // the stored stop
     await expect(plan).toContainText(`+${pct(p.half_out_pct)}% · lock in`)
-    await expect(plan).toContainText(`+${Math.round(pct(p.target_pct))}% · sell rest`)
+    await expect(plan).toContainText(`+${Math.round(pct(p.target_pct))}% plan · sell rest`)
     await expect(plan).toContainText(`${-Math.round(pct(p.stop_pct))}% · get out`)
   })
 

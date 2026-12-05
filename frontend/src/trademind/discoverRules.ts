@@ -8,6 +8,7 @@
 import type { BrainDecision, IdeaWord } from '../api/types'
 import { stopOf } from './brainSteps'
 import { shownWord } from './live'
+import { experimentNote, isExperimentTrade } from './recommendation'
 
 export type DiscoverFilter = 'ALL' | IdeaWord
 export const DISCOVER_FILTERS: DiscoverFilter[] = ['ALL', 'TRADE', 'WATCH', 'WAIT', 'AVOID']
@@ -28,6 +29,7 @@ export type WhereStopped = { label: string; step: number | null; tone: StopTone;
 
 /** Where the brain stopped this idea: "Passed" for a TRADE, else the step its stored reason points to. */
 export function whereItStopped(d: BrainDecision): WhereStopped {
+  if (isExperimentTrade(d)) return { label: 'Research only', step: null, tone: 'late', why: experimentNote(d).reason }
   if (shownWord(d) === 'TRADE') return { label: 'Passed', step: null, tone: 'pass', why: null }
   // No account-money step anywhere in the lists: a refusal about the account's room shows where the brain decided.
   const stop = stopOf(d, false)
@@ -40,6 +42,7 @@ export function whereItStopped(d: BrainDecision): WhereStopped {
 export function discoverCounts(ideas: BrainDecision[]): Record<DiscoverFilter, number> {
   const c: Record<DiscoverFilter, number> = { ALL: ideas.length, TRADE: 0, WATCH: 0, WAIT: 0, AVOID: 0 }
   for (const d of ideas) {
+    if (isExperimentTrade(d)) continue // #697: counted in All only, never as a BUY
     const w = shownWord(d) as IdeaWord
     if (w in c) c[w] += 1
   }
@@ -54,7 +57,7 @@ export function filterIdeas(
   const q = (opts.query ?? '').trim().toUpperCase()
   return ideas.filter(
     (d) =>
-      (opts.filter === 'ALL' || shownWord(d) === opts.filter) &&
+      (opts.filter === 'ALL' || (shownWord(d) === opts.filter && !isExperimentTrade(d))) &&
       (!opts.sector || opts.sectorOf?.[d.symbol.toUpperCase()] === opts.sector) &&
       (q === '' || d.symbol.toUpperCase().includes(q)),
   )

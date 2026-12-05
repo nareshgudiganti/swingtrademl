@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 
-import { experimentNote, isExperiment } from '../recommendation'
+import { isActionable, experimentNote, isExperiment } from '../recommendation'
 import { usePlan } from '../../lib/plan'
 import { finalWord, shownWord, ideasFrom, useBrainStatus, useLatestRun, useRunTrace, useWhy } from '../live'
 import { MODULE_PLAIN, STEP_LABEL, moduleName, traceLine, wordClassName, wordTone } from '../vocab'
@@ -92,7 +92,7 @@ function AIDecisionBody() {
   // #697: an idea that is not an actionable recommendation has no size for customers (qty is null) and is labelled as an experiment.
   const experiment = decision.kind === 'idea' && isExperiment(decision)
   const note = experiment ? experimentNote(decision) : null
-  const qty = experiment ? null : decision.qty
+  const qty = isActionable(decision) ? decision.qty : null
   const ifStopInr =
     decision.stop != null && decision.entry_low != null && qty != null ? (decision.stop - decision.entry_low) * qty : undefined
   const ifTargetInr =

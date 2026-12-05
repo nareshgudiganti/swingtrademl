@@ -22,6 +22,7 @@ import {
   type ScreenDigest,
   type ScreenSpec,
 } from './savedScreens'
+import { ACTIONABLE } from './recommendationFixtures'
 
 beforeAll(() => {
   const store = new Map<string, string>()
@@ -37,7 +38,7 @@ const spec = (over: Partial<ScreenSpec> = {}): ScreenSpec => ({
   horizon: '15d', cap_tiers: [], patterns: [], word: 'ALL', sector: null, query: '', layout: 'table', watch_only: false, ...over,
 })
 
-const idea = (symbol: string, word: string) => ({ symbol, word, overruled_word: null }) as unknown as BrainDecision
+const idea = (symbol: string, word: string) => ({ symbol, kind: 'idea', word, overruled_word: null, recommendation: ACTIONABLE }) as unknown as BrainDecision
 
 describe('restoring a saved screen (A1)', () => {
   it('puts every control back, and the list equals the one the same hand-set filters give', () => {
@@ -125,7 +126,7 @@ describe('plain wording', () => {
 
 const row = (symbol: string, reason: string, code = 'word_changed', now = 'TRADE', before = 'WAIT'): DigestRow => ({
   symbol, reason, reason_code: code, rank: 3, rank_of: 120,
-  now: { word: now, rank: 3, rank_of: 120 }, before: { word: before, rank: 9, rank_of: 118 },
+  now: { word: now, rank: 3, rank_of: 120, recommendation: ACTIONABLE }, before: { word: before, rank: 9, rank_of: 118, recommendation: ACTIONABLE },
 })
 
 const digest = (over: Partial<ScreenDigest> = {}): ScreenDigest => ({

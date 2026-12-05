@@ -7,6 +7,8 @@ import { shownWord, stockSituations } from './live'
 import { rankText, scorePoints, scoreRank } from './scoreText'
 import { MARKET_PLAIN } from './vocab'
 
+import { experimentNote, isExperimentTrade } from './recommendation'
+
 export type BulletTone = 'ok' | 'warn' | 'bad' | 'info'
 export type Bullet = { tone: BulletTone; text: string }
 export type StepLink = { label: string; to: string }
@@ -88,7 +90,8 @@ export function stepDetail(d: BrainDecision, run: BrainRun, n: number): StepDeta
     bullets.push({ tone: 'info', text: 'The score ranks the stocks against each other. It is not a chance of profit.' })
   } else {
     // The decision: put every stored thing for and against side by side, in plain words.
-    bullets.push({ tone: word === 'TRADE' ? 'ok' : 'warn', text: word === 'TRADE' ? 'The brain says BUY.' : `The brain says ${word}, not BUY today.` })
+    if (isExperimentTrade(d)) bullets.push({ tone: 'warn', text: `${experimentNote(d).label}. ${experimentNote(d).reason}` })
+    else bullets.push({ tone: word === 'TRADE' ? 'ok' : 'warn', text: word === 'TRADE' ? 'The brain says BUY.' : `The brain says ${word}, not BUY today.` })
     if (pts != null) bullets.push({ tone: 'info', text: `Score ${pts}${rank ? `, ${rankText(rank).toLowerCase()}` : ''}.` })
     const mode = run.banner.mode
     if (mode && mode !== 'NORMAL') bullets.push({ tone: 'warn', text: 'The market is careful today, so new buys need extra proof.' })

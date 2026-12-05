@@ -69,7 +69,7 @@ describe('horizon flags (#326)', () => {
 
   it('Today, Stock Detail and Idea reports all show the same flags; no bare "15D" badge or "N days" title is left', () => {
     for (const f of ['today/SwingPicks.tsx', 'pages/StockDetail.tsx', 'pages/IdeaReports.tsx']) {
-      expect(read(f), f).toMatch(/<HorizonFlags compact( holdDays=\{[a-zA-Z.]+_days\})?( scoreHorizon=\{predictionHorizon\([a-z]+\)\})? \/>/)
+      expect(read(f), f).toMatch(/<HorizonFlags compact( holdDays=\{[a-zA-Z.]+_days\})?( scoreHorizon=\{(predictionHorizon\([a-z]+\)|sharedScoreHorizon\(d\.rows\))\})? \/>/)
     }
     const today = read('today/SwingPicks.tsx')
     expect(today).not.toContain('{d.horizon_days}D</span>')

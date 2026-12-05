@@ -20,7 +20,7 @@ import { WhatWouldChange } from '../WhatWouldChange'
 import { IdeaExplain } from '../IdeaExplain'
 import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
-import { experimentNote, isExperiment, predictionHorizon } from '../recommendation'
+import { isActionable, experimentNote, isExperiment, isExperimentTrade, predictionHorizon } from '../recommendation'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
 import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
@@ -302,7 +302,7 @@ function StockDetailBody() {
               <WhatWouldChange decision={decision} />
               <Overrule decision={decision} />
               <div className="tm-grid tm-cols-2" style={{ marginTop: '0.9rem', gap: '0.7rem' }}>
-                {decision.entry_low != null && (
+                {isActionable(decision) && decision.entry_low != null && (
                   <div>
                     <div className="tm-stat-label">
                       <Term k="buy_zone">Buy around</Term>
@@ -333,7 +333,7 @@ function StockDetailBody() {
                     </div>
                   </div>
                 )}
-                {!experiment && decision.qty != null && (
+                {isActionable(decision) && decision.qty != null && (
                   <div>
                     <div className="tm-stat-label">Shares suggested</div>
                     <div className="tm-stat-value">{decision.qty}</div>
@@ -449,6 +449,11 @@ function StockDetailBody() {
             {decision.evidence_text && <p className="tm-note" style={{ marginTop: '0.7rem' }}>{withoutScorePercent(decision.evidence_text)}</p>}
           </Card>
           <Card title="In plain words">
+            {isExperimentTrade(decision) ? (
+              <p style={{ marginTop: 0 }}>
+                {symbol}: <strong>{experimentNote(decision).label}.</strong> {experimentNote(decision).reason}
+              </p>
+            ) : (
             <p style={{ marginTop: 0 }}>
               TradeMind {decision.kind === 'idea' ? 'suggests' : 'currently has'}{' '}
               <strong className={wordClassName(shownWord(decision))}>
@@ -463,6 +468,7 @@ function StockDetailBody() {
               )}
               .
             </p>
+            )}
             <div style={{ marginTop: '1rem' }}>
               <Link className="tm-btn" to={`/trademind/ai/${encodeURIComponent(symbol)}`}>
                 Open full reasoning

@@ -97,9 +97,9 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
     ['Profit', k.profit_amount != null ? `${fmtMoney(k.profit_amount)} (${fmtPct(k.return_pct)})` : '—'],
     ['Bought on', k.buy_date_known === false ? 'Not known' : fmtBoughtOn(k.bought_on)],
     ['Our score', k.score_today != null ? scoreText(k.score_today) : (noScoreText(k) ?? '—')],
-    [`Stop (${stopText()})`, paid ? fmtPrice(paid * (1 - plan().stopPct / 100)) : '—'],
+    [`Plan stop (${stopText()})`, paid ? fmtPrice(paid * (1 - plan().stopPct / 100)) : '—'],
     [`Sell half (${halfText()})`, paid ? fmtPrice(halfOutPrice(paid)) : '—'],
-    [`Target (${targetText()})`, paid ? fmtPrice(paid * (1 + plan().targetPct / 100)) : '—'],
+    [`Plan target (${targetText()})`, paid ? fmtPrice(paid * (1 + plan().targetPct / 100)) : '—'],
   ]
   return (
     <div className="gs-back" onClick={onClose}>

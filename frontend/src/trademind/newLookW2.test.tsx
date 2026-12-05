@@ -20,6 +20,7 @@ import { navPages, visibleNav } from './newMenu'
 import { heldRows, moneyFigures, moneyRoom, pointsInRange, safetyRules, sectorBars, wordSummary } from './portfolioRules'
 import TradeMindApp from './TradeMindApp'
 import { isCloseToTrade, NOT_CHECKED, rowsFor, tabCounts, waitingFor, watchRows } from './watchlistRules'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const store = new Map<string, string>()
 beforeAll(() => {
@@ -45,7 +46,7 @@ const dec = (symbol: string, word: string, confidence: number | null, over: Part
     id: nextId++, run_id: 'r1', symbol, kind: 'idea', word, reasons: [`${symbol} reason`], entry_low: 100,
     entry_high: 102, target: 108, stop: 96, qty: 0, horizon_days: 15, confidence, honest_score: null,
     evidence_text: null, downgraded_from: null, downgrade_reason: null, overruled_word: null, overrule_reason: null,
-    overruled_by: null, overruled_at: null, ...over,
+    overruled_by: null, overruled_at: null, recommendation: ACTIONABLE, ...over,
   }) as BrainDecision
 
 const GOOD = dec('GOODCO', 'TRADE', 0.9, { reasons: ['Strong trend'] })

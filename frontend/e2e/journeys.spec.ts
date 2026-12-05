@@ -1,4 +1,5 @@
 // qa1: the six main journeys, in a real browser, against the fake backend in support/mockApi.ts.
+import latestRun from './fixtures/brain-latest-run.json' with { type: 'json' }
 import { FAKE_TOKEN, WRONG_PASSWORD, mockApi } from './support/mockApi'
 import { expect, openPage, test } from './support/test'
 
@@ -85,7 +86,7 @@ test.describe('2b. One recommendation card (oa12)', () => {
       // INFY is the TRADE: its plan and rupees come from the stock brief.
       const infy = page.locator('[data-card="idea"][data-symbol="INFY"]').first()
       await expect(infy).toContainText('Last exit day: Mon 9 Nov 2026')
-      await expect(infy).toContainText('If the stop is hit you lose about ₹402.10')
+      await expect(infy).toContainText('If the plan stop is reached you lose about ₹402.10')
     })
   }
 })
@@ -102,6 +103,37 @@ test.describe('3. Stock page', () => {
     // The tabs switch.
     await page.getByRole('tab', { name: 'Technical' }).click()
     await expect(page.getByRole('tab', { name: 'Technical' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+test.describe('3c. A research experiment is never a buy (#697)', () => {
+  test('Today counts no new buy and the card shows no buy plan or shares', async ({ page }) => {
+    await mockApi(page)
+    const experiment = {
+      status: 'research_experiment',
+      actionable: false,
+      reasons: [{ code: 'MODEL_NOT_VALIDATED', text: 'No model is validated for this plan.' }],
+      experiment: 'research experiment',
+      validated_model: null,
+    }
+    const run = {
+      ...latestRun,
+      decisions: latestRun.decisions.map((d) => (d.kind === 'idea' ? { ...d, qty: null, recommendation: experiment } : d)),
+    }
+    await page.route(
+      (u) => u.pathname === '/api/v1/brain/runs/latest',
+      (route) => route.fulfill({ json: run }),
+    )
+    await openPage(page, '/trademind')
+    await expect(page.getByLabel('15-day ideas by decision')).toContainText('0TRADE')
+    const infy = page.locator('[data-card="idea"][data-symbol="INFY"]').first()
+    await expect(infy).toContainText('Research experiment: not a recommendation')
+    await expect(infy).not.toContainText('Buy zone')
+    await expect(infy).not.toContainText('stop is reached you lose')
+    await openPage(page, '/trademind/stock/INFY')
+    await expect(page.getByText('TradeMind Decision')).toHaveCount(0)
+    await expect(page.getByText('Buy around')).toHaveCount(0)
+    await expect(page.getByText('Shares suggested')).toHaveCount(0)
   })
 })
 

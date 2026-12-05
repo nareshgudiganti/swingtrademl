@@ -124,7 +124,7 @@ export default function IdeaCard({
   // and an owner overrule away from TRADE never show a buy zone (a beginner reads it as advice).
   const experiment = d.kind === 'idea' && isExperiment(d)
   const note = experiment ? experimentNote(d) : null
-  const isTrade = d.kind === 'idea' && word === 'TRADE' && !experiment
+  const isTrade = d.kind === 'idea' && word === 'TRADE' && isActionable(d)
   const planWhy = plan ? (plan.why ?? 'no reason given') : 'the plan details were not loaded'
   const reasons = reasonLines(d)
   const shown = compact ? reasons.slice(0, 1) : reasons
@@ -239,7 +239,7 @@ export default function IdeaCard({
         {MODEL_STATUS}
       </p>
 
-      {actions && !experiment && <div className="bx-actions">{actions}</div>}
+      {actions && isActionable(d) && <div className="bx-actions">{actions}</div>}
     </div>
   )
 }

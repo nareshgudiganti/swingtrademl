@@ -18,6 +18,7 @@ import { WordTag } from '../term'
 import { SortTh, useSort } from '../sort'
 import { Icon, StockLogo } from '../ui'
 import { addedDate, FAVOURITE_LABEL, favouritePoints, rowsFor, tabCounts, watchRows, type WatchRow, type WatchTab } from '../watchlistRules'
+import { EXPERIMENT_LABEL, isExperimentTrade } from '../recommendation'
 import '../newlook-w2.css'
 
 const TABS: { id: WatchTab; label: string; hint?: string }[] = [
@@ -187,7 +188,9 @@ export function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boole
         </Link>
       </td>
       <td>
-        {r.word ? (
+        {r.decision && isExperimentTrade(r.decision) ? (
+          <span className="tm-dim tmn-small" data-testid="experiment-tag">{EXPERIMENT_LABEL}</span>
+        ) : r.word ? (
           <WordTag word={r.word} />
         ) : fav ? (
           <span className="tm-dim tmn-small" data-testid="favourite-state" data-state={fav.state} title={fav.text}>

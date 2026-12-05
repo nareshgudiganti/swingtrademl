@@ -36,7 +36,7 @@ const LABELS: Label[] = [
   },
   {
     file: 'frontend/src/trademind/Tour.tsx',
-    now: 'This is the plan the Brain follows in its {plan().days}-day trial.</p>',
+    now: 'These are the plan levels the Brain’s {plan().days}-day experiment uses.',
     // Codex round 1 P2: the claim that a stock's page names its own window is not true yet, so it is gone.
     was: 'names the window it uses',
     about: 'brain',
@@ -137,19 +137,19 @@ const LABELS: Label[] = [
   // ---- the last unlabelled plan statements (round 2): each names the window and that it is the 15-day plan ----
   {
     file: 'frontend/src/trademind/brainSteps.ts',
-    now: "Buy it, with the Brain's ${plan().days}-day plan (${targetText()} target, ${stopText()} stop, out within ${plan().days} trading days).",
+    now: "Buy it, with the Brain's ${plan().days}-day plan (${targetText()} plan target, ${stopText()} plan stop, out within ${plan().days} trading days).",
     was: 'Buy it, with the usual plan',
     about: 'brain',
   },
   {
     file: 'frontend/src/pages/Brain.tsx',
-    now: '(${targetText()}, ${planDays()}-day plan)`,',
+    now: '(${targetText()}, ${planDays()}-day plan, not a forecast)`,',
     was: '(+8%)`,',
     about: 'brain',
   },
   {
     file: 'frontend/src/pages/Brain.tsx',
-    now: 'Target ({targetText()}, {planDays()}-day plan)</div>',
+    now: 'Plan target ({targetText()}, {planDays()}-day plan, not a forecast)</div>',
     was: 'Target (+8%)</div>',
     about: 'brain',
   },
@@ -284,7 +284,7 @@ describe('stock header horizon wording (F3)', () => {
       research: { horizons: [{ horizon: 5, target_pct: 0.02, stop_pct: 0.02, max_sessions: 5 }] },
     }
     setTradingRules(rules as never)
-    const t = forecastAndHold(15)
+    const t = forecastAndHold(15, 5)
     expect(t.forecast).toBe('Forecast: 5 trading days (the window the score looks at)')
     expect(t.hold).toBe('Longest hold: up to 15 trading days (when the plan sells)')
     for (const line of [t.forecast, t.hold]) expect(line).not.toMatch(/score[^.]*15|15[- ]day (prediction|forecast)/i)
@@ -294,12 +294,13 @@ describe('stock header horizon wording (F3)', () => {
     const { forecastAndHold } = await import('./scoreVsPlan')
     expect(forecastAndHold(null).hold).toBeNull()
     expect(forecastAndHold(undefined).hold).toBeNull()
-    expect(forecastAndHold(null).forecast).toContain('Forecast: 5 trading days')
+    expect(forecastAndHold(null, 5).forecast).toContain('Forecast: 5 trading days')
+    expect(forecastAndHold(null, null).forecast).toBe('Score horizon not recorded')
     expect(forecastAndHold(12).hold).toContain('up to 12 trading days')
   })
   it('the stock header uses the helper and no longer prints a bare horizon', () => {
     const src = read('frontend/src/trademind/pages/StockDetail.tsx')
-    expect(src).toContain('forecastAndHold(decision.horizon_days)')
+    expect(src).toContain('forecastAndHold(decision.horizon_days, predictionHorizon(decision))')
     expect(src).not.toMatch(/\{decision\.horizon_days\} trading days/)
   })
 })

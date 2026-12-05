@@ -11,11 +11,12 @@ import { BANNED_CLAIMS } from '../beginner/cardText'
 import { finalWord, ideasFrom } from '../live'
 import Opportunities from './Opportunities'
 import Today from './Today'
+import { ACTIONABLE } from '../recommendationFixtures'
 
 let nextId = 1
 const dec = (symbol: string, word: string, confidence: number | null, over: Partial<BrainDecision> = {}): BrainDecision =>
   ({
-    id: nextId++, run_id: 'r1', symbol, kind: 'idea', word, reasons: [`${symbol} reason`], entry_low: 100,
+    id: nextId++, run_id: 'r1', symbol, kind: 'idea', recommendation: ACTIONABLE, word, reasons: [`${symbol} reason`], entry_low: 100,
     entry_high: 102, target: 108, stop: 96, qty: word === 'TRADE' ? 10 : 0, horizon_days: 15, confidence,
     honest_score: null, evidence_text: null, downgraded_from: null, downgrade_reason: null, overruled_word: null,
     overrule_reason: null, overruled_by: null, overruled_at: null, ...over,

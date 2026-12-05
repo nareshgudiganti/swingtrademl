@@ -5,12 +5,13 @@ import type { BrainDecision, BrainRun } from '../api/types'
 import { brainSteps } from './brainSteps'
 import { PlanLadder, WhyNoTrade } from './stockParts'
 import { nextReview, SCORE_IS_NOT_PERMISSION, whyNotTrade } from './whyNotTrade'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const EVENT_LINE = 'Results on 02 Nov: the brain avoids new trades 5 trading days before results'
 
 const dec = (word: string, reasons: string[], over: Partial<BrainDecision> = {}) =>
   ({
-    id: 1, symbol: 'CARBORUNIV', kind: 'idea', word, reasons, confidence: 0.86, entry_low: 1074, entry_high: 1096,
+    id: 1, symbol: 'CARBORUNIV', kind: 'idea', recommendation: ACTIONABLE, word, reasons, confidence: 0.86, entry_low: 1074, entry_high: 1096,
     target: 1171.8, stop: 1041.6, horizon_days: 15, downgraded_from: word === 'TRADE' ? null : 'TRADE',
     downgrade_reason: reasons[0] ?? null, overruled_word: null, ...over,
   }) as unknown as BrainDecision
@@ -50,7 +51,7 @@ describe('WhyNoTrade', () => {
 describe('the plan for a stock that is not a TRADE', () => {
   it('is labelled illustrative and marked so it can be dimmed', () => {
     const html = renderToStaticMarkup(<PlanLadder decision={dec('AVOID', [EVENT_LINE])} />)
-    expect(html).toContain('Illustrative only: no buy is recommended today')
+    expect(html).toContain('Illustrative only: this is not a recommendation to buy')
     expect(html).toContain('data-illustrative="true"')
   })
 

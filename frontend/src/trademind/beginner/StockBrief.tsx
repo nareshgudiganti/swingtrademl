@@ -4,6 +4,7 @@ import './beginner.css'
 import MoneyAtStake from './MoneyAtStake'
 import type { BriefAnswer, StockBriefData } from './types'
 import UpcomingEvents from './UpcomingEvents'
+import { experimentNote, isExperiment } from '../recommendation'
 import { withoutScorePercent } from '../scoreText'
 
 const price = (n: number | undefined) => (n == null ? 'Not available' : `₹${inr(n)}`)
@@ -15,13 +16,13 @@ export function viewDate(iso: string): string {
   return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function Section({ title, a, children }: { title: string; a: BriefAnswer; children?: React.ReactNode }) {
+function Section({ title, a, children, answer }: { title: string; a: BriefAnswer; children?: React.ReactNode; answer?: string }) {
   return (
     <section className="tm-card bx-card">
       <h3>{title}</h3>
       {a.available ? (
         <>
-          <p>{a.answer}</p>
+          <p>{answer ?? a.answer}</p>
           {children}
         </>
       ) : (
@@ -38,13 +39,15 @@ function Section({ title, a, children }: { title: string; a: BriefAnswer; childr
 export default function StockBrief({ data }: { data: StockBriefData }) {
   const plan = data.q3_plan
   const decision = data.q2_brain.decision
+  // #697: the brain's answer is not a recommendation unless the server says so; a missing decision is not gated.
+  const note = decision && decision.kind === 'idea' && isExperiment(decision) ? experimentNote(decision) : null
   return (
     <div className="bx-brief" data-testid="stock-brief">
       <p className="bx-small bx-brief-asof">
         {data.as_of ? `Brain's view from ${viewDate(data.as_of)}` : "Brain's view: Not available — no brain run on record yet"}
       </p>
       <Section title="What is this company?" a={data.q1_company} />
-      <Section title="What does the brain say today, and why?" a={data.q2_brain}>
+      <Section title="What does the brain say today, and why?" a={data.q2_brain} answer={note ? `${note.label}. ${note.reason}` : undefined}>
         {decision && (
           <ul className="bx-plan">
             {decision.reasons.map((r) => (
@@ -53,12 +56,12 @@ export default function StockBrief({ data }: { data: StockBriefData }) {
           </ul>
         )}
       </Section>
-      <Section title="What is the plan?" a={plan}>
+      <Section title="What is the plan? (plan levels, not a forecast)" a={plan}>
         <ul className="bx-plan">
           <li>{`Buy zone: ${plan.buy_zone ? `${price(plan.buy_zone[0])} to ${price(plan.buy_zone[1])}` : 'Not available'}`}</li>
           <li>{`Sell half at: ${price(plan.sell_half_price)}`}</li>
-          <li>{`Target: ${price(plan.target)}`}</li>
-          <li>{`Stop: ${price(plan.stop)}`}</li>
+          <li>{`Plan target: ${price(plan.target)}`}</li>
+          <li>{`Plan stop: ${price(plan.stop)}`}</li>
           <li>{`Last day to be out: ${plan.last_exit_day ? viewDate(`${plan.last_exit_day}T12:00:00+05:30`) : 'Not available'}`}</li>
         </ul>
       </Section>

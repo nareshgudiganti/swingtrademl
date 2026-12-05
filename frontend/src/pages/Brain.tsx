@@ -18,6 +18,7 @@ import Modal from '../components/Modal'
 import { HoldingTracker } from '../components/HoldingTracker'
 import { BrainApprovalsCard, BrainCompareCard, BrainStageCard } from '../components/BrainGoLive'
 import { formatCurrency, formatDateTime } from '../lib/format'
+import { experimentNote, isActionable, isExperiment } from '../trademind/recommendation'
 import { planDays, stopText, targetText } from '../trademind/tradingRules'
 import { MODULE_PLAIN, moduleName, traceLine } from '../trademind/vocab'
 import { runNowLine, useBrainRunNow } from '../trademind/live'
@@ -135,9 +136,9 @@ function planText(d: BrainDecision): string {
   return [
     `${d.symbol}: TRADE`,
     `Buy around ${zone}`,
-    `Target ${d.target != null ? formatCurrency(d.target) : '—'} (${targetText()}, ${planDays()}-day plan)`,
-    `Stop ${d.stop != null ? formatCurrency(d.stop) : '—'} (${stopText()}, ${planDays()}-day plan)`,
-    `Shares ${d.qty} · up to ${d.horizon_days} trading days`,
+    `Plan target ${d.target != null ? formatCurrency(d.target) : '—'} (${targetText()}, ${planDays()}-day plan, not a forecast)`,
+    `Plan stop ${d.stop != null ? formatCurrency(d.stop) : '—'} (${stopText()}, ${planDays()}-day plan)`,
+    `Shares ${d.qty ?? '—'} · up to ${d.horizon_days} trading days`,
   ].join('\n')
 }
 
@@ -233,6 +234,12 @@ function DecisionDetail({
         </div>
       )}
 
+      {decision.kind === 'idea' && isExperiment(decision) && (
+        <div className="banner banner-info" data-testid="experiment-note" style={{ margin: '0.6rem 0' }}>
+          <strong>{experimentNote(decision).label}.</strong> {experimentNote(decision).reason}
+        </div>
+      )}
+
       {finalWord(decision) === 'TRADE' && decision.entry_low != null && (
         <div className="grid brain-levels">
           <div>
@@ -240,21 +247,21 @@ function DecisionDetail({
             <strong>{formatCurrency(decision.entry_low)}</strong>
           </div>
           <div>
-            <div className="stat-sub">Target ({targetText()}, {planDays()}-day plan)</div>
+            <div className="stat-sub">Plan target ({targetText()}, {planDays()}-day plan, not a forecast)</div>
             <strong>{decision.target != null ? formatCurrency(decision.target) : '—'}</strong>
           </div>
           <div>
-            <div className="stat-sub">Stop ({stopText()}, {planDays()}-day plan)</div>
+            <div className="stat-sub">Plan stop ({stopText()}, {planDays()}-day plan)</div>
             <strong>{decision.stop != null ? formatCurrency(decision.stop) : '—'}</strong>
           </div>
           <div>
-            <div className="stat-sub">Shares</div>
-            <strong>{decision.qty}</strong>
+            <div className="stat-sub">Shares{isExperiment(decision) && decision.kind === 'idea' ? ' (research only)' : ''}</div>
+            <strong>{decision.qty ?? '—'}</strong>
           </div>
         </div>
       )}
 
-      {finalWord(decision) === 'TRADE' && <CopyPlan decision={decision} />}
+      {finalWord(decision) === 'TRADE' && isActionable(decision) && <CopyPlan decision={decision} />}
 
       <h3>Why</h3>
       <ul className="brain-reasons">
@@ -320,8 +327,8 @@ function DecisionRow({ d, onOpen }: { d: BrainDecision; onOpen: () => void }) {
         {d.reasons[0]}
         {finalWord(d) === 'TRADE' && d.entry_low != null && (
           <div className="stat-sub">
-            {d.qty} shares near {formatCurrency(d.entry_low)} · target{' '}
-            {d.target != null ? formatCurrency(d.target) : '—'} · stop {d.stop != null ? formatCurrency(d.stop) : '—'}
+            {d.qty ?? '—'} shares near {formatCurrency(d.entry_low)} · plan target{' '}
+            {d.target != null ? formatCurrency(d.target) : '—'} · plan stop {d.stop != null ? formatCurrency(d.stop) : '—'}
           </div>
         )}
       </td>

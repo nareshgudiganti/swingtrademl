@@ -4,16 +4,29 @@
 // of profit.
 import { horizonRule, planDays, stopText, targetText } from './tradingRules'
 
-export const scoreVsPlan = (): string => {
-  const five = horizonRule(5)
-  return (
-    `The score is the model’s ${five.horizon}-day reading: how strongly it ranks this stock for a +${five.targetPct}% rise within ${five.max_sessions} trading days. ` +
-    `The trade plan (${targetText()} target, ${stopText()} stop, up to ${planDays()} trading days) is a separate rule. The score has not been tested ` +
-    'against that plan yet, so the plan is not backed by the score’s record.'
-  )
+/** #697: `scoreHorizon` is the idea's own `prediction_horizon_days` (null/undefined = not recorded). */
+export const scoreVsPlan = (scoreHorizon?: number | null): string => {
+  const plan = `The plan (${targetText()} plan target, ${stopText()} plan stop, up to ${planDays()} trading days) is a separate rule, not a forecast.`
+  if (scoreHorizon == null) {
+    return `Score horizon not recorded: the record does not say which window the score was trained for. ${plan} The score has not been tested against that plan.`
+  }
+  let reading = `${scoreHorizon}-day reading`
+  try {
+    const h = horizonRule(scoreHorizon)
+    reading = `${h.horizon}-day reading: how strongly it ranks this stock for a +${h.targetPct}% rise within ${h.max_sessions} trading days`
+  } catch {
+    // no served rule for this window: keep the plain day count
+  }
+  return `The score is the model’s ${reading}. ${plan} The score has not been tested against that plan yet, so the plan is not backed by the score’s record.`
 }
 
-export const SCORE_VS_PLAN_SHORT = 'The plan is a separate rule from the model’s 5-day score and has not been tested with it yet.'
+export const scoreVsPlanShort = (scoreHorizon?: number | null): string =>
+  scoreHorizon == null
+    ? 'Score horizon not recorded. The plan is a separate rule and has not been tested with the score.'
+    : `The plan is a separate rule from the model’s ${scoreHorizon}-day score and has not been tested with it yet.`
+
+/** Kept for callers that have no idea object: says nothing about a window. */
+export const SCORE_VS_PLAN_SHORT = scoreVsPlanShort(null)
 
 /**
  * Stock header "Horizon" lines (F3, label only): the forecast window (from the 5-day rule) and the longest hold
@@ -21,15 +34,11 @@ export const SCORE_VS_PLAN_SHORT = 'The plan is a separate rule from the model�
  */
 export const forecastAndHold = (
   maxHoldDays: number | null | undefined,
-): { forecast: string | null; hold: string | null } => {
-  let sessions: number | null = null
-  try {
-    sessions = horizonRule(5).max_sessions
-  } catch {
-    sessions = null
-  }
-  return {
-    forecast: sessions ? `Forecast: ${sessions} trading days (the window the score looks at)` : null,
-    hold: maxHoldDays ? `Longest hold: up to ${maxHoldDays} trading days (when the plan sells)` : null,
-  }
-}
+  scoreHorizon?: number | null,
+): { forecast: string; hold: string | null } => ({
+  forecast:
+    scoreHorizon == null
+      ? 'Score horizon not recorded'
+      : `Forecast: ${scoreHorizon} trading days (the window the score looks at)`,
+  hold: maxHoldDays ? `Longest hold: up to ${maxHoldDays} trading days (when the plan sells)` : null,
+})

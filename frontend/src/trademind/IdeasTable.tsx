@@ -7,6 +7,7 @@ import type { BrainDecision } from '../api/types'
 import { CapFlag } from './cap'
 import { whereItStopped } from './discoverRules'
 import { shownWord } from './live'
+import { EXPERIMENT_LABEL, experimentNote, isExperiment } from './recommendation'
 import { decisionScore, scorePoints, SCORE_HINT } from './scoreText'
 import { SortTh, useSort, type Sorter } from './sort'
 import { WordTag } from './term'
@@ -121,7 +122,13 @@ function IdeaRow({
         </Link>
       </td>
       <td>
-        <WordTag word={shownWord(d)} />
+        {d.kind === 'idea' && isExperiment(d) ? (
+          <span className="tm-dim" data-testid="experiment-tag" title={experimentNote(d).reason}>
+            {EXPERIMENT_LABEL}
+          </span>
+        ) : (
+          <WordTag word={shownWord(d)} />
+        )}
       </td>
       <td title={SCORE_HINT}>
         <b>{pts ?? '—'}</b>
@@ -160,12 +167,13 @@ export function IdeaPlanCell({ d }: { d: BrainDecision }) {
   }
   const high = d.entry_high ?? d.entry_low
   const zone = high !== d.entry_low ? `₹${inr(d.entry_low, 0)} – ₹${inr(high, 0)}` : `₹${inr(d.entry_low, 0)}`
-  const rules = `Target ${targetText()}, stop ${stopText()}, sell half at ${halfText()}, sold within ${planDays()} trading days.`
+  const rules = `Plan target ${targetText()}, plan stop ${stopText()}, sell half at ${halfText()}, sold within ${planDays()} trading days. Plan levels, not a forecast.`
+  const experiment = isExperiment(d)
   return (
     <span className="tmn-w2-plan" data-testid="idea-plan" title={rules}>
-      <span>Buy {zone}</span>
-      <span className="sp-pos">Target ₹{inr(d.target, 0)}</span>
-      <span className="sp-neg">Stop ₹{inr(d.stop, 0)}</span>
+      <span>{experiment ? 'Plan zone' : 'Buy'} {zone}</span>
+      <span className="tm-neutral">Plan target ₹{inr(d.target, 0)}</span>
+      <span className="tm-neutral">Plan stop ₹{inr(d.stop, 0)}</span>
     </span>
   )
 }

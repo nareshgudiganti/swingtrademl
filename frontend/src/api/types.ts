@@ -1399,6 +1399,15 @@ export interface DecisionCheck {
   required: boolean
 }
 
+/** #697: the server's answer on whether an idea is a customer recommendation. Actionability comes only from `actionable`. */
+export interface IdeaRecommendation {
+  status: 'recommendation' | 'research_experiment' | 'not_applicable'
+  actionable: boolean
+  reasons: { code: string; text: string }[]
+  experiment: string | null
+  validated_model: { model_name: string; model_version: string; policy_code: string; evidence_path: string } | null
+}
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1410,8 +1419,15 @@ export interface BrainDecision {
   entry_high: number | null
   target: number | null
   stop: number | null
-  qty: number
+  /** Null for a non-owner caller when the idea is not an actionable recommendation (#697). */
+  qty: number | null
   horizon_days: number
+  /** #697: the horizon the score was trained for; null = unknown. Absent on an older backend. */
+  prediction_horizon_days?: number | null
+  /** #697: the plan's window. Absent on an older backend (use `horizon_days`). */
+  plan_horizon_days?: number
+  /** #697: whether this idea may be shown as a recommendation. Absent on an older backend = NOT actionable. */
+  recommendation?: IdeaRecommendation
   confidence: number | null
   /** What `confidence` is: "model" or "combined" = a model score; empty (null) = another opinion's conviction, not
    *  a score. Absent on an older backend (the number is then shown as before). */
@@ -1800,6 +1816,22 @@ export interface TradingRulesDto {
     }[]
   }
   brain_plan: { target_pct: number; stop_pct: number; half_out_pct: number; max_sessions: number }
+  /** #697: models with signed evidence for a horizon and policy. Empty today. Absent on an older backend. */
+  validated_models?: {
+    model_name: string
+    model_version: string
+    model_id: number | null
+    horizon_days: number
+    label_kind: string
+    target_pct: number
+    stop_pct: number
+    policy_code: string
+    evidence_path: string
+    evidence_sha256: string
+    approved_on: string
+  }[]
+  /** #697: per window ("5", "10", "15"): has a model been validated for it. Absent on an older backend. */
+  horizon_validation?: Record<string, 'validated' | 'not_validated'>
   /** Read-only risk limits shown to people; the server enforces them, nothing here changes them. */
   risk_limits: { max_drawdown_pct: number }
   trial: { start: string; min_sessions: number; sessions_so_far: number }

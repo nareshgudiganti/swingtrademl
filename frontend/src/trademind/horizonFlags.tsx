@@ -18,9 +18,10 @@ export type HorizonFlag = {
   detail: string
 }
 
-/** The forecast windows the app knows about. The score is read on the first one. */
-const SCORE_HORIZON = 5
-const FORECAST_HORIZONS = [SCORE_HORIZON, 10, 15] as const
+/** The forecast windows the app knows about. #697: which one the score was trained for comes from the idea
+ * (`prediction_horizon_days`), not from a constant; null/undefined means it was not recorded. */
+const FORECAST_HORIZONS = [5, 10, 15] as const
+export const SCORE_HORIZON_UNKNOWN = 'Score horizon not recorded'
 
 function served(horizon: number) {
   try {
@@ -30,10 +31,10 @@ function served(horizon: number) {
   }
 }
 
-export function horizonFlags(): HorizonFlag[] {
+export function horizonFlags(scoreHorizon?: number | null): HorizonFlag[] {
   return FORECAST_HORIZONS.map((h) => {
     const rule = served(h)
-    if (h === SCORE_HORIZON && rule) {
+    if (scoreHorizon != null && h === scoreHorizon && rule) {
       return {
         horizon: h,
         state: 'score',
@@ -66,8 +67,17 @@ export const holdText = (days?: number | null): string => {
 }
 
 /** `holdDays`: the idea's own stored hold, so the pill always matches the card it sits on. */
-export function HorizonFlags({ compact = false, holdDays }: { compact?: boolean; holdDays?: number | null }) {
-  const flags = horizonFlags()
+export function HorizonFlags({
+  compact = false,
+  holdDays,
+  scoreHorizon,
+}: {
+  compact?: boolean
+  holdDays?: number | null
+  /** The idea's `prediction_horizon_days`. Missing or null shows "score horizon not recorded". */
+  scoreHorizon?: number | null
+}) {
+  const flags = horizonFlags(scoreHorizon)
   return (
     <div
       className="tm-horizon-flags"
@@ -85,6 +95,11 @@ export function HorizonFlags({ compact = false, holdDays }: { compact?: boolean;
           {f.label}
         </span>
       ))}
+      {scoreHorizon == null && (
+        <span className="tm-dash-badge tm-horizon-flag tm-horizon-flag-unknown" data-state="unknown" title="The record of this idea does not say which window its score was trained for.">
+          {SCORE_HORIZON_UNKNOWN}
+        </span>
+      )}
       <span className="tm-dash-badge tm-horizon-flag tm-horizon-flag-hold" data-state="hold" title="When the plan sells at the latest. This is not a forecast window.">
         {holdText(holdDays)}
       </span>

@@ -32,7 +32,7 @@ afterEach(() => setTradingRules(base))
 
 describe('horizon flags (#326)', () => {
   it('only the 5-day window is used for the score; 10 and 15 days are not available', () => {
-    const f = horizonFlags()
+    const f = horizonFlags(5)
     expect(f.map((x) => [x.horizon, x.state])).toEqual([
       [5, 'score'],
       [10, 'unavailable'],
@@ -69,7 +69,7 @@ describe('horizon flags (#326)', () => {
 
   it('Today, Stock Detail and Idea reports all show the same flags; no bare "15D" badge or "N days" title is left', () => {
     for (const f of ['today/SwingPicks.tsx', 'pages/StockDetail.tsx', 'pages/IdeaReports.tsx']) {
-      expect(read(f), f).toMatch(/<HorizonFlags compact( holdDays=\{[a-z.]+_days\})? \/>/)
+      expect(read(f), f).toMatch(/<HorizonFlags compact( holdDays=\{[a-zA-Z.]+_days\})?( scoreHorizon=\{(predictionHorizon\([a-z]+\)|sharedScoreHorizon\(d\.rows\))\})? \/>/)
     }
     const today = read('today/SwingPicks.tsx')
     expect(today).not.toContain('{d.horizon_days}D</span>')

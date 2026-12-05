@@ -33,6 +33,7 @@ import { decisionScore, scoreRank } from '../scoreText'
 import { StockRail, type RailCard } from '../StockRail'
 import { BrainGate, Icon } from '../ui'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
+import { EXPERIMENT_LABEL, isExperimentTrade } from '../recommendation'
 import { wordLabel } from '../vocab'
 import '../newlook-w2.css'
 import Opportunities from './Opportunities'
@@ -46,6 +47,9 @@ const RAILS = [
   { word: 'WAIT', title: 'WAIT', sub: 'Nothing to do today', tone: 'wait' },
   { word: 'AVOID', title: 'AVOID', sub: 'Stay away for now', tone: 'down' },
 ] as const
+
+// #697: ideas the brain says TRADE that are not recommendations get their own row, never the BUY row.
+const RESEARCH_RAIL = { word: 'TRADE', title: 'RESEARCH', sub: EXPERIMENT_LABEL, tone: 'wait' } as const
 
 export default function DiscoverNew() {
   const [params] = useSearchParams()
@@ -109,7 +113,7 @@ function DiscoverBody() {
   const filtered = active && !blocked ? applyExtras(plain, active.spec, { tierOf: (sym) => caps.get(sym), watch: watchSet }) : plain
   const { sorted: rows, sorter } = useIdeaSort(filtered)
   const dayScores = ideas.map((d) => decisionScore(d))
-  const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE)
+  const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE, ideas.filter(isExperimentTrade).length)
 
   return (
     <div className="tm-page tmn-w2" data-page="discover-new">
@@ -197,9 +201,9 @@ function DiscoverBody() {
 
       {layout === 'slides' && rows.length > 0 && (
         <div className="tmn-w2-rails" data-testid="discover-slides">
-          {RAILS.map((r) => {
+          {[...RAILS, RESEARCH_RAIL].map((r) => {
             const cards: RailCard[] = rows
-              .filter((d) => shownWord(d) === r.word)
+              .filter((d) => (r === RESEARCH_RAIL ? isExperimentTrade(d) : shownWord(d) === r.word && !isExperimentTrade(d)))
               .map((d) => ({
                 d,
                 rank: scoreRank(decisionScore(d), dayScores)?.rank ?? null,
@@ -209,13 +213,14 @@ function DiscoverBody() {
             if (cards.length === 0) return null
             return (
               <StockRail
-                key={r.word}
-                title={wordLabel(r.word)}
+                key={r.title}
+                title={r === RESEARCH_RAIL ? r.title : wordLabel(r.word)}
                 sub={r.sub}
                 tone={r.tone}
                 cards={cards}
                 onSeeAll={() => {
-                  setFilter(r.word)
+                  // Experiments have no filter of their own: they are listed under All.
+                  setFilter(r === RESEARCH_RAIL ? 'ALL' : r.word)
                   setLayout('table')
                 }}
               />

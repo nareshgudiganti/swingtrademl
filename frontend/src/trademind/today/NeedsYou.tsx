@@ -25,7 +25,7 @@ function proposalTitle(title: string): string {
 export function waitingItems(approvals: BrainApproval[] | undefined, proposals: BrainProposal[] | undefined) {
   const open = (proposals ?? []).filter((p) => p.status === 'open')
   return {
-    approvals: (approvals ?? []).filter((a) => a.status === 'pending'),
+    approvals: (approvals ?? []).filter((a) => a.status === 'pending' && a.recommendation?.actionable === true),
     proposals: open.filter((p) => !p.sealed),
     sealed: open.filter((p) => p.sealed).length,
   }

@@ -55,6 +55,9 @@ class Row:
     target_pct: float | None = None
     stop_pct: float | None = None
     horizon_days: int | None = None
+    # #697: False = the brain decision behind this idea is a research experiment (or cannot be found), so it
+    # never counts toward the go-live gate. Always set by `load`; True by default for hand-built rows.
+    eligible: bool = True
 
 
 def one_per_day(rows: list[Row]) -> list[Row]:
@@ -246,6 +249,14 @@ def load(db: Session, since: date | None = None) -> tuple[list[Row], set[date]]:
         start = ist_day_bounds(since)[0]
         stmt = stmt.where(Signal.generated_at >= start)
         days_stmt = days_stmt.where(Signal.generated_at >= start)
+    rows_raw = list(db.execute(stmt))
+    # Which brain ideas are validated recommendations (#697), via the decision id the signal carries.
+    from swing_trade_ml.services.recommendation_status import recommendation_ids
+
+    wanted = [
+        r[3].get("brain_decision_id") for r in rows_raw if r[9] in STAGED_TYPES and isinstance(r[3], dict)
+    ]
+    ok_ids = recommendation_ids(db, wanted)
     rows = [
         Row(
             strategy=name,
@@ -262,18 +273,35 @@ def load(db: Session, since: date | None = None) -> tuple[list[Row], set[date]]:
             target_pct=(tp - price) / price if price and tp is not None else None,
             stop_pct=(sl - price) / price if price and sl is not None else None,
             horizon_days=horizon,
+            eligible=(
+                stype not in STAGED_TYPES
+                or (isinstance(features, dict) and features.get("brain_decision_id") in ok_ids)
+            ),
         )
-        for generated, outcome, pct, features, price, tp, sl, horizon, name, stype, symbol in db.execute(stmt)
+        for generated, outcome, pct, features, price, tp, sl, horizon, name, stype, symbol in rows_raw
     ]
     return rows, {d for (d,) in db.execute(days_stmt)}
 
 
 def _finished_brain(db: Session, group: str) -> int:
+    """Finished brain ideas of one group. Only ideas classified as a validated `recommendation` (#697) are
+    counted toward any group; research experiments are counted apart in `finished_research_brain_ideas`."""
+
     def kind(r: Row) -> str:
         return "blocked" if r.blocked else "beyond" if r.beyond_slot else "placeable"
 
     rows, _ = load(db)
-    return sum(1 for r in one_per_day(rows) if r.is_brain and r.outcome is not None and kind(r) == group)
+    return sum(
+        1
+        for r in one_per_day(rows)
+        if r.is_brain and r.eligible and r.outcome is not None and kind(r) == group
+    )
+
+
+def finished_research_brain_ideas(db: Session) -> int:
+    """Finished brain ideas that are research experiments: recorded and scored, never counted for the gate."""
+    rows, _ = load(db)
+    return sum(1 for r in one_per_day(rows) if r.is_brain and not r.eligible and r.outcome is not None)
 
 
 def finished_placeable_brain_ideas(db: Session) -> int:
@@ -299,11 +327,17 @@ def finished_brain_ideas(db: Session) -> int:
 
 def report(db: Session, since: date | None = None) -> dict:
     from swing_trade_ml.services import trial_seal
+    from swing_trade_ml.services.recommendation_status import ELIGIBILITY_NOTE
 
     rows, days = load(db, since)
+    eligible_finished = finished_brain_ideas(db)
+    research_finished = finished_research_brain_ideas(db)
     return {
         **compare(rows, days, sealed_from=trial_seal.sealed_from()),
-        "brain_finished": finished_brain_ideas(db),
+        "brain_finished": eligible_finished,
+        # #697: only validated recommendations count. The zero is on purpose and says why, in plain English.
+        "brain_finished_research_only": research_finished,
+        "eligibility_note": ELIGIBILITY_NOTE if not eligible_finished else None,
         "brain_finished_placeable": finished_placeable_brain_ideas(db),
         "brain_finished_blocked": finished_blocked_brain_ideas(db),
         "brain_finished_beyond_slot": finished_beyond_slot_brain_ideas(db),

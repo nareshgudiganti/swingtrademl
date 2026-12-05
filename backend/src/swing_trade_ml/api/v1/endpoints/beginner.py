@@ -66,9 +66,9 @@ def insights_route(
 
 
 @router.get("/stock/{symbol}")
-def stock(symbol: str, db: ReadOnlyDb) -> dict:
+def stock(symbol: str, db: ReadOnlyDb, principal: PrincipalDep) -> dict:
     """Six plain questions about one stock, from stored data only (the brain is never run)."""
     try:
-        return beginner_views.stock_brief(db, symbol, datetime.now(IST).date())
+        return beginner_views.stock_brief(db, symbol, datetime.now(IST).date(), owner=principal.is_owner)
     except LookupError:
         raise HTTPException(404, "Not a stock we follow") from None

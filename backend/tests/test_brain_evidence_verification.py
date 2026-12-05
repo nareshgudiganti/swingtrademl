@@ -590,7 +590,7 @@ def test_341_the_fallback_makes_no_horizon_claim_when_the_model_horizon_is_unkno
 
     op = fallbacks.reason(_fallback_ctx(None)).opinions[0]
     assert "-day" not in op.reasons[0] and "%" not in op.reasons[0]
-    assert op.horizon_days == 15  # the contract default, unchanged
+    assert op.horizon_days is None  # M5 (#697): an unknown score horizon stays unknown, never the 15 default
 
 
 def test_341_the_fallback_trade_plan_says_the_score_is_a_ranking_and_the_plan_is_the_brains():
@@ -605,6 +605,31 @@ def test_341_the_fallback_trade_plan_says_the_score_is_a_ranking_and_the_plan_is
     plan = d.reasons[-1]
     assert plan.startswith("Plan: target +8%, stop -4%") and "5-day model" in plan and "not the chance" in plan
     assert "up to 15 trading days" not in plan
+
+
+def test_697_an_unknown_score_horizon_still_warns_that_the_score_is_not_the_plans_chance():
+    """M5 (#697): with the model's horizon unknown, the plan line must not fall silent (it used to read the 15 default
+    as "same horizon as the plan" and drop the warning)."""
+    from swing_trade_ml.brain import fallbacks
+
+    ctx = _fallback_ctx(None)
+    ctx.opinions.extend(fallbacks.reason(ctx).opinions)
+    ctx.snapshots["AAA"] = c.Snapshot(symbol="AAA", as_of="2026-12-01", close=100.0)
+    ctx.verdicts["AAA"] = c.RiskVerdict(symbol="AAA", allowed=True, max_qty=5)
+    plan = fallbacks.decide(ctx).decisions[0].reasons[-1]
+    assert "horizon is not recorded" in plan and "not the chance" in plan
+
+
+def test_697_the_fallback_plan_line_says_its_levels_are_plan_levels_not_a_forecast():
+    """M6 (#697): the plan's +8% / -4% are plan levels; the line says so, so it is never read as a predicted return."""
+    from swing_trade_ml.brain import fallbacks
+
+    ctx = _fallback_ctx(5)
+    ctx.opinions.extend(fallbacks.reason(ctx).opinions)
+    ctx.snapshots["AAA"] = c.Snapshot(symbol="AAA", as_of="2026-12-01", close=100.0)
+    ctx.verdicts["AAA"] = c.RiskVerdict(symbol="AAA", allowed=True, max_qty=5)
+    plan = fallbacks.decide(ctx).decisions[0].reasons[-1]
+    assert plan.startswith("Plan: target +8%, stop -4%") and "plan levels, not a forecast" in plan
 
 
 def test_341_the_fallback_wait_and_watch_lines_have_no_percent_score():

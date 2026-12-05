@@ -6,6 +6,7 @@
 import type { BrainDecision, BrainRun, FavouriteState, FavouriteStateName, MyWatchlistItem } from '../api/types'
 import { stopOf } from './brainSteps'
 import { finalWord, ideasFrom, shownWord } from './live'
+import { experimentNote, isBuyIdea, isExperimentTrade } from './recommendation'
 import { scoreRank, type ScoreRank } from './scoreText'
 import { oneReason } from './today/answerRules'
 import { changeLines } from './WhatWouldChange'
@@ -48,14 +49,16 @@ export function favouritePoints(f: FavouriteState | null | undefined): number | 
 /** A TRADE tonight, or an idea that passed every check up to the account's safety limits (stopped at step 6 only). */
 export function isCloseToTrade(d: BrainDecision | null): boolean {
   if (!d || d.kind !== 'idea') return false
-  if (finalWord(d) === 'TRADE') return true
-  return stopOf(d)?.step === 6
+  // #697: only an idea the server calls a recommendation can be close to a buy.
+  if (finalWord(d) === 'TRADE') return isBuyIdea(d)
+  return d.recommendation?.status === 'recommendation' && stopOf(d)?.step === 6
 }
 
 /** "What it is waiting for": the first stored "what would change" line, else the one short reason. */
 export function waitingFor(d: BrainDecision | null): string {
   if (!d) return NOT_CHECKED
   const word = finalWord(d)
+  if (isExperimentTrade(d)) return `${experimentNote(d).label}. ${experimentNote(d).reason}`
   if (word === 'TRADE') return 'Nothing: it is a BUY on the brain’s last run.'
   const first = changeLines(d)[0]
   return first ? first.text : oneReason(d)

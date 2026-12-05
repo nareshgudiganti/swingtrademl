@@ -66,6 +66,7 @@ def _private_strategy_ids(db: Session) -> set[int]:
 
 def _brain_section(db: Session, day: date) -> dict[str, Any]:
     from swing_trade_ml.brain.service import decisions_for, latest_run
+    from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.services.brain_golive import stage
 
     lo, hi = _day_bounds(day)
@@ -103,6 +104,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
     ranked = sorted(
         ideas, key=lambda d: (WORDS.index(d.word) if d.word in WORDS else 9, -(d.confidence or 0.0))
     )
+    status_of = {d.id: recommendation_status.classify_in_run(d, run) for d in ranked[:TOP_IDEAS]}
     out["latest_run"] = {
         "id": run.id,
         "kind": run.kind,
@@ -124,6 +126,8 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
                 "target": d.target,
                 "stop": d.stop,
                 "why": (d.reasons[0] if d.reasons else None),
+                # #697: a research experiment is labelled, never offered as a buy idea.
+                **recommendation_status.contract_fields(d, status_of[d.id]),
             }
             for d in ranked[:TOP_IDEAS]
         ],
@@ -132,6 +136,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
 
 
 def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
+    from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.workers import heartbeat
 
     lo, hi = _day_bounds(day)
@@ -149,7 +154,12 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
     by_strategy: dict[str, Counter] = {}
     for sig, name, _sym in rows:
         by_strategy.setdefault(name, Counter())[sig.signal_type] += 1
-    buys = sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0))
+    cache: dict = {}
+    buys = []
+    for r in sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0)):
+        status = recommendation_status.classify_signal(db, r[0].features, cache)
+        if status is None or status.actionable:  # #697: a research experiment is never listed as a buy
+            buys.append(r)
     return {
         "signals_today": len(rows),
         "by_strategy": {k: dict(v) for k, v in sorted(by_strategy.items())},

@@ -6,6 +6,7 @@ import { Empty, ErrorBox, Loading } from '../components/Loading'
 import Modal from '../components/Modal'
 import type { TrackRecordSignal } from '../api/types'
 import { formatCurrency, formatDate } from '../lib/format'
+import { EXPERIMENT_LABEL, isResearchSignal } from '../trademind/recommendation'
 import { SCORE_NOTE, scorePoints, signalScore } from '../trademind/scoreText'
 
 const OUTCOME_LABEL: Record<string, { label: string; icon: string }> = {
@@ -42,6 +43,11 @@ export function SignalDetail({ row }: { row: TrackRecordSignal }) {
   return (
     <>
       <h2>{row.symbol} — signal detail</h2>
+      {isResearchSignal(row) && (
+        <p>
+          <strong>{EXPERIMENT_LABEL}.</strong>
+        </p>
+      )}
       <p>
         <strong>Strategy:</strong> {row.strategy_name} ({row.mode})
       </p>
@@ -104,7 +110,10 @@ export default function ScanResults() {
                 const horizonTag = horizonTagFor(row)
                 return (
                   <tr key={row.signal_id} onClick={() => setSelected(row)} style={{ cursor: 'pointer' }}>
-                    <td>{row.symbol}</td>
+                    <td>
+                      {row.symbol}
+                      {isResearchSignal(row) && <div className="muted">{EXPERIMENT_LABEL}</div>}
+                    </td>
                     <td>{row.cap_tier}</td>
                     <td>
                       <span className={`badge ${horizonTag === 'Long-term' ? 'badge-paper' : 'badge-hold'}`}>

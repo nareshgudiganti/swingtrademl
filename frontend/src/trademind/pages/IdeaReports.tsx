@@ -14,8 +14,22 @@ import { PageState } from '../PageState'
 import { pickState } from '../stateRules'
 import { planDays, stopText, targetText } from '../tradingRules'
 import { HorizonFlags } from '../horizonFlags'
+import type { IdeaRecommendation } from '../../api/types'
 
-const WORD_NAME: Record<string, string> = { TRADE: 'Buy', WATCH: 'Watch', WAIT: 'Wait', AVOID: 'Avoid' }
+const WORD_NAME: Record<string, string> = { TRADE: 'Passed checks', WATCH: 'Watch', WAIT: 'Wait', AVOID: 'Avoid' }
+
+/** #697: a row's word. Only an actionable recommendation reads "Buy"; the filter above names the Brain's stored word. */
+export function reportWord(word: string, rec: IdeaRecommendation | null | undefined): string {
+  if (word !== 'TRADE') return WORD_NAME[word] ?? word
+  // A past row: whether the idea was a recommendation (a later overrule turns `actionable` off, not the status).
+  return rec?.status === 'recommendation' ? 'Buy' : 'Research'
+}
+
+/** The one score horizon every row shares, or null when they differ or it was not recorded. */
+export function sharedScoreHorizon(rows: { prediction_horizon_days?: number | null }[]): number | null {
+  const first = rows[0]?.prediction_horizon_days
+  return typeof first === 'number' && rows.every((r) => r.prediction_horizon_days === first) ? first : null
+}
 const WORD_TONE: Record<string, 'green' | 'amber' | 'red' | 'blue'> = {
   TRADE: 'green',
   WATCH: 'green',
@@ -151,7 +165,10 @@ export default function IdeaReports() {
     >
       {d && (
         <>
-          <HorizonFlags compact />
+          <HorizonFlags compact scoreHorizon={sharedScoreHorizon(d.rows)} />
+          <p className="tm-dim" data-testid="report-experiment-note">
+            Past ideas are a research record, not recommendations. “Research” marks an idea the Brain passed that is not a recommendation; its plan levels are not a forecast.
+          </p>
           <div className="ir-filters" data-testid="report-filters">
             <div className="ir-pick ir-decision">
               <span className="tm-stat-label">Decision</span>
@@ -306,7 +323,7 @@ export default function IdeaReports() {
                     <StockLink symbol={r.symbol} />
                   </td>
                   <td>
-                    <Tag tone={WORD_TONE[r.word] ?? 'blue'}>{WORD_NAME[r.word] ?? r.word}</Tag>
+                    <Tag tone={reportWord(r.word, r.recommendation) === 'Research' ? 'amber' : (WORD_TONE[r.word] ?? 'blue')}>{reportWord(r.word, r.recommendation)}</Tag>
                     {!r.still_this_word && <div className="tm-dim">now {WORD_NAME[r.latest_word] ?? r.latest_word}</div>}
                   </td>
                   <td data-testid="overrule-cell">

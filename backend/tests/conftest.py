@@ -158,3 +158,45 @@ def _telegram_retries_stay_inside_tests(request, monkeypatch, tmp_path):
 
     monkeypatch.setattr(telegram, "_spawn", lambda make: None)
     monkeypatch.setattr(settings, "MODEL_ARTIFACT_DIR", str(tmp_path / "models"))
+
+
+# Test modules written before #697 that are about order / approval / gate / screen MECHANICS with hand-built
+# brain rows. Those rows carry no model record, so the read-time classification would call them research
+# experiments and the tests would stop testing their own subject. For them a SYNTHETIC validated model is
+# switched on (tests/synthetic_validated.py); the real classification still runs and nothing is patched out.
+# Classification itself is tested in test_recommendation_status.py and test_recommendation_surfaces.py.
+# A single test elsewhere asks for the same thing with the `synthetic_validated` fixture.
+SYNTHETIC_VALIDATED_MODULES = (
+    "test_brain_m18_approvals",
+    "test_brain_m18_compare",
+    "test_brain_m18_stage",
+    "test_beginner_stock",
+    "test_brain_alerts_service",
+    "test_brain_trial_journal_api",
+    "test_brain_audit_safety_stage_417",
+    "test_brain_blocked_practice_ideas",
+    "test_brain_idea_reaches_counter",
+    "test_brain_results_exclude_human_picks",
+    "test_brain_risk_downgrade_evidence",
+    "test_groww_integration",
+    "test_trial_seal_leaks",
+    "test_tv22_reserved_slot",
+    "test_saved_screens_310",
+    "test_brain_observatory_outcomes",
+    "test_brain_observatory_evidence",
+)
+
+
+@pytest.fixture()
+def synthetic_validated(monkeypatch):
+    import synthetic_validated as synthetic
+
+    remove = synthetic.install(monkeypatch)
+    yield synthetic.ENTRY
+    remove()
+
+
+@pytest.fixture(autouse=True)
+def _synthetic_validated_for_mechanics_modules(request):
+    if request.module.__name__ in SYNTHETIC_VALIDATED_MODULES:
+        request.getfixturevalue("synthetic_validated")

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { BrainDecision } from '../api/types'
 import type { BrainChanges, BrainChangeSide } from './changes'
 import { ChangesSummaryView, IdeaChangeView, WhyNotTradeView } from './IdeaExplain'
+import { ACTIONABLE } from './recommendationFixtures'
 
 // React marks text joins with <!-- -->; drop them so sentences can be checked whole.
 const renderToString = (el: ReactElement) => rawRender(el).replace(/<!-- -->/g, '')
@@ -45,6 +46,7 @@ const side = (over: Partial<BrainChangeSide> = {}): BrainChangeSide => ({
   rank: 5,
   rank_of: 40,
   score_kind: 'model',
+  recommendation: ACTIONABLE,
   ...over,
 })
 

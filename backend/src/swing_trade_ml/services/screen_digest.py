@@ -26,7 +26,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Strategy
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import brain_changes, public_verdict
+from swing_trade_ml.services import brain_changes, public_verdict, recommendation_status
 from swing_trade_ml.services.saved_screens import normalise_spec
 
 FOOTER = (
@@ -58,6 +58,12 @@ _COLUMNS = (
     BrainDecision.downgraded_from,
     BrainDecision.downgrade_reason,
     BrainDecision.overruled_word,
+    # #697: what the read-time recommendation status needs (identity and horizons; never a result column).
+    BrainDecision.horizon_days,
+    BrainDecision.prediction_horizon_days,
+    BrainDecision.model_id,
+    BrainDecision.model_name,
+    BrainDecision.model_version,
 )
 _CAP_RANK = {"large": 1, "midcap": 2, "smallcap": 3}
 
@@ -108,11 +114,19 @@ def _side(db: Session, run: BrainRun, d: Any, rank: tuple[int, int, str | None] 
         word = d.overruled_word or pub["word"]
         reasons, downgrade = pub["reasons"], pub["downgrade_reason"]
     stored = _safe(downgrade) or next((s for s in (_safe(r) for r in reasons) if s), None)
+    status = recommendation_status.classify_in_run(d, run)
     return {
         "word": word,
+        # #697: the score's horizon, the plan's horizon and whether this is a recommendation.
+        **recommendation_status.contract_fields(d, status),
         "rank": rank[0] if rank else None,
         "rank_of": rank[1] if rank else None,
         "_stored": stored,
+        # Never "BUY" for a research experiment (the word is kept for compatibility, the label is honest).
+        "_label": _word(word)
+        if status.actionable or word != "TRADE"
+        else "TRADE (research experiment, not a recommendation)",
+        "_buy_source": status.actionable,
     }
 
 
@@ -216,9 +230,12 @@ def digest(db: Session, spec: dict, *, user_id: int, owner: bool, book: str = "p
     query = spec["query"].upper()
     cache: dict = {}
 
-    def base_ok(symbol: str, word: str) -> bool:
+    def base_ok(symbol: str, side: dict) -> bool:
+        word = side["word"]
         if spec["word"] != "ALL" and word != spec["word"]:
             return False
+        if not owner and word == "TRADE" and not side["_buy_source"]:
+            return False  # a customer's buy list never holds an idea that is not a recommendation (#697)
         if query and query not in symbol.upper():
             return False
         if spec["sector"] and _sector(symbol) != spec["sector"]:
@@ -239,8 +256,8 @@ def digest(db: Session, spec: dict, *, user_id: int, owner: bool, book: str = "p
         n, b = now_ideas.get(symbol), before_ideas.get(symbol)
         ns = _side(db, run, n, now_rank.get(symbol), owner) if n is not None else None
         bs = _side(db, prev, b, before_rank.get(symbol), owner) if b is not None else None
-        n_base = ns is not None and base_ok(symbol, ns["word"])
-        b_base = bs is not None and base_ok(symbol, bs["word"])
+        n_base = ns is not None and base_ok(symbol, ns)
+        b_base = bs is not None and base_ok(symbol, bs)
         if not n_base and not b_base:
             continue
         n_in = n_base and pattern_ok(run, symbol)
@@ -300,7 +317,7 @@ def _reason(
     """The one reason: the first rule that matches, from stored fields only."""
     # (b) the decision word changed, when the word is part of the screen
     if spec["word"] != "ALL" and ns is not None and bs is not None and ns["word"] != bs["word"]:
-        text = f"The brain moved it from {_word(bs['word'])} to {_word(ns['word'])}."
+        text = f"The brain moved it from {bs['_label']} to {ns['_label']}."
         stored = ns["_stored"] or bs["_stored"]
         return "word_changed", f"{text} Stored reason: {stored}" if stored else text
     # (c) the pattern appeared or disappeared (the stock must be in both runs, so it is a real change)

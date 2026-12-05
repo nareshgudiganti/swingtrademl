@@ -57,6 +57,10 @@ def trading_rules(as_of: date | None = None, *, include_research: bool = True) -
             "half_out_pct": DEFAULT_POLICY.first_target_pct,
             "max_sessions": DEFAULT_POLICY.horizon_days,
         },
+        # Which scoring models the owner has validated, and for which horizons (#697). Empty today: no Brain
+        # idea is a recommendation until an entry is added in code with the owner's approval.
+        "validated_models": [m.as_dict() for m in research_config.validated_models()],
+        "horizon_validation": research_config.horizon_validation(),
         "trial": {
             "start": TRIAL_START.isoformat(),
             "min_sessions": MIN_SESSIONS,

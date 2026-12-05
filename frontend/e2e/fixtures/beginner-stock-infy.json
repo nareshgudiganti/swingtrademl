@@ -17,6 +17,7 @@
       "symbol": "INFY",
       "kind": "idea",
       "word": "TRADE",
+      "recommendation": {"status": "recommendation", "actionable": true, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "Strong upward move with rising volume."
       ],

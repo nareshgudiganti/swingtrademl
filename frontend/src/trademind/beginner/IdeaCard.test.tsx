@@ -5,12 +5,13 @@ import type { BrainDecision } from '../../api/types'
 import IdeaCard from './IdeaCard'
 import MoneyAtStake from './MoneyAtStake'
 import type { MoneyAtStakeData } from './types'
+import { ACTIONABLE } from '../recommendationFixtures'
 
 const decision = (over: Partial<BrainDecision> = {}): BrainDecision => ({
   id: 1,
   run_id: 'r1',
   symbol: 'INFY',
-  kind: 'idea',
+  kind: 'idea', recommendation: ACTIONABLE,
   word: 'TRADE',
   reasons: ['Trend is up', 'Volume is healthy'],
   entry_low: 1500,
@@ -63,7 +64,7 @@ describe('IdeaCard', () => {
   it('TRADE with shares shows rupees at stake and the stop loss line', () => {
     const out = html(decision(), money)
     expect(out).toContain('₹ at stake')
-    expect(out).toContain('If the stop is hit you lose about ₹612.50')
+    expect(out).toContain('If the plan stop is reached you lose about ₹612.50')
   })
   it('WATCH with 0 shares shows no rupee line and no buy zone', () => {
     const out = html(decision({ word: 'WATCH', qty: 0 }), money)

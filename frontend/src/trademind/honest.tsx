@@ -1,9 +1,12 @@
 import type { BrainDecision } from '../api/types'
+import { isExperiment } from './recommendation'
 import { planDays, stopText, targetText } from './tradingRules'
 
 /** What an idea's score really meant on days the model had not seen (the API's `honest_score`).
  *  The raw model score is a ranking, never shown as a chance. */
 export const chancePercent = (d: BrainDecision): number | null => {
+  // #697: an idea the server does not call a recommendation never shows a chance: it would read as a prediction.
+  if (d.kind === 'idea' && isExperiment(d)) return null
   const h = d.honest_score
   return h && h.honest_chance != null ? Math.round(h.honest_chance * 100) : null
 }

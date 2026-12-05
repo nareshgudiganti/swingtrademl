@@ -750,6 +750,7 @@ def test_db_drill_kite_down_run_through_the_service(db_world, monkeypatch):
     assert not _trades(ctx)
 
 
+@pytest.mark.usefixtures("synthetic_validated")
 def test_drill_kite_down_at_the_open_buys_nothing(fx, monkeypatch):  # noqa: F811
     """An owner-approved brain idea waits for the market open. Kite's LTP call raises:
     nothing is bought and the idea expires with a plain reason."""
@@ -762,6 +763,7 @@ def test_drill_kite_down_at_the_open_buys_nothing(fx, monkeypatch):  # noqa: F81
     assert row.status == "expired" and "Could not get a live price" in row.decided_note
 
 
+@pytest.mark.usefixtures("synthetic_validated")
 def test_drill_kite_down_when_approving_during_market_hours(fx, monkeypatch):  # noqa: F811
     a = _pending(fx)
     monkeypatch.setattr(approvals, "_live_price", _REAL_LIVE_PRICE)

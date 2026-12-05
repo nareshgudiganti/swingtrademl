@@ -210,7 +210,8 @@ def test_benchmarks_from_candles_and_null_when_missing(db_session):
 def test_brain_trial_is_sealed_to_a_count(db_session, monkeypatch):
     monkeypatch.setattr(beginner_views, "finished_brain_ideas", lambda db: 7)
     bt = evidence_summary(db_session)["brain_trial"]
-    assert set(bt) == {"since", "finished", "needed", "sealed", "sealed_note"}
+    assert set(bt) == {"since", "finished", "eligibility_note", "needed", "sealed", "sealed_note"}
+    assert bt["eligibility_note"] is None  # #697: the note appears only when the eligible count is zero
     assert bt["since"] == "2026-10-14"
     assert bt["finished"] == 7 and bt["needed"] == 30 and bt["sealed"] is True
     assert bt["sealed_note"] == "Results stay hidden until the planned review so the test stays fair."

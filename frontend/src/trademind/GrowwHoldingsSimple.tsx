@@ -2,6 +2,7 @@
 // about each one, a popup for details, and a Reports tab beside it. Trade activity, import, reconciliation and sold
 // records are switched off (their code stays). Read only: you act in Groww; nothing here places an order.
 
+import { researchLabel } from './growwResearch'
 import { useEffect, useState } from 'react'
 
 import type { WatchTracker, WatchTrackerItem } from '../api/types'
@@ -49,6 +50,7 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
           {k.symbol}
         </button>
         {k.name && <div className="gs-sub">{k.name}</div>}
+        {researchLabel(k) && <div className="gs-sub">{researchLabel(k)}</div>}
       </th>
       <td className="num">{k.quantity != null ? k.quantity.toLocaleString('en-IN') : '—'}</td>
       <td className="num">{fmtPrice(k.buy_price)}</td>
@@ -97,9 +99,9 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
     ['Profit', k.profit_amount != null ? `${fmtMoney(k.profit_amount)} (${fmtPct(k.return_pct)})` : '—'],
     ['Bought on', k.buy_date_known === false ? 'Not known' : fmtBoughtOn(k.bought_on)],
     ['Our score', k.score_today != null ? scoreText(k.score_today) : (noScoreText(k) ?? '—')],
-    [`Stop (${stopText()})`, paid ? fmtPrice(paid * (1 - plan().stopPct / 100)) : '—'],
+    [`Plan stop (${stopText()})`, paid ? fmtPrice(paid * (1 - plan().stopPct / 100)) : '—'],
     [`Sell half (${halfText()})`, paid ? fmtPrice(halfOutPrice(paid)) : '—'],
-    [`Target (${targetText()})`, paid ? fmtPrice(paid * (1 + plan().targetPct / 100)) : '—'],
+    [`Plan target (${targetText()})`, paid ? fmtPrice(paid * (1 + plan().targetPct / 100)) : '—'],
   ]
   return (
     <div className="gs-back" onClick={onClose}>
@@ -120,6 +122,7 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
             Close
           </button>
         </div>
+        {researchLabel(k) && <p className="tmn-small">{researchLabel(k)}</p>}
         <p>
           <b>What to do: {doText(k)}</b>
           {k.action?.reason && <span className="gs-sub"> · {k.action.reason}</span>}

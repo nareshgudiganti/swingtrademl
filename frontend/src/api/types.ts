@@ -300,6 +300,8 @@ export interface DetailedPosition {
 }
 
 export interface LatestSignal {
+  /** #697: set on Brain signals only (their quantity is then null unless actionable). */
+  recommendation?: IdeaRecommendation | null
   id: number
   symbol: string
   name: string | null
@@ -339,6 +341,8 @@ export interface BuyListRow {
 // is the per-signal row behind the "Scan Results" tab (see
 // docs/superpowers/specs/2026-09-12-signal-track-record-design.md).
 export interface TrackRecordSignal {
+  /** #697: set on Brain signals only; null for version 1. */
+  recommendation?: IdeaRecommendation | null
   signal_id: number
   symbol: string
   name: string | null
@@ -482,6 +486,8 @@ export interface Candle {
 }
 
 export interface StrategySignal {
+  /** #697: set on Brain signals only; null for version 1. */
+  recommendation?: IdeaRecommendation | null
   id: number
   strategy_id: number
   instrument_id: number
@@ -796,6 +802,9 @@ export interface WatchTrackerItem {
   buy_date_known?: boolean
   /** The app recommendation the buy followed: followed | own_pick | unknown (#630). */
   rec_state?: 'followed' | 'own_pick' | 'unknown' | null
+  /** #697: true when everything this buy is linked to was a research experiment; then show `research_label`. */
+  research_experiment?: boolean
+  research_label?: string | null
   /** What to do today (#630): the plan's rules first, then the Brain. Null when not held. */
   action?: TrackerAction | null
 }
@@ -881,6 +890,9 @@ export interface GrowwReportCharges {
   note: string | null
 }
 export interface GrowwReportTrade {
+  /** #697: true when everything this buy is linked to was a research experiment; then show `research_label`. */
+  research_experiment?: boolean
+  research_label?: string | null
   key: string
   symbol: string
   isin: string | null
@@ -1402,6 +1414,15 @@ export interface DecisionCheck {
   required: boolean
 }
 
+/** #697: the server's answer on whether an idea is a customer recommendation. Actionability comes only from `actionable`. */
+export interface IdeaRecommendation {
+  status: 'recommendation' | 'research_experiment' | 'not_applicable'
+  actionable: boolean
+  reasons: { code: string; text: string }[]
+  experiment: string | null
+  validated_model: { model_name: string; model_version: string; policy_code: string; evidence_path: string } | null
+}
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1413,8 +1434,15 @@ export interface BrainDecision {
   entry_high: number | null
   target: number | null
   stop: number | null
-  qty: number
+  /** Null for a non-owner caller when the idea is not an actionable recommendation (#697). */
+  qty: number | null
   horizon_days: number
+  /** #697: the horizon the score was trained for; null = unknown. Absent on an older backend. */
+  prediction_horizon_days?: number | null
+  /** #697: the plan's window. Absent on an older backend (use `horizon_days`). */
+  plan_horizon_days?: number
+  /** #697: whether this idea may be shown as a recommendation. Absent on an older backend = NOT actionable. */
+  recommendation?: IdeaRecommendation
   confidence: number | null
   /** What `confidence` is: "model" or "combined" = a model score; empty (null) = another opinion's conviction, not
    *  a score. Absent on an older backend (the number is then shown as before). */
@@ -1786,6 +1814,8 @@ export interface BrainApproval {
   result_note: string | null
   created_at: string | null
   valid_until: string | null
+  /** #697: whether the idea behind this approval may be bought. Absent = NOT actionable. */
+  recommendation?: IdeaRecommendation | null
 }
 
 /** The trading numbers, the trial's session count and the holiday list (GET /config/trading-rules). Fractions: 0.08 is +8%. */
@@ -1803,6 +1833,22 @@ export interface TradingRulesDto {
     }[]
   }
   brain_plan: { target_pct: number; stop_pct: number; half_out_pct: number; max_sessions: number }
+  /** #697: models with signed evidence for a horizon and policy. Empty today. Absent on an older backend. */
+  validated_models?: {
+    model_name: string
+    model_version: string
+    model_id: number | null
+    horizon_days: number
+    label_kind: string
+    target_pct: number
+    stop_pct: number
+    policy_code: string
+    evidence_path: string
+    evidence_sha256: string
+    approved_on: string
+  }[]
+  /** #697: per window ("5", "10", "15"): has a model been validated for it. Absent on an older backend. */
+  horizon_validation?: Record<string, 'validated' | 'not_validated'>
   /** Read-only risk limits shown to people; the server enforces them, nothing here changes them. */
   risk_limits: { max_drawdown_pct: number }
   trial: { start: string; min_sessions: number; sessions_so_far: number }
@@ -2298,6 +2344,9 @@ export interface LanePickRow {
 
 // ---- Portfolio > Reports: brain ideas by word / score / horizon / market mood (owner, read-only) ----
 export interface IdeaReportRow {
+  /** #697: the first day's score horizon and recommendation answer. Absent on an older backend. */
+  prediction_horizon_days?: number | null
+  recommendation?: IdeaRecommendation | null
   symbol: string
   word: string
   entry_day: string
@@ -2476,7 +2525,7 @@ export interface GrowwHoldingHistory {
     start_date: string
     start_known: boolean
     held: boolean
-    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null }
+    recommendation: { brain_decision_id: number | null; signal_id: number | null; state: string | null; research_experiment?: boolean; research_label?: string | null }
   } | null
   instrument: { id: number; symbol: string; name: string | null } | null
   analysis_available: boolean

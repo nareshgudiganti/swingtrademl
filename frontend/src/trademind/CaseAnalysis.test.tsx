@@ -3,10 +3,11 @@ import { renderToString } from 'react-dom/server'
 
 import type { BrainDecision, BrainRun } from '../api/types'
 import { CaseAnalysis, caseFigures, evidenceFigures, ModelEvidence } from './CaseAnalysis'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const dec = (over: Partial<BrainDecision> = {}): BrainDecision =>
   ({
-    id: 1, run_id: 'r', symbol: 'ABC', kind: 'idea', word: 'TRADE', reasons: [], entry_low: 98, entry_high: 102,
+    id: 1, run_id: 'r', symbol: 'ABC', kind: 'idea', recommendation: ACTIONABLE, word: 'TRADE', reasons: [], entry_low: 98, entry_high: 102,
     target: 108, stop: 96, qty: 0, horizon_days: 15, confidence: 0.83, honest_score: null, evidence_text: null,
     downgraded_from: null, downgrade_reason: null, overruled_word: null, overrule_reason: null, overruled_by: null,
     overruled_at: null, what_would_change: [], ...over,
@@ -21,7 +22,7 @@ describe('the AI’s case', () => {
     const f = caseFigures(d, run([d]))
     expect(f.score).toBe(83)
     expect(f.entry).toBe(100)
-    expect(f.scenarios.map((s) => [s.label, Math.round(s.pct)])).toEqual([['Target', 8], ['Sell half', 5], ['Stop', -4]])
+    expect(f.scenarios.map((s) => [s.label, Math.round(s.pct)])).toEqual([['Plan target', 8], ['Plan: sell half', 5], ['Plan stop', -4]])
     expect(f.rewardToRisk).toBe(2)
     expect(f.record).toEqual({ n: 20, hits: 7 })
   })
@@ -59,7 +60,7 @@ describe('the AI’s case', () => {
     expect(html).toContain('Why the AI says WATCH, not BUY')
     expect(html).toContain('What would have to change')
     expect(html).toContain('More room would need to open up.')
-    expect(html).toContain('If it became a BUY')
+    expect(html).toContain('Plan levels, not a forecast')
   })
 
   it('shows nothing for a holding', () => {

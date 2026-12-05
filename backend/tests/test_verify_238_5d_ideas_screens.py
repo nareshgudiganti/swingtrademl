@@ -138,7 +138,8 @@ def test_a_plan_member_is_shown_the_same_score_horizon_levels_word_and_first_rea
     shown = _idea(_get(client, "/brain/runs/latest?kind=nightly", member).json())
     owner = _idea(_get(client, "/brain/runs/latest?kind=nightly").json())
     assert _facts(shown) == _facts(owner) and shown["id"] == owner["id"]
-    assert shown["qty"] == 0 and owner["qty"] == 10  # the only difference: the account's size
+    # #697: a research experiment carries no quantity for anyone.
+    assert shown["qty"] is None and owner["qty"] is None
 
 
 def test_the_last_exit_day_on_stock_detail_counts_the_decisions_own_horizon_from_the_run_date(client, world):

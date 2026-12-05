@@ -18,6 +18,7 @@ import { ideaChange, ordinal, useChanges, type IdeaChange } from './changes'
 import { useSymbolCaps } from './cap'
 import { closeDateText } from './closeDate'
 import { finalWord, ROOM_NOTE, shownWord } from './live'
+import { experimentNote, isActionable, isExperiment, isExperimentTrade } from './recommendation'
 import { scoreMove, scorePoints, scoreRank, withoutScorePercent, SCORE_HINT } from './scoreText'
 import { dayLabel } from './pricesAge'
 import { halfOutPrice, halfText } from './tradingRules'
@@ -159,6 +160,14 @@ const WORD_SAY: Record<string, string> = {
 
 export const wordSay = (word: string): string => WORD_SAY[word] ?? word
 
+/** #697: what a screen says for an idea. A TRADE the server does not call actionable never says "Buy it". */
+export const wordSayFor = (d: BrainDecision, word: string): string =>
+  d.kind === 'idea' && word === 'TRADE' && isExperiment(d)
+    ? `${experimentNote(d).label}. ${experimentNote(d).reason}`
+    : wordSay(word)
+export const wordLabelFor = (d: BrainDecision, word: string): string =>
+  d.kind === 'idea' && word === 'TRADE' && isExperiment(d) ? 'EXPERIMENT' : wordLabel(word)
+
 export { shownWord }
 
 /** Owner decision (ss11): no Buy on ideas the brain says WAIT or AVOID. */
@@ -270,7 +279,7 @@ export function StockHeader({
 }) {
   const [buying, setBuying] = useState(false)
   const up = (change ?? 0) >= 0
-  const buyOk = brainAllowsBuy(finalWord(d))
+  const buyOk = brainAllowsBuy(finalWord(d)) && isActionable(d)
   // Buy is a paper order in the owner's test book: customers analyse here and trade with their own broker.
   const { canManage } = usePlan()
   return (
@@ -316,7 +325,9 @@ export function StockHeader({
           )}
           {withBuy && canManage && !buyOk && (
             <span className="sp-small" data-testid="no-buy-note" style={{ maxWidth: 190 }}>
-              The brain says {finalWord(d)}, so there is no Buy here.
+              {brainAllowsBuy(finalWord(d)) && isExperiment(d) && d.recommendation?.status !== 'recommendation'
+                ? `${experimentNote(d).label}. ${experimentNote(d).reason}`
+                : `The brain says ${finalWord(d)}, so there is no Buy here.`}
             </span>
           )}
           {withBuy && canManage && buyOk && (
@@ -433,8 +444,8 @@ export function Glance({
 
       <div className="sp-card sp-stat sp-word" data-tone={wordTone(word)}>
         <div className="sp-label">The brain says</div>
-        <div className="sp-big">{wordLabel(word)}</div>
-        <div className="sp-say">{wordSay(word)}</div>
+        <div className="sp-big">{wordLabelFor(d, word)}</div>
+        <div className="sp-say">{wordSayFor(d, word)}</div>
         {runAt && <div className="sp-small">{runAt}</div>}
       </div>
     </div>
@@ -446,6 +457,17 @@ export function Glance({
 /** Why a stock the brain scored is not a TRADE, in one place: the reason, that a score is not permission,
  *  and when the brain looks again (only where the stored reason names a date). Nothing for a TRADE. */
 export function WhyNoTrade({ decision: d }: { decision: BrainDecision }) {
+  if (d.kind === 'idea' && isExperiment(d) && finalWord(d) === 'TRADE') {
+    // #697: the Brain's word is TRADE but the server does not call the idea a recommendation.
+    const n = experimentNote(d)
+    return (
+      <section className="sp-card sp-whynot" aria-label="Why no trade?" data-testid="why-no-trade">
+        <h2 className="sp-h2">{n.label}</h2>
+        <p className="sp-whynot-main">{n.reason}</p>
+        <p className="sp-small">{SCORE_IS_NOT_PERMISSION}</p>
+      </section>
+    )
+  }
   if (d.kind !== 'idea' || finalWord(d) === 'TRADE') return null
   const items = whyNotTrade(d).filter((i) => i.kind !== 'owner_overrule')
   const first = items[0]
@@ -844,6 +866,7 @@ export function PlanLadder({ decision: d }: { decision: BrainDecision }) {
   const mid = (low + high) / 2
   const half = halfOutPrice(mid)
   const word = finalWord(d)
+  const buy = word === 'TRADE' && isActionable(d)
   const pad = (d.target - d.stop) * 0.04
   const lo = d.stop - pad
   const hi = d.target + pad
@@ -853,17 +876,19 @@ export function PlanLadder({ decision: d }: { decision: BrainDecision }) {
 
   return (
     <section
-      className={`sp-card${word === 'TRADE' ? '' : ' sp-illustrative'}`}
+      className={`sp-card${buy ? '' : ' sp-illustrative'}`}
       aria-label="The plan"
       data-testid="plan-ladder"
-      data-illustrative={word === 'TRADE' ? undefined : 'true'}
+      data-illustrative={buy ? undefined : 'true'}
       style={{ flex: '2 1 600px', display: 'flex', flexDirection: 'column', gap: 14 }}
     >
       <div className="sp-flow-head" style={{ marginBottom: 0 }}>
         <div>
           <h2 className="sp-h2">What is the plan?</h2>
           <div className="sp-sub">
-            {word === 'TRADE' ? 'The plan for this buy.' : 'Illustrative only: no buy is recommended today. This is the plan if it becomes a BUY.'}
+            {buy
+              ? 'The plan for this buy. Plan levels, not a forecast.'
+              : 'Illustrative only: this is not a recommendation to buy. These are plan levels, not a forecast.'}
           </div>
         </div>
         <span className="sp-pill sp-pill-amber">Sold within {d.horizon_days} trading days</span>
@@ -876,17 +901,17 @@ export function PlanLadder({ decision: d }: { decision: BrainDecision }) {
           <div className="sp-ladder-tick" style={{ left: at(half), background: 'var(--sp-green)' }} />
           <div className="sp-ladder-tick" style={{ left: at(d.target), background: 'var(--sp-green-ink)' }} />
           <div className="sp-ladder-label" style={{ left: at(d.stop), top: 68 }}>
-            <span className="sp-neg">Stop loss</span><b>₹{inr(d.stop)}</b><small>{stopPct}% · get out</small>
+            <span className="sp-neg">Plan stop</span><b>₹{inr(d.stop)}</b><small>{stopPct}% · get out</small>
           </div>
           <div className="sp-ladder-label" style={{ left: `calc((${at(low)} + ${at(high)}) / 2)`, top: 0, width: 150 }}>
-            <span style={{ color: 'var(--sp-blue-ink)' }}>Buy zone</span>
+            <span style={{ color: 'var(--sp-blue-ink)' }}>{buy || isActionable(d) ? 'Buy zone' : 'Plan zone'}</span>
             <b>₹{inr(low, 0)}{high !== low ? ` – ₹${inr(high, 0)}` : ''}</b>
           </div>
           <div className="sp-ladder-label" style={{ left: at(half), top: 68 }}>
             <span className="sp-pos">Sell half</span><b>₹{inr(half)}</b><small>{halfText()} · lock in</small>
           </div>
           <div className="sp-ladder-label" style={{ left: at(d.target), top: 68, transform: 'translateX(-72%)' }}>
-            <span className="sp-pos">Target</span><b>₹{inr(d.target)}</b><small>+{targetPct}% · sell rest</small>
+            <span className="sp-pos">Plan target</span><b>₹{inr(d.target)}</b><small>+{targetPct}% plan · sell rest</small>
           </div>
         </div>
       </div>
@@ -927,7 +952,7 @@ export function moneyLine(brief?: StockBriefData): string {
   if (!m.available) return m.answer || 'Not available yet.'
   const loss = rupees(m.loss_if_stop)
   const gain = rupees(m.gain_if_target)
-  return loss && gain ? `Risk about ${loss} to make about ${gain}` : m.answer
+  return loss && gain ? `If the plan stop is reached, about ${loss} lost. If the plan target is reached, about ${gain} (plan arithmetic, not a forecast).` : m.answer
 }
 
 export function eventLine(brief?: StockBriefData): string {
@@ -1065,7 +1090,7 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
   const trendTitle = `${data.trailSource === 'brain' ? 'Brain’s score' : 'Daily check'}, ${modelLabel(trailModel(data.trail))}`
   const cap = caps.get(d.symbol.toUpperCase())
   const to = `/trademind/stock/${encodeURIComponent(d.symbol)}/analysis`
-  const tone = wordTone(word)
+  const tone = isExperimentTrade(d) ? 'amber' : wordTone(word)
 
   return (
     <aside className="sp spf-peek" aria-label={`Quick look at ${d.symbol}`} data-testid="idea-peek">
@@ -1079,7 +1104,7 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
           <div className="sp-small">{d.kind === 'holding' ? 'A stock the bot holds' : 'An idea from tonight’s run'}</div>
         </div>
         <span className="sp-chip" data-state={tone === 'green' ? 'ok' : tone === 'red' ? 'stop' : 'warn'}>
-          {wordLabel(word)}
+          {wordLabelFor(d, word)}
         </span>
       </div>
       <div className="spf-tiles">
@@ -1113,7 +1138,7 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
           )}
         </div>
         <div>
-          <span className="sp-label">Buy zone</span>
+          <span className="sp-label">{isActionable(d) ? 'Buy zone' : 'Plan zone'}</span>
           <b style={{ fontSize: 14 }}>
             {d.entry_low != null
               ? `₹${inr(d.entry_low, 0)}${d.entry_high != null && d.entry_high !== d.entry_low ? ` – ₹${inr(d.entry_high, 0)}` : ''}`
@@ -1127,13 +1152,13 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
         <Link className="sp-btn sp-btn-ai" to={to}>
           Full analysis ›
         </Link>
-        {canManage && brainAllowsBuy(word) && (
+        {canManage && brainAllowsBuy(word) && isActionable(d) && (
           <button className="sp-btn sp-btn-buy" type="button" onClick={() => setBuying((v) => !v)}>
             Buy
           </button>
         )}
       </div>
-      {canManage && brainAllowsBuy(word) && <BuyBox symbol={d.symbol} open={buying} onClose={() => setBuying(false)} />}
+      {canManage && brainAllowsBuy(word) && isActionable(d) && <BuyBox symbol={d.symbol} open={buying} onClose={() => setBuying(false)} />}
     </aside>
   )
 }

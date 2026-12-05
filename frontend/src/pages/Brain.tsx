@@ -18,6 +18,7 @@ import Modal from '../components/Modal'
 import { HoldingTracker } from '../components/HoldingTracker'
 import { BrainApprovalsCard, BrainCompareCard, BrainStageCard } from '../components/BrainGoLive'
 import { formatCurrency, formatDateTime } from '../lib/format'
+import { EXPERIMENT_LABEL, experimentNote, isActionable, isExperiment, isExperimentTrade } from '../trademind/recommendation'
 import { planDays, stopText, targetText } from '../trademind/tradingRules'
 import { MODULE_PLAIN, moduleName, traceLine } from '../trademind/vocab'
 import { runNowLine, useBrainRunNow } from '../trademind/live'
@@ -95,7 +96,8 @@ function moreCareful(d: BrainDecision): string[] {
   return order.slice(0, order.indexOf(finalWord(d)))
 }
 
-function WordPill({ word }: { word: string }) {
+function WordPill({ word, experiment = false }: { word: string; experiment?: boolean }) {
+  if (experiment) return <span className="badge badge-watch" title={EXPERIMENT_LABEL}>RESEARCH</span>
   return (
     <span className={`badge ${WORD_BADGE[word] ?? 'badge-off'}`} title={WORD_PLAIN[word]}>
       {word}
@@ -135,9 +137,9 @@ function planText(d: BrainDecision): string {
   return [
     `${d.symbol}: TRADE`,
     `Buy around ${zone}`,
-    `Target ${d.target != null ? formatCurrency(d.target) : '—'} (${targetText()}, ${planDays()}-day plan)`,
-    `Stop ${d.stop != null ? formatCurrency(d.stop) : '—'} (${stopText()}, ${planDays()}-day plan)`,
-    `Shares ${d.qty} · up to ${d.horizon_days} trading days`,
+    `Plan target ${d.target != null ? formatCurrency(d.target) : '—'} (${targetText()}, ${planDays()}-day plan, not a forecast)`,
+    `Plan stop ${d.stop != null ? formatCurrency(d.stop) : '—'} (${stopText()}, ${planDays()}-day plan)`,
+    `Shares ${d.qty ?? '—'} · up to ${d.horizon_days} trading days`,
   ].join('\n')
 }
 
@@ -198,7 +200,7 @@ function AlertCard({ runId }: { runId: string }) {
   )
 }
 
-function DecisionDetail({
+export function DecisionDetail({
   decision,
   trace,
   onOverruled,
@@ -219,10 +221,10 @@ function DecisionDetail({
     <>
       <div className="between">
         <h2 style={{ margin: 0 }}>{decision.symbol}</h2>
-        <WordPill word={finalWord(decision)} />
+        <WordPill word={finalWord(decision)} experiment={isExperimentTrade(decision)} />
       </div>
       <p className="muted" style={{ marginTop: '0.3rem' }}>
-        {WORD_PLAIN[finalWord(decision)]}
+        {isExperimentTrade(decision) ? EXPERIMENT_LABEL : WORD_PLAIN[finalWord(decision)]}
       </p>
 
       {decision.kind === 'holding' && <HoldingTracker symbol={decision.symbol} />}
@@ -233,28 +235,38 @@ function DecisionDetail({
         </div>
       )}
 
-      {finalWord(decision) === 'TRADE' && decision.entry_low != null && (
-        <div className="grid brain-levels">
-          <div>
-            <div className="stat-sub">Buy around</div>
-            <strong>{formatCurrency(decision.entry_low)}</strong>
-          </div>
-          <div>
-            <div className="stat-sub">Target ({targetText()}, {planDays()}-day plan)</div>
-            <strong>{decision.target != null ? formatCurrency(decision.target) : '—'}</strong>
-          </div>
-          <div>
-            <div className="stat-sub">Stop ({stopText()}, {planDays()}-day plan)</div>
-            <strong>{decision.stop != null ? formatCurrency(decision.stop) : '—'}</strong>
-          </div>
-          <div>
-            <div className="stat-sub">Shares</div>
-            <strong>{decision.qty}</strong>
-          </div>
+      {decision.kind === 'idea' && isExperiment(decision) && (
+        <div className="banner banner-info" data-testid="experiment-note" style={{ margin: '0.6rem 0' }}>
+          <strong>{experimentNote(decision).label}.</strong> {experimentNote(decision).reason}
         </div>
       )}
 
-      {finalWord(decision) === 'TRADE' && <CopyPlan decision={decision} />}
+      {finalWord(decision) === 'TRADE' && decision.entry_low != null && (
+        <div className="grid brain-levels">
+          {isActionable(decision) && (
+            <div>
+              <div className="stat-sub">Buy around</div>
+              <strong>{formatCurrency(decision.entry_low)}</strong>
+            </div>
+          )}
+          <div>
+            <div className="stat-sub">Plan target ({targetText()}, {planDays()}-day plan, not a forecast)</div>
+            <strong>{decision.target != null ? formatCurrency(decision.target) : '—'}</strong>
+          </div>
+          <div>
+            <div className="stat-sub">Plan stop ({stopText()}, {planDays()}-day plan)</div>
+            <strong>{decision.stop != null ? formatCurrency(decision.stop) : '—'}</strong>
+          </div>
+          {isActionable(decision) && (
+            <div>
+              <div className="stat-sub">Shares</div>
+              <strong>{decision.qty ?? '—'}</strong>
+            </div>
+          )}
+        </div>
+      )}
+
+      {finalWord(decision) === 'TRADE' && isActionable(decision) && <CopyPlan decision={decision} />}
 
       <h3>Why</h3>
       <ul className="brain-reasons">
@@ -306,22 +318,22 @@ function DecisionDetail({
   )
 }
 
-function DecisionRow({ d, onOpen }: { d: BrainDecision; onOpen: () => void }) {
+export function DecisionRow({ d, onOpen }: { d: BrainDecision; onOpen: () => void }) {
   return (
     <tr onClick={onOpen} style={{ cursor: 'pointer' }}>
       <td>
         <strong>{d.symbol}</strong>
       </td>
       <td>
-        <WordPill word={finalWord(d)} />
+        <WordPill word={finalWord(d)} experiment={isExperimentTrade(d)} />
         {d.overruled_word && <div className="stat-sub">brain said {d.word}</div>}
       </td>
       <td className="brain-reason-cell">
         {d.reasons[0]}
         {finalWord(d) === 'TRADE' && d.entry_low != null && (
           <div className="stat-sub">
-            {d.qty} shares near {formatCurrency(d.entry_low)} · target{' '}
-            {d.target != null ? formatCurrency(d.target) : '—'} · stop {d.stop != null ? formatCurrency(d.stop) : '—'}
+            {!isActionable(d) ? 'Research only · ' : `${d.qty ?? '—'} shares near ${formatCurrency(d.entry_low)} · `}plan target{' '}
+            {d.target != null ? formatCurrency(d.target) : '—'} · plan stop {d.stop != null ? formatCurrency(d.stop) : '—'}
           </div>
         )}
       </td>

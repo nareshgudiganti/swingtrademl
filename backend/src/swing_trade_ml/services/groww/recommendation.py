@@ -121,6 +121,23 @@ def _latest_signal(db: Session, symbol: str, start: datetime, end: datetime) -> 
     )
 
 
+def research_label(db: Session, brain_decision_id: int | None, signal_id: int | None) -> dict:
+    """How to word a stored link (#697). The link itself is portfolio history and is kept whatever the
+    idea was. `research_experiment` is true when everything linked is a research experiment: such a link is
+    never worded as following a recommendation. A signal of another strategy is that strategy's own advice."""
+    from swing_trade_ml.services import recommendation_status as rs
+
+    statuses = []
+    if brain_decision_id is not None:
+        decision = db.get(BrainDecision, brain_decision_id)
+        statuses.append(rs.classify_with_db(db, decision) if decision is not None else rs.unclassified())
+    if signal_id is not None:
+        signal = db.get(Signal, signal_id)
+        statuses.append(rs.classify_signal(db, signal.features) if signal is not None else rs.unclassified())
+    research = bool(statuses) and all(s is not None and s.status == rs.RESEARCH_EXPERIMENT for s in statuses)
+    return {"research_experiment": research, "research_label": rs.RESEARCH_SHORT if research else None}
+
+
 def find(db: Session, symbol: str, executed_at: datetime, time_known: bool) -> Found:
     """The recommendation (if any) that was out before a buy of `symbol` executed at `executed_at`."""
     stop = cutoff(executed_at, time_known)

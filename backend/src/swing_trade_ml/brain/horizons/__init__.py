@@ -6,7 +6,13 @@ own run history, labels and evaluations. Pure: no database, broker, scheduler or
 
 from swing_trade_ml.brain.horizons.evaluate import Evaluation, evaluate_record
 from swing_trade_ml.brain.horizons.guard import HorizonMatch, check_score_for_horizon, horizon_refusal
-from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, HORIZONS, HorizonPolicy
+from swing_trade_ml.brain.horizons.policy import (
+    DEFAULT_POLICIES,
+    HORIZONS,
+    HorizonPolicy,
+    policy_for_rule,
+    policy_refusal,
+)
 from swing_trade_ml.brain.horizons.store import HorizonStore
 from swing_trade_ml.brain.horizons.workflow import (
     NO_DECISION,
@@ -33,6 +39,8 @@ __all__ = [
     "due_session",
     "evaluate_record",
     "horizon_refusal",
+    "policy_for_rule",
+    "policy_refusal",
     "run_all_horizons",
     "run_horizon",
 ]

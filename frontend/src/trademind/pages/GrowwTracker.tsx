@@ -1,8 +1,9 @@
-// Groww Tracker (new look): stocks the person bought in Groww after the app's advice, each followed like an open
+// Groww Tracker (new look): stocks the person bought in Groww, each followed like an open
 // position: how far it is from the stop and the target, how many days are done, and whether the model still likes
 // it. Data: GET /me/watchlist/tracker. The status of each stock is the server's; nothing is recomputed here.
 // Display and bookkeeping only: nothing on this page places an order.
 
+import { researchLabel } from '../growwResearch'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -169,7 +170,7 @@ export default function GrowwTracker() {
         <div>
           <h2 className="gt-h1">Groww Tracker</h2>
           <p className="tm-dim gt-lead">
-            Stocks you bought in Groww after the app’s advice. Each one is followed like an open position: how far it is
+            Stocks you bought in Groww. Each one is followed like an open position: how far it is
             from the stop and the target, how many days are done, and whether the model still likes it.
           </p>
         </div>
@@ -571,7 +572,7 @@ function BrainTag({ symbol, r }: { symbol: string; r: GrowwBrainReview }) {
   )
 }
 
-/** The full line in the detail panel: the Brain's word and its first reason, after the app's own advice. */
+/** The full line in the detail panel: the Brain's word and its first reason, after the app's own action line. */
 function BrainLine({ r }: { r: GrowwBrainReview }) {
   const reason = r.reasons[0] ?? ''
   return (
@@ -608,6 +609,7 @@ function GrowwBadges({ k }: { k: WatchTrackerItem }) {
           Not held
         </span>
       )}
+      {researchLabel(k) && <span className="gt-badge gt-badge-warn">{researchLabel(k)}</span>}
       {fewer != null && (
         <span
           className="gt-badge gt-badge-warn"
@@ -1064,6 +1066,7 @@ export function Detail({
       <p className="gt-why" data-testid="what-to-do">
         <b>What to do:</b> {whatToDo(k, horizon)}
       </p>
+      {researchLabel(k) && <p className="gt-why">{researchLabel(k)}</p>}
       {k.brain_review && <BrainLine r={k.brain_review} />}
 
       {mode === 'sold' && (

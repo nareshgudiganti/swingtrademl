@@ -20,6 +20,7 @@ import { WhatWouldChange } from '../WhatWouldChange'
 import { IdeaExplain } from '../IdeaExplain'
 import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
+import { isActionable, experimentNote, isExperiment, isExperimentTrade, predictionHorizon } from '../recommendation'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
 import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
@@ -202,6 +203,8 @@ function StockDetailBody() {
     )
   }
 
+  const experiment = decision.kind === 'idea' && isExperiment(decision)
+  const note = experiment ? experimentNote(decision) : null
   const situations = stockSituations(run!, symbol)
   const currentPrice = bars.length > 0 ? bars[bars.length - 1]!.c : undefined
   const prevClose = bars.length > 1 ? bars[bars.length - 2]!.c : undefined
@@ -257,7 +260,9 @@ function StockDetailBody() {
             {signed(changePct)}
           </span>
         )}
-        {decision.kind === 'idea' ? (
+        {decision.kind === 'idea' && isExperiment(decision) ? (
+          <Tag tone="amber">Research experiment</Tag>
+        ) : decision.kind === 'idea' ? (
           <ActionPill action={shownWord(decision) as Action} />
         ) : (
           <WordTag word={shownWord(decision)} />
@@ -277,7 +282,13 @@ function StockDetailBody() {
         <div className="tm-grid">
           <div className="tm-grid tm-cols-3">
             {chart}
-            <Card glow title="TradeMind Decision">
+            <Card glow title={experiment ? 'Research experiment' : 'TradeMind Decision'}>
+              {note && (
+                <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
+                  <div className="tm-strong">{note.label}</div>
+                  <div>{note.reason}</div>
+                </div>
+              )}
               {decision.reasons.length > 0 ? (
                 decision.reasons.map((r, i) => (
                   <CheckItem key={i} tone={wordTone(shownWord(decision))}>
@@ -291,7 +302,7 @@ function StockDetailBody() {
               <WhatWouldChange decision={decision} />
               <Overrule decision={decision} />
               <div className="tm-grid tm-cols-2" style={{ marginTop: '0.9rem', gap: '0.7rem' }}>
-                {decision.entry_low != null && (
+                {isActionable(decision) && decision.entry_low != null && (
                   <div>
                     <div className="tm-stat-label">
                       <Term k="buy_zone">Buy around</Term>
@@ -305,7 +316,7 @@ function StockDetailBody() {
                 {decision.target != null && (
                   <div>
                     <div className="tm-stat-label">
-                      <Term k="target">Target</Term>
+                      <Term k="target">Plan target</Term>
                     </div>
                     <div className="tm-stat-value tm-pos">
                       ₹{inr(decision.target, 0)} {targetPct != null && <small>({signed(targetPct, 0)})</small>}
@@ -315,24 +326,26 @@ function StockDetailBody() {
                 {decision.stop != null && (
                   <div>
                     <div className="tm-stat-label">
-                      <Term k="stop_loss">Stop Loss</Term>
+                      <Term k="stop_loss">Plan stop</Term>
                     </div>
                     <div className="tm-stat-value tm-neg">
                       ₹{inr(decision.stop, 0)} {stopPct != null && <small>({signed(stopPct, 0)})</small>}
                     </div>
                   </div>
                 )}
-                <div>
-                  <div className="tm-stat-label">Shares suggested</div>
-                  <div className="tm-stat-value">{decision.qty}</div>
-                </div>
+                {isActionable(decision) && decision.qty != null && (
+                  <div>
+                    <div className="tm-stat-label">Shares suggested</div>
+                    <div className="tm-stat-value">{decision.qty}</div>
+                  </div>
+                )}
                 <div>
                   <div className="tm-stat-label">
                     <Term k="horizon">Horizon</Term>
                   </div>
                   <div className="tm-stat-value" style={{ color: 'var(--tm-violet)' }}>
                     {(() => {
-                      const fh = forecastAndHold(decision.horizon_days)
+                      const fh = forecastAndHold(decision.horizon_days, predictionHorizon(decision))
                       return (
                         <>
                           {fh.forecast}
@@ -342,7 +355,7 @@ function StockDetailBody() {
                       )
                     })()}
                   </div>
-                  <HorizonFlags compact holdDays={decision.horizon_days} />
+                  <HorizonFlags compact holdDays={decision.horizon_days} scoreHorizon={predictionHorizon(decision)} />
                 </div>
               </div>
             </Card>
@@ -436,6 +449,11 @@ function StockDetailBody() {
             {decision.evidence_text && <p className="tm-note" style={{ marginTop: '0.7rem' }}>{withoutScorePercent(decision.evidence_text)}</p>}
           </Card>
           <Card title="In plain words">
+            {isExperimentTrade(decision) ? (
+              <p style={{ marginTop: 0 }}>
+                {symbol}: <strong>{experimentNote(decision).label}.</strong> {experimentNote(decision).reason}
+              </p>
+            ) : (
             <p style={{ marginTop: 0 }}>
               TradeMind {decision.kind === 'idea' ? 'suggests' : 'currently has'}{' '}
               <strong className={wordClassName(shownWord(decision))}>
@@ -450,6 +468,7 @@ function StockDetailBody() {
               )}
               .
             </p>
+            )}
             <div style={{ marginTop: '1rem' }}>
               <Link className="tm-btn" to={`/trademind/ai/${encodeURIComponent(symbol)}`}>
                 Open full reasoning

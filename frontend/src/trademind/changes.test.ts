@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { changeHeadline, ideaChange, ordinal, rankLine, summarize, type BrainChangeRow, type BrainChangeSide } from './changes'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const side = (over: Partial<BrainChangeSide> = {}): BrainChangeSide => ({
   word: 'WAIT',
@@ -13,6 +14,7 @@ const side = (over: Partial<BrainChangeSide> = {}): BrainChangeSide => ({
   rank: 10,
   rank_of: 100,
   score_kind: 'model',
+  recommendation: ACTIONABLE,
   ...over,
 })
 const row = (now: BrainChangeSide | null, before: BrainChangeSide | null, held_now = false): BrainChangeRow => ({

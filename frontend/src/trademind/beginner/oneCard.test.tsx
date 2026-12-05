@@ -8,12 +8,13 @@ import { describe, expect, it } from 'vitest'
 import type { BrainDecision, BrainHonestScore } from '../../api/types'
 import { BANNED_CLAIMS, MODEL_STATUS, withoutScorePercent } from './cardText'
 import IdeaCard from './IdeaCard'
+import { ACTIONABLE } from '../recommendationFixtures'
 
 const decision = (over: Partial<BrainDecision> = {}): BrainDecision => ({
   id: 1,
   run_id: 'r1',
   symbol: 'INFY',
-  kind: 'idea',
+  kind: 'idea', recommendation: ACTIONABLE,
   word: 'TRADE',
   reasons: ['Strong upward move with rising volume.'],
   entry_low: 1480,
@@ -126,13 +127,13 @@ describe('oa12: one recommendation card', () => {
       money: { available: true, why: null, invested: 8940, loss_if_stop: 380, gain_if_target: 640, gain_if_half_out: 520 },
     })
     expect(out).toContain('Buy zone: ₹1,480.00 to ₹1,500.00')
-    expect(out).toContain('Target: ₹1,610.00')
-    expect(out).toContain('Stop: ₹1,430.00')
+    expect(out).toContain('Plan target: ₹1,610.00')
+    expect(out).toContain('Plan stop: ₹1,430.00')
     expect(out).toContain('Sell half at: ₹1,564.50')
     expect(out).toContain('Last exit day: Thu 12 Nov 2026 (within 15 trading days)')
     expect(out).toContain('Risk verdict: passed — the paper account may buy 6 shares.')
     expect(out).toContain('Shares (paper account): 6')
-    expect(out).toContain('If the stop is hit you lose about ₹380.00')
+    expect(out).toContain('If the plan stop is reached you lose about ₹380.00')
     expect(out).toContain('Why the brain says this')
     expect(out).toContain('Strong upward move with rising volume.')
     expect(out).toContain('15 trading days')
@@ -142,8 +143,8 @@ describe('oa12: one recommendation card', () => {
   it('every missing item says Not available and why', () => {
     const out = render(decision({ entry_low: null, target: null, stop: null, confidence: null, reasons: [] }))
     expect(out).toContain('Buy zone: Not available — the brain stored no buy zone')
-    expect(out).toContain('Target: Not available — plan incomplete')
-    expect(out).toContain('Stop: Not available — plan incomplete')
+    expect(out).toContain('Plan target: Not available — plan incomplete')
+    expect(out).toContain('Plan stop: Not available — plan incomplete')
     expect(out).toContain('Sell half at: Not available — the plan details were not loaded')
     expect(out).toContain('Last exit day: Not available — the plan details were not loaded')
     expect(out).toContain('Not available — figures not loaded')

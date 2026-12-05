@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { BrainDecision, IdeaWord } from '../../api/types'
 import { finalWord, ideasFrom, useLatestRun } from '../live'
+import { isBuyIdea, isExperimentTrade } from '../recommendation'
 import { CapFlag, useSymbolCaps } from '../cap'
 import { BrainGate, Card, Icon, GlowArea, Seg, StockLogo, inr } from '../ui'
 import { noTradeReason } from '../emptyReasons'
@@ -35,24 +36,25 @@ function OpportunitiesBody() {
 
   const run = latest.data!
   const ideas = ideasFrom(run)
-  const count = (w: IdeaWord) => ideas.filter((i) => finalWord(i) === w).length
+  // #697: a research experiment is listed under All only: never counted, filtered or featured as a TRADE.
+  const count = (w: IdeaWord) => ideas.filter((i) => finalWord(i) === w && !isExperimentTrade(i)).length
   // Every idea score in the run, so each card can say "Rank 2 of 9 today" instead of a bare number.
   const dayScores = ideas.map((d) => decisionScore(d))
 
   const rows = ideas.filter(
     (i) =>
-      (filter === 'ALL' || finalWord(i) === filter) &&
+      (filter === 'ALL' || (finalWord(i) === filter && !isExperimentTrade(i))) &&
       (query === '' || i.symbol.toLowerCase().includes(query.toLowerCase())),
   )
 
   // Why there are no TRADE ideas today, from the run's own banner (null when there are some).
-  const noTrade = noTradeReason(run.banner, ideas.length, count('TRADE'))
+  const noTrade = noTradeReason(run.banner, ideas.length, count('TRADE'), ideas.filter(isExperimentTrade).length)
   const emptyText =
     ideas.length === 0 || (filter === 'TRADE' && noTrade) ? noTrade : 'No stocks match these filters.'
 
   // Featured = top TRADE if there is one, otherwise top WATCH. ideasFrom
   // already sorts TRADE/WATCH first by confidence, so the first match wins.
-  const featured = ideas.find((i) => finalWord(i) === 'TRADE') ?? ideas.find((i) => finalWord(i) === 'WATCH')
+  const featured = ideas.find(isBuyIdea) ?? ideas.find((i) => finalWord(i) === 'WATCH')
 
   return (
     <div className="tm-page tm-grid">

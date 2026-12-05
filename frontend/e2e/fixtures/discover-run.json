@@ -83,7 +83,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "INFY",
       "kind": "idea",
-      "word": "TRADE",
+      "word": "TRADE", "recommendation": {"status": "recommendation", "actionable": true, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "Strong upward move with rising volume."
       ],
@@ -108,7 +108,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "LT",
       "kind": "idea",
-      "word": "TRADE",
+      "word": "TRADE", "recommendation": {"status": "recommendation", "actionable": true, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "Broke out above its recent range."
       ],
@@ -133,7 +133,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "WIPRO",
       "kind": "idea",
-      "word": "WATCH",
+      "word": "WATCH", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "Its sector ranks 5 of 8, outside the top 3."
       ],
@@ -158,7 +158,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "HDFCBANK",
       "kind": "idea",
-      "word": "WATCH",
+      "word": "WATCH", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "Its sector ranks 6 of 8, outside the top 3."
       ],
@@ -183,7 +183,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "SBIN",
       "kind": "idea",
-      "word": "WAIT",
+      "word": "WAIT", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "No opinion about this stock today."
       ],
@@ -208,7 +208,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "ITC",
       "kind": "idea",
-      "word": "WAIT",
+      "word": "WAIT", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [],
       "entry_low": null,
       "entry_high": null,
@@ -231,7 +231,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "TATASTEEL",
       "kind": "idea",
-      "word": "AVOID",
+      "word": "AVOID", "recommendation": {"status": "recommendation", "actionable": false, "reasons": [], "experiment": null, "validated_model": {"model_name": "e2e", "model_version": "v1", "policy_code": "p", "evidence_path": "e2e"}},
       "reasons": [
         "In the past, similar cases lost money on average."
       ],
@@ -256,7 +256,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "TCS",
       "kind": "holding",
-      "word": "HOLD",
+      "word": "HOLD", "recommendation": {"status": "not_applicable", "actionable": false, "reasons": [], "experiment": null, "validated_model": null},
       "reasons": [
         "Plan is working: price is above entry."
       ],
@@ -281,7 +281,7 @@
       "run_id": "run-2026-10-16",
       "symbol": "RELIANCE",
       "kind": "holding",
-      "word": "MONITOR",
+      "word": "MONITOR", "recommendation": {"status": "not_applicable", "actionable": false, "reasons": [], "experiment": null, "validated_model": null},
       "reasons": [
         "Price slipped below its 10-day average."
       ],

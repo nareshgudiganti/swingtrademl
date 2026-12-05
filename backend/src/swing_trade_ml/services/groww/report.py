@@ -29,12 +29,19 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.db.models.groww import SIDE_BUY, SIDE_SELL, GrowwFill
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
 from swing_trade_ml.services.groww import charges as ch
+from swing_trade_ml.services.groww import recommendation
 
 LINKED, UNLINKED, UNRESOLVED = "linked", "unlinked", "unresolved"
 LINK_STATES = (LINKED, UNLINKED, UNRESOLVED)
 PERIODS = ("7d", "30d", "quarter", "custom")
 _EPS = 1e-9
 ESTIMATED = "estimated"  # no broker-verified charge source exists yet
+
+
+def _research(db: Session, item) -> dict:
+    return recommendation.research_label(
+        db, item.rec_brain_decision_id if item else None, item.rec_signal_id if item else None
+    )
 
 
 def link_state(rec_state: str | None) -> str:
@@ -279,6 +286,7 @@ def build_report(
                 "isin": isin,
                 "source": "groww_fill",
                 "link_state": link_state(item.rec_state if item else None),
+                **_research(db, item),
             }
             trades.append(_trade(leg, alloc[leg["id"]], cmap, by_id, meta))
     # Sales the owner recorded by hand (no Groww fill behind them): average cost, sell-side charges only.
@@ -318,6 +326,7 @@ def build_report(
             "isin": None,
             "source": "recorded_by_hand",
             "link_state": link_state(item.rec_state if item else None),
+            **_research(db, item),
         }
         trades.append(_trade(leg, alloc[leg["id"]], cmap, {}, meta))
     trades.sort(key=lambda t: (t["sold_on"], t["key"]), reverse=True)

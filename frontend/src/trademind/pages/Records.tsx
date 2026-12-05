@@ -10,6 +10,7 @@ import StockLink from '../StockLink'
 import { EvidencePanelLive } from '../beginner/EvidencePanel'
 import { BrainProgressLive, InsightsLive } from '../beginner/InsightsPanel'
 import { SCORE_HINT, scoreLabel, scoreLabelLong, signalScore } from '../scoreText'
+import { EXPERIMENT_LABEL, isResearchSignal } from '../recommendation'
 
 const TABS = ['Trade history', "Version 1's picks", 'Strategy results'] as const
 type TabName = (typeof TABS)[number]
@@ -324,6 +325,7 @@ function ScanTable({ rows }: { rows: TrackRecordSignal[] }) {
                 <td title={r.strategy_name}>
                   <StockLink symbol={r.symbol} withScore={false} />
                   {r.name && <div className="tm-dim">{r.name}</div>}
+                  {isResearchSignal(r) && <div className="tm-dim">{EXPERIMENT_LABEL}</div>}
                 </td>
                 <td>
                   {day(r.generated_at)}

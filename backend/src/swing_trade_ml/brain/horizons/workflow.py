@@ -13,15 +13,17 @@ from datetime import date
 from math import isfinite
 
 from swing_trade_ml.brain.horizons.guard import horizon_refusal
-from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, HORIZONS, HorizonPolicy
+from swing_trade_ml.brain.horizons.policy import (
+    DEFAULT_POLICIES,
+    HORIZONS,
+    RULE_TOLERANCE,  # noqa: F401  (kept importable from here)
+    HorizonPolicy,
+    policy_refusal,
+)
 from swing_trade_ml.core import research_config
 
 NO_DECISION = "NO_DECISION"
 NO_DECISION_TEXT = "No decision for this horizon"
-# Two rules are the same when they differ by less than this (a fraction: 1e-6 = 0.0001 percentage points).
-RULE_TOLERANCE = 1e-6
-
-
 @dataclass(frozen=True, slots=True)
 class ModelOutput:
     """One model's score for one stock, as handed to the Brain."""
@@ -68,28 +70,12 @@ def due_session(sessions: Sequence[date], input_session: date, horizon: int) -> 
     return sessions[i + horizon]
 
 
-def _pct(value: float | None, sign: str) -> str:
-    return "not recorded" if value is None else f"{sign}{value * 100:g}%"
-
-
 def _policy_mismatch(
     label: str, out: ModelOutput, policy: HorizonPolicy, require_policy_match: bool
 ) -> str | None:
-    """Why the model's own target/stop differ from this horizon's rule, or None when they agree.
-
-    A number that is given and differs is always a refusal. A number that is not given (None) is a refusal
-    only when the caller asked for the strict check (`require_policy_match`), the safe direction for new
-    callers. The existing 5-session nightly job passes no numbers and does not ask (its models are endpoint
-    models with no stop), so its behaviour is unchanged."""
-    pairs = ((out.model_target_pct, policy.target_pct), (out.model_stop_pct, policy.stop_pct))
-    differs = any(m is not None and abs(m - p) > RULE_TOLERANCE for m, p in pairs)
-    missing = require_policy_match and any(m is None for m, _ in pairs)
-    if not (differs or missing):
-        return None
-    return (
-        f"{label} was trained for {_pct(out.model_target_pct, '+')} / {_pct(out.model_stop_pct, '-')}, "
-        f"this horizon's rule is {_pct(policy.target_pct, '+')} / {_pct(policy.stop_pct, '-')}"
-    )
+    """Why the model's own target/stop differ from this horizon's rule, or None when they agree
+    (the rule itself lives in brain/horizons/policy.py `policy_refusal`, shared with #697)."""
+    return policy_refusal(label, out.model_target_pct, out.model_stop_pct, policy, require_policy_match)
 
 
 def _refusal(

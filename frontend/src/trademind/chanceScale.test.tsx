@@ -11,6 +11,7 @@ import IdeaCard from './beginner/IdeaCard'
 import { chanceScale } from './honest'
 import AIDecision from './pages/AIDecision'
 import { SwingPicksList } from './today/SwingPicks'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const measured = { status: 'calibrated', honest_chance: 0.62, track_record: { enough_evidence: false } } as const
 const unmeasured = { status: 'not_measured', note: 'This model has no measured results yet.' } as const
@@ -19,7 +20,7 @@ const decision = (honest: BrainDecision['honest_score']): BrainDecision => ({
   id: 1,
   run_id: 'r1',
   symbol: 'INFY',
-  kind: 'idea',
+  kind: 'idea', recommendation: ACTIONABLE,
   word: 'TRADE',
   reasons: ['Trend is up'],
   entry_low: 1500,

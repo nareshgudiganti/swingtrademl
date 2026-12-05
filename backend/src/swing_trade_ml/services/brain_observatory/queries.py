@@ -306,11 +306,12 @@ def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: s
     equals trial_journal.load_sessions on the same data."""
     from swing_trade_ml.brain.trial_journal import Idea
     from swing_trade_ml.brain.trial_journal import Session as JournalSession
+    from swing_trade_ml.services.recommendation_status import classify_in_run
     from swing_trade_ml.strategies.brain import blocked_by_risk
 
     lo, hi = _range(start, end)
     runs = db.execute(
-        select(BrainRun.id, BrainRun.as_of, BrainRun.banner_mode)
+        select(BrainRun.id, BrainRun.as_of, BrainRun.banner_mode, BrainRun.context)  # context: #697
         .where(
             BrainRun.kind == "nightly",
             BrainRun.live.is_(live),
@@ -325,6 +326,7 @@ def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: s
     for r in runs:  # a later run of the same day replaces an earlier one
         latest[run_day(r.as_of)] = r
     ids = [r.id for r in latest.values()]
+    run_by_id = {r.id: r for r in latest.values()}
     by_run: dict[str, list] = {i: [] for i in ids}
     if ids:
         for d in db.scalars(
@@ -338,6 +340,8 @@ def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: s
                     d.overruled_word or d.word,
                     d.confidence if d.score_source else None,
                     blocked=blocked_by_risk(d),
+                    # #697: only a validated recommendation counts toward the gate.
+                    eligible=classify_in_run(d, run_by_id[d.run_id]).status == "recommendation",
                 )
             )
     return [

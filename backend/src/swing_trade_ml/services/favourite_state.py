@@ -27,7 +27,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.core import bar_freshness
+from swing_trade_ml.core import bar_freshness, research_config
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
@@ -154,6 +154,16 @@ def decide(facts: Facts, now: datetime) -> dict[str, Any]:
     )
 
 
+def _research_horizon(horizon_days: int | None) -> bool:
+    """True for a research-only horizon (10D, 15D). None or an unlisted horizon is not."""
+    if horizon_days is None:
+        return False
+    try:
+        return research_config.is_research_only(horizon_days)
+    except research_config.ResearchConfigError:
+        return False
+
+
 def _newest_ledger(rows: Iterable[Any]) -> LedgerFact | None:
     """The newest session's row; a scored row outranks a gap in the same session, then the newest revision."""
     best = max(rows, key=lambda r: (r.session_date, r.status == "scored", r.revision, r.id), default=None)
@@ -210,6 +220,9 @@ def read_states(
             continue  # nothing to read: no identity, or no prices to be scored from
         # Only a row for the newest bar's session or later counts: older ones are not tonight's answer.
         rows = ledger.history(db, sid, view="latest", source=TRACKER_SOURCE, since=newest)
+        # Research horizons (10D/15D, #352) never reach a member's screen: keep only rows of a product horizon
+        # (5D, or none recorded).
+        rows = [r for r in rows if not _research_horizon(r.horizon_days)]
         tracker_rows[symbol] = _newest_ledger(rows)
     out: dict[str, dict[str, Any]] = {}
     for item in active:

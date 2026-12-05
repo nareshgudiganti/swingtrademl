@@ -92,7 +92,9 @@ def _values(run_policy: Mapping | None) -> Mapping | None:
     return inner if isinstance(inner, Mapping) else run_policy
 
 
-def _identity(decision: Any, model_record: Mapping | None) -> tuple[str | None, str | None, int | None] | None:
+def _identity(
+    decision: Any, model_record: Mapping | None
+) -> tuple[str | None, str | None, int | None] | None:
     """(name, version, id) of the scoring model from the decision row, else the run's record; None when unknown
     or when the two disagree (an unconfirmed model never counts as validated)."""
     rec = model_record or {}
@@ -134,6 +136,35 @@ def _entry_matches(
     )
 
 
+def find_validated(
+    entries: Iterable[ValidatedModel],
+    *,
+    model_name: str,
+    model_version: str,
+    model_id: int | None,
+    label_kind: str,
+    horizon: int,
+    target_pct: float,
+    stop_pct: float,
+    policy_code: str,
+) -> ValidatedModel | None:
+    """The validated entry for exactly this model under exactly this rule, else None. The same match rule as
+    `classify`, for a caller that holds a live opinion rather than a stored decision (#697 L1)."""
+    record = {"label_kind": label_kind, "target_return": target_pct, "stop_return": stop_pct}
+    identity = (model_name, model_version, model_id)
+    for e in entries:
+        same_model = (
+            e.model_name == model_name
+            and e.model_version == model_version
+            and (e.model_id is None or e.model_id == model_id)
+        )
+        if same_model and _entry_matches(
+            e, identity, record, horizon, horizon, target_pct, stop_pct, policy_code
+        ):
+            return e
+    return None
+
+
 def classify(
     decision: Any,
     *,
@@ -156,14 +187,18 @@ def classify(
     # 1. The score's horizon against the plan's.
     if pred is None:
         reasons.append(
-            Reason(HORIZON_UNKNOWN, "The forecast horizon of this score was not recorded, so it cannot be trusted")
+            Reason(
+                HORIZON_UNKNOWN,
+                "The forecast horizon of this score was not recorded, so it cannot be trusted",
+            )
         )
     elif plan_horizon is None or pred != plan_horizon:
         why = horizon_refusal("The scoring model", pred, plan_horizon) if plan_horizon is not None else None
         reasons.append(
             Reason(
                 HORIZON_MISMATCH,
-                (why or "The plan's horizon is not recorded") + ": the score and the plan answer different questions",
+                (why or "The plan's horizon is not recorded")
+                + ": the score and the plan answer different questions",
             )
         )
 
@@ -190,7 +225,10 @@ def classify(
     # different number from the one that was validated, even when the run names a validated model.
     if _get(decision, "score_source") != "model":
         reasons.append(
-            Reason(SCORE_NOT_FROM_MODEL, "This score did not come from the model alone, so it was never validated")
+            Reason(
+                SCORE_NOT_FROM_MODEL,
+                "This score did not come from the model alone, so it was never validated",
+            )
         )
 
     # 3. The scoring model, against the validated list.
@@ -209,13 +247,17 @@ def classify(
             and (e.model_id is None or (mid is not None and e.model_id == mid))
         ]
         if not same_model:
-            reasons.append(Reason(MODEL_NOT_VALIDATED, f"{label} has not been validated for any trading rule"))
+            reasons.append(
+                Reason(MODEL_NOT_VALIDATED, f"{label} has not been validated for any trading rule")
+            )
         else:
             validated_entry = next(
                 (
                     e
                     for e in same_model
-                    if _entry_matches(e, identity, model_record, pred, plan_horizon, plan_target, plan_stop, plan_code)
+                    if _entry_matches(
+                        e, identity, model_record, pred, plan_horizon, plan_target, plan_stop, plan_code
+                    )
                 ),
                 None,
             )
@@ -254,7 +296,9 @@ def classify(
         )
     if not reasons:  # unreachable by construction; anything unproven is research
         reasons.append(Reason(MODEL_NOT_VALIDATED, "This idea has not been validated"))
-    return RecommendationStatus(RESEARCH_EXPERIMENT, False, tuple(reasons), _experiment_text(pred, plan_horizon))
+    return RecommendationStatus(
+        RESEARCH_EXPERIMENT, False, tuple(reasons), _experiment_text(pred, plan_horizon)
+    )
 
 
 def _experiment_text(pred: int | None, plan_horizon: int | None) -> str:

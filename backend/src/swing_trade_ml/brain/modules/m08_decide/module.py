@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from swing_trade_ml.brain import contracts as c
+from swing_trade_ml.brain import horizon_judge
 from swing_trade_ml.brain.context import ContextView
 from swing_trade_ml.brain.market_mode import effective_mode
 from swing_trade_ml.brain.module import BrainModule, Manifest, Mode, Step, register_module
@@ -28,6 +29,9 @@ from swing_trade_ml.brain.modules.m11_sector.ranking import plain_name
 from swing_trade_ml.brain.modules.m12_stock.setups import find_setups
 from swing_trade_ml.brain.opinions import modifier_notes, pick_opinion
 from swing_trade_ml.core.config import settings
+from swing_trade_ml.core.logging import get_logger
+
+log = get_logger(__name__)
 
 
 @register_module
@@ -50,7 +54,7 @@ class DecisionEngine(BrainModule):
             "SectorState@1",
             "TrackPoint@1",
         ),
-        writes=("Decision@1", "Banner@1"),
+        writes=("Decision@1", "Banner@1", "HorizonDecision@1"),
         budget_s=10.0,
         # Intraday (holdings only) needs 1.4-1.7 s on prod; the default tenth of 10 s dropped it every
         # 15 minutes and holding advice came from the fallback (measured 2026-10-13).
@@ -138,6 +142,15 @@ class DecisionEngine(BrainModule):
             for h in view.holdings
         }
 
+        horizon_decisions: tuple[c.HorizonDecision, ...] = ()
+        if view.request.multi_horizon:
+            try:  # a research record never changes or loses the experiment's own decisions
+                horizon_decisions = horizon_judge.judge_horizons(
+                    idea_facts, view.horizon_opinions.values(), policy
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.warning("brain.horizons.not_judged", run_id=view.request.run_id, error=str(exc))
+
         ideas = {s: decide_idea(f, policy) for s, f in idea_facts.items()}
         holdings = {s: decide_holding(f, policy) for s, f in holding_facts.items()}
         ideas, holdings = opportunity_notes(ideas, idea_facts, holdings, holding_facts)
@@ -146,4 +159,8 @@ class DecisionEngine(BrainModule):
         if suggested:
             reasons = (suggested, *reasons)
         banner = c.Banner(mode=mode, headline=reasons[0], reasons=reasons)
-        return c.Contribution(decisions=(*ideas.values(), *holdings.values()), banner=banner)
+        return c.Contribution(
+            decisions=(*ideas.values(), *holdings.values()),
+            banner=banner,
+            horizon_decisions=horizon_decisions,
+        )

@@ -22,7 +22,8 @@ from swing_trade_ml.brain.module import STEPS_FOR, Mode, ModuleRegistry, Step, r
 def _permission_error(manifest, out: c.Contribution) -> str | None:
     if out.verdicts and not manifest.mandatory:
         return "only the mandatory risk gate may write risk verdicts"
-    if (out.decisions or out.banner is not None) and manifest.step is not Step.DECIDE:
+    writes_decisions = out.decisions or out.horizon_decisions or out.banner is not None
+    if writes_decisions and manifest.step is not Step.DECIDE:
         return "only decide-step modules may write decisions or the banner"
     return None
 

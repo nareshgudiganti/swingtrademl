@@ -31,6 +31,7 @@ CONTRACT_ATTR: dict[str, str] = {
     "Decision@1": "decisions",
     "Banner@1": "banner",
     "TrackPoint@1": "tracks",
+    "HorizonDecision@1": "horizon_decisions",
 }
 
 
@@ -71,6 +72,7 @@ class BrainContext:
     decisions: dict[str, c.Decision] = field(default_factory=dict)
     banner: c.Banner | None = None
     tracks: dict[str, c.TrackPoint] = field(default_factory=dict)
+    horizon_decisions: dict[tuple[str, int], c.HorizonDecision] = field(default_factory=dict)
     trace: list[c.TraceEvent] = field(default_factory=list)
     shadow: dict[str, c.Contribution] = field(default_factory=dict)
     risk_gate_ran: bool = False
@@ -111,6 +113,8 @@ class BrainContext:
             self.verdicts.setdefault(v.symbol, v)
         for d in contribution.decisions:
             self.decisions.setdefault(d.symbol, d)
+        for h in contribution.horizon_decisions:
+            self.horizon_decisions.setdefault((h.symbol, h.horizon), h)
         for t in contribution.tracks:
             self.tracks.setdefault(t.symbol, t)
         self.situations.extend(contribution.situations)

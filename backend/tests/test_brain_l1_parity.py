@@ -97,3 +97,8 @@ def test_stored_rows_are_identical_to_before_l1(db_session, name):
         data[name] = actual
         GOLDEN.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", "utf-8", newline="\n")
     assert actual == json.loads(GOLDEN.read_text("utf-8"))[name]
+
+
+@pytest.mark.parametrize("name", list(SCENARIOS))
+def test_the_experiments_rows_are_the_same_with_the_switch_on(db_session, name):
+    assert stored(db_session, name, multi_horizon=True) == json.loads(GOLDEN.read_text("utf-8"))[name]

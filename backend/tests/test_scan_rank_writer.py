@@ -73,11 +73,11 @@ def model(db, name, horizon, status="ACTIVE"):
     return row
 
 
-def record(db, inst, mdl, horizon, score, decision="TRADE"):
+def record(db, inst, mdl, horizon, score, decision="TRADE", session=SESSION):
     rec = SimpleNamespace(
         decision_horizon=horizon,
         symbol=inst.tradingsymbol,
-        input_session=SESSION,
+        input_session=session,
         evaluation_due_session=None,
         decision=decision,
         reason="x",
@@ -231,6 +231,102 @@ def test_a_rerun_of_the_same_pass_adds_nothing(db_session):
     assert not any(s.written for s in again)
     assert db_session.scalar(select(func.count()).select_from(ScanRunRow)) == 3
     assert db_session.scalar(select(func.count()).select_from(HorizonRankRow)) == 2
+
+
+# ------------------------------------------------------- records not ready yet (F-W1)
+
+
+def test_a_run_before_the_records_exist_writes_nothing_for_a_horizon_with_a_model(db_session):
+    a = stock(db_session, "SRWEA")
+    m5 = model(db_session, "fd5_final_srwe", 5)
+    early = srw.write_final_pass(db_session, SESSION)
+    by_h = {s.horizon: s for s in early}
+    assert by_h[5].records_not_ready and not by_h[5].written and by_h[5].scan_run_id is None
+    assert set(runs(db_session)) == {10, 15}  # only the no-model horizons got their row
+    record(db_session, a, m5, 5, 0.9)
+    later = srw.write_final_pass(db_session, SESSION)
+    assert (
+        later[0].written and not later[0].records_not_ready and later[0].scored == 1 and later[0].ranked == 1
+    )
+    r5 = runs(db_session)[5]
+    assert (r5.scored_count, r5.universe_count) == (1, 1)
+    assert not any(
+        s.written for s in srw.write_final_pass(db_session, SESSION)
+    )  # now final: a rerun is a no-op
+
+
+def test_a_horizon_with_no_model_still_writes_its_row_with_no_records(db_session):
+    stock(db_session, "SRWEB")
+    out = srw.write_final_pass(db_session, SESSION)
+    assert all(s.no_model and s.written and not s.records_not_ready for s in out)
+    assert set(runs(db_session)) == {5, 10, 15}
+
+
+def test_two_writers_at_the_same_time_leave_exactly_one_row_per_horizon(db_engine):
+    """Real commits from two connections in two threads, same pass at the same moment."""
+    import threading
+
+    from sqlalchemy.orm import Session
+
+    day = date(2031, 3, 4)
+    stamp = datetime(2031, 3, 4, tzinfo=IST)
+    created: dict[str, list[int]] = {"inst": [], "model": []}
+
+    def cleanup(db):
+        db.execute(text("DELETE FROM horizon_ranks WHERE session_date = :d"), {"d": day})
+        db.execute(text("DELETE FROM scan_runs WHERE session_date = :d"), {"d": day})
+        db.execute(text("DELETE FROM horizon_records WHERE session_date = :d"), {"d": day})
+
+    with Session(db_engine) as setup:
+        setup.execute(text("UPDATE instruments SET is_watchlisted = false"))
+        cleanup(setup)
+        inst = stock(setup, "SRWRACE", candle=stamp)
+        m5 = model(setup, "fd5_final_srwrace", 5)
+        record(setup, inst, m5, 5, 0.8, session=day)
+        setup.commit()
+        created["inst"].append(inst.id)
+        created["model"].append(m5.id)
+
+    barrier = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def worker():
+        try:
+            with Session(db_engine) as db:
+                barrier.wait(timeout=10)
+                srw.write_final_pass(db, day)
+                db.commit()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=60)
+        assert errors == []
+        with Session(db_engine) as check:
+            rows = check.execute(
+                text(
+                    "SELECT horizon_days, count(*) FROM scan_runs WHERE session_date = :d GROUP BY 1 ORDER BY 1"
+                ),
+                {"d": day},
+            ).all()
+            assert [(h, n) for h, n in rows] == [(5, 1), (10, 1), (15, 1)]
+            assert (
+                check.scalar(text("SELECT count(*) FROM horizon_ranks WHERE session_date = :d"), {"d": day})
+                == 1
+            )
+    finally:
+        with Session(db_engine) as db:
+            cleanup(db)
+            db.execute(text("DELETE FROM ml_models WHERE id = ANY(:ids)"), {"ids": created["model"]})
+            db.execute(
+                text("UPDATE instruments SET is_watchlisted = false WHERE id = ANY(:ids)"),
+                {"ids": created["inst"]},
+            )
+            db.commit()
 
 
 def _install_append_only_triggers(db):

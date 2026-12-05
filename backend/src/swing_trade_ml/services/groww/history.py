@@ -22,7 +22,7 @@ from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import score_history
+from swing_trade_ml.services import score_history, watchlist_tracker
 
 MAX_SESSIONS = 90
 
@@ -154,7 +154,7 @@ def build(db: Session, user_id: int, symbol: str, now: datetime) -> dict | None:
                 (r.model_version for r in stored if r.as_of == day and r.model_name == mark.model_name), None
             )
             model = {
-                "score": mark.model_score,
+                "score": watchlist_tracker.points(mark.model_score),
                 "name": mark.model_name,
                 "version": ver,
                 "source": "daily_marks",
@@ -162,7 +162,7 @@ def build(db: Session, user_id: int, symbol: str, now: datetime) -> dict | None:
         elif day in chosen:
             r = chosen[day]
             model = {
-                "score": r.score,
+                "score": watchlist_tracker.points(r.score),
                 "name": r.model_name,
                 "version": r.model_version,
                 "source": "stock_scores",

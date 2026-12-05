@@ -24,8 +24,8 @@ from dataclasses import replace
 
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import BrainContext
-from swing_trade_ml.brain.horizons.policy import HORIZONS
 from swing_trade_ml.brain.market_mode import effective_mode
+from swing_trade_ml.core import research_config
 
 NO_RISK_GATE = "The risk gate is not installed or did not run, so the brain will not suggest new trades."
 NOT_APPROVED = "The risk gate did not approve this trade."
@@ -174,7 +174,7 @@ def _enforce_horizons(ctx: BrainContext, stop_reasons: list[str]) -> None:
     """#697 L1: C1, C2, C5 and C12 hold per-horizon records too, and every idea stock gets an explicit
     answer for every horizon. A decided record already proved its model's identity (horizon_judge.py)."""
     for symbol in ctx.idea_symbols:
-        for horizon in HORIZONS:
+        for horizon in research_config.active().horizons:
             record = ctx.horizon_decisions.get((symbol, horizon))
             if record is None:
                 ctx.horizon_decisions[symbol, horizon] = c.HorizonDecision(

@@ -23,7 +23,13 @@ from swing_trade_ml.brain.reader import IST, DatedReader
 from swing_trade_ml.brain.runner import execute
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.db.models.brain import BrainDecision, BrainModuleSetting, BrainRun, FeatureSnapshot
+from swing_trade_ml.db.models.brain import (
+    BrainDecision,
+    BrainHorizonDecision,
+    BrainModuleSetting,
+    BrainRun,
+    FeatureSnapshot,
+)
 
 log = get_logger(__name__)
 
@@ -405,6 +411,8 @@ def _store(
         )
         _carry_overrule(row, carried.get((d.symbol, d.kind)))
         db.add(row)
+    if req.multi_horizon:
+        _store_horizon_decisions(db, ctx)
     if req.kind == "nightly":
         _store_snapshots(db, ctx)
     if req.live and req.kind in ("nightly", "intraday") and ctx.tracks:
@@ -412,6 +420,48 @@ def _store(
 
         opened = {h.symbol: h.opened_on for h in ctx.holdings if h.opened_on is not None}
         save_points(db, req.book, opened, list(ctx.tracks.values()), req.as_of.astimezone(IST).date())
+
+
+def _store_horizon_decisions(db: Session, ctx: BrainContext) -> None:
+    """#697 L1: the per-horizon records, each with its own identity. In a savepoint: a research record
+    (or a missing table) never fails or changes the run's own decisions."""
+    run_id = ctx.request.run_id
+    try:
+        with db.begin_nested():
+            for h in ctx.horizon_decisions.values():
+                d = h.decision
+                db.add(
+                    BrainHorizonDecision(
+                        run_id=run_id,
+                        symbol=h.symbol,
+                        horizon_days=h.horizon,
+                        prediction_id=f"{run_id}:idea:{h.symbol}:{h.horizon}d",
+                        state=h.state,
+                        state_reason=h.reason,
+                        word=d.word.value if d else None,
+                        reasons=list(d.reasons) if d else None,
+                        entry_low=d.entry_low if d else None,
+                        entry_high=d.entry_high if d else None,
+                        target=d.target if d else None,
+                        stop=d.stop if d else None,
+                        evidence_text=(d.evidence_text or None) if d else None,
+                        score_source=h.source,
+                        score=h.score,
+                        model_id=h.model_id,
+                        model_name=h.model_name,
+                        model_version=h.model_version,
+                        label_kind=h.label_kind,
+                        prediction_horizon_days=h.prediction_horizon_days,
+                        model_target_pct=h.model_target_pct,
+                        model_stop_pct=h.model_stop_pct,
+                        policy_code=h.policy_code,
+                        target_pct=h.target_pct,
+                        stop_pct=h.stop_pct,
+                        half_out_pct=h.half_out_pct,
+                    )
+                )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("brain.horizons.not_stored", run_id=run_id, error=str(exc))
 
 
 def _decision_evidence(ctx: BrainContext, run_context: dict) -> dict[tuple[str, str], dict]:

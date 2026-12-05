@@ -12,6 +12,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -22,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -119,6 +121,48 @@ class BrainDecision(Base):
     prediction_horizon_days: Mapped[int | None] = mapped_column(SmallInteger)
     input_cutoff: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evidence_version: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+class BrainHorizonDecision(Base):
+    """#697 L1: one stock judged on one horizon in one run, with the identity of the evidence used. Written
+    only when BRAIN_MULTI_HORIZON is on, beside `brain_decisions`, never instead of it: no screen, alert,
+    order or learning loop reads it. `state` other than "decided" has no word, levels or evidence text."""
+
+    __tablename__ = "brain_horizon_decisions"
+    __table_args__ = (
+        UniqueConstraint("run_id", "symbol", "horizon_days", name="uq_brain_horizon_decision"),
+        CheckConstraint("horizon_days IN (5, 10, 15)", name="horizon"),
+        CheckConstraint("(state = 'decided') = (word IS NOT NULL)", name="word_only_when_decided"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("brain_runs.id", ondelete="CASCADE"))
+    symbol: Mapped[str] = mapped_column(String(64))
+    horizon_days: Mapped[int] = mapped_column(SmallInteger)
+    prediction_id: Mapped[str] = mapped_column(String(160))  # "<run_id>:idea:<symbol>:<horizon>d"
+    state: Mapped[str] = mapped_column(String(16))  # contracts.HORIZON_STATES
+    state_reason: Mapped[str] = mapped_column(Text)
+    word: Mapped[str | None] = mapped_column(String(8))
+    reasons: Mapped[list | None] = mapped_column(JSONB)
+    entry_low: Mapped[float | None] = mapped_column(Float)
+    entry_high: Mapped[float | None] = mapped_column(Float)
+    target: Mapped[float | None] = mapped_column(Float)
+    stop: Mapped[float | None] = mapped_column(Float)
+    evidence_text: Mapped[str | None] = mapped_column(Text)
+    score_source: Mapped[str | None] = mapped_column(String(16))
+    score: Mapped[float | None] = mapped_column(Float)
+    model_id: Mapped[int | None] = mapped_column(Integer)  # plain id: the row outlives the model row
+    model_name: Mapped[str | None] = mapped_column(String(128))
+    model_version: Mapped[str | None] = mapped_column(String(64))
+    label_kind: Mapped[str | None] = mapped_column(String(32))
+    prediction_horizon_days: Mapped[int | None] = mapped_column(SmallInteger)
+    model_target_pct: Mapped[float | None] = mapped_column(Float)
+    model_stop_pct: Mapped[float | None] = mapped_column(Float)
+    policy_code: Mapped[str | None] = mapped_column(String(32))
+    target_pct: Mapped[float | None] = mapped_column(Float)
+    stop_pct: Mapped[float | None] = mapped_column(Float)
+    half_out_pct: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class BrainProposal(Base, TimestampMixin):

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { GrowwHoldingHistory, GrowwHistorySession } from '../api/types'
 import { formatDate } from '../lib/format'
+import { type ChainNode, type ChainState, ProgressChain } from './ProgressChain'
 import { Card } from './ui'
 
 const WORD_PLAIN: Record<string, string> = {
@@ -14,6 +15,40 @@ const WORD_PLAIN: Record<string, string> = {
   MONITOR: 'Keep it, watch closely',
   REDUCE: 'Sell some',
   EXIT: 'Sell it all',
+}
+
+// #386 part 2: the day chain above the table. Colour follows the Brain's word for the holding; every circle also
+// carries an icon and the word itself.
+const WORD_CHAIN: Record<string, { state: ChainState; sub: string }> = {
+  HOLD: { state: 'done', sub: 'Keep it' },
+  MONITOR: { state: 'waiting', sub: 'Watch closely' },
+  REDUCE: { state: 'blocked', sub: 'Sell some' },
+  EXIT: { state: 'failed', sub: 'Sell it all' },
+}
+const CHAIN_DAYS = 15
+
+function shortDay(iso: string) {
+  const d = new Date(`${iso}T00:00:00`)
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+/** One circle per market day, oldest first, the last 15 days; the newest is the current one. Nothing is filled
+ * in for a day that saved nothing. */
+export function holdingChainNodes(sessions: GrowwHistorySession[]): ChainNode[] {
+  const shown = sessions.slice(-CHAIN_DAYS)
+  return shown.map((s, i) => {
+    const current = i === shown.length - 1
+    const label = shortDay(s.session_date)
+    if (s.missing)
+      return { key: s.session_date, label, sub: 'Nothing saved', state: 'unavailable', current,
+        detail: `${formatDate(s.session_date)}: Nothing was saved for this day.` }
+    const w = s.brain ? WORD_CHAIN[s.brain.word] : undefined
+    if (!w)
+      return { key: s.session_date, label, sub: s.brain ? s.brain.word : 'Brain not saved', state: 'unavailable', current,
+        detail: `${formatDate(s.session_date)}: ${s.brain ? s.brain.word : 'the Brain word was not saved'}.` }
+    return { key: s.session_date, label, sub: w.sub, state: w.state, current,
+      detail: `${formatDate(s.session_date)}: Brain says ${w.sub.toLowerCase()}.` }
+  })
 }
 
 function modelText(s: GrowwHistorySession) {
@@ -50,6 +85,12 @@ export function GrowwHoldingHistoryView({ data }: { data: GrowwHoldingHistory })
       {data.sessions.length === 0 ? (
         <p className="tm-dim">No market session has closed since this holding started.</p>
       ) : (
+        <>
+        <ProgressChain
+          nodes={holdingChainNodes(data.sessions)}
+          label={`What the Brain said about ${h.symbol}, day by day`}
+          testId="groww-history-chain"
+        />
         <div className="tm-table-wrap">
           <table className="tm-table" data-testid="groww-history">
             <thead>
@@ -89,6 +130,7 @@ export function GrowwHoldingHistoryView({ data }: { data: GrowwHoldingHistory })
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Card>
   )

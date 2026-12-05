@@ -37,6 +37,11 @@ def _ctx(*, halted: bool) -> BrainContext:
         reader=None,
         risk_gate_ran=True,
     )
+    # A normal run: the market judge and the decision rules answered (A4, #664: a missing M10 means NO NEW TRADES).
+    ctx.trace = [
+        c.TraceEvent(step="state", module_id="M10", status="used"),
+        c.TraceEvent(step="decide", module_id="M08", status="used"),
+    ]
     ctx.market = c.MarketState(mode=MarketMode.NORMAL)
     ctx.banner = c.Banner(mode=MarketMode.NORMAL, headline="Normal")
     if halted:

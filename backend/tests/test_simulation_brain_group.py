@@ -20,12 +20,21 @@ from swing_trade_ml.simulation.cohorts import PortfolioSpec
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import Bar, Candidate, PortfolioStepper
 from swing_trade_ml.simulation.modes import ModeHistory
-from swing_trade_ml.simulation.predictions import StoredScore
+from swing_trade_ml.simulation.predictions import ModelInfo, StoredScore
 from swing_trade_ml.simulation.rules import TradingRules
 
 IST = ZoneInfo("Asia/Kolkata")
 SESSIONS = ["2026-09-23", "2026-09-24", "2026-09-25"]  # the golden day is the last
 VIX = ("INDIA VIX", 993098, 14.0)  # lets M02 build its market context on the golden-day market
+
+NAMED_MODEL = ModelInfo(
+    id=7,
+    name="swing_classifier",
+    version="v2",
+    role="prod",
+    prediction_horizon_days=5,
+    train_end=date(2025, 10, 10),
+)
 
 
 def _spec(key="t-brain-1", balance=1_000_000, policy=Policy.BRAIN_FILTERED) -> PortfolioSpec:
@@ -320,9 +329,32 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
         bg.brain_day(None, SESSIONS[0], None, {}, registry=reg, modes=on)
 
 
+# A deliberate change to a protected file is listed here with the fingerprint of its exact new contents
+# (trial_freeze.fingerprint) and why. Any further edit to that file fails again.
+# Add an entry only for a change the owner has approved, and put the link to that approval in the reason.
+APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {}
+
+
+def _unapproved(changed, protected, approved, fingerprint) -> list[str]:
+    """Protected files in `changed` whose contents are not the ones pinned in `approved`."""
+    return sorted(
+        rel
+        for rel in set(changed) & set(protected)
+        if rel not in approved or approved[rel][0] != fingerprint(rel)
+    )
+
+
+def test_frozen_guard_passes_only_the_pinned_contents():
+    protected, approved = ["brain/a.py", "brain/b.py"], {"brain/a.py": ("v1", "why")}
+    assert _unapproved(["brain/a.py", "other.py"], protected, approved, lambda _: "v1") == []
+    assert _unapproved(["brain/a.py"], protected, approved, lambda _: "v2") == ["brain/a.py"]
+    assert _unapproved(["brain/b.py"], protected, approved, lambda _: "v1") == ["brain/b.py"]
+
+
 def test_no_frozen_file_changed():
-    """This branch changes no file listed in tests/trial_freeze.json (M07, M08, market_mode.py ...)."""
-    from trial_freeze import frozen_paths
+    """No file covered by tests/trial_freeze.py (M07, M08, market_mode.py ...), nor pit_replay.py, differs
+    from main unless its exact new contents are pinned in APPROVED_FROZEN_CHANGES."""
+    from trial_freeze import fingerprint, frozen_paths
 
     repo = Path(__file__).resolve().parents[2]
     try:
@@ -335,9 +367,9 @@ def test_no_frozen_file_changed():
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git or origin/main not available")
     prefix = "backend/src/swing_trade_ml/"
-    frozen = {prefix + p for p in frozen_paths()}
-    assert not (frozen & set(changed)), sorted(frozen & set(changed))
-    assert "backend/src/swing_trade_ml/brain/pit_replay.py" not in changed
+    changed = [p.removeprefix(prefix) for p in changed if p.startswith(prefix)]
+    protected = [*frozen_paths(), "brain/pit_replay.py"]
+    assert not _unapproved(changed, protected, APPROVED_FROZEN_CHANGES, fingerprint)
 
 
 # --- the real Brain on the golden-day market (test database) ----------------------------------------
@@ -347,8 +379,8 @@ def test_no_frozen_file_changed():
 def market(db_session):
     """The golden-day market plus INDIA VIX; returns {symbol: security id} (instrument ids stand in)."""
     from swing_trade_ml.db.models.market import Candle, Instrument
-    from test_brain_golden_day import GOLDEN_DAY, _build_market
     from swing_trade_ml.ml import market_context
+    from test_brain_golden_day import GOLDEN_DAY, _build_market
 
     # The loaders cache per process: an empty series left by an earlier test file in the same run would
     # reach M02 here.
@@ -592,6 +624,8 @@ def test_brain_holds_back_what_model_only_buys(db_session, market, monkeypatch):
         module_modes=service.load_modes(db_session),
         universe=dict.fromkeys(SESSIONS, _universe(market)),
         release=False,
+        # As the runner does: the named model the scores were read from (#664 holds an unnamed model's TRADE).
+        model=NAMED_MODEL,
     )
     day = days[0]
     assert day.banner == "DEFENSIVE" and len(day.approved) == 2
@@ -724,3 +758,26 @@ def test_a_slow_module_still_answers_in_a_simulation_but_not_in_a_live_registry(
     assert "too slow" in live.dropped.get("M12", "") and "too slow" in live.dropped.get("M03", ""), (
         live.dropped
     )
+
+
+def test_the_brain_can_name_the_runs_model():
+    """#664 holds a TRADE at WATCH when the score's model version cannot be named. The runner passes a slim
+    `ModelInfo` (no feature list, metrics or trained question), which `score_evidence.model_identity` could not
+    read, so every Brain-filtered TRADE was held back. The reader's model now names itself; an unnamed stand-in
+    still cannot (no version), so C13 keeps holding it."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain import score_evidence
+
+    info = NAMED_MODEL
+    assert (
+        score_evidence.scoring_model_record(SimpleNamespace(live=False, asof_model=info)) is None
+    )  # the bug
+    named = bg.identified_model(info)
+    record = score_evidence.scoring_model_record(SimpleNamespace(live=False, asof_model=named))
+    assert record is not None and record["version"] == "v2" and record["model_id"] == 7
+    assert named.train_end == date(2025, 10, 10) and named.name == "swing_classifier"
+    unnamed = score_evidence.scoring_model_record(
+        SimpleNamespace(live=False, asof_model=bg.identified_model(bg.StoredScoresModel()))
+    )
+    assert not (unnamed or {}).get("version")

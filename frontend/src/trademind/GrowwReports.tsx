@@ -113,9 +113,11 @@ export function GrowwReportsPanel({ totals, startOpen = false }: { totals?: Trac
   const s = d?.summary
   return (
     <section className="gt-rep" aria-label="Reports and charges" data-testid="groww-report">
-      <button type="button" className="gt-ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="report-toggle">
-        {open ? 'Hide Reports & charges' : 'Reports & charges'}
-      </button>
+      {!startOpen && (
+        <button type="button" className="gt-ghost" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="report-toggle">
+          {open ? 'Hide Reports & charges' : 'Reports & charges'}
+        </button>
+      )}
       {open && (
         <div className="gt-rep-body">
           <div className="gt-rep-bar" role="group" aria-label="Period">

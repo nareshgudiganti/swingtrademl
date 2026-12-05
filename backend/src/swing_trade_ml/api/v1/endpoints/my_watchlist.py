@@ -33,6 +33,7 @@ from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatch
 from swing_trade_ml.services import favourite_state, score_history
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
+from swing_trade_ml.services.groww import security as groww_security
 
 router = APIRouter(prefix="/me/watchlist", tags=["my-watchlist"])
 log = structlog.get_logger(__name__)
@@ -433,6 +434,8 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         item["held_state"] = r.held_state
         item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)
+        item["security_id"] = r.security_id
+        item["security_unresolved"], item["security_unresolved_reason"] = _identity_state(db, r)
         item["pending_sale_qty"] = pending.get(r.id) if _groww_linked(r) else None
         if reviews is not None:
             review = reviews.get(r.id)
@@ -464,6 +467,14 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         "totals": tracker.totals(held_rows, as_of),
     }
     return _with_groww(out, db, principal)
+
+
+def _identity_state(db: DbSession, r: UserWatchlistItem) -> tuple[bool, str | None]:
+    """(unresolved, reason) for a Groww row (#715 G1): unresolved = linked to Groww and no security_id. The
+    reason ("not_recognised" | "conflict") is worked out here, not stored. Manual rows are never flagged."""
+    if r.security_id is not None or not _groww_linked(r):
+        return False, None
+    return True, groww_security.explain(db, isin=r.groww_isin, symbol=r.symbol)[1]
 
 
 def _sale_out(db: DbSession, sales: list[UserWatchlistSale]) -> list[dict]:

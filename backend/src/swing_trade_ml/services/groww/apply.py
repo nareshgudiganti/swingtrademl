@@ -24,7 +24,8 @@ from collections.abc import Sequence
 from datetime import datetime, time
 from typing import Any
 
-from sqlalchemy import and_, or_, select, tuple_
+from sqlalchemy import and_, or_, select, tuple_, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
@@ -41,6 +42,7 @@ from swing_trade_ml.db.models.groww import (
     SYNC_COMPLETE,
     SYNC_EMPTY,
     SYNC_PARTIAL,
+    GrowwFill,
     GrowwHolding,
     GrowwSync,
     StockAlias,
@@ -53,6 +55,9 @@ from swing_trade_ml.db.models.user_watchlist import (
 )
 from swing_trade_ml.services.groww import fills as groww_fills
 from swing_trade_ml.services.groww import recommendation
+from swing_trade_ml.services.groww import security as groww_security
+from swing_trade_ml.services.identity import PROVIDER_GROWW
+from swing_trade_ml.services.identity import writer as identity_writer
 
 PROVIDER = "groww"
 CHANGED_BY = "groww_sync"
@@ -286,6 +291,7 @@ def _new_item(db, user_id, symbol, isin, qty, avg, day, bought, sync) -> UserWat
         held_state=HELD,
         note=None,
         groww_synced_at=sync.finished_at,
+        security_id=groww_security.security_for_groww(db, isin=isin, symbol=symbol),
     )
     db.add(item)
     db.flush()
@@ -315,6 +321,8 @@ def _update_item(db, item, isin, qty, avg, day, bought, sync) -> tuple[bool, boo
     changed |= _set_num(db, item, "buy_price", avg, sid)
     changed |= _set_text(db, item, "held_state", HELD, sid)
     item.groww_synced_at = sync.finished_at
+    if item.security_id is None:  # fill an empty identity; a value already there is never overwritten
+        item.security_id = groww_security.security_for_groww(db, isin=isin, symbol=item.symbol)
     return changed, old_qty is not None and qty < old_qty - _EPS
 
 
@@ -421,6 +429,24 @@ def _confirm_rows(db: Session, syncs: list[GrowwSync], isin: str, instrument_id:
     return symbol
 
 
+def _record_identity(db: Session, isin: str, instrument_id: int) -> None:
+    """The owner confirmed ISIN -> stock (#715 G1): when that stock has a security and the ISIN does not
+    disagree, record the Groww mapping as an alias of it (`writer.add_alias`, provider groww, the ISIN as the
+    external id) and fill the empty `security_id` of this ISIN's holdings and fills. Nothing is created: no
+    security, no ISIN. A conflict records nothing and leaves the rows unresolved."""
+    sid = groww_security.security_for_groww(db, isin=isin, instrument_id=instrument_id)
+    if sid is None:
+        return
+    # A savepoint, so an alias saved at the same moment by another request (IntegrityError) cannot break the
+    # owner's confirm; the alias then already exists, which is the outcome wanted.
+    with contextlib.suppress(identity_writer.IdentityConflictError, IntegrityError), db.begin_nested():
+        identity_writer.add_alias(db, sid, PROVIDER_GROWW, isin)
+    for model in (GrowwHolding, GrowwFill):
+        db.execute(
+            update(model).where(model.isin == isin, model.security_id.is_(None)).values(security_id=sid)
+        )
+
+
 def _target_syncs(db: Session) -> list[GrowwSync]:
     out: list[GrowwSync] = []
     for sync in (_latest_stored_sync(db), _latest_complete_sync(db)):
@@ -443,6 +469,7 @@ def confirm_match(db: Session, *, user_id: int, isin: str, instrument_id: int) -
         raise ValueError("unknown instrument")
     symbol = _confirm_rows(db, _target_syncs(db), isin, instrument_id)
     _save_alias(db, user_id=user_id, isin=isin, instrument_id=instrument_id, external_symbol=symbol)
+    _record_identity(db, isin, instrument_id)
     _reapply_latest(db, user_id, {isin})
 
 
@@ -461,6 +488,7 @@ def confirm_all_suggested(db: Session, *, user_id: int) -> int:
     for isin, instrument_id in pending.items():
         symbol = _confirm_rows(db, syncs, isin, instrument_id)
         _save_alias(db, user_id=user_id, isin=isin, instrument_id=instrument_id, external_symbol=symbol)
+        _record_identity(db, isin, instrument_id)
     if pending:
         _reapply_latest(db, user_id, set(pending))
     return len(pending)

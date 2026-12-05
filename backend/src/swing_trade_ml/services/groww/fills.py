@@ -23,6 +23,8 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.base import utcnow
 from swing_trade_ml.db.models.groww import (
+    FILL_SOURCE_API,
+    FILL_SOURCE_IMPORT,
     SIDE_BUY,
     SIDE_SELL,
     SYNC_COMPLETE,
@@ -130,14 +132,82 @@ def parse_fill(raw: Any) -> dict | None:
     }
 
 
+IMPORT_KEY_PREFIX = "imp:"
+TIME_MATCH_SECONDS = 60  # a report's time may be rounded to the minute
+
+
+def same_execution_filter(values: dict):
+    """Rows of the ledger that are the same execution as `values` (isin, side, quantity, price and time), for
+    a report row that carries no broker trade id: the same second (a minute apart at most when the report
+    shows the time), or the same day when the report gives only a date."""
+    base = [
+        GrowwFill.isin == values["isin"],
+        GrowwFill.side == values["side"],
+        GrowwFill.quantity == values["quantity"],
+        GrowwFill.price == values["price"],
+    ]
+    if values.get("time_known", True):
+        slack = timedelta(seconds=TIME_MATCH_SECONDS)
+        return [
+            *base,
+            GrowwFill.traded_at >= values["traded_at"] - slack,
+            GrowwFill.traded_at <= values["traded_at"] + slack,
+        ]
+    return [*base, GrowwFill.trade_date == values["trade_date"]]
+
+
+def _adopt_import_row(db: Session, sync_id: int | None, values: dict) -> bool:
+    """A live fill whose execution a keyless report row already stored: that row takes the real trade id and
+    becomes a live-captured fill, so the same execution is never counted twice."""
+    row = db.scalar(
+        select(GrowwFill)
+        .where(
+            GrowwFill.source == FILL_SOURCE_IMPORT,
+            GrowwFill.groww_trade_id.like(f"{IMPORT_KEY_PREFIX}%"),
+            *same_execution_filter(values),
+        )
+        .order_by(GrowwFill.id)
+        .limit(1)
+    )
+    if row is None:
+        return False
+    row.groww_trade_id = values["groww_trade_id"]
+    row.groww_order_id = values["groww_order_id"]
+    row.traded_at = values["traded_at"]
+    row.trade_date = values["trade_date"]
+    row.time_known = True
+    row.product = values["product"] or row.product
+    row.source = FILL_SOURCE_API
+    row.first_sync_id = sync_id
+    return True
+
+
 def store_fills(db: Session, sync_id: int | None, raw_fills: Iterable[Any]) -> int:
-    """Insert fills not seen before; a fill already stored is left exactly as it is. Returns new fills."""
+    """Insert fills not seen before; a fill already stored is left exactly as it is. Returns new fills.
+
+    A fill a report import stored earlier (same trade id, or a keyless row for the same execution) is taken
+    over as a live fill instead of being added a second time (#687)."""
     added = 0
     for raw in raw_fills:
         values = parse_fill(raw)
         if values is None:
             continue
         # RETURNING, not rowcount: the driver reports -1 for an insert with ON CONFLICT DO NOTHING.
+        known = db.scalar(select(GrowwFill).where(GrowwFill.groww_trade_id == values["groww_trade_id"]))
+        if known is not None:
+            if known.source == FILL_SOURCE_IMPORT:
+                known.source = FILL_SOURCE_API
+                known.groww_order_id = values["groww_order_id"]
+                known.traded_at = values["traded_at"]
+                known.trade_date = values["trade_date"]
+                known.time_known = True
+                known.product = values["product"] or known.product
+                known.first_sync_id = sync_id
+                added += 1
+            continue
+        if _adopt_import_row(db, sync_id, values):
+            added += 1
+            continue
         new_id = db.scalar(
             pg_insert(GrowwFill)
             .values(first_sync_id=sync_id, **values)
@@ -157,6 +227,8 @@ def _recent_fills(db: Session, isin: str, today: date) -> list[GrowwFill]:
             select(GrowwFill)
             .where(
                 GrowwFill.isin == isin,
+                GrowwFill.source
+                == FILL_SOURCE_API,  # a report's backfilled trades never move today's shown shares
                 GrowwFill.product == PRODUCT_DELIVERY,
                 GrowwFill.trade_date >= today - timedelta(days=LOOKBACK_DAYS),
             )
@@ -254,6 +326,7 @@ def buy_fill_isins(db: Session, today: date) -> set[str]:
         db.scalars(
             select(GrowwFill.isin).where(
                 GrowwFill.side == SIDE_BUY,
+                GrowwFill.source == FILL_SOURCE_API,
                 GrowwFill.product == PRODUCT_DELIVERY,
                 GrowwFill.trade_date >= today - timedelta(days=LOOKBACK_DAYS),
             )
@@ -273,6 +346,9 @@ def record_sales(db: Session, *, user_id: int) -> int:
     unused_sells = (
         select(GrowwFill)
         .where(GrowwFill.side == SIDE_SELL, GrowwFill.product == PRODUCT_DELIVERY)
+        .where(
+            GrowwFill.source == FILL_SOURCE_API
+        )  # sales from reports are the reports work's (#688), not here
         .where(GrowwFill.sale_id.is_(None))
         .order_by(GrowwFill.traded_at, GrowwFill.id)
     )

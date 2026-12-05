@@ -22,6 +22,7 @@ import { usePlan } from '../../lib/plan'
 import { StockBriefForSymbol } from '../beginner/StockBrief'
 import { forecastAndHold } from '../scoreVsPlan'
 import { HorizonFlags } from '../horizonFlags'
+import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
 import { SCORE_HINT, decisionScore, scoreLabel, scoreLabelLong, withoutScorePercent } from '../scoreText'
 
 // bx1 + bx3 + bx8: six plain questions (with ₹ at stake for a TRADE idea and what is coming up). Read-only
@@ -375,6 +376,7 @@ function StockDetailBody() {
             )}
           </Card>
 
+          <GrowwHoldingHistoryCard symbol={symbol} />
           <ScoreRecipes symbol={symbol} />
 
           <div className="tm-grid tm-cols-2">

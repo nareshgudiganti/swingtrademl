@@ -11,10 +11,10 @@ brain reads it.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,7 +34,9 @@ from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
+from swing_trade_ml.services.groww import importer as groww_importer
 from swing_trade_ml.services.groww import reconcile as groww_reconcile
+from swing_trade_ml.services.groww import report as groww_report
 from swing_trade_ml.services.groww import sync as groww_sync
 
 Owner = Annotated[Principal, Depends(require_real_account)]
@@ -231,6 +233,28 @@ def reconcile(db: DbSession, principal: Owner) -> dict:
     return groww_reconcile.reconcile(db, user_id=user_id, today=tracker.today_ist(), pending=pending)
 
 
+@router.get("/report")
+def report(
+    db: DbSession,
+    principal: Owner,
+    period: str = "30d",
+    start: date | None = None,
+    end: date | None = None,
+    link: str | None = None,
+) -> dict:
+    """#688: realized profit on the owner's Groww sales for a period (sale date, IST), with estimated charges.
+    `link` = linked | unlinked | unresolved narrows the list. Read-only."""
+    try:
+        first, last = groww_report.resolve_period(period, tracker.today_ist(), start, end)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick a valid period.") from None
+    if link not in (None, "", "all", *groww_report.LINK_STATES):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown link filter.")
+    return groww_report.build_report(
+        db, user_id=_user_id(db, principal), start=first, end=last, link=link, period_key=period
+    )
+
+
 @router.post("/matching/confirm-all")
 def confirm_all(db: DbSession, principal: Owner) -> dict:
     """Accept every suggested match at once."""
@@ -271,3 +295,55 @@ def confirm_empty(sync_id: int, db: DbSession, principal: Owner) -> dict:
     except groww_sync.SyncAlreadyRunning:
         raise HTTPException(status.HTTP_409_CONFLICT, "already refreshing") from None
     return {"sync_id": sync_id, "status": SYNC_COMPLETE}
+
+
+# --- #687: trade history backfill from an exported report, and Trade Activity -------------------------
+
+
+def _read_upload(file: UploadFile) -> bytes:
+    raw = file.file.read(groww_importer.MAX_BYTES + 1)
+    if len(raw) > groww_importer.MAX_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The file is too large (limit 5 MB).")
+    return raw
+
+
+@router.post("/import/preview")
+def import_preview(db: DbSession, principal: Owner, file: Annotated[UploadFile, File()]) -> dict:
+    """Read an exported Groww trade report and say what applying it would do. Writes nothing."""
+    user_id = _user_id(db, principal)
+    try:
+        return groww_importer.run_import(
+            db, user_id=user_id, raw=_read_upload(file), file_name=file.filename, token=None
+        )
+    except groww_importer.ImportFileError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+
+
+@router.post("/import/apply")
+def import_apply(
+    db: DbSession, principal: Owner, file: Annotated[UploadFile, File()], token: Annotated[str, Form()]
+) -> dict:
+    """Apply the report exactly as the preview showed it (`token` is the preview's). A changed file, or fills
+    that changed since the preview, are refused with nothing written. Held under the refresh lock so a live
+    sync cannot interleave."""
+    user_id = _user_id(db, principal)
+    raw = _read_upload(file)
+    try:
+        with groww_sync.refresh_lock():
+            return groww_importer.run_import(
+                db, user_id=user_id, raw=raw, file_name=file.filename, token=token
+            )
+    except groww_sync.SyncAlreadyRunning:
+        raise HTTPException(status.HTTP_409_CONFLICT, "already refreshing") from None
+    except groww_importer.ImportFileError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+    except groww_importer.ChangedSincePreview:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The file or your trades changed since the preview. Preview it again."
+        ) from None
+
+
+@router.get("/trades")
+def trades(db: DbSession, limit: int = 200) -> dict:
+    """Trade Activity: stock, time, side, quantity, price, where it came from, and the advice it followed."""
+    return {"items": groww_importer.trade_list(db, limit=max(1, min(limit, 500)))}

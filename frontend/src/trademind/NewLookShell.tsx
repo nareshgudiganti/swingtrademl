@@ -10,6 +10,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import './newlook.css'
 import './newlook-tracker.css'
 import { logOut } from './AccountMenu'
+import AdminTabs, { AdminEntries } from './AdminTabs'
 import StockSearch from './beginner/StockSearch'
 import { api } from '../api/client'
 import { classicLookEnabled, useLook } from './look'
@@ -79,7 +80,12 @@ export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }
                     </span>
                   )}
                 </Link>
-                {open && pages.length > 1 && (
+                {open && item.id === 'admin' && (
+                  <div className="tmn-pages" data-testid="subnav">
+                    <AdminEntries path={location.pathname} />
+                  </div>
+                )}
+                {open && item.id !== 'admin' && pages.length > 1 && (
                   <div className="tmn-pages" data-testid="subnav">
                     {pages.map((pg) => {
                       const { text, tag } = splitLabel(pg.label)
@@ -148,6 +154,15 @@ export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }
               )}
             </span>
           </div>
+        )}
+        {active.id === 'admin' && (
+          <>
+            {/* Phones only (newlook.css): the sidebar row squeezes its sub-links to nothing there. */}
+            <nav className="tm-subnav tmn-admin-phone" aria-label="Admin entries">
+              <AdminEntries path={location.pathname} />
+            </nav>
+            <AdminTabs path={location.pathname} />
+          </>
         )}
         <OfflineBanner />
         <TradeMindRoutes

@@ -156,6 +156,10 @@ describe('the 8-item menu', () => {
     expect(visibleNav(false).map((n) => n.id)).toEqual(['today', 'discover', 'portfolio', 'watchlist', 'tracker', 'market', 'evidence', 'history'])
   })
 
+  it.each(['/trademind/observatory', '/trademind/paper-observatory'])('%s highlights Admin, not Evidence', (p) => {
+    expect(activeNav(p, true).id).toBe('admin')
+  })
+
   it('a stock page belongs to Discover; owner-only and real pages stay hidden', () => {
     expect(activeNav('/trademind/stock/INFY', false).id).toBe('discover')
     expect(activeNav('/trademind/control', false).id).toBe('today') // admin is never highlighted for a non-owner

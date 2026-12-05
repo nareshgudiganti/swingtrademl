@@ -59,9 +59,12 @@ import Jobs from './pages/Jobs'
 import Alerts from './pages/Alerts'
 import AdminUsers from '../pages/AdminUsers'
 import PlansManager from '../pages/PlansManager'
+import ModelRegistry from '../pages/ModelRegistry'
+import HorizonPicks from '../pages/HorizonPicks'
 import { bookOf } from './books'
 import StockSearch from './beginner/StockSearch'
-import { ADMIN_SECTION, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
+import AdminTabs, { AdminEntries } from './AdminTabs'
+import { ADMIN_ENTRIES, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
 
 // The menu lives in ./menu.ts (five sections: Today, Discover, Portfolio, Insights, Admin).
 
@@ -229,7 +232,7 @@ function ClassicShell({ ownerConsole }: { ownerConsole: boolean }) {
               {/* The Admin pages, then Log out (moved off the bar for the owner, so the bar stays on one line). */}
               {menuOpen && (
                 <AccountMenuList
-                  pages={[{ to: '/trademind/account', label: 'Account and plan' }, ...ADMIN_SECTION.pages]}
+                  pages={[{ to: '/trademind/account', label: 'Account and plan' }, ...ADMIN_ENTRIES]}
                   onNewLook={() => setLook('new')}
                 />
               )}
@@ -262,14 +265,24 @@ function ClassicShell({ ownerConsole }: { ownerConsole: boolean }) {
       {/* tr5: are real Zerodha orders from My Holdings switched on? Real-account owner only. It sits on a thin strip
           right under the bar, because the bar has no room left for it (CI measured 0px spare with it inside). */}
       {ownerConsole && canSeeRealAccount && <RealOrdersBadge />}
-      {pages.length > 1 && (
-        <nav className="tm-subnav" aria-label={`${section.label} pages`} data-testid="subnav">
-          {pages.map((pg) => (
-            <NavLink key={pg.to} to={pg.to} end={pg.end} className={({ isActive }) => (isActive ? 'active' : '')}>
-              <TabLabel label={pg.label} />
-            </NavLink>
-          ))}
-        </nav>
+      {section.id === 'admin' ? (
+        // Admin: the six entries, then the pages of the current one (AdminTabs.tsx).
+        <>
+          <nav className="tm-subnav" aria-label="Admin pages" data-testid="subnav">
+            <AdminEntries path={location.pathname} />
+          </nav>
+          <AdminTabs path={location.pathname} />
+        </>
+      ) : (
+        pages.length > 1 && (
+          <nav className="tm-subnav" aria-label={`${section.label} pages`} data-testid="subnav">
+            {pages.map((pg) => (
+              <NavLink key={pg.to} to={pg.to} end={pg.end} className={({ isActive }) => (isActive ? 'active' : '')}>
+                <TabLabel label={pg.label} />
+              </NavLink>
+            ))}
+          </nav>
+        )
       )}
       {book && showBook && (
         <div className={`tm-bookstrip tm-bookstrip-${book.kind}`} data-testid="book-strip" data-book={book.kind}>
@@ -371,8 +384,11 @@ export function TradeMindRoutes({
         <Route path="risk" element={ownerConsole ? <Risk /> : <Navigate to="/trademind" replace />} />
         <Route path="learn" element={look === 'new' ? <EvidenceNew owner={ownerConsole} /> : <Learn />} />
         <Route path="system" element={ownerConsole ? <System /> : <Navigate to="/trademind" replace />} />
-        {/* New look only: the Admin home (status + safety switches, read only). Classic goes to Control. */}
-        <Route path="admin" element={!ownerConsole ? <Navigate to="/trademind" replace /> : look === 'new' ? <AdminHome /> : <Navigate to="/trademind/control" replace />} />
+        {/* Admin > Overview: status + safety switches, read only; both looks. */}
+        <Route path="admin" element={ownerConsole ? <AdminHome /> : <Navigate to="/trademind" replace />} />
+        {/* Admin > Models & Research: the existing screens, unchanged (their own addresses outside TradeMind still work). */}
+        <Route path="model-registry" element={ownerConsole ? <div className="tm-page" data-admin-page="model-registry"><ModelRegistry /></div> : <Navigate to="/trademind" replace />} />
+        <Route path="horizon-picks" element={ownerConsole ? <div className="tm-page" data-admin-page="horizon-picks"><HorizonPicks /></div> : <Navigate to="/trademind" replace />} />
         <Route path="control" element={ownerConsole ? <Control /> : <Navigate to="/trademind" replace />} />
         <Route path="golive" element={ownerConsole ? <GoLive /> : <Navigate to="/trademind" replace />} />
         <Route path="shadow-test" element={look === 'new' && ownerConsole ? <ShadowTest /> : <Navigate to="/trademind" replace />} />

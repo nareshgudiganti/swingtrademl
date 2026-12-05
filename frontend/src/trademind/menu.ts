@@ -17,6 +17,75 @@ export type Page = {
 export type SectionId = 'today' | 'discover' | 'portfolio' | 'insights' | 'admin'
 export type Section = { id: SectionId; label: string; pages: Page[]; also?: string[]; ownerOnly?: boolean }
 
+export type AdminGroupId = 'overview' | 'observatory' | 'models' | 'safety' | 'system' | 'settings'
+export type AdminGroup = {
+  id: AdminGroupId
+  label: string
+  pages: Page[]
+  /** A sub-heading shown in the tab row before the page at this address. */
+  heading?: { before: string; text: string }
+}
+
+/** Admin's six entries (owner-approved 2026-12-05). Pages are existing screens; selecting an entry opens its first. */
+export const ADMIN_GROUPS: AdminGroup[] = [
+  { id: 'overview', label: 'Overview', pages: [{ to: '/trademind/admin', label: 'Status' }] },
+  {
+    id: 'observatory',
+    label: 'Observatory',
+    pages: [
+      { to: '/trademind/observatory', label: 'Brain decisions' },
+      { to: '/trademind/paper-observatory', label: 'Paper observation' },
+    ],
+  },
+  {
+    id: 'models',
+    label: 'Models & Research',
+    pages: [
+      { to: '/trademind/model-registry', label: 'Catalogue' },
+      { to: '/trademind/horizon-picks', label: 'Horizon picks' },
+    ],
+  },
+  {
+    id: 'safety',
+    label: 'Safety & Risk',
+    pages: [
+      { to: '/trademind/control', label: 'Control' },
+      { to: '/trademind/risk', label: 'Risk' },
+      { to: '/trademind/golive', label: 'Go-live' },
+    ],
+  },
+  {
+    id: 'system',
+    label: 'System & Data',
+    pages: [
+      { to: '/trademind/system', label: 'System' },
+      { to: '/trademind/jobs', label: 'Jobs' },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    heading: { before: '/trademind/people', text: 'User Management' },
+    pages: [
+      { to: '/trademind/setup', label: 'Setup' },
+      { to: '/trademind/alerts', label: 'Alerts' },
+      // The old Settings screen (password, sign out everywhere, system, watchlist). It lives outside TradeMind (App.tsx).
+      { to: '/settings', label: 'General Setup' },
+      // The admin console: people, Free/Pro, gifts, change log. Asks for a two-step code; the server enforces it.
+      { to: '/trademind/people', label: 'People' },
+      { to: '/trademind/invites', label: 'Invites' },
+      { to: '/trademind/plans', label: 'Plans' },
+    ],
+  },
+]
+
+/** One link per Admin entry: its name, pointing at its first page. */
+export const ADMIN_ENTRIES: Page[] = ADMIN_GROUPS.map((g) => ({ to: g.pages[0]!.to, label: g.label }))
+
+export function adminGroupFor(path: string): AdminGroup | undefined {
+  return ADMIN_GROUPS.find((g) => g.pages.some((p) => matches(path, p.to)))
+}
+
 export const SECTIONS: Section[] = [
   {
     id: 'today',
@@ -61,23 +130,8 @@ export const SECTIONS: Section[] = [
     id: 'admin',
     label: 'Admin',
     ownerOnly: true,
-    // The new look's Admin status page (/trademind/admin); the classic look sends it on to Control.
-    also: ['/trademind/admin'],
-    pages: [
-      { to: '/trademind/control', label: 'Control' },
-      { to: '/trademind/golive', label: 'Go-live' },
-      { to: '/trademind/risk', label: 'Risk' },
-      { to: '/trademind/system', label: 'System' },
-      { to: '/trademind/setup', label: 'Setup' },
-      { to: '/trademind/alerts', label: 'Alerts' },
-      { to: '/trademind/observatory', label: 'Observatory' },
-      { to: '/trademind/paper-observatory', label: 'Paper Observatory' },
-      { to: '/trademind/jobs', label: 'Jobs' },
-      { to: '/trademind/invites', label: 'Invites' },
-      // The admin console: people, Free/Pro, gifts, change log. Asks for a two-step code; the server enforces it.
-      { to: '/trademind/people', label: 'People' },
-      { to: '/trademind/plans', label: 'Plans' },
-    ],
+    // Six entries (ADMIN_GROUPS above); this is every page in them, in order.
+    pages: ADMIN_GROUPS.flatMap((g) => g.pages),
   },
 ]
 

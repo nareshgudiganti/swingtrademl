@@ -153,31 +153,66 @@ test.describe('4. Portfolio', () => {
 })
 
 test.describe('5. Admin', () => {
-  test('the owner can open Admin and every page in it', async ({ page }) => {
+  test('the owner can open each of the six Admin entries and every page in them', async ({ page }) => {
     await mockApi(page)
     await openPage(page, '/trademind')
     await page.getByTestId('nav-admin').click()
-    await expect(page).toHaveURL(/\/trademind\/control$/)
-    const subnav = page.getByTestId('subnav')
-    for (const [name, url] of [
-      ['Control', /\/control$/],
-      ['Go-live', /\/golive$/],
-      ['Risk', /\/risk$/],
-      ['System', /\/system$/],
-      ['Setup', /\/setup$/],
-      ['Observatory', /\/observatory$/],
-      ['Alerts', /\/alerts$/],
-      ['Jobs', /\/jobs$/],
-      ['Plans', /\/plans$/],
+    await expect(page).toHaveURL(/\/trademind\/admin$/)
+    const entries = page.getByTestId('subnav')
+    const tabs = page.getByTestId('admintabs')
+    await expect(entries.getByRole('link')).toHaveCount(6)
+    await expect(tabs).toHaveCount(0) // Overview is one page
+    // General Setup is left out: it opens the old Settings screen, outside TradeMind.
+    for (const [entry, pages] of [
+      ['Observatory', [['Brain decisions', 'observatory'], ['Paper observation', 'paper-observatory']]],
+      ['Models & Research', [['Catalogue', 'model-registry'], ['Horizon picks', 'horizon-picks']]],
+      ['Safety & Risk', [['Control', 'control'], ['Risk', 'risk'], ['Go-live', 'golive']]],
+      ['System & Data', [['System', 'system'], ['Jobs', 'jobs']]],
+      ['Settings', [['Setup', 'setup'], ['Alerts', 'alerts'], ['People', 'people'], ['Invites', 'invites'], ['Plans', 'plans']]],
     ] as const) {
-      await subnav.getByRole('link', { name, exact: true }).click()
-      await expect(page).toHaveURL(url)
-      await expect(page.locator('.tm-page')).toBeVisible()
+      await entries.getByRole('link', { name: entry, exact: true }).click()
+      for (const [name, path] of pages) {
+        await tabs.getByRole('link', { name, exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`/trademind/${path}$`))
+        await expect(page.locator('.tm-page').first()).toBeVisible()
+      }
     }
-    // The account menu lists the same Admin pages.
+    // The account menu lists the same six entries.
     await page.getByRole('button', { name: 'Your account and settings' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Control' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Plans' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Overview' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+  })
+
+  test('on a phone every Settings tab can still be reached', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockApi(page)
+    await openPage(page, '/trademind/setup')
+    await page.getByTestId('admintabs').getByRole('link', { name: 'Plans' }).click()
+    await expect(page).toHaveURL(/\/trademind\/plans$/)
+  })
+
+  // The app ships the New look only, so the phone check has to cover it too.
+  test('on a phone in the New look the six Admin entries can be seen and tapped', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('tm-look', 'new'))
+    await mockApi(page)
+    await openPage(page, '/trademind/people')
+    const entries = page.getByRole('navigation', { name: 'Admin entries' })
+    await expect(entries).toBeVisible()
+    await entries.getByRole('link', { name: 'Safety & Risk' }).click({ timeout: 5000 })
+    await expect(page).toHaveURL(/\/trademind\/control$/)
+    await entries.getByRole('link', { name: 'Overview' }).click({ timeout: 5000 })
+    await expect(page).toHaveURL(/\/trademind\/admin$/)
+  })
+
+  test('on a phone the current Admin entry and tab are scrolled into view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('tm-look', 'new'))
+    await mockApi(page)
+    await openPage(page, '/trademind/plans')
+    const entries = page.getByRole('navigation', { name: 'Admin entries' })
+    await expect(entries.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId('admintabs').getByRole('link', { name: 'Plans' })).toBeInViewport({ ratio: 1 })
   })
 
   test('Risk shows the risk-event log: the same blocked buys the classic Safety page lists (oa2)', async ({ page }) => {

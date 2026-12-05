@@ -269,9 +269,9 @@ describe('Admin home (new look, owner only)', () => {
     expect(render('/trademind/admin', false)).not.toContain('data-page="admin-home"')
   })
 
-  it('classic look sends /trademind/admin to Control', () => {
+  it('classic look shows the Admin home too (it is the Overview entry)', () => {
     store.set(LOOK_KEY, 'classic')
-    expect(render('/trademind/admin', true)).not.toContain('data-page="admin-home"')
+    expect(render('/trademind/admin', true)).toContain('data-page="admin-home"')
   })
 
   it('status rows: real orders OFF in paper, unknown when an answer is missing, failed jobs named', () => {

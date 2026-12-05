@@ -139,11 +139,11 @@ describe('portfolio drill-down', () => {
 
 describe('navigation', () => {
   it('is an owner-only page next to the Brain Observatory, routed behind the owner check', () => {
-    expect(ADMIN_SECTION.pages).toContainEqual({ to: '/trademind/paper-observatory', label: 'Paper Observatory' })
+    expect(ADMIN_SECTION.pages).toContainEqual({ to: '/trademind/paper-observatory', label: 'Paper observation' })
+    // Admin only (owner decision 2026-12-05): not listed under Evidence, and no Admin entry for anyone else.
     const evidence = visibleNav(true).find((n) => n.id === 'evidence')!
-    expect(evidence.pages.map((p) => p.to)).toContain('/trademind/paper-observatory')
-    const guest = visibleNav(false).find((n) => n.id === 'evidence')!
-    expect(guest.pages.find((p) => p.to === '/trademind/paper-observatory')?.ownerOnly).toBe(true)
+    expect(evidence.pages.map((p) => p.to)).not.toContain('/trademind/paper-observatory')
+    expect(visibleNav(false).some((n) => n.id === 'admin')).toBe(false)
     expect(appSource).toContain('<Route path="paper-observatory" element={ownerConsole ? <PaperObservatory /> : <Navigate')
   })
 })

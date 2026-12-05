@@ -6,10 +6,11 @@ import { caseFigures } from './CaseAnalysis'
 import { IdeaPlanCell } from './IdeasTable'
 import { PlanLadder } from './stockParts'
 import { halfOutPrice, plan, setTradingRules } from './tradingRules'
+import { ACTIONABLE } from './recommendationFixtures'
 
 const dec = (over: Partial<BrainDecision> = {}) =>
   ({
-    id: 1, symbol: 'INFY', kind: 'idea', word: 'TRADE', reasons: [], confidence: 0.7, entry_low: 1480, entry_high: 1495,
+    id: 1, symbol: 'INFY', kind: 'idea', recommendation: ACTIONABLE, word: 'TRADE', reasons: [], confidence: 0.7, entry_low: 1480, entry_high: 1495,
     target: 1610, stop: 1430, horizon_days: 15, downgraded_from: null, downgrade_reason: null, overruled_word: null, ...over,
   }) as unknown as BrainDecision
 
@@ -38,7 +39,7 @@ describe('Case analysis "Sell half" scenario', () => {
     setTradingRules(rulesWith(0.06))
     const d = dec({ entry_low: 98, entry_high: 102, target: 108, stop: 96 })
     const run = { run_id: 'r', banner: { mode: 'NORMAL', headline: '' }, decisions: [d] } as unknown as BrainRun
-    const half = caseFigures(d, run).scenarios.find((s) => s.label === 'Sell half')
+    const half = caseFigures(d, run).scenarios.find((s) => s.label === 'Plan: sell half')
     expect(half?.price).toBeCloseTo(106, 6)
     expect(Math.round(half?.pct ?? 0)).toBe(6)
   })

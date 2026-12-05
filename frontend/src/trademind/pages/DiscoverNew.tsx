@@ -33,6 +33,7 @@ import { decisionScore, scoreRank } from '../scoreText'
 import { StockRail, type RailCard } from '../StockRail'
 import { BrainGate, Icon } from '../ui'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
+import { EXPERIMENT_LABEL, isExperiment } from '../recommendation'
 import { wordLabel } from '../vocab'
 import '../newlook-w2.css'
 import Opportunities from './Opportunities'
@@ -207,11 +208,13 @@ function DiscoverBody() {
                 sector: sectorOf?.[d.symbol.toUpperCase()] ?? null,
               }))
             if (cards.length === 0) return null
+            // #697: a BUY row of ideas the server does not call recommendations is a research row, never "BUY".
+            const research = r.word === 'TRADE' && cards.every((c) => isExperiment(c.d))
             return (
               <StockRail
                 key={r.word}
-                title={wordLabel(r.word)}
-                sub={r.sub}
+                title={research ? 'RESEARCH' : wordLabel(r.word)}
+                sub={research ? EXPERIMENT_LABEL : r.sub}
                 tone={r.tone}
                 cards={cards}
                 onSeeAll={() => {

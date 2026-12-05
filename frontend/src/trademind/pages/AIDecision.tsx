@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 
+import { experimentNote, isExperiment } from '../recommendation'
 import { usePlan } from '../../lib/plan'
 import { finalWord, shownWord, ideasFrom, useBrainStatus, useLatestRun, useRunTrace, useWhy } from '../live'
 import { MODULE_PLAIN, STEP_LABEL, moduleName, traceLine, wordClassName, wordTone } from '../vocab'
@@ -88,10 +89,14 @@ function AIDecisionBody() {
   const current = trace[step]
   const riskTrace = trace.filter((e) => e.step === 'risk')
 
+  // #697: an idea that is not an actionable recommendation has no size for customers (qty is null) and is labelled as an experiment.
+  const experiment = decision.kind === 'idea' && isExperiment(decision)
+  const note = experiment ? experimentNote(decision) : null
+  const qty = experiment ? null : decision.qty
   const ifStopInr =
-    decision.stop != null && decision.entry_low != null ? (decision.stop - decision.entry_low) * decision.qty : undefined
+    decision.stop != null && decision.entry_low != null && qty != null ? (decision.stop - decision.entry_low) * qty : undefined
   const ifTargetInr =
-    decision.target != null && decision.entry_low != null ? (decision.target - decision.entry_low) * decision.qty : undefined
+    decision.target != null && decision.entry_low != null && qty != null ? (decision.target - decision.entry_low) * qty : undefined
 
   return (
     <div className="tm-page">
@@ -149,10 +154,25 @@ function AIDecisionBody() {
 
           {tab === 'Summary' && (
             <>
+              {note && (
+                <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
+                  <div className="tm-strong">{note.label}</div>
+                  <div>{note.reason}</div>
+                </div>
+              )}
               <p className="tm-strong" style={{ marginTop: 0 }}>
-                TradeMind {decision.kind === 'idea' ? 'recommends' : 'currently has'}{' '}
-                <span className={wordClassName(shownWord(decision))}>{shownWord(decision)}</span> for {symbol}
-                {chancePercent(decision) != null && (
+                {experiment ? (
+                  <>
+                    Research experiment for {symbol}: the Brain’s reading is{' '}
+                    <span className={wordClassName(shownWord(decision))}>{shownWord(decision)}</span>, shown for information only
+                  </>
+                ) : (
+                  <>
+                    TradeMind {decision.kind === 'idea' ? 'recommends' : 'currently has'}{' '}
+                    <span className={wordClassName(shownWord(decision))}>{shownWord(decision)}</span> for {symbol}
+                  </>
+                )}
+                {!experiment && chancePercent(decision) != null && (
                   <>
                     {' '}
                     with an estimated{' '}
@@ -234,24 +254,24 @@ function AIDecisionBody() {
                   <p className="tm-dim">No risk-check step recorded for this run.</p>
                 )}
               </div>
-              {ifStopInr != null || ifTargetInr != null || decision.qty > 0 ? (
+              {ifStopInr != null || ifTargetInr != null || (qty != null && qty > 0) ? (
                 <dl className="tm-kv">
                   {ifStopInr != null && (
                     <>
-                      <dt>If the stop is hit</dt>
-                      <dd className="tm-neg">{money(ifStopInr)}</dd>
+                      <dt>If the plan stop is reached</dt>
+                      <dd className="tm-neutral">{money(ifStopInr)} (plan arithmetic, not a forecast)</dd>
                     </>
                   )}
                   {ifTargetInr != null && (
                     <>
-                      <dt>If the target is hit</dt>
-                      <dd className="tm-pos">{money(ifTargetInr)}</dd>
+                      <dt>If the plan target is reached</dt>
+                      <dd className="tm-neutral">{money(ifTargetInr)} (plan arithmetic, not a forecast)</dd>
                     </>
                   )}
-                  {decision.qty > 0 && (
+                  {qty != null && qty > 0 && (
                     <>
                       <dt>Shares suggested</dt>
-                      <dd>{decision.qty}</dd>
+                      <dd>{qty}</dd>
                     </>
                   )}
                 </dl>

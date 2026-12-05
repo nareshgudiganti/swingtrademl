@@ -34,11 +34,13 @@ import {
   useStockData,
   WhyNoTrade,
   wordSay,
+  wordSayFor,
   wordTone,
   type TrailPoint,
   type TrailSource,
 } from '../stockParts'
 import { brainSteps, stopOf } from '../brainSteps'
+import { isActionable } from '../recommendation'
 import { CompanyTab } from '../CompanyTab'
 import { CaseAnalysis, ModelEvidence } from '../CaseAnalysis'
 import { CAP_LABEL } from './StockNew'
@@ -76,9 +78,9 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
   const stop = stopOf(d, false)
   const answer = stop
     ? `Not a BUY today. ${d.symbol} passed ${passed} of ${applicable} steps and stopped at step ${steps.findIndex((x) => x.n === stop.step) + 1}.`
-    : word === 'TRADE'
+    : word === 'TRADE' && isActionable(d)
       ? `Every check passed. ${wordSay(word)}`
-      : wordSay(word)
+      : wordSayFor(d, word)
   const bars = barsFrom(data.candleRows)
 
   return (
@@ -323,16 +325,16 @@ function Stories({ brief }: { brief?: StockBriefData }) {
         {m?.available && (
           <>
             <p className="sp-bigtext">
-              Risk about ₹{inr(loss, 0)} to make about ₹{inr(gain, 0)}.
+              If the plan stop is reached, about ₹{inr(loss, 0)} lost. If the plan target is reached, about ₹{inr(gain, 0)} (plan arithmetic, not a forecast).
             </p>
             <div className="sp-stack" style={{ gap: 8 }}>
               <div className="sp-bar-row">
-                <span>If it works</span>
-                <div><i style={{ width: `${(gain / top) * 100}%`, background: 'var(--sp-green)' }} /></div>
-                <b className="sp-pos">+₹{inr(gain, 0)}</b>
+                <span>If the plan target is reached</span>
+                <div><i style={{ width: `${(gain / top) * 100}%`, background: 'var(--sp-muted, #8a94a6)' }} /></div>
+                <b>+₹{inr(gain, 0)}</b>
               </div>
               <div className="sp-bar-row">
-                <span>If it fails</span>
+                <span>If the plan stop is reached</span>
                 <div><i style={{ width: `${(loss / top) * 100}%`, background: 'var(--sp-red)' }} /></div>
                 <b className="sp-neg">−₹{inr(loss, 0)}</b>
               </div>

@@ -5,7 +5,7 @@
 // One table, so a horizon can later get its own model, evidence and status without redesigning screens.
 // Labels only: nothing here changes what the brain decides or trades.
 
-import { fiveDayQuestion, plan } from './tradingRules'
+import { fiveDayQuestion, plan, servedValidation, validatedModelsFor } from './tradingRules'
 
 export type HorizonId = '1d' | '5d' | '15d' | '30d' | '90d'
 export type Validation = 'experimental' | 'validated'
@@ -31,6 +31,21 @@ export const VALIDATION_TEXT: Record<Validation, string> = {
   validated: 'Validated',
 }
 
+/** #697: validation comes from the server (`horizon_validation`, backed by `validated_models`). The hand-coded
+ * value on a row is only the fallback text when the server sent nothing, and the fallback is never "validated". */
+export function validationOf(days: number, fallback: Validation | null): Validation | null {
+  const served = servedValidation(days)
+  if (served === 'validated' && validatedModelsFor(days).length > 0) return 'validated'
+  if (served === 'validated') return 'experimental' // the server names no model: never show validated without one
+  if (served === 'not_validated') return 'experimental'
+  return fallback === null ? null : 'experimental'
+}
+
+/** The availability text for a window: validated ideas, or research ideas only. */
+export function availabilityOf(days: number, fallback: string): string {
+  return validationOf(days, null) === 'validated' ? 'Validated trading ideas available' : fallback
+}
+
 const NONE = 'No supported trading strategy'
 
 export const HORIZONS: Horizon[] = [
@@ -43,7 +58,9 @@ export const HORIZONS: Horizon[] = [
     span: '3 - 7 trading days',
     available: false,
     availabilityText: NONE,
-    validation: null,
+    get validation() {
+      return validationOf(5, null)
+    },
     // The window's numbers come from the server (read when used, not at import).
     get research() {
       return (
@@ -67,8 +84,12 @@ export const HORIZONS: Horizon[] = [
       return `up to ${plan().days} trading days`
     },
     available: true,
-    availabilityText: 'Trading ideas available',
-    validation: 'experimental',
+    get availabilityText() {
+      return availabilityOf(plan().days, 'Research ideas only: not a recommendation')
+    },
+    get validation() {
+      return validationOf(plan().days, 'experimental')
+    },
   },
   {
     id: '30d',

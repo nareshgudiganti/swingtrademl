@@ -10,6 +10,7 @@
 //
 // `data-feature` attributes name the rows of the oa5 feature list (./featureList.ts), so its test can find them.
 
+import { EXPERIMENT_LABEL, experimentNote, isExperiment, predictionHorizon } from '../recommendation'
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -101,6 +102,9 @@ function compact(n: number | null): string {
 
 /** The Swing Picks hero: title, run time and the horizon cards. */
 export function SwingPicksHero({ run, win, onWin }: { run: BrainRun; win: HorizonId; onWin: (h: HorizonId) => void }) {
+  // #697: ideas the server does not call actionable are research experiments, never "picks".
+  const all = picksFrom(run)
+  const experimentsOnly = all.length > 0 && all.every((d) => isExperiment(d))
   return (
     <Card glow>
       <div className="tm-dash-hero">
@@ -108,7 +112,10 @@ export function SwingPicksHero({ run, win, onWin }: { run: BrainRun; win: Horizo
           <BrainArt />
         </div>
         <div className="tm-dash-herotext">
-          <h1 className="tm-dash-title">Today&apos;s Swing Picks</h1>
+          <h1 className="tm-dash-title">{experimentsOnly ? 'Today’s research ideas' : 'Today’s Swing Picks'}</h1>
+          {all.some((d) => isExperiment(d)) && (
+            <p className="tm-note" data-part="experiment">{`${EXPERIMENT_LABEL}. Plan levels are shown for information, not as a forecast.`}</p>
+          )}
           <p className="tm-note">
             Curated by the TradeMind brain from market data, price patterns, sector strength and risk rules.
             From the run on {formatDateTime(run.started_at)}.
@@ -260,13 +267,13 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                   <th>Setup</th>
                   <th>Entry range</th>
                   <th title="Rule: sell half here">
-                    <Term k="half_out">Target 1</Term>
+                    <Term k="half_out">Plan target 1</Term>
                   </th>
                   <th>
-                    <Term k="target">Target 2</Term>
+                    <Term k="target">Plan target 2</Term>
                   </th>
                   <th>
-                    <Term k="stop_loss">Stop loss</Term>
+                    <Term k="stop_loss">Plan stop</Term>
                   </th>
                   <th className="tm-right" title={`Estimated chance of ${targetText()} before ${stopText()}, from past results on unseen days`}>
                     <Term k="est_chance">Est. chance</Term>
@@ -293,7 +300,7 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                         <span className="tm-flex" style={{ gap: '0.5rem', alignItems: 'center' }}>
                           <StockLogo symbol={d.symbol} />
                           <StockLink symbol={d.symbol} withScore={false} />
-                          <ActionPill action={finalWord(d) as Action} />
+                          {isExperiment(d) ? <Tag tone="amber">Research experiment</Tag> : <ActionPill action={finalWord(d) as Action} />}
                         </span>
                       </td>
                       <td className="tm-dim">{sectors.data?.[d.symbol.toUpperCase()] ?? '—'}</td>
@@ -310,8 +317,8 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                         {money(d.stop)} <small>{pct(mid, d.stop)}</small>
                       </td>
                       <td className="tm-right tm-num" title={chanceTitle(d)}>
-                        {chanceText(d)}
-                        {chanceScale(d) && (
+                        {isExperiment(d) ? '—' : chanceText(d)}
+                        {!isExperiment(d) && chanceScale(d) && (
                           <>
                             <br />
                             <small className="tm-dim">{chanceScale(d)}</small>
@@ -477,6 +484,8 @@ function PickDetail({
   const points = candlePoints((candles ?? []).slice(-bars))
   const q = quoteFrom(candles)
   const word = finalWord(d)
+  const experiment = isExperiment(d)
+  const note = experiment ? experimentNote(d) : null
   const mid = entryMid(d)
   const t1 = mid != null ? mid * (1 + firstTarget()) : null
   const risks = [d.downgrade_reason, d.overrule_reason].filter((r): r is string => !!r).map(withoutScorePercent)
@@ -490,7 +499,7 @@ function PickDetail({
             <StockLogo symbol={d.symbol} />
             {d.symbol}
             {company ? ` – ${company}` : ''}
-            <ActionPill action={word as Action} />
+            {experiment ? <Tag tone="amber">Research experiment</Tag> : <ActionPill action={word as Action} />}
           </span>
         }
         sub={sector ?? undefined}
@@ -536,31 +545,42 @@ function PickDetail({
       </Card>
 
       <div className="tm-grid">
-        <Card title={`Trade setup (${holdText(d.horizon_days).toLowerCase()})`}>
-          <HorizonFlags compact holdDays={d.horizon_days} />
+        <Card title={`${experiment ? 'Plan levels' : 'Trade setup'} (${holdText(d.horizon_days).toLowerCase()})`}>
+          {note && (
+            <div className="tm-note" data-part="experiment">
+              <strong>{note.label}</strong>
+              <div>{note.reason}</div>
+              <div>Plan levels, not a forecast.</div>
+            </div>
+          )}
+          <HorizonFlags compact holdDays={d.horizon_days} scoreHorizon={predictionHorizon(d)} />
           <div className="tm-dash-kv">
             <span>Entry range</span>
             <strong>{entryText(d)}</strong>
-            <span>Target 1 (sell half)</span>
+            <span>Plan target 1 (sell half)</span>
             <strong className="tm-pos">
               {money(t1)} {t1 != null ? `(+${plan().halfPct.toFixed(1)}%)` : ''}
             </strong>
-            <span>Target 2</span>
+            <span>Plan target 2</span>
             <strong className="tm-pos">
               {money(d.target)} {pct(mid, d.target) && `(${pct(mid, d.target)})`}
             </strong>
-            <span>Stop loss</span>
+            <span>Plan stop</span>
             <strong className="tm-neg">
               {money(d.stop)} {pct(mid, d.stop) && `(${pct(mid, d.stop)})`}
             </strong>
             <span>Holding period</span>
             <strong>up to {d.horizon_days} trading days</strong>
-            <span>Position size</span>
-            <strong>{d.qty > 0 ? `${d.qty} shares, set by your risk rules` : 'As per your risk rules'}</strong>
+            {!experiment && (
+              <>
+                <span>Position size</span>
+                <strong>{d.qty != null && d.qty > 0 ? `${d.qty} shares, set by your risk rules` : 'As per your risk rules'}</strong>
+              </>
+            )}
           </div>
         </Card>
 
-        <Card title="Why this pick?" sub={`Estimated chance ${chanceText(d)} of reaching the target first${chanceScale(d) ? `; ${chanceScale(d)}` : ''}. ${EXPERIMENTAL}.`}>
+        <Card title="Why this pick?" sub={experiment ? `${EXPERIMENT_LABEL}. ${EXPERIMENTAL}.` : `Estimated chance ${chanceText(d)} of reaching the target first${chanceScale(d) ? `; ${chanceScale(d)}` : ''}. ${EXPERIMENTAL}.`}>
           {d.reasons.length === 0 && <p className="tm-dim">The brain gave no reasons for this one.</p>}
           {d.reasons.map((r, i) => (
             <CheckItem key={i} tone={wordTone(word)}>

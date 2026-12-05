@@ -40,6 +40,7 @@ export const TOUR_STEPS: Step[] = [
     body: () => (
       <>
         <p>The brain gives every stock one word. Tap any word, here or anywhere in the app, to see what it means.</p>
+        <p className="tm-dim">An idea marked “Research experiment: not a recommendation” is shown for information only. It has no buy action and no size.</p>
         <p className="tm-tour-label">For new ideas</p>
         <div className="tm-tour-words">
           {IDEA_WORDS.map((w) => (
@@ -111,13 +112,13 @@ export const TOUR_STEPS: Step[] = [
     title: "The Brain's plan for a trade",
     body: () => (
       <>
-        <p>This is the plan the Brain follows in its {plan().days}-day trial.</p>
+        <p>These are the plan levels the Brain’s {plan().days}-day experiment uses. They are a plan, not a forecast.</p>
         <ul className="tm-tour-list">
           <li>
-            <Term k="target">Target</Term>: sell at {plan().targetPct}% above the buy price.
+            <Term k="target">Plan target</Term>: sell at {plan().targetPct}% above the buy price.
           </li>
           <li>
-            <Term k="stop_loss">Stop-loss</Term>: sell at {plan().stopPct}% below the buy price, to keep a bad trade small.
+            <Term k="stop_loss">Plan stop</Term>: sell at {plan().stopPct}% below the buy price, to keep a bad trade small.
           </li>
           <li>
             <Term k="half_out">Sell half</Term> when the stock is up {plan().halfPct}%, and keep the rest for the target.

@@ -8,7 +8,8 @@ import type { StockBriefData } from './beginner/types'
 import { shownWord } from './live'
 import { decisionScore, rankText, scorePoints, scoreRank, SCORE_HINT } from './scoreText'
 import { scoreVsPlan } from './scoreVsPlan'
-import { buyLevel, wordSay } from './stockParts'
+import { isExperiment, predictionHorizon } from './recommendation'
+import { buyLevel, wordSayFor } from './stockParts'
 import { MARKET_PLAIN } from './vocab'
 import { noScoreText } from './noScoreReason'
 import { inr } from './ui'
@@ -47,7 +48,7 @@ export function caseFigures(d: BrainDecision, run: BrainRun): CaseFigures {
       perShare: price - entry,
       tone: price >= entry ? 'pos' : 'neg',
     })
-    scenarios.push(at('Target', d.target), at('Sell half', halfOutPrice(entry)), at('Stop', d.stop))
+    scenarios.push(at('Plan target', d.target), at('Plan: sell half', halfOutPrice(entry)), at('Plan stop', d.stop))
     const risk = entry - d.stop
     rewardToRisk = risk > 0 ? (d.target - entry) / risk : null
   }
@@ -84,6 +85,7 @@ export function CaseAnalysis({
 }) {
   if (d.kind !== 'idea') return null
   const word = shownWord(d)
+  const experiment = isExperiment(d)
   const f = caseFigures(d, run)
   const mode = run.banner.mode
   const events = brief?.q5_events.events ?? []
@@ -95,13 +97,13 @@ export function CaseAnalysis({
   if (d.stop != null && f.entry != null) {
     risks.push(`If the price falls to ₹${inr(d.stop)} the plan is to sell: about ₹${inr(f.entry - d.stop)} lost per share.`)
   }
-  if (word !== 'TRADE') for (const c of changes.slice(0, 3)) risks.push(c.text)
+  if (word !== 'TRADE' || isExperiment(d)) for (const c of changes.slice(0, 3)) risks.push(c.text)
 
   return (
     <section className="sp-card sp-stack" aria-label={`The AI's case for ${d.symbol}`} data-testid="case-analysis" data-word={word}>
       <div>
-        <h2 className="sp-h2">{HEADLINE[word] ?? 'What the AI says'}</h2>
-        <div className="sp-sub">{wordSay(word)}</div>
+        <h2 className="sp-h2">{experiment ? 'A research experiment, not a recommendation' : (HEADLINE[word] ?? 'What the AI says')}</h2>
+        <div className="sp-sub">{wordSayFor(d, word)}</div>
       </div>
 
       <div className="sp-grid2">
@@ -135,7 +137,7 @@ export function CaseAnalysis({
         </div>
 
         <div className="sp-card sp-card-flat sp-stack" data-testid="case-scenarios">
-          <h3 className="sp-h3">{word === 'TRADE' ? 'If it works, and if it does not' : 'If it became a BUY'}</h3>
+          <h3 className="sp-h3">Plan levels, not a forecast</h3>
           {f.scenarios.length === 0 ? (
             <p className="sp-small">The brain stores a plan only for a stock it wants to buy.</p>
           ) : (
@@ -144,8 +146,8 @@ export function CaseAnalysis({
                 {f.scenarios.map((s) => (
                   <div key={s.label} className="sp-bar-row">
                     <span>{s.label}</span>
-                    <div><i style={{ width: `${(Math.abs(s.pct) / worst) * 100}%`, background: s.tone === 'pos' ? 'var(--sp-green)' : 'var(--sp-red)' }} /></div>
-                    <b className={s.tone === 'pos' ? 'sp-pos' : 'sp-neg'}>
+                    <div><i style={{ width: `${(Math.abs(s.pct) / worst) * 100}%`, background: s.tone === 'pos' ? 'var(--sp-muted, #8a94a6)' : 'var(--sp-red)' }} /></div>
+                    <b className={s.tone === 'pos' ? undefined : 'sp-neg'}>
                       {s.pct >= 0 ? '+' : '−'}{Math.abs(s.pct).toFixed(0)}% · ₹{inr(s.price)}
                     </b>
                   </div>
@@ -153,7 +155,7 @@ export function CaseAnalysis({
               </div>
               {f.rewardToRisk != null && (
                 <p className="sp-small">
-                  Aim to make about {f.rewardToRisk.toFixed(1)}× what is risked. Out within {d.horizon_days} trading days.
+                  The plan’s reward is about {f.rewardToRisk.toFixed(1)}× what is risked (plan arithmetic, not a forecast). Out within {d.horizon_days} trading days.
                 </p>
               )}
             </>
@@ -178,7 +180,7 @@ export function CaseAnalysis({
         </div>
 
         <div className="sp-card sp-card-flat sp-stack" data-testid="case-risks">
-          <h3 className="sp-h3">{word === 'TRADE' ? 'What could go wrong' : 'What would have to change'}</h3>
+          <h3 className="sp-h3">{word === 'TRADE' && !experiment ? 'What could go wrong' : 'What would have to change'}</h3>
           {risks.length === 0 ? (
             <p className="sp-small">Nothing unusual was recorded for this stock.</p>
           ) : (
@@ -280,7 +282,7 @@ export function ModelEvidence({ decision: d }: { decision: BrainDecision }) {
           </ul>
         </>
       )}
-      <p className="sp-small" data-testid="score-vs-plan">{scoreVsPlan()}</p>
+      <p className="sp-small" data-testid="score-vs-plan">{scoreVsPlan(predictionHorizon(d))}</p>
       <p className="sp-small">Past results do not guarantee future results. The score is a ranking, not a chance of profit.</p>
     </section>
   )

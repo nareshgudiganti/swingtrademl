@@ -23,9 +23,9 @@ export default function MoneyAtStake({ value, halfPct }: { value: MoneyAtStakeDa
       <div className="bx-money-title">₹ at stake</div>
       <ul className="bx-money">
         <li>{`Money put in: ${rupees(value.invested)}`}</li>
-        <li>{`If the stop is hit you lose about ${rupees(value.loss_if_stop)}`}</li>
-        <li>{`If the target is hit you gain about ${rupees(value.gain_if_target)}`}</li>
-        <li>{`If half is sold ${halfPct != null ? `at +${Math.round(halfPct * 100)}%` : 'at the first target'} and the rest at the target you gain about ${rupees(value.gain_if_half_out)}`}</li>
+        <li>{`If the plan stop is reached you lose about ${rupees(value.loss_if_stop)}`}</li>
+        <li>{`If the plan target is reached you would gain about ${rupees(value.gain_if_target)} (plan arithmetic, not a forecast)`}</li>
+        <li>{`If half is sold ${halfPct != null ? `at +${Math.round(halfPct * 100)}%` : 'at the first target'} and the rest at the plan target you would gain about ${rupees(value.gain_if_half_out)}`}</li>
       </ul>
       <p className="bx-small">All figures are after charges.</p>
     </div>

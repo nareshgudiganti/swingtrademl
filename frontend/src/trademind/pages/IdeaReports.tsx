@@ -152,6 +152,9 @@ export default function IdeaReports() {
       {d && (
         <>
           <HorizonFlags compact />
+          <p className="tm-dim" data-testid="report-experiment-note">
+            Past ideas are a research record, not recommendations. A “Buy” here is the Brain’s own word for an experiment; its plan levels are not a forecast.
+          </p>
           <div className="ir-filters" data-testid="report-filters">
             <div className="ir-pick ir-decision">
               <span className="tm-stat-label">Decision</span>

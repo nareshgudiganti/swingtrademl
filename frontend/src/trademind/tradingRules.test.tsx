@@ -104,7 +104,7 @@ describe('the numbers follow the server', () => {
         horizons: [{ horizon: 5, target_pct: 0.03, stop_pct: 0.04, half_out_pct: null, max_sessions: 6, research_only: false }],
       },
     })
-    expect(scoreVsPlan()).toContain('for a +3% rise within 6 trading days')
+    expect(scoreVsPlan(5)).toContain('for a +3% rise within 6 trading days')
   })
 
   it('a changed holiday list changes the trial count', () => {

@@ -13,6 +13,7 @@ import StockDetail from '../pages/StockDetail'
 import MoneyAtStake from './MoneyAtStake'
 import { StockSearchView } from './StockSearch'
 import type { EventItem, EvidenceSummary, StockBriefData } from './types'
+import { ACTIONABLE } from '../recommendationFixtures'
 
 beforeAll(() => {
   const store = new Map<string, string>()
@@ -25,7 +26,7 @@ beforeAll(() => {
 })
 
 const idea: BrainDecision = {
-  id: 7, run_id: 'r1', symbol: 'INFY', kind: 'idea', word: 'TRADE', reasons: ['Strong trend'], entry_low: 100,
+  id: 7, run_id: 'r1', symbol: 'INFY', kind: 'idea', recommendation: ACTIONABLE, word: 'TRADE', reasons: ['Strong trend'], entry_low: 100,
   entry_high: 102, target: 110, stop: 97, qty: 10, horizon_days: 15, confidence: 0.81, honest_score: null,
   evidence_text: null, downgraded_from: null, downgrade_reason: null, overruled_word: null, overrule_reason: null,
   overruled_by: null, overruled_at: null,
@@ -125,8 +126,8 @@ describe('stock page: six plain questions, ₹ at stake and what is coming up (b
     expect(html).toContain('data-testid="stock-brief"')
     expect(t).toContain('What is this company?')
     expect(t).toContain('How much money is at stake?')
-    expect(t).toContain('If the stop is hit you lose about ₹47.50')
-    expect(t).toContain('If half is sold at +5% and the rest at the target')
+    expect(t).toContain('If the plan stop is reached you lose about ₹47.50')
+    expect(t).toContain('If half is sold at +5% and the rest at the plan target')
     expect(t).toContain('Results on Mon 26 Oct (3 trading days away)')
     expect(t).toContain('Last day to be out: 11 Nov 2026')
   })

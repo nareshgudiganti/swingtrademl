@@ -1,3 +1,4 @@
+import { EXPERIMENT_LABEL, experimentNote, isExperiment } from '../recommendation'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 
@@ -67,8 +68,8 @@ function WatchlistBody() {
                     Model score rank
                   </SortTh>
                   <th>Entry zone</th>
-                  <SortTh sorter={sorter} k="target">Target</SortTh>
-                  <SortTh sorter={sorter} k="stop">Stop</SortTh>
+                  <SortTh sorter={sorter} k="target">Plan target</SortTh>
+                  <SortTh sorter={sorter} k="stop">Plan stop</SortTh>
                   <th>Why</th>
                 </tr>
               </thead>
@@ -86,7 +87,7 @@ function WatchlistBody() {
                       <td>
                         <CapFlag tier={caps.get(inst.tradingsymbol.toUpperCase())} />
                       </td>
-                      <td>{word ? <ActionPill action={word as Action} /> : <span className="tm-dim">—</span>}</td>
+                      <td>{word && d && d.kind === 'idea' && isExperiment(d) ? <span className="tm-dim" title={experimentNote(d).reason}>{EXPERIMENT_LABEL}</span> : word ? <ActionPill action={word as Action} /> : <span className="tm-dim">—</span>}</td>
                       <td className="tm-right tm-num">
                         {d ? scoreLabel(d.confidence, dayScores) : '—'}
                       </td>

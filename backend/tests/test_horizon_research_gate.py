@@ -129,8 +129,15 @@ def test_only_known_owner_only_files_read_lane_records():
     assert "services/recommendation_status.py" not in _importers(
         (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
     )
+    # #697 L3: brain/horizon_outcomes.py reuses the pure outcome rule (horizons/evaluate.py) and the record shape
+    # it takes. It runs no workflow, reads no lane or horizon_records row, grades only brain_horizon_decisions,
+    # and does nothing with BRAIN_MULTI_HORIZON off.
+    assert "brain/horizon_outcomes.py" not in _importers(
+        (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
+    )
     assert outside == {
         "brain/horizon_judge.py",
+        "brain/horizon_outcomes.py",
         "services/recommendation_status.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",

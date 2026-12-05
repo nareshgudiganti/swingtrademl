@@ -1402,6 +1402,13 @@ def job_brain_learn() -> None:
             db.commit()
             n_new = len(report["new_proposals"])
             log.info("job.brain.learn.done", n_scored=report["n_scored"], new_proposals=n_new)
+            # #697 L3: after the experiment's own learning is committed. None while the switch is off.
+            from swing_trade_ml.brain import horizon_outcomes
+
+            graded = horizon_outcomes.grade_if_enabled(db, datetime.now(IST))
+            if graded is not None:
+                db.commit()
+                log.info("job.brain.learn.horizons_graded", graded=graded)
     except Exception as exc:  # noqa: BLE001
         _report_error("brain_learn", exc)
 

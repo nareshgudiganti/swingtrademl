@@ -147,6 +147,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261204_1400_groww_backfill.py",  # #687 Groww trade backfill: no ml_models write
         "20261205_1000_groww_security_id.py",  # #715 G1 Groww security_id: no ml_models write
         "20261205_1200_brain_horizon_decisions.py",  # #697 L1 new table only: no ml_models write
+        "20261205_1300_brain_horizon_outcomes.py",  # #697 L3 new table only: no ml_models write
     }
 )
 

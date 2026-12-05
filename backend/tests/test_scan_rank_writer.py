@@ -322,8 +322,10 @@ def test_two_writers_at_the_same_time_leave_exactly_one_row_per_horizon(db_engin
         with Session(db_engine) as db:
             cleanup(db)
             db.execute(text("DELETE FROM ml_models WHERE id = ANY(:ids)"), {"ids": created["model"]})
+            # The committed 2031 candle would otherwise become every later test's "newest candle" (#689 follow-up).
+            db.execute(text("DELETE FROM candles WHERE instrument_id = ANY(:ids)"), {"ids": created["inst"]})
             db.execute(
-                text("UPDATE instruments SET is_watchlisted = false WHERE id = ANY(:ids)"),
+                text("UPDATE instruments SET is_watchlisted = false, is_active = false WHERE id = ANY(:ids)"),
                 {"ids": created["inst"]},
             )
             db.commit()

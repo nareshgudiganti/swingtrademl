@@ -79,7 +79,7 @@ def test_migration_upgrades_and_downgrades_without_touching_existing_tables(db_e
     assert (mig.revision, mig.down_revision) == ("brainhz01", "growwsecid01")
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["brainhz01"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["pospolicy01"]
 
     with db_engine.connect() as connection:
         transaction = connection.begin()

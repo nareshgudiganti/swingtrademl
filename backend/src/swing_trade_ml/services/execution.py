@@ -41,7 +41,14 @@ from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy, Trade
 from swing_trade_ml.ml import real_question
 from swing_trade_ml.notifications import alert_policy, notifier
-from swing_trade_ml.services import alert_settings, risk, score_history, sell_labels, system_state
+from swing_trade_ml.services import (
+    alert_settings,
+    position_policy,
+    risk,
+    score_history,
+    sell_labels,
+    system_state,
+)
 from swing_trade_ml.services.costs import compute_charges
 from swing_trade_ml.services.entry_lock import EntryLockBusy, entry_lock
 from swing_trade_ml.services.exit_policy import (
@@ -179,6 +186,7 @@ def _finalize_open_position(
     take_profit: float | None,
     entry_at: datetime,
     entry_confidence: float | None = None,
+    signal: Signal | None = None,
 ) -> Position:
     """Shared by the broker-filled path and the manual (self-reported) path —
     both end up with the same fill_price/brokerage/taxes, just sourced
@@ -238,6 +246,8 @@ def _finalize_open_position(
         last_confidence=entry_confidence,
     )
     db.add(position)
+    # #697 L5: remember what opened it, in the same commit. Record only; it can never fail the entry.
+    position_policy.record(db, position, strategy, instrument, signal)
     db.commit()
     db.refresh(position)
     return position
@@ -331,6 +341,7 @@ def open_position(
         signal.take_profit,
         now,
         signal.confidence,
+        signal=signal,
     )
 
     order.position_id = position.id
@@ -389,6 +400,7 @@ def manual_open_position(
         db, strategy, instrument, strategy.mode, quantity, entry_price, brokerage, taxes,
         stop_loss, take_profit, now,
         signal.confidence if signal is not None else None,
+        signal=signal,
     )
 
     if signal is not None:
@@ -1946,6 +1958,7 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             take_profit,
             order.filled_at or datetime.now(UTC),
             signal.confidence if signal else None,
+            signal=signal,
         )
         order.position_id = position.id
         if is_my_holdings and instrument.tradingsymbol not in (strategy.symbols or []):

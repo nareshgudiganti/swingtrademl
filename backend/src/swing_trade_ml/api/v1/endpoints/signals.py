@@ -412,11 +412,17 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
         )
         .order_by(LatestSignal.confidence.desc().nullslast())
     )
-    rows = db.execute(stmt).all()
+    cache: dict = {}
+    # Practice and research rows are dropped BEFORE the per-stock dedupe, so a hidden idea can never
+    # hide another strategy's real BUY for the same stock.
+    rows = [
+        r
+        for r in db.execute(stmt).all()
+        if not _practice_evidence(r[0]) and not _brain_not_actionable(db, r[0], cache)
+    ]
     # One row per stock: rows are ordered by confidence, so the first BUY seen for a stock is its best.
     seen: set[int] = set()
     rows = [r for r in rows if not (r[0].instrument_id in seen or seen.add(r[0].instrument_id))]
-    cache: dict = {}
 
     return [
         {
@@ -431,7 +437,6 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "generated_at": sig.generated_at,
         }
         for sig, symbol, name, strategy in rows
-        if not _practice_evidence(sig) and not _brain_not_actionable(db, sig, cache)
     ]
 
 

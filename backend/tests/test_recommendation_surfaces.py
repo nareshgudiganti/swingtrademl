@@ -393,6 +393,26 @@ def test_a_research_brain_signal_is_not_in_the_buy_list(client, db_session):
     assert one and one[0]["recommendation"]["status"] == "research_experiment"
 
 
+def test_a_research_brain_signal_never_hides_a_v1_buy_for_the_same_stock(client, db_session):
+    """The buy list keeps one row per stock: a hidden research idea must be dropped before that, not after."""
+    from datetime import timedelta
+
+    from brain_m18_fixtures import v1_strategy
+
+    brain, v1 = brain_strategy(db_session), v1_strategy(db_session)
+    run = make_run(db_session)
+    d = make_decision(db_session, run, "BUYBOTH1")
+    inst = instrument(db_session, "BUYBOTH1", 918701)
+    research = _signal_for(db_session, brain, inst, d)
+    research.confidence = 0.9
+    plain = signal(db_session, v1, inst, DAY)
+    plain.confidence = 0.6
+    research.generated_at = plain.generated_at = datetime.now(UTC) - timedelta(hours=1)
+    db_session.flush()
+    rows = client.get("/api/v1/signals/buy-list", headers=HEADERS).json()
+    assert [r["strategy_name"] for r in rows if r["symbol"] == "BUYBOTH1"] == [v1.name]
+
+
 @pytest.mark.parametrize("path", ["list", "strategy"])
 def test_signal_lists_give_a_research_brain_signal_no_quantity(client, db_session, path):
     from datetime import timedelta

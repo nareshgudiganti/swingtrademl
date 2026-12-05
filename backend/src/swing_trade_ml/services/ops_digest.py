@@ -136,6 +136,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
 
 
 def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
+    from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.workers import heartbeat
 
     lo, hi = _day_bounds(day)
@@ -153,7 +154,12 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
     by_strategy: dict[str, Counter] = {}
     for sig, name, _sym in rows:
         by_strategy.setdefault(name, Counter())[sig.signal_type] += 1
-    buys = sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0))
+    cache: dict = {}
+    buys = []
+    for r in sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0)):
+        status = recommendation_status.classify_signal(db, r[0].features, cache)
+        if status is None or status.actionable:  # #697: a research experiment is never listed as a buy
+            buys.append(r)
     return {
         "signals_today": len(rows),
         "by_strategy": {k: dict(v) for k, v in sorted(by_strategy.items())},

@@ -88,6 +88,7 @@ from swing_trade_ml.db.models.simulation import (
     SimPortfolio,
     SimRun,
 )
+from swing_trade_ml.db.models.position_policy import PositionPolicy
 from swing_trade_ml.db.models.trading import (
     CapitalDeposit,
     Order,
@@ -181,6 +182,7 @@ __all__ = [
     "PlanSettings",
     "PortfolioSnapshot",
     "Position",
+    "PositionPolicy",
     "PositionAdjustment",
     "PositionScore",
     "Prediction",

@@ -348,7 +348,7 @@ def test_migration_adds_one_table_and_downgrades(db_engine):
     assert (mig.revision, mig.down_revision) == ("brainhzout01", "brainhz01")
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["brainhzout01"]
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 1
 
     schema = "mig_brainhzout_test"
     with db_engine.connect() as connection:

@@ -125,12 +125,12 @@ def _refused(connection, sql: str):
     nested.rollback()
 
 
-def test_it_chains_on_growwfills01_and_is_the_only_head():
+def test_it_chains_on_growwbackfill01_and_the_chain_has_one_head():
     migration = _migration()
-    assert (migration.revision, migration.down_revision) == ("simulation03", "growwfills01")
+    assert (migration.revision, migration.down_revision) == ("simulation03", "growwbackfill01")
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["simulation03"]
+    assert len(ScriptDirectory.from_config(config).get_heads()) == 1  # later migrations sit on top
 
 
 def test_upgrade_adds_only_nullable_or_defaulted_columns_and_one_table_and_keeps_old_rows(schema):

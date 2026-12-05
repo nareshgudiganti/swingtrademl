@@ -77,6 +77,10 @@ class GrowwHolding(Base):
     extra: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     instrument_id: Mapped[int | None] = mapped_column(ForeignKey("instruments.id"))
     match_state: Mapped[str] = mapped_column(String(16))
+    # The stock's permanent identity (#715 G1). NULL = not recognised or two identifiers disagreed.
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_holdings_security_id"), index=True
+    )
 
 
 FILLS_OK = "ok"
@@ -130,6 +134,10 @@ class GrowwFill(Base):
     rec_reason: Mapped[str | None] = mapped_column(String(32))
     rec_brain_decision_id: Mapped[int | None] = mapped_column(BigInteger)
     rec_signal_id: Mapped[int | None] = mapped_column(BigInteger)
+    # The stock's permanent identity (#715 G1). NULL = not recognised or two identifiers disagreed.
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_fills_security_id"), index=True
+    )
 
 
 class GrowwImportBatch(Base):
@@ -141,11 +149,11 @@ class GrowwImportBatch(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     file_hash: Mapped[str] = mapped_column(String(64), index=True)
     file_name_hash: Mapped[str | None] = mapped_column(String(64))
-    rows_total: Mapped[int] = mapped_column(Integer, default=0)
-    rows_new: Mapped[int] = mapped_column(Integer, default=0)
-    rows_present: Mapped[int] = mapped_column(Integer, default=0)
-    rows_unresolved: Mapped[int] = mapped_column(Integer, default=0)
-    rows_invalid: Mapped[int] = mapped_column(Integer, default=0)
+    rows_total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_new: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_present: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_unresolved: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_invalid: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     preview_token: Mapped[str] = mapped_column(String(64))
 
 

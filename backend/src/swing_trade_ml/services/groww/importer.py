@@ -51,6 +51,7 @@ from swing_trade_ml.db.models.groww import (
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistItemChange
 from swing_trade_ml.services.groww import fills as groww_fills
 from swing_trade_ml.services.groww import recommendation
+from swing_trade_ml.services.groww import security as groww_security
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
@@ -539,7 +540,12 @@ def _process(db: Session, user_id: int, raw: bytes, file_name: str | None, now: 
             )
             db.add(batch)
             db.flush()
-        fill = GrowwFill(source=FILL_SOURCE_IMPORT, import_batch_id=batch.id, **values)
+        fill = GrowwFill(
+            source=FILL_SOURCE_IMPORT,
+            import_batch_id=batch.id,
+            security_id=groww_security.security_for_groww(db, isin=isin),
+            **values,
+        )
         db.add(fill)
         new_fills.append(fill)
     db.flush()

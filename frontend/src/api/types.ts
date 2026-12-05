@@ -746,6 +746,8 @@ export interface TrackerAction {
 }
 
 export interface WatchTrackerItem {
+  /** True for a Groww row the app could not tie to one security (#715). */
+  security_unresolved?: boolean
   symbol: string
   name: string | null
   added_at: string

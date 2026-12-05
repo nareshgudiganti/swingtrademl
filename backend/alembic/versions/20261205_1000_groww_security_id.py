@@ -1,7 +1,7 @@
 # ruff: noqa: E501 (long plain-English docstring)
 """Groww on the security master: nullable security_id on groww_holdings and groww_fills (#715 G1)
 
-Additive only: one nullable integer column per table, a foreign key to securities.id (ON DELETE RESTRICT) and an
+Additive only: one nullable bigint column per table (the type of securities.id), a foreign key to securities.id (ON DELETE RESTRICT) and an
 index. The reason a row is unresolved is NOT stored: it is worked out when read (services/groww/security.py), so
 there is no second column to keep in step.
 
@@ -37,7 +37,7 @@ TABLES = ("groww_holdings", "groww_fills")
 
 def upgrade() -> None:
     for table in TABLES:
-        op.add_column(table, sa.Column("security_id", sa.Integer(), nullable=True))
+        op.add_column(table, sa.Column("security_id", sa.BigInteger(), nullable=True))
         op.create_foreign_key(
             f"fk_{table}_security_id", table, "securities", ["security_id"], ["id"], ondelete="RESTRICT"
         )

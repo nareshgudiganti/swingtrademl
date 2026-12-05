@@ -37,7 +37,7 @@ def _ctx(*, halted: bool) -> BrainContext:
         reader=None,
         risk_gate_ran=True,
     )
-    # A normal run: the market judge and the decision rules answered (A4, #664: no M10 answer = NO NEW TRADES).
+    # A normal run: the market judge and the decision rules answered (A4, #664: no M10 = NO NEW TRADES).
     ctx.trace = [
         c.TraceEvent(step="state", module_id="M10", status="used"),
         c.TraceEvent(step="decide", module_id="M08", status="used"),

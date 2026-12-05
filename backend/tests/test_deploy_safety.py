@@ -678,7 +678,7 @@ def test_missing_secrets_fail_the_step_without_sending(tmp_path, which):
 
 def test_the_smoke_job_and_the_deploy_job_are_otherwise_unchanged():
     jobs = _deploy_jobs()
-    assert jobs["smoke"]["needs"] == "deploy" and jobs["deploy"]["needs"] == ["window", "validate"]
+    assert jobs["smoke"]["needs"] == "deploy" and jobs["deploy"]["needs"] == ["window", "validate", "audit"]
     assert jobs["deploy"]["environment"] == "production"
     script = next(s for s in jobs["deploy"]["steps"])["with"]["script"]
     assert "bash infra/deploy/release.sh" in script

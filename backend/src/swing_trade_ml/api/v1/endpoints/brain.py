@@ -125,6 +125,22 @@ def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | Non
     return no_score_reason.for_decision(db, d.symbol, d.reasons, run)
 
 
+# The account safety check is about the owner's test portfolio, never shown to a customer.
+_OWNER_ONLY_CHECKS = frozenset({"risk_gate"})
+
+
+def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:
+    """Display only (#386): each check this decision saved (#261), as name, state and whether it was required.
+    Never the stored reason text or values: they can quote the account's money."""
+    if not d.checks:
+        return None
+    return [
+        {"check": c.get("check"), "state": c.get("state"), "required": bool(c.get("required"))}
+        for c in d.checks
+        if isinstance(c, dict) and (owner or c.get("check") not in _OWNER_ONLY_CHECKS)
+    ]
+
+
 def _decision_out(
     d: BrainDecision,
     evidence: score_evidence.Choice | None = None,
@@ -162,6 +178,7 @@ def _decision_out(
         # Display only (#618): why there is no score (code + plain text); None when the idea has one.
         "no_score_reason": _no_score_for(d, run, db, no_score),
         "evidence_text": d.evidence_text,
+        "checks": _checks_out(d, owner),
         "downgraded_from": d.downgraded_from,
         "downgrade_reason": d.downgrade_reason,
         # Display-only (bx10): what would have to change for a TRADE, read from the stored reasons.

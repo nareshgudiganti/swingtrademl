@@ -37,13 +37,13 @@ def _ctx(*, halted: bool) -> BrainContext:
         reader=None,
         risk_gate_ran=True,
     )
-    ctx.market = c.MarketState(mode=MarketMode.NORMAL)
-    ctx.banner = c.Banner(mode=MarketMode.NORMAL, headline="Normal")
-    # A normal run: the market judge and the decision rules answered (constitution C2 / C13, #664).
+    # A normal run: the market judge and the decision rules answered (A4, #664: no M10 = NO NEW TRADES).
     ctx.trace = [
         c.TraceEvent(step="state", module_id="M10", status="used"),
         c.TraceEvent(step="decide", module_id="M08", status="used"),
     ]
+    ctx.market = c.MarketState(mode=MarketMode.NORMAL)
+    ctx.banner = c.Banner(mode=MarketMode.NORMAL, headline="Normal")
     if halted:
         ctx.system = c.SystemState(entries_halted=True, halt_reason="owner pause")
     ctx.quality["*"] = c.DataQuality(symbol="*", score=1.0, fresh=True)

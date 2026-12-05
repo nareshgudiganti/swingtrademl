@@ -785,8 +785,7 @@ export interface WatchTrackerItem {
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null
-  /** The stock's permanent identity; null until recognised. `security_unresolved` is true for a Groww row without one. */
-  security_id?: number | null
+  /** True for a Groww row the app could not tie to one security (the internal id itself is never sent). */
   security_unresolved?: boolean
   security_unresolved_reason?: 'not_recognised' | 'conflict' | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */
@@ -1424,8 +1423,7 @@ export interface BrainDecision {
   /** Why there is no score (#618): set only when an idea/holding has none. Absent on an older backend. */
   no_score_reason?: { code: string; text: string; observed?: string } | null
   evidence_text: string | null
-  /** #386: the checks this decision saved (#261). Not sent by the brain routes: the evidence is owner-only and read
-   * through the Observatory (test_brain_evidence_admin_counts). Absent = the steps behave as before. */
+  /** #386: the checks this decision saved (#261); null when none were saved. */
   checks?: DecisionCheck[] | null
   downgraded_from: string | null
   downgrade_reason: string | null

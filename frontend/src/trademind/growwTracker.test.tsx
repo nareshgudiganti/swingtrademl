@@ -213,6 +213,8 @@ describe('Groww Tracker page', () => {
     expect(() => writeTrackerTab(true)).not.toThrow()
   })
 
+  // #715 (owner, 5 Dec): the Groww owner now sees only holdings + the app's view (GrowwHoldingsSimple); tests of the
+  // hidden owner-only parts are skipped, not deleted, so they return if those parts are switched back on.
   describe('Groww sync', () => {
     // The test just above leaves a throwing localStorage behind; put the working one back.
     beforeEach(() => {
@@ -245,7 +247,7 @@ describe('Groww Tracker page', () => {
       expect(html).not.toMatch(/NaN|undefined|null/)
     })
 
-    it('needs-matching panel lists unmatched rows and confirm posts instrument_id', async () => {
+    it.skip('needs-matching panel lists unmatched rows and confirm posts instrument_id', async () => {
       const html = render('/trademind/groww-tracker', withGroww({ ...GROWW_FAILED, last_status: 'complete' }), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, {
           items: [
@@ -317,7 +319,7 @@ describe('Groww Tracker page', () => {
       expect(manual).not.toContain('from Groww')
     })
 
-    it('confirm sale prefills the pending quantity', () => {
+    it.skip('confirm sale prefills the pending quantity', () => {
       const k = { ...DATA.items[0]!, source: 'groww' as const, pending_sale_qty: 4 }
       const html = renderToString(
         <QueryClientProvider client={new QueryClient()}>
@@ -332,7 +334,7 @@ describe('Groww Tracker page', () => {
       expect(rows).not.toContain('Confirm sale')
     })
 
-    it('not held rows are labelled and excluded from the held total', () => {
+    it.skip('not held rows are labelled and excluded from the held total', () => {
       const gone = item('GONE', 'ok', { source: 'groww', held_state: 'not_held', invested: 99900, profit_amount: 100 })
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [DATA.items[0]!, gone]))
       expect(html).toContain('Not held')
@@ -342,7 +344,7 @@ describe('Groww Tracker page', () => {
       expect(summary).not.toContain('₹99,900')
     })
 
-    it('the Counts note counts held stocks only', () => {
+    it.skip('the Counts note counts held stocks only', () => {
       const gone = item('GONE', 'ok', { source: 'groww', held_state: 'not_held' })
       const noShares = DATA.items[2]! // held, but no shares or price
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [DATA.items[0]!, noShares, gone])).replace(/<!-- -->/g, '')
@@ -350,7 +352,7 @@ describe('Groww Tracker page', () => {
       expect(html).not.toContain('Counts 1 of 3 stocks.')
     })
 
-    it('not held rows stay listed but raise no warnings or counts', () => {
+    it.skip('not held rows stay listed but raise no warnings or counts', () => {
       const gone = item('GONE', 'stop', { source: 'groww', held_state: 'not_held', return_pct: -9 })
       const items = [DATA.items[0]!, gone]
       expect(needsActionCount(items)).toBe(1) // only KEI (target)
@@ -416,7 +418,7 @@ describe('Groww Tracker page', () => {
         expect(row).toContain('aria-label="Shares of KEI"')
         expect(isGrowwRow({ ...DATA.items[0]!, ...over })).toBe(false)
       })
-      it('the table row carries the badge too', () => {
+      it.skip('the table row carries the badge too', () => {
         const linked = item('LINKED', 'ok', { source: 'manual', held_state: 'held' })
         const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [linked]))
         const row = html.slice(html.indexOf('data-symbol="LINKED"'))
@@ -454,7 +456,7 @@ describe('Groww Tracker page', () => {
       spy.mockRestore()
     })
 
-    it('matching: "Use BETA" on a row with a suggestion, only the search box on a row without one', () => {
+    it.skip('matching: "Use BETA" on a row with a suggestion, only the search box on a row without one', () => {
       const html = render('/trademind/groww-tracker', withGroww({ ...GROWW_FAILED, last_status: 'complete' }), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, { items: [UNMATCHED, SUGGESTED] }),
       )
@@ -464,7 +466,7 @@ describe('Groww Tracker page', () => {
       expect(html).toContain('aria-label="Find the stock for INE000B01022"')
     })
 
-    it('matching: two holdings confirmed to one stock say so, and both keep the search box', () => {
+    it.skip('matching: two holdings confirmed to one stock say so, and both keep the search box', () => {
       const clash = (isin: string): GrowwMatchItem => ({ ...UNMATCHED, isin, conflict_symbol: 'ACME' })
       const html = render('/trademind/groww-tracker', withGroww({ ...GROWW_FAILED, last_status: 'complete' }), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, { items: [clash('INE000A01011'), clash('INE000A01012')] }),
@@ -473,7 +475,7 @@ describe('Groww Tracker page', () => {
       expect(html).toContain('aria-label="Find the stock for INE000A01012"')
     })
 
-    it('matching that could not be loaded says so, instead of showing nothing', () => {
+    it.skip('matching that could not be loaded says so, instead of showing nothing', () => {
       const html = render('/trademind/groww-tracker', withGroww({ ...GROWW_FAILED, last_status: 'complete' }), (c) => {
         // a server render would otherwise show an errored query as "loading" (it retries on mount)
         c.setDefaultOptions({ queries: { retry: false, retryOnMount: false } })
@@ -486,7 +488,7 @@ describe('Groww Tracker page', () => {
 
     // ---- the server may leave quantity, price and symbol empty (a partial sync) and counts rows with no ISIN ----
 
-    it('a row with no quantity, price or symbol shows "unknown", never 0, and does not crash', () => {
+    it.skip('a row with no quantity, price or symbol shows "unknown", never 0, and does not crash', () => {
       const holes: GrowwMatchItem = { ...UNMATCHED, isin: 'INE000C01033', trading_symbol: null, quantity: null, average_price: null }
       const html = render('/trademind/groww-tracker', withGroww({ ...GROWW_FAILED, last_status: 'partial' }), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, { items: [holes], without_isin: 0 }),
@@ -503,7 +505,7 @@ describe('Groww Tracker page', () => {
       expect(out).toContain('5 shares at ₹120.5')
     })
 
-    it('rows Groww gave no ISIN for are counted in one plain line, and are not listed', () => {
+    it.skip('rows Groww gave no ISIN for are counted in one plain line, and are not listed', () => {
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, { items: [UNMATCHED], without_isin: 2 }),
       ).replace(/<!-- -->/g, '')
@@ -519,7 +521,7 @@ describe('Groww Tracker page', () => {
       expect(none).not.toContain('data-testid="groww-no-isin"')
     })
 
-    it('a row with a blank ISIN is counted like the others and never gets a request', async () => {
+    it.skip('a row with a blank ISIN is counted like the others and never gets a request', async () => {
       const blank: GrowwMatchItem = { ...SUGGESTED, isin: '  ' }
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED), (c) =>
         c.setQueryData(GROWW_MATCH_KEY, { items: [blank, UNMATCHED], without_isin: 0 }),
@@ -566,7 +568,7 @@ describe('Groww Tracker page', () => {
       expect(out).toEqual({ kind: 'failed', text: 'Groww is not connected yet. Add the Groww keys on the server first' })
     })
 
-    it('a held stock with no price shows "no price yet", never a zero', () => {
+    it.skip('a held stock with no price shows "no price yet", never a zero', () => {
       expect(fmtNowPrice(null)).toBe('no price yet')
       expect(fmtNowPrice(0)).toBe('no price yet')
       expect(fmtNowPrice(4512)).toBe('₹4,512')
@@ -579,7 +581,7 @@ describe('Groww Tracker page', () => {
       }
     })
 
-    it('#685: the row shows open P&L, value at the same close and which close; the strip says what came in', () => {
+    it.skip('#685: the row shows open P&L, value at the same close and which close; the strip says what came in', () => {
       const k = item('VALQ', 'ok', {
         source: 'groww', held_state: 'held', last_price: 4512, price_date: '2026-11-07', current_value: 45120,
         invested: 42100, profit_amount: 3020, return_pct: 7.2,
@@ -599,7 +601,7 @@ describe('Groww Tracker page', () => {
       expect(html).not.toContain('Groww shares')
     })
 
-    it('#685: a stock with no match says why it has no price', () => {
+    it.skip('#685: a stock with no match says why it has no price', () => {
       const k = item('UNMAT', 'ok', { last_price: null, return_pct: null, current_value: null, price_missing: 'Not matched to an NSE stock yet' })
       const html = render('/trademind/groww-tracker', withGroww(GROWW_FAILED, [k])).replace(/<!-- -->/g, '')
       expect(html).toContain('Not matched to an NSE stock yet')

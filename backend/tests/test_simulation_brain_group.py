@@ -329,9 +329,31 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
         bg.brain_day(None, SESSIONS[0], None, {}, registry=reg, modes=on)
 
 
+# A deliberate change to a protected file is listed here with the fingerprint of its exact new contents
+# (trial_freeze.fingerprint) and why. Any further edit to that file fails again.
+APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {}
+
+
+def _unapproved(changed, protected, approved, fingerprint) -> list[str]:
+    """Protected files in `changed` whose contents are not the ones pinned in `approved`."""
+    return sorted(
+        rel
+        for rel in set(changed) & set(protected)
+        if rel not in approved or approved[rel][0] != fingerprint(rel)
+    )
+
+
+def test_frozen_guard_passes_only_the_pinned_contents():
+    protected, approved = ["brain/a.py", "brain/b.py"], {"brain/a.py": ("v1", "why")}
+    assert _unapproved(["brain/a.py", "other.py"], protected, approved, lambda _: "v1") == []
+    assert _unapproved(["brain/a.py"], protected, approved, lambda _: "v2") == ["brain/a.py"]
+    assert _unapproved(["brain/b.py"], protected, approved, lambda _: "v1") == ["brain/b.py"]
+
+
 def test_no_frozen_file_changed():
-    """This branch changes no file listed in tests/trial_freeze.json (M07, M08, market_mode.py ...)."""
-    from trial_freeze import frozen_paths
+    """No file covered by tests/trial_freeze.py (M07, M08, market_mode.py ...), nor pit_replay.py, differs
+    from main unless its exact new contents are pinned in APPROVED_FROZEN_CHANGES."""
+    from trial_freeze import fingerprint, frozen_paths
 
     repo = Path(__file__).resolve().parents[2]
     try:
@@ -344,9 +366,9 @@ def test_no_frozen_file_changed():
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("git or origin/main not available")
     prefix = "backend/src/swing_trade_ml/"
-    frozen = {prefix + p for p in frozen_paths()}
-    assert not (frozen & set(changed)), sorted(frozen & set(changed))
-    assert "backend/src/swing_trade_ml/brain/pit_replay.py" not in changed
+    changed = [p.removeprefix(prefix) for p in changed if p.startswith(prefix)]
+    protected = [*frozen_paths(), "brain/pit_replay.py"]
+    assert not _unapproved(changed, protected, APPROVED_FROZEN_CHANGES, fingerprint)
 
 
 # --- the real Brain on the golden-day market (test database) ----------------------------------------
@@ -356,7 +378,12 @@ def test_no_frozen_file_changed():
 def market(db_session):
     """The golden-day market plus INDIA VIX; returns {symbol: security id} (instrument ids stand in)."""
     from swing_trade_ml.db.models.market import Candle, Instrument
+    from swing_trade_ml.ml import market_context
     from test_brain_golden_day import GOLDEN_DAY, _build_market
+
+    # The loaders cache per process: an empty series left by an earlier test file in the same run would
+    # reach M02 here.
+    market_context.clear_cache()
 
     _build_market(db_session)
     symbol, token, price = VIX
@@ -382,7 +409,8 @@ def market(db_session):
         )
     db_session.flush()
     rows = db_session.query(Instrument.tradingsymbol, Instrument.id).all()
-    return {s: i for s, i in rows if s.startswith("GOLD")}
+    yield {s: i for s, i in rows if s.startswith("GOLD")}
+    market_context.clear_cache()
 
 
 def _bars(db, sid_of) -> dict[int, dict[str, Bar]]:
@@ -568,13 +596,16 @@ def test_held_stock_outside_universe_reviewed(db_session, market):
     assert "GOLDDOWN" not in {c.symbol for c in day.approved}
 
 
-def test_brain_holds_back_what_model_only_buys(db_session, market):
+def test_brain_holds_back_what_model_only_buys(db_session, market, monkeypatch):
     """The 4.3 table as a test: every stock scores above the buy level, so all three are in Model-only's list. The
     replayed Brain is DEFENSIVE on this market (too little NIFTY history), so its risk gate approves only the 2
     strongest; the third is held back and the Brain-filtered ledger records the Brain's reason. The governing mode
     (recorded NORMAL) differs from the Brain's banner on both decision days, and that is counted."""
+    from brain_fakes import name_the_scoring_model
     from swing_trade_ml.brain import service
 
+    # The stored scores come from a named model version (A4, #664: a score with no known model version is held at WATCH).
+    name_the_scoring_model(monkeypatch)
     scores = _scores(market)
     level = bg.replay_buy_level()
     model_only = {c.security_id for c in bg.model_only_candidates(scores[SESSIONS[0]], level)}

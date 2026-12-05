@@ -565,7 +565,6 @@ def test_brain_holds_back_what_model_only_buys(db_session, market, monkeypatch):
     strongest; the third is held back and the Brain-filtered ledger records the Brain's reason. The governing mode
     (recorded NORMAL) differs from the Brain's banner on both decision days, and that is counted."""
     from brain_fakes import name_the_scoring_model
-
     from swing_trade_ml.brain import service
 
     # The stored scores come from a named model version (A4, #664: a score with no known model version is held at WATCH).

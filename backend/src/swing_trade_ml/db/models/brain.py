@@ -168,6 +168,39 @@ class BrainHorizonDecision(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BrainHorizonOutcome(Base):
+    """#697 L3: how one horizon record turned out under the one outcome rule (brain/horizon_outcomes.py).
+    One row per record, written once when the result is known; an unfinished record has none."""
+
+    __tablename__ = "brain_horizon_outcomes"
+    __table_args__ = (
+        UniqueConstraint("horizon_decision_id", name="uq_brain_horizon_outcome"),
+        CheckConstraint("status IN ('complete', 'unmeasurable')", name="status"),
+        CheckConstraint("(status = 'complete') = (net_return IS NOT NULL)", name="result_only_when_complete"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    horizon_decision_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "brain_horizon_decisions.id", ondelete="CASCADE", name="fk_brain_horizon_outcomes_decision"
+        )
+    )
+    rule_version: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(Text)
+    input_session: Mapped[date] = mapped_column(Date)
+    entry_session: Mapped[date | None] = mapped_column(Date)
+    entry_price: Mapped[float | None] = mapped_column(Float)
+    exit_reason: Mapped[str | None] = mapped_column(String(8))  # target | stop | time
+    exit_session: Mapped[date | None] = mapped_column(Date)
+    exit_price: Mapped[float | None] = mapped_column(Float)
+    label: Mapped[int | None] = mapped_column(SmallInteger)  # 1 = target reached first
+    gross_return: Mapped[float | None] = mapped_column(Float)
+    cost_return: Mapped[float | None] = mapped_column(Float)
+    net_return: Mapped[float | None] = mapped_column(Float)
+    graded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class BrainProposal(Base, TimestampMixin):
     """Something the learning loop noticed and wants to change (M09) — never
     takes effect on its own (constitution C9): the owner must accept it first."""

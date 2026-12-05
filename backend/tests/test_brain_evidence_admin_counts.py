@@ -143,5 +143,11 @@ def test_member_cannot_read_the_evidence_and_member_routes_do_not_carry_it(clien
     # The member and owner brain routes never serialise the evidence.
     for headers in (member, OWNER):
         text = client.get(f"/api/v1/brain/runs/{RUN_PREFIX}e1", headers=headers).text
-        for word in ("check_counts", "primary_reason_code", "prediction_id", '"checks"'):
+        for word in ("check_counts", "primary_reason_code", "prediction_id", "Room to trade."):
             assert word not in text, (word, headers)
+        # #386 (#716) shows each check's name and state on these routes: nothing more, and never the
+        # account safety check to a member.
+        for decision in client.get(f"/api/v1/brain/runs/{RUN_PREFIX}e1", headers=headers).json()["decisions"]:
+            for check in decision["checks"] or []:
+                assert set(check) == {"check", "state", "required"}, headers
+                assert headers == OWNER or check["check"] != "risk_gate"

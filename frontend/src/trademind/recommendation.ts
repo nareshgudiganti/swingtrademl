@@ -32,3 +32,24 @@ export const predictionHorizon = (d: Pick<BrainDecision, 'prediction_horizon_day
 /** The plan's window: `plan_horizon_days`, else the older `horizon_days`. */
 export const planHorizon = (d: Pick<BrainDecision, 'horizon_days' | 'plan_horizon_days'>): number | null =>
   d.plan_horizon_days ?? d.horizon_days ?? null
+
+const wordInForce = (d: { word: string; overruled_word?: string | null }): string => d.overruled_word ?? d.word
+
+/** A new buy: an idea whose word in force is TRADE and that the server calls actionable. */
+export const isBuyIdea = (d: BrainDecision): boolean => d.kind === 'idea' && wordInForce(d) === 'TRADE' && isActionable(d)
+
+/** The Brain says TRADE, but this is not a recommendation: no screen may call it a buy. */
+export const isExperimentTrade = (d: BrainDecision): boolean => d.kind === 'idea' && wordInForce(d) === 'TRADE' && !isActionable(d)
+
+/** What a bare stored word is shown as: a TRADE the server does not call actionable is an EXPERIMENT. */
+export const gatedWord = (word: string, rec: IdeaRecommendation | null | undefined): string =>
+  word === 'TRADE' && rec?.actionable !== true ? 'EXPERIMENT' : word
+
+/** The Brain's practice strategy (backend services/brain_golive/shadow.py). Version 1 signals carry no recommendation. */
+const BRAIN_STRATEGY = 'TradeMind brain'
+
+/** True for a stored Brain signal that is not an actionable recommendation. Version 1 signals are never gated. */
+export function isResearchSignal(s: { strategy_name?: string; recommendation?: IdeaRecommendation | null }): boolean {
+  if (s.recommendation) return s.recommendation.actionable !== true
+  return s.strategy_name === BRAIN_STRATEGY
+}

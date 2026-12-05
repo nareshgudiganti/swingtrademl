@@ -6,6 +6,8 @@
 // another value (the list then shows its empty state, not a different list). The digest wording comes from the
 // server, which takes it only from stored fields; this file adds no reason of its own.
 
+import type { IdeaRecommendation } from '../api/types'
+import { gatedWord } from './recommendation'
 import type { BrainDecision } from '../api/types'
 import type { CapTier } from './cap'
 import { DISCOVER_FILTERS, type DiscoverFilter } from './discoverRules'
@@ -36,7 +38,7 @@ export type SavedScreen = {
 
 export type SavedScreens = { screens: SavedScreen[]; limit: number }
 
-export type DigestSide = { word: string; rank: number | null; rank_of: number | null }
+export type DigestSide = { word: string; rank: number | null; rank_of: number | null; recommendation?: IdeaRecommendation | null }
 export type DigestRow = {
   symbol: string
   now: DigestSide | null
@@ -177,7 +179,9 @@ export function placeText(rank: number | null, of: number | null): string | null
 /** "WAIT → BUY" for a stock whose word changed; null when it did not (or one side is missing). */
 export function wordMove(row: DigestRow): string | null {
   if (!row.now || !row.before || row.now.word === row.before.word) return null
-  return `${wordLabel(row.before.word)} → ${wordLabel(row.now.word)}`
+  // #697: a TRADE that is not a recommendation never reads as BUY.
+  const say = (s: DigestSide) => wordLabel(gatedWord(s.word, s.recommendation))
+  return `${say(row.before)} → ${say(row.now)}`
 }
 
 /** The plain line when there is nothing to compare yet. */

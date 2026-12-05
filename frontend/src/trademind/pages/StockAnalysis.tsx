@@ -16,7 +16,6 @@ import { ROOM_NOTE, stockSituations, useLatestRun } from '../live'
 import { barsFrom } from '../live-stock'
 import { decisionScore, scorePoints, SCORE_HINT } from '../scoreText'
 import { BrainGate, Candles, inr } from '../ui'
-import { wordLabel } from '../vocab'
 import {
   BrainFlow,
   buyLevel,
@@ -34,13 +33,13 @@ import {
   useStockData,
   WhyNoTrade,
   wordSay,
-  wordSayFor,
+  wordLabelFor, wordSayFor,
   wordTone,
   type TrailPoint,
   type TrailSource,
 } from '../stockParts'
 import { brainSteps, stopOf } from '../brainSteps'
-import { isActionable } from '../recommendation'
+import { isActionable, isExperimentTrade } from '../recommendation'
 import { CompanyTab } from '../CompanyTab'
 import { CaseAnalysis, ModelEvidence } from '../CaseAnalysis'
 import { CAP_LABEL } from './StockNew'
@@ -125,9 +124,9 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
         <CompanyTab symbol={d.symbol} />
       ) : (
         <>
-      <section className="sp-answer" data-tone={wordTone(word)} data-testid="analysis-answer">
+      <section className="sp-answer" data-tone={isExperimentTrade(d) ? 'amber' : wordTone(word)} data-testid="analysis-answer">
         <div className="sp-row" style={{ gap: 16, flexWrap: 'wrap' }}>
-          <span className="sp-answer-word">{wordLabel(word)}</span>
+          <span className="sp-answer-word">{wordLabelFor(d, word)}</span>
           <span className="sp-answer-text">{answer}</span>
         </div>
         {canManage && d.stock_verdict_restored && !d.overruled_word && (

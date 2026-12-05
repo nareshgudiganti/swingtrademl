@@ -34,6 +34,7 @@ import { wordTagColor } from '../vocab'
 import { holdingsNeedingAttention } from '../today/HoldingsNeedsYou'
 import { stoppedByRoom } from '../today/answerRules'
 import { ideaCounts } from '../today/TodayIdeas'
+import { isExperimentTrade } from '../recommendation'
 import { decisionScore, scorePoints } from '../scoreText'
 import { useSort } from '../sort'
 import { SellList } from '../HeldRead'
@@ -332,7 +333,7 @@ function Room({ owner, run, limits }: { owner: boolean; run: BrainRun | undefine
   const ideas = run ? ideasFrom(run) : []
   const tradeCount = run ? ideaCounts(run).TRADE : 0
   const blocked = stoppedByRoom(ideas)
-  const reason = run ? noTradeReason(run.banner, ideas.length, tradeCount) : null
+  const reason = run ? noTradeReason(run.banner, ideas.length, tradeCount, ideas.filter(isExperimentTrade).length) : null
   const full = room ? room.limiting && room.room <= 0 : null
   return (
     <section className="tmn-card tmn-w2-room" data-full={full ? 'true' : undefined} aria-label="Room for new trades" data-testid="room">

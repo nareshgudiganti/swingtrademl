@@ -123,7 +123,7 @@ function IdeaRow({
       </td>
       <td>
         {d.kind === 'idea' && isExperiment(d) ? (
-          <span className="tm-dim" data-testid="experiment-tag" title={experimentNote(d).reason}>
+          <span className="tm-dim tmn-small" style={{ display: 'block', width: 130, whiteSpace: 'normal' }} data-testid="experiment-tag" title={experimentNote(d).reason}>
             {EXPERIMENT_LABEL}
           </span>
         ) : (

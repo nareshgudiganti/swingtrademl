@@ -24,6 +24,7 @@ import { greeting, safetySummary, stoppedByRoom, todayHeadline } from '../today/
 import { holdingsNeedingAttention } from '../today/HoldingsNeedsYou'
 import { waitingItems } from '../today/NeedsYou'
 import { ideaCounts } from '../today/TodayIdeas'
+import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { BrainGate, inr, Tag } from '../ui'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
@@ -201,7 +202,7 @@ function PortfolioSummary() {
 /** Why there is no trade today, only from the run: its banner and the stored "no room" lines. Hidden when there
  *  are trade ideas and nothing was stopped for room. */
 function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: number; tradeCount: number }) {
-  const reason = noTradeReason(run.banner, ideaCount, tradeCount)
+  const reason = noTradeReason(run.banner, ideaCount, tradeCount, ideasFrom(run).filter(isExperimentTrade).length)
   const noRoom = stoppedByRoom(ideasFrom(run))
   if (!reason && noRoom === 0) return null
   return (

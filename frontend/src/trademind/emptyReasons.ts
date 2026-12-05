@@ -19,11 +19,15 @@ export function runFailedNote(latestStartedAt: string | undefined, health: Brain
 
 /**
  * Why there are no TRADE ideas (or no ideas at all) in a finished run. `ideaCount` = all ideas the run scored,
- * `tradeCount` = how many it said TRADE. Null when there ARE TRADE ideas (nothing to explain).
+ * `tradeCount` = how many are actionable TRADE ideas. Null when there ARE TRADE ideas (nothing to explain).
  */
-export function noTradeReason(banner: BrainBanner, ideaCount: number, tradeCount: number): string | null {
+export function noTradeReason(banner: BrainBanner, ideaCount: number, tradeCount: number, experimentCount = 0): string | null {
   if (tradeCount > 0) return null
   const headline = banner.headline ? ` ${banner.headline}` : ''
+  // #697: stocks did pass the checks, but none of those ideas is a recommendation.
+  if (experimentCount > 0 && banner.mode !== 'NO_NEW_TRADES') {
+    return `No BUY ideas today: ${experimentCount === 1 ? '1 stock that passed the checks is a research experiment' : `${experimentCount} stocks that passed the checks are research experiments`}, not a recommendation.${headline}`
+  }
   if (banner.mode === 'NO_NEW_TRADES') {
     return `No BUY ideas today: the brain is in "No new trades" mode, so it is not buying anything new. Stocks you hold are still watched.${headline}`
   }

@@ -393,7 +393,7 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         by_stock.setdefault(row.instrument_id, []).append(row)
     # One model per stock, so another model's score never reads as this stock's own change.
     scores: dict[int, list[tuple[date, float]]] = {
-        iid: [(r.as_of, r.score) for r in score_history.one_model_rows(rows)]
+        iid: [(r.as_of, tracker.points(r.score)) for r in score_history.one_model_rows(rows)]
         for iid, rows in by_stock.items()
     }
     items = []

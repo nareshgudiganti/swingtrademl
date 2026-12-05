@@ -41,9 +41,15 @@ jobs:
     needs: window
     uses: ./.github/workflows/test.yml
 
+  # Known security holes in dependencies, checked again at release time.
+  audit:
+    needs: window
+    uses: ./.github/workflows/dependency-audit.yml
+
   deploy:
-    needs: [window, validate]
-    if: github.ref == 'refs/heads/main'
+    needs: [window, validate, audit]
+    # Spelled out: jobs skipped inside a called workflow must not silently skip (or allow) the deploy.
+    if: ${{ !cancelled() && needs.window.result == 'success' && needs.validate.result == 'success' && needs.audit.result == 'success' && github.ref == 'refs/heads/main' }}
     # The server key lives in the "production" environment, which only main may use, so a
     # workflow pushed on any other branch cannot read it.
     environment: production
@@ -84,7 +90,7 @@ jobs:
   # uptime.yml does. Without the API_KEY repository secret the authed checks are skipped with a warning.
   smoke:
     needs: deploy
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

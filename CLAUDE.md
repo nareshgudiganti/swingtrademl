@@ -125,6 +125,16 @@ items for new code; never claim they exist.
   the owner ticks it. Routine PRs pass the gate on their own; see `.github/scripts/owner_gate.py`.
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
+## Checks and merging (owner rules, 5 Dec 2026)
+
+- A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate`, `gitleaks` and `owner-gate` must
+  pass. Full regression runs nightly on `dev-integration` and before every production deploy.
+- Routine PRs merge after green checks and a review by a different session or developer. No owner approval.
+- Sensitive PRs (the list in `.github/scripts/owner_gate.py`) and every production deploy need the owner.
+- A failure that also happens on `main` or `dev-integration` gets ONE fix there, in its own PR. Never patch it
+  inside feature branches. Rerun a suspected flaky test on the same commit before calling it a product defect.
+- Never disable or weaken a check to get a PR through.
+
 ## Choosing work (owner rules, 4 Dec 2026)
 
 - **GitHub is the source of truth.** Read the current issue, PR and board 2 status before selecting or reporting a task.

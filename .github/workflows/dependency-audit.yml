@@ -17,11 +17,9 @@ name: dependency-audit
 on:
   schedule:
     - cron: "30 3 * * 1"   # Monday 09:00 IST
-  pull_request:
-    paths:
-      - backend/pyproject.toml
-      - frontend/package.json
-      - frontend/package-lock.json
+  # Pull requests that change dependency files, and every production deploy, call this file
+  # (test.yml and deploy.yml), so the result is part of their gate.
+  workflow_call: {}
   workflow_dispatch: {}
 
 permissions:

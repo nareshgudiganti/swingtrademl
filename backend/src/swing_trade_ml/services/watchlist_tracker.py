@@ -94,6 +94,14 @@ def pick_entry(
     return None, None, after
 
 
+def points(score: float | None) -> float | None:
+    """A stored model score (0 to 1) as the 0 to 100 number every screen shows. WEAK_SCORE_DROP is in these
+    points, so without this the "score fell" warning could never fire."""
+    if score is None:
+        return None
+    return float(round(score * 100)) if 0 <= score <= 1 else score
+
+
 def days_done(after: list[tuple[date, float]]) -> int:
     """Trading days since the entry day (0 on that day); only days that have candles count."""
     return max(0, min(len(after) - 1, HORIZON_DAYS))

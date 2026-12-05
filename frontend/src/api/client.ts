@@ -98,6 +98,7 @@ import type {
   SoldRecord,
   WatchTracker,
   GrowwMatching,
+  GrowwReconcile,
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
@@ -645,6 +646,8 @@ export const api = {
   growwSync: () => post<GrowwSyncResult>('/groww/sync'),
   growwStatus: () => get<GrowwStatus>('/groww/status'),
   growwMatching: () => get<GrowwMatching>('/groww/matching'),
+  /** #685: each Groww holding next to the tracker, and why they differ. Read-only. */
+  growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),
   growwConfirmAll: () => post<unknown>('/groww/matching/confirm-all'),

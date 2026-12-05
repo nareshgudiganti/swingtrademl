@@ -158,10 +158,14 @@ def test_refresh_runs_a_manual_sync(client, db_session, monkeypatch):
 def test_status_and_tracker_groww_object(client, db_session, monkeypatch):
     _, hdr = _as(db_session, OWNER)
     monkeypatch.setattr(groww_api.groww_client, "is_configured", lambda: True)
-    ok = _sync(db_session, status=SYNC_COMPLETE, started=utcnow() - timedelta(hours=3))
+    ok = _sync(db_session, status=SYNC_COMPLETE, started=utcnow() - timedelta(hours=3), count=6)
+    ok.fills_status, ok.fills_count = "ok", 3
     last = _sync(db_session, status=SYNC_FAILED, started=utcnow() - timedelta(hours=1))
+    db_session.flush()
     s = client.get(API + "/groww/status", headers=hdr).json()
     assert s["configured"] is True
+    # #685: the strip says what the last GOOD sync brought in, not the failed one after it
+    assert (s["holdings_count"], s["fills_status"], s["fills_count"]) == (6, "ok", 3)
     assert s["last_status"] == SYNC_FAILED and s["last_sync_id"] == last.id
     assert datetime.fromisoformat(s["last_success_at"]) == ok.finished_at
     assert datetime.fromisoformat(s["last_attempt_at"]) == last.started_at
@@ -179,6 +183,9 @@ def test_status_with_no_syncs(client, db_session, monkeypatch):
             "last_status": None,
             "last_attempt_at": None,
             "last_sync_id": None,
+            "holdings_count": None,
+            "fills_status": None,
+            "fills_count": None,
         }
 
 

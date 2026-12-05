@@ -139,3 +139,57 @@ def test_only_the_groww_owner(client, db_session, owner):
     db_session.flush()
     hdr = {"Authorization": f"Bearer {create_access_token(other.username, {'uid': other.id, 'tv': 0})}"}
     assert client.get("/api/v1/groww/pnl", headers=hdr).status_code in (403, 404)
+
+
+def test_holding_details_come_from_the_latest_complete_sync_with_its_trades(db_session):
+    from datetime import UTC, datetime
+
+    from swing_trade_ml.db.models.groww import GrowwFill, GrowwHolding, GrowwSync
+    from swing_trade_ml.services.groww import details
+
+    sync = GrowwSync(started_at=datetime.now(UTC), trigger="manual", status="complete")
+    db_session.add(sync)
+    db_session.flush()
+    extra = {"demat_free_quantity": 8, "t1_quantity": 2, "tradable_exchanges": ["NSE", "BSE"]}
+    db_session.add(
+        GrowwHolding(
+            sync_id=sync.id,
+            isin="INE000A01011",
+            trading_symbol="ALPHA",
+            quantity=10,
+            average_price=100,
+            match_state="confirmed",
+            extra=extra,
+        )
+    )
+    at = datetime(2026, 12, 4, 4, 37, tzinfo=UTC)
+    db_session.add(
+        GrowwFill(
+            groww_trade_id="d1",
+            groww_order_id="o",
+            isin="INE000A01011",
+            side="BUY",
+            quantity=2,
+            price=101,
+            traded_at=at,
+            trade_date=at.date(),
+        )
+    )
+    db_session.flush()
+    got = details.for_isins(db_session, ["INE000A01011", "INE000Z01019", ""])
+    assert list(got) == ["INE000A01011"]
+    one = got["INE000A01011"]
+    assert (one["demat_free_quantity"], one["t1_quantity"], one["pledge_quantity"]) == (8, 2, None)
+    assert one["exchanges"] == ["NSE", "BSE"]
+    assert one["trades"] == [{"side": "BUY", "quantity": 2, "price": 101, "at": "2026-12-04T10:07:00+05:30"}]
+
+
+def test_buy_date_comes_from_the_unsold_rows_only_when_the_shares_still_add_up(db_session, owner):
+    from sqlalchemy import select
+
+    user_id = db_session.scalar(select(User.id).where(User.username == "pnl-owner"))
+    rep.store(db_session, user_id=user_id, report=rep.parse(book(TWO)))  # one unsold row: 10 on 01-11-2026
+    got = rep.buy_dates(db_session, user_id=user_id, held={"INE000Z01019": 10})
+    assert got == {"INE000Z01019": date(2026, 11, 1)}
+    assert rep.buy_dates(db_session, user_id=user_id, held={"INE000Z01019": 7}) == {}  # holding changed
+    assert "open" not in rep.load(db_session, user_id=user_id)["file"]

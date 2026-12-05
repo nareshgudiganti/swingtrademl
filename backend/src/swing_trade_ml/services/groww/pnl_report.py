@@ -141,6 +141,7 @@ def parse(raw: bytes) -> dict:
                 "remark": row.get("K", "")[:64] or None,
             }
         )
+    open_lots = _open_lots(rows[header_at + 1 :])
     charges = {k: v for k, v in summary.items() if k not in ("Realised P&L", "Unrealised P&L", "Total")}
     return {
         "period_start": period[0],
@@ -150,7 +151,43 @@ def parse(raw: bytes) -> dict:
         "charges": charges,
         "charges_total": summary.get("Total", sum(charges.values()) if charges else None),
         "trades": trades,
+        "open": open_lots,
         "skipped": skipped,
+    }
+
+
+def _open_lots(rows: list[dict[str, str]]) -> list[dict]:
+    """The report's unsold shares: the only place Groww gives a buy date for what is still held."""
+    lots, inside = [], False
+    for row in rows:
+        label = row.get("A", "")
+        if label == "Unrealised trades":
+            inside = True
+        elif label == "Disclaimer:":
+            break
+        elif inside and _ISIN.match(row.get("B", "")):
+            quantity, bought = _number(row.get("C")), _day(row.get("D"))
+            if quantity and bought:
+                lots.append({"isin": row["B"], "quantity": quantity, "buy_date": bought.isoformat()})
+    return lots
+
+
+def buy_dates(db: Session, *, user_id: int, held: dict[str, float]) -> dict[str, date]:
+    """{isin: first buy date} from the latest upload, only where its unsold shares add up to the shares held
+    now: if the holding changed since the report, the date is not guessed. Read only."""
+    summary = db.scalar(
+        select(GrowwPnlFile.summary)
+        .where(GrowwPnlFile.user_id == user_id)
+        .order_by(GrowwPnlFile.id.desc())
+        .limit(1)
+    )
+    lots: dict[str, list[dict]] = {}
+    for lot in (summary or {}).get("open", []):
+        lots.setdefault(lot["isin"], []).append(lot)
+    return {
+        isin: date.fromisoformat(min(x["buy_date"] for x in found))
+        for isin, found in lots.items()
+        if isin in held and abs(sum(x["quantity"] for x in found) - (held[isin] or 0)) < 1e-6
     }
 
 
@@ -168,7 +205,7 @@ def store(db: Session, *, user_id: int, report: dict) -> dict:
             user_id=user_id,
             period_start=start,
             period_end=end,
-            summary={k: report[k] for k in ("realised", "unrealised", "charges", "charges_total")},
+            summary={k: report[k] for k in ("realised", "unrealised", "charges", "charges_total", "open")},
             trades_count=len(report["trades"]),
         )
     )
@@ -194,7 +231,7 @@ def load(db: Session, *, user_id: int) -> dict:
             "period_end": latest.period_end.isoformat(),
             "uploaded_at": latest.uploaded_at.isoformat(),
             "trades_count": latest.trades_count,
-            **latest.summary,
+            **{k: v for k, v in latest.summary.items() if k != "open"},
         },
         "trades": [
             {

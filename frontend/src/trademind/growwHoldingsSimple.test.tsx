@@ -119,4 +119,46 @@ describe('simple Groww holdings page (#715)', () => {
     expect(html).toContain('What to do: ')
     expect(html).toContain('Brain: HOLD')
   })
+
+  it('shows invested, current value, today and total profit above the table', () => {
+    const totals = { price_date: '2026-12-04', invested: 5000, value: 5200, pnl: 200, pnl_pct: 4, priced: 1, older_price: 0, no_price: 0 }
+    const html = render({ ...data([item('ALPHA')]), totals })
+    for (const text of ['>Invested<', '>Current value<', '>Today<', '>Total profit<', '₹5,000', '₹5,200', 'Valued at the 4 Dec close.']) {
+      expect(html).toContain(text)
+    }
+  })
+
+  it('shows a dash, never zero, when nothing has a closing price', () => {
+    const totals = { price_date: null, invested: null, value: null, pnl: null, pnl_pct: null, priced: 0, older_price: 0, no_price: 1 }
+    const html = render({ ...data([item('ALPHA', { last_price: null, profit_amount: null, today_pct: null })]), totals })
+    expect(html).toContain('No closing prices yet.')
+    expect(html).not.toContain('₹0')
+  })
+
+  it('the popup lists what Groww says, leaving out empty special groups', () => {
+    const groww_details = {
+      isin: 'INE000A01011', symbol: 'ALPHA', quantity: 10, average_price: 500, demat_free_quantity: 8, t1_quantity: 2,
+      pledge_quantity: 0, repledge_quantity: 0, demat_locked_quantity: 0, groww_locked_quantity: 0,
+      active_demat_transfer_quantity: 0, corporate_action_additional_quantity: 0, exchanges: ['NSE'],
+      trades: [{ side: 'BUY' as const, quantity: 2, price: 501, at: '2026-12-04T10:07:00+05:30' }],
+    }
+    const html = renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <HoldingPopup k={item('ALPHA', { groww_details })} onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ).replace(/<!-- -->/g, '')
+    for (const text of ['From Groww', 'ISIN INE000A01011', 'Free to sell', 'Bought, not yet delivered', 'Bought 2 at', '10:07']) {
+      expect(html).toContain(text)
+    }
+    expect(html).not.toContain('Pledged')
+  })
+
+  it('shows which day of holding today is, and says when the buy date is not known', () => {
+    const html = render(data([item('ALPHA', { held_since: '2026-11-25', held_day: 8 }), item('BETA')]))
+    expect(html).toContain('>Day held</th>')
+    expect(html).toContain('>Day 8</b>')
+    expect(html).toContain('Not known')
+  })
 })

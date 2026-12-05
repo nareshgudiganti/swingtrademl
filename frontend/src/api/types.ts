@@ -746,6 +746,11 @@ export interface TrackerAction {
 }
 
 export interface WatchTrackerItem {
+  /** The day it was bought (a saved fill, or Groww's report) and which market day of holding today is. */
+  held_since?: string
+  held_day?: number
+  /** What Groww itself says about this holding (owner only, #715). */
+  groww_details?: GrowwDetails
   symbol: string
   name: string | null
   added_at: string
@@ -2531,4 +2536,21 @@ export interface GrowwPnl {
     charges_total: number | null
   } | null
   trades: GrowwPnlTrade[]
+}
+
+export interface GrowwDetails {
+  isin: string
+  symbol: string | null
+  quantity: number | null
+  average_price: number | null
+  demat_free_quantity: number | null
+  t1_quantity: number | null
+  pledge_quantity: number | null
+  repledge_quantity: number | null
+  demat_locked_quantity: number | null
+  groww_locked_quantity: number | null
+  active_demat_transfer_quantity: number | null
+  corporate_action_additional_quantity: number | null
+  exchanges: string[]
+  trades: { side: 'BUY' | 'SELL'; quantity: number; price: number; at: string }[]
 }

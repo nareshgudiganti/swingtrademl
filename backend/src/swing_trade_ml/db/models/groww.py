@@ -79,9 +79,7 @@ class GrowwHolding(Base):
     match_state: Mapped[str] = mapped_column(String(16))
     # The stock's permanent identity (#715 G1). NULL = not recognised or two identifiers disagreed.
     security_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_holdings_security_id"),
-        index=True,
+        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_holdings_security_id"), index=True
     )
 
 
@@ -138,9 +136,7 @@ class GrowwFill(Base):
     rec_signal_id: Mapped[int | None] = mapped_column(BigInteger)
     # The stock's permanent identity (#715 G1). NULL = not recognised or two identifiers disagreed.
     security_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_fills_security_id"),
-        index=True,
+        ForeignKey("securities.id", ondelete="RESTRICT", name="fk_groww_fills_security_id"), index=True
     )
 
 

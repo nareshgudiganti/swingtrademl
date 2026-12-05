@@ -331,6 +331,7 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
 
 # A deliberate change to a protected file is listed here with the fingerprint of its exact new contents
 # (trial_freeze.fingerprint) and why. Any further edit to that file fails again.
+# Add an entry only for a change the owner has approved, and put the link to that approval in the reason.
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {}
 
 

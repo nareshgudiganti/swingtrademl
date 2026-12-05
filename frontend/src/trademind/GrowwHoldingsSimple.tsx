@@ -12,6 +12,7 @@ import {
   actionText,
   deltaView,
   fmtBoughtOn,
+  fmtDayMonth,
   fmtMoney,
   fmtNowPrice,
   fmtPct,
@@ -35,8 +36,28 @@ export function noScoreText(k: WatchTrackerItem): string | null {
   return 'No score yet'
 }
 
+/** The price to SHOW: the app's own, else the dated close from the Groww report. Never used for advice. */
+export function shownPrice(k: WatchTrackerItem) {
+  const own = k.last_price != null && k.last_price > 0
+  const price = own ? k.last_price : (k.report_price ?? null)
+  const paid = k.buy_price
+  const qty = k.quantity
+  const known = price != null && paid != null && qty != null
+  return {
+    price,
+    from: !own && price != null ? (k.report_price_date ?? null) : null,
+    profit: own ? k.profit_amount : known ? (price - paid) * qty : null,
+    pct: own ? k.return_pct : known && paid > 0 ? (price / paid - 1) * 100 : null,
+    value: price != null && qty != null ? price * qty : null,
+  }
+}
+
+const noPrice = (k: WatchTrackerItem) => k.last_price == null || k.last_price <= 0
+
 /** What to do: the app's action word, or why there is none. */
 export function doText(k: WatchTrackerItem): string {
+  // Without a price there is nothing to judge a "Hold" on: say so instead of advising.
+  if (noPrice(k)) return 'No price: check in Groww'
   if (k.action) return actionText(k.action)
   return noScoreText(k) ?? '—'
 }
@@ -45,6 +66,7 @@ const ACTION_TONE: Record<string, string> = { sell_all: 'neg', sell_half: 'pos',
 
 function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
   const dv = deltaView(k.score_delta)
+  const shown = shownPrice(k)
   return (
     <tr className="gs-row" data-testid={`simple-${k.symbol}`} onClick={onOpen}>
       <th scope="row">
@@ -65,11 +87,15 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
       </td>
       <td className="num">{k.quantity != null ? k.quantity.toLocaleString('en-IN') : '—'}</td>
       <td className="num">{fmtPrice(k.buy_price)}</td>
-      <td className="num">{fmtNowPrice(k.last_price)}</td>
-      <td className={`num ${signClass(k.profit_amount)}`}>
-        {k.profit_amount != null ? (
+      <td className="num">
+        {fmtNowPrice(shown.price)}
+        {shown.from && <div className="gs-sub">Groww, {fmtDayMonth(shown.from)}</div>}
+      </td>
+      <td className="num">{shown.value != null ? fmtRupees(shown.value) : '—'}</td>
+      <td className={`num ${signClass(shown.profit)}`}>
+        {shown.profit != null ? (
           <>
-            {fmtMoney(k.profit_amount)} <span className="gs-sub-inline">{fmtPct(k.return_pct)}</span>
+            {fmtMoney(shown.profit)} <span className="gs-sub-inline">{fmtPct(shown.pct)}</span>
           </>
         ) : (
           '—'
@@ -86,7 +112,10 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
       </td>
       <td>{k.brain_review?.word ?? <span className="dim">—</span>}</td>
       <td>
-        <span className={`gs-do ${k.action ? (ACTION_TONE[k.action.kind] ?? '') : 'dim'}`} title={k.action?.reason}>
+        <span
+          className={`gs-do ${k.action && !noPrice(k) ? (ACTION_TONE[k.action.kind] ?? '') : 'dim'}`}
+          title={noPrice(k) ? undefined : k.action?.reason}
+        >
           {doText(k)}
         </span>
       </td>
@@ -149,8 +178,8 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
   const facts: [string, string][] = [
     ['Shares', k.quantity != null ? k.quantity.toLocaleString('en-IN') : '—'],
     ['Avg buy', fmtPrice(paid)],
-    ['Now', fmtNowPrice(k.last_price)],
-    ['Profit', k.profit_amount != null ? `${fmtMoney(k.profit_amount)} (${fmtPct(k.return_pct)})` : '—'],
+    ['Now', fmtNowPrice(shownPrice(k).price)],
+    ['Profit', shownPrice(k).profit != null ? `${fmtMoney(shownPrice(k).profit)} (${fmtPct(shownPrice(k).pct)})` : '—'],
     ['Bought on', k.held_since ? fmtBoughtOn(k.held_since) : 'Not known'],
     ['Day held', k.held_since ? `Day ${k.held_day} (market days)` : 'Not known'],
     ['Our score', k.score_today != null ? scoreText(k.score_today) : (noScoreText(k) ?? '—')],
@@ -179,7 +208,7 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
         </div>
         <p>
           <b>What to do: {doText(k)}</b>
-          {k.action?.reason && <span className="gs-sub"> · {k.action.reason}</span>}
+          {!noPrice(k) && k.action?.reason && <span className="gs-sub"> · {k.action.reason}</span>}
         </p>
         <dl className="gs-facts">
           {facts.map(([label, value]) => (
@@ -207,11 +236,16 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
 function Totals({ data, held }: { data: WatchTracker; held: WatchTrackerItem[] }) {
   const t = data.totals
   const priced = t?.value != null
+  // No price of the app's own at all: total what the Groww report gives, and say so.
+  const shown = held.map(shownPrice)
+  const fromReport = !priced && shown.length > 0 && shown.every((s) => s.value != null && s.from)
   const day = portfolioSummary(held)
   const paid = held.reduce((sum, k) => sum + (k.invested ?? 0), 0)
+  const reportValue = fromReport ? shown.reduce((sum, s) => sum + (s.value ?? 0), 0) : null
+  const reportProfit = fromReport ? shown.reduce((sum, s) => sum + (s.profit ?? 0), 0) : null
   const cards: { label: string; value: string; tone?: string; small?: string }[] = [
     { label: 'Invested', value: fmtRupees(priced ? t.invested : paid || null) },
-    { label: 'Current value', value: priced ? fmtRupees(t.value) : '—' },
+    { label: 'Current value', value: priced ? fmtRupees(t.value) : reportValue != null ? fmtRupees(reportValue) : '—' },
     {
       label: 'Today',
       value: day ? fmtMoney(day.dayReturn) : '—',
@@ -220,9 +254,9 @@ function Totals({ data, held }: { data: WatchTracker; held: WatchTrackerItem[] }
     },
     {
       label: 'Total profit',
-      value: priced ? fmtMoney(t.pnl) : '—',
-      tone: priced ? signClass(t.pnl) : '',
-      small: priced ? fmtPct(t.pnl_pct, 2) : undefined,
+      value: priced ? fmtMoney(t.pnl) : reportProfit != null ? fmtMoney(reportProfit) : '—',
+      tone: priced ? signClass(t.pnl) : signClass(reportProfit),
+      small: priced ? fmtPct(t.pnl_pct, 2) : reportProfit != null && paid ? fmtPct((reportProfit / paid) * 100, 2) : undefined,
     },
   ]
   return (
@@ -237,7 +271,13 @@ function Totals({ data, held }: { data: WatchTracker; held: WatchTrackerItem[] }
           </div>
         ))}
       </div>
-      {t && <p className="tm-dim tmn-small">{totalsNote(t)}</p>}
+      {fromReport ? (
+        <p className="tm-dim tmn-small">
+          Valued from your Groww report, close of {fmtDayMonth(shown[0]?.from)}. The app has no newer price here.
+        </p>
+      ) : (
+        t && <p className="tm-dim tmn-small">{totalsNote(t)}</p>
+      )}
     </section>
   )
 }
@@ -265,6 +305,7 @@ export function GrowwHoldingsSimple({ data }: { data: WatchTracker }) {
                 <th scope="col" className="num">Shares</th>
                 <th scope="col" className="num">Avg buy</th>
                 <th scope="col" className="num">Now</th>
+                <th scope="col" className="num">Value</th>
                 <th scope="col" className="num">Profit</th>
                 <th scope="col" className="num">Our score</th>
                 <th scope="col">Brain</th>

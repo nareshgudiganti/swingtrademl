@@ -168,21 +168,39 @@ def _open_lots(rows: list[dict[str, str]]) -> list[dict]:
         elif inside and _ISIN.match(row.get("B", "")):
             quantity, bought = _number(row.get("C")), _day(row.get("D"))
             if quantity and bought:
-                lots.append({"isin": row["B"], "quantity": quantity, "buy_date": bought.isoformat()})
+                lot = {"isin": row["B"], "quantity": quantity, "buy_date": bought.isoformat()}
+                priced_on, price = _day(row.get("G")), _number(row.get("H"))
+                if priced_on and price:
+                    lot |= {"price": price, "price_date": priced_on.isoformat()}
+                lots.append(lot)
     return lots
 
 
-def buy_dates(db: Session, *, user_id: int, held: dict[str, float]) -> dict[str, date]:
-    """{isin: first buy date} from the latest upload, only where its unsold shares add up to the shares held
-    now: if the holding changed since the report, the date is not guessed. Read only."""
+def report_prices(db: Session, *, user_id: int) -> dict[str, dict]:
+    """{isin: {price, date}}: the closing price the latest upload gives for each unsold share, to show a value
+    where the app has no price of its own; never for advice."""
+    return {
+        lot["isin"]: {"price": lot["price"], "date": lot["price_date"]}
+        for lot in _latest_open(db, user_id)
+        if lot.get("price")
+    }
+
+
+def _latest_open(db: Session, user_id: int) -> list[dict]:
     summary = db.scalar(
         select(GrowwPnlFile.summary)
         .where(GrowwPnlFile.user_id == user_id)
         .order_by(GrowwPnlFile.id.desc())
         .limit(1)
     )
+    return (summary or {}).get("open", [])
+
+
+def buy_dates(db: Session, *, user_id: int, held: dict[str, float]) -> dict[str, date]:
+    """{isin: first buy date} from the latest upload, only where its unsold shares add up to the shares held
+    now: if the holding changed since the report, the date is not guessed. Read only."""
     lots: dict[str, list[dict]] = {}
-    for lot in (summary or {}).get("open", []):
+    for lot in _latest_open(db, user_id):
         lots.setdefault(lot["isin"], []).append(lot)
     return {
         isin: date.fromisoformat(min(x["buy_date"] for x in found))

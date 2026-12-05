@@ -748,6 +748,9 @@ export interface TrackerAction {
 export interface WatchTrackerItem {
   /** The day it was bought (a saved fill, or Groww's report) and which market day of holding today is. */
   held_since?: string
+  /** The closing price in the uploaded Groww report; shown only where the app has no price of its own. */
+  report_price?: number
+  report_price_date?: string
   held_day?: number
   /** What Groww itself says about this holding (owner only, #715). */
   groww_details?: GrowwDetails

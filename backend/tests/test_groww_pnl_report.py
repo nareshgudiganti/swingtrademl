@@ -193,3 +193,12 @@ def test_buy_date_comes_from_the_unsold_rows_only_when_the_shares_still_add_up(d
     assert got == {"INE000Z01019": date(2026, 11, 1)}
     assert rep.buy_dates(db_session, user_id=user_id, held={"INE000Z01019": 7}) == {}  # holding changed
     assert "open" not in rep.load(db_session, user_id=user_id)["file"]
+
+
+def test_the_unsold_rows_give_a_dated_price_to_show_where_the_app_has_none(db_session, owner):
+    from sqlalchemy import select
+
+    user_id = db_session.scalar(select(User.id).where(User.username == "pnl-owner"))
+    rep.store(db_session, user_id=user_id, report=rep.parse(book(TWO)))
+    got = rep.report_prices(db_session, user_id=user_id)
+    assert got == {"INE000Z01019": {"price": 100.5, "date": "2026-12-01"}}

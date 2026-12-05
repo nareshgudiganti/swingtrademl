@@ -161,4 +161,18 @@ describe('simple Groww holdings page (#715)', () => {
     expect(html).toContain('>Day 8</b>')
     expect(html).toContain('Not known')
   })
+
+  it('never says Hold for a stock that has no price', () => {
+    const k = item('ALPHA', { last_price: null, profit_amount: null, score_today: null })
+    expect(doText(k)).toBe('No price: check in Groww')
+    expect(render(data([k]))).not.toContain('>Hold<')
+  })
+
+  it('shows the Groww report close, with its date, where the app has no price, and still gives no advice', () => {
+    const k = item('ALPHA', { last_price: null, profit_amount: null, return_pct: null, report_price: 530, report_price_date: '2026-12-04' })
+    const html = render(data([k]))
+    for (const text of ['₹530', 'Groww, 4 Dec', '₹5,300', 'Valued from your Groww report', 'No price: check in Groww']) {
+      expect(html).toContain(text)
+    }
+  })
 })

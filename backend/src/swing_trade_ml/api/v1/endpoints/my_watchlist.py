@@ -422,6 +422,7 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     # its day-15 rule are not changed by them.
     held_now = {r.groww_isin: r.quantity for r in rows if r.groww_isin}
     report_dates = groww_pnl.buy_dates(db, user_id=me.id, held=held_now) if reviews is not None else {}
+    report_price = groww_pnl.report_prices(db, user_id=me.id) if reviews is not None else {}
     for r in rows:
         iid, name = inst.get(r.symbol, (None, None))
         item = tracker.build_item(
@@ -441,6 +442,9 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         item["source"] = r.source
         item["rec_state"] = r.rec_state
         bought = tracker.ist_date(r.added_at) if r.buy_date_known else report_dates.get(r.groww_isin)
+        if r.groww_isin in report_price:
+            item["report_price"] = report_price[r.groww_isin]["price"]
+            item["report_price_date"] = report_price[r.groww_isin]["date"]
         if r.groww_isin and bought:
             # Which market day of holding today is; the buy day is day 1.
             item["held_since"] = bought.isoformat()

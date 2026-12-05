@@ -64,7 +64,9 @@ def _evidence(
     name, _, version = str(features.get("model") or "").rpartition(":")
     if not name or not version:
         return {}  # without a model, the signal's horizon is a setting, not a forecast
-    return {"model_name": name, "model_version": version, "score_horizon_days": signal.horizon_days}
+    # Only ml_swing puts the model's own horizon on the signal; long_term_value puts its setting there.
+    horizon = signal.horizon_days if strategy.strategy_type == "ml_swing" else None
+    return {"model_name": name, "model_version": version, "score_horizon_days": horizon}
 
 
 def _brain_evidence(db: Session, instrument: Instrument, decision_id: int | None) -> dict[str, Any]:

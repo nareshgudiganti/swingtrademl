@@ -314,3 +314,11 @@ def test_migration_adds_one_table_and_downgrades_cleanly(db_engine):
             assert connection.execute(text("SELECT id FROM positions")).scalar_one() == 1
         finally:
             transaction.rollback()
+
+
+def test_a_long_term_signal_never_records_its_setting_as_the_forecast_horizon(db_session):
+    inst = _inst(db_session)
+    strat = _strat(db_session, "l5_longterm", strategy_type="long_term_value")
+    signal = _signal(db_session, strat, inst, horizon=90, features={"model": "long_term_value:v2"})
+    r = _record(db_session, _open(db_session, strat, inst, signal))
+    assert (r.model_name, r.model_version, r.score_horizon_days) == ("long_term_value", "v2", None)

@@ -20,12 +20,21 @@ from swing_trade_ml.simulation.cohorts import PortfolioSpec
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import Bar, Candidate, PortfolioStepper
 from swing_trade_ml.simulation.modes import ModeHistory
-from swing_trade_ml.simulation.predictions import StoredScore
+from swing_trade_ml.simulation.predictions import ModelInfo, StoredScore
 from swing_trade_ml.simulation.rules import TradingRules
 
 IST = ZoneInfo("Asia/Kolkata")
 SESSIONS = ["2026-09-23", "2026-09-24", "2026-09-25"]  # the golden day is the last
 VIX = ("INDIA VIX", 993098, 14.0)  # lets M02 build its market context on the golden-day market
+
+NAMED_MODEL = ModelInfo(
+    id=7,
+    name="swing_classifier",
+    version="v2",
+    role="prod",
+    prediction_horizon_days=5,
+    train_end=date(2025, 10, 10),
+)
 
 
 def _spec(key="t-brain-1", balance=1_000_000, policy=Policy.BRAIN_FILTERED) -> PortfolioSpec:
@@ -583,6 +592,8 @@ def test_brain_holds_back_what_model_only_buys(db_session, market):
         module_modes=service.load_modes(db_session),
         universe=dict.fromkeys(SESSIONS, _universe(market)),
         release=False,
+        # As the runner does: the named model the scores were read from (#664 holds an unnamed model's TRADE).
+        model=NAMED_MODEL,
     )
     day = days[0]
     assert day.banner == "DEFENSIVE" and len(day.approved) == 2
@@ -715,3 +726,26 @@ def test_a_slow_module_still_answers_in_a_simulation_but_not_in_a_live_registry(
     assert "too slow" in live.dropped.get("M12", "") and "too slow" in live.dropped.get("M03", ""), (
         live.dropped
     )
+
+
+def test_the_brain_can_name_the_runs_model():
+    """#664 holds a TRADE at WATCH when the score's model version cannot be named. The runner passes a slim
+    `ModelInfo` (no feature list, metrics or trained question), which `score_evidence.model_identity` could not
+    read, so every Brain-filtered TRADE was held back. The reader's model now names itself; an unnamed stand-in
+    still cannot (no version), so C13 keeps holding it."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain import score_evidence
+
+    info = NAMED_MODEL
+    assert (
+        score_evidence.scoring_model_record(SimpleNamespace(live=False, asof_model=info)) is None
+    )  # the bug
+    named = bg.identified_model(info)
+    record = score_evidence.scoring_model_record(SimpleNamespace(live=False, asof_model=named))
+    assert record is not None and record["version"] == "v2" and record["model_id"] == 7
+    assert named.train_end == date(2025, 10, 10) and named.name == "swing_classifier"
+    unnamed = score_evidence.scoring_model_record(
+        SimpleNamespace(live=False, asof_model=bg.identified_model(bg.StoredScoresModel()))
+    )
+    assert not (unnamed or {}).get("version")

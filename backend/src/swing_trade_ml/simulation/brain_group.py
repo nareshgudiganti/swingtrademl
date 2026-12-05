@@ -72,6 +72,38 @@ class StoredScoresModel:
     prediction_horizon_days: int | None = None
 
 
+class _IdentifiedModel:
+    """The run's model as the Brain's `score_evidence.model_identity` reads it. A slim `ModelInfo` or the
+    `StoredScoresModel` stand-in has no feature list, metrics or trained question; those read as "not recorded"
+    (empty / None, never invented), so the Brain can name the model by its version instead of failing quietly
+    and holding every TRADE at WATCH (#664, constitution C13). Everything else is the wrapped model's own."""
+
+    _NOT_RECORDED: Mapping[str, Any] = {
+        "id": None,
+        "feature_names": (),
+        "metrics": {},
+        "label_kind": None,
+        "target_return_pct": None,
+        "stop_return_pct": None,
+    }
+
+    def __init__(self, model: Any):
+        self._model = model
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return getattr(self._model, name)
+        except AttributeError:
+            if name in self._NOT_RECORDED:
+                return self._NOT_RECORDED[name]
+            raise
+
+
+def identified_model(model: Any) -> Any:
+    """Wrap `model` once so the Brain can name it (see `_IdentifiedModel`)."""
+    return model if isinstance(model, _IdentifiedModel) else _IdentifiedModel(model)
+
+
 _CASH_EPS = 1e-6
 
 # The ledger's refusal reasons in the words of v1's check_entry rule codes (as pit_replay._RULES).
@@ -240,7 +272,7 @@ def _make_reader_class():
             universe: Sequence[str] | None = None,
             model: Any = None,
         ):
-            model = StoredScoresModel() if model is None else model
+            model = identified_model(StoredScoresModel() if model is None else model)
             super().__init__(db, as_of, account, asof_model=model, flat_score=None)
             label = f"{model.name} {model.version}".strip() or SCORE_LABEL
             self.by_symbol = {s.symbol: s for s in scores.values()}

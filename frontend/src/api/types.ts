@@ -2504,3 +2504,31 @@ export interface StockScoreRecipes {
     }[]
   }[]
 }
+
+// ---- Groww Stocks P&L report (#715): GET /groww/pnl, owner only ----
+export interface GrowwPnlTrade {
+  isin: string
+  name: string
+  quantity: number
+  buy_date: string | null
+  buy_price: number | null
+  buy_value: number
+  sell_date: string
+  sell_price: number | null
+  sell_value: number
+  pnl: number
+  remark: string | null
+}
+export interface GrowwPnl {
+  file: {
+    period_start: string
+    period_end: string
+    uploaded_at: string
+    trades_count: number
+    realised: number | null
+    unrealised: number | null
+    charges: Record<string, number>
+    charges_total: number | null
+  } | null
+  trades: GrowwPnlTrade[]
+}

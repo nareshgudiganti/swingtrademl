@@ -35,6 +35,7 @@ from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
 from swing_trade_ml.services.groww import importer as groww_importer
+from swing_trade_ml.services.groww import pnl_report as groww_pnl
 from swing_trade_ml.services.groww import reconcile as groww_reconcile
 from swing_trade_ml.services.groww import report as groww_report
 from swing_trade_ml.services.groww import sync as groww_sync
@@ -305,6 +306,28 @@ def _read_upload(file: UploadFile) -> bytes:
     if len(raw) > groww_importer.MAX_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The file is too large (limit 5 MB).")
     return raw
+
+
+@router.get("/pnl")
+def pnl(db: DbSession, principal: Owner) -> dict:
+    """The uploaded Groww P&L report: its totals and every completed trade (#715)."""
+    return groww_pnl.load(db, user_id=_user_id(db, principal))
+
+
+@router.post("/pnl/upload")
+def pnl_upload(db: DbSession, principal: Owner, file: Annotated[UploadFile, File()]) -> dict:
+    """Read a Groww Stocks P&L report and keep its completed trades. Re-uploading never counts twice."""
+    user_id = _user_id(db, principal)
+    raw = file.file.read(groww_pnl.MAX_BYTES + 1)
+    if len(raw) > groww_pnl.MAX_BYTES:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The file is too large (limit 5 MB).")
+    try:
+        report = groww_pnl.parse(raw)
+    except groww_pnl.ReportError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
+    result = groww_pnl.store(db, user_id=user_id, report=report)
+    db.commit()
+    return result
 
 
 @router.post("/import/preview")

@@ -49,6 +49,8 @@ from swing_trade_ml.db.models.groww import (
     GrowwFill,
     GrowwHolding,
     GrowwImportBatch,
+    GrowwPnlFile,
+    GrowwPnlTrade,
     GrowwSync,
     StockAlias,
 )
@@ -109,6 +111,8 @@ __all__ = [
     "GrowwFill",
     "GrowwHolding",
     "GrowwImportBatch",
+    "GrowwPnlFile",
+    "GrowwPnlTrade",
     "GrowwSync",
     "StockAlias",
     "AlertOutbox",

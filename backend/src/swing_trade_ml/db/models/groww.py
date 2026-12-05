@@ -157,6 +157,40 @@ class GrowwImportBatch(Base):
     preview_token: Mapped[str] = mapped_column(String(64))
 
 
+class GrowwPnlFile(Base):
+    """One uploaded Groww "Stocks P&L report": its period and Groww's own totals. The file is not kept."""
+
+    __tablename__ = "groww_pnl_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB)  # realised, unrealised, charges {name: amount}
+    trades_count: Mapped[int] = mapped_column(Integer)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class GrowwPnlTrade(Base):
+    """One completed buy-and-sell from the Groww P&L report, as Groww matched it."""
+
+    __tablename__ = "groww_pnl_trades"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    isin: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(160))
+    quantity: Mapped[float] = mapped_column(Float)
+    buy_date: Mapped[date | None] = mapped_column(Date)
+    buy_price: Mapped[float | None] = mapped_column(Float)
+    buy_value: Mapped[float] = mapped_column(Float)
+    sell_date: Mapped[date] = mapped_column(Date, index=True)
+    sell_price: Mapped[float | None] = mapped_column(Float)
+    sell_value: Mapped[float] = mapped_column(Float)
+    pnl: Mapped[float] = mapped_column(Float)
+    remark: Mapped[str | None] = mapped_column(String(64))
+
+
 class GrowwDailyMark(Base):
     """One held Groww stock on one market session (#630): close, quantity, model score, Brain word."""
 

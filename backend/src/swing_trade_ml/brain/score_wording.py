@@ -24,8 +24,15 @@ def good_score_refused(p: float, why: str) -> str:
 
 
 def plan_score_note(score_horizon: int | None, plan_horizon: int) -> str:
-    """Said after a plan whose horizon differs from the score's. Empty when they match or are unknown."""
-    if score_horizon is None or score_horizon == plan_horizon:
+    """Said after a plan whose horizon differs from the score's, or whose score horizon is unknown (M5, #697).
+
+    Empty only when the two horizons match."""
+    if score_horizon is None:
+        return (
+            " The score's horizon is not recorded, so it is a separate reading from this "
+            f"{plan_horizon}-day plan: it is not the chance of reaching the plan."
+        )
+    if score_horizon == plan_horizon:
         return ""
     return (
         f" The score is the {score_horizon}-day model's ranking, a separate reading from this "

@@ -13,6 +13,7 @@ from swing_trade_ml.db.models.billing import BillingEvent, PlanGrant, Subscripti
 from swing_trade_ml.db.models.brain import (
     BrainAlert,
     BrainDecision,
+    BrainHorizonDecision,
     BrainModuleSetting,
     BrainRun,
     FeatureSnapshot,
@@ -118,6 +119,7 @@ __all__ = [
     "BrainAlert",
     "BrainApproval",
     "BrainDecision",
+    "BrainHorizonDecision",
     "BrainModuleSetting",
     "BrainRun",
     "BrainStageChange",

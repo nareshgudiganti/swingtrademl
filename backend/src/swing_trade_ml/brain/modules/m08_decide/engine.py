@@ -135,6 +135,11 @@ def _no_record_text(r: c.Recall | None, policy: DecidePolicy) -> str:
     )
 
 
+def _pct(fraction: float) -> str:
+    """0.08 -> "8%", 0.035 -> "3.5%" (a horizon's stop need not be a whole percent)."""
+    return f"{fraction * 100:g}%"
+
+
 def _draft_idea(f: IdeaFacts, policy: DecidePolicy) -> c.Decision:
     def wait(
         reason: str, confidence: float | None = None, confidence_source: str | None = None
@@ -183,7 +188,8 @@ def _draft_idea(f: IdeaFacts, policy: DecidePolicy) -> c.Decision:
     )
     plan = (
         f"Plan: buy around {format_inr(close - half_zone)} to {format_inr(close + half_zone)}, target "
-        f"{format_inr(target)} (+{policy.target_pct:.0%}), stop {format_inr(stop)} (-{policy.stop_pct:.0%}), "
+        f"{format_inr(target)} (+{_pct(policy.target_pct)}), "
+        f"stop {format_inr(stop)} (-{_pct(policy.stop_pct)}), "
         f"{days}{note}"
     )
     return c.Decision(

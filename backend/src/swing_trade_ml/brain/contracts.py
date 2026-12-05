@@ -77,6 +77,7 @@ class RunRequest:
     book: str = "paper"
     horizon_days: int = 15
     live: bool = True  # False for replays: live-only inputs (model, holdings) are skipped
+    multi_horizon: bool = False  # #697 L1: also keep and judge 5/10/15-session evidence separately
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,11 +243,19 @@ class Opinion:
     reasons: tuple[str, ...]
     probability: float | None = None
     threshold: float | None = None
-    horizon_days: int = 15
+    # The horizon (exchange sessions) the score forecasts. None = not recorded; never assume the plan's.
+    horizon_days: int | None = None
     # True only when `probability` is a measured chance (M06's calibrated
     # combiner), not a ranking score; `evidence` says how it was measured.
     calibrated: bool = False
     evidence: str = ""
+    # Which model said it and what it was trained to predict (#697 L1). None = not recorded.
+    model_id: int | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    label_kind: str | None = None
+    target_pct: float | None = None
+    stop_pct: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,6 +306,36 @@ class Banner:
     reasons: tuple[str, ...] = ()
 
 
+# #697 L1: what one horizon's evidence allows for one stock. Only "decided" carries a Decision.
+HORIZON_STATES = ("decided", "missing", "incompatible", "research_only", "unvalidated", "no_policy")
+
+
+@dataclass(frozen=True, slots=True)
+class HorizonDecision:
+    """One stock judged on one horizon, with the identity of the evidence used. Kept beside the
+    experiment's `Decision`, never in its place: nothing buys, sizes or alerts from it."""
+
+    CONTRACT: ClassVar[str] = "HorizonDecision@1"
+    symbol: str
+    horizon: int
+    state: str  # one of HORIZON_STATES
+    reason: str
+    decision: Decision | None = None
+    source: str | None = None
+    score: float | None = None
+    model_id: int | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    label_kind: str | None = None
+    prediction_horizon_days: int | None = None
+    model_target_pct: float | None = None
+    model_stop_pct: float | None = None
+    policy_code: str | None = None
+    target_pct: float | None = None
+    stop_pct: float | None = None
+    half_out_pct: float | None = None
+
+
 def downgrade(decision: Decision, to: Word, reason: str) -> Decision:
     """Lower a decision to `to`, keeping the reason first. A no-op when `to`
     is not strictly more cautious — this function can never make a decision
@@ -333,6 +372,13 @@ def validate_record(record: object) -> None:
             # `not 0 <= x <= 1` is also True for NaN, so a NaN score is refused here too.
             if value is not None and not 0.0 <= value <= 1.0:
                 raise ContractError(f"Opinion from {record.source} has a {name} outside 0..1 ({value!r})")
+    elif isinstance(record, HorizonDecision):
+        if record.state not in HORIZON_STATES or not record.reason.strip():
+            raise ContractError(f"Horizon record for {record.symbol} has no known state and reason")
+        if (record.state == "decided") is not (record.decision is not None):
+            raise ContractError(f"Horizon record for {record.symbol}: only a decided horizon has a decision")
+        if record.decision is not None:
+            validate_record(record.decision)
     elif isinstance(record, DataQuality):
         if not 0.0 <= record.score <= 1.0:
             raise ContractError(f"Quality score for {record.symbol} is out of range")
@@ -360,6 +406,7 @@ class Contribution:
     decisions: tuple[Decision, ...] = ()
     banner: Banner | None = None
     tracks: tuple[TrackPoint, ...] = ()
+    horizon_decisions: tuple[HorizonDecision, ...] = ()
 
     def records(self) -> list[object]:
         out: list[object] = []

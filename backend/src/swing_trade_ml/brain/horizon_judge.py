@@ -1,0 +1,151 @@
+"""#697 L1: judge each stock on each horizon with the one shared decision engine (M08).
+
+For every horizon: its own opinion, its own policy from the rules table (policy.py), a compatibility check,
+and an explicit state when it cannot decide. Scores are never averaged or borrowed across horizons. The
+results are records beside the experiment's decisions; nothing buys or sizes from them. Pure.
+
+NOT FOR EVALUATING A HORIZON: each record inherits the experiment's risk-gate answer. M07 judged the
+opinion the experiment picked (not this horizon's) and sized on the experiment's -4% stop, so a record's
+word can reflect another score's verdict. Per-horizon risk answers need an M07 change that is not made.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
+
+from swing_trade_ml.brain import contracts as c
+from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, HORIZONS, HorizonPolicy, policy_refusal
+from swing_trade_ml.brain.modules.m08_decide.engine import IdeaFacts, decide_idea
+from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY, DecidePolicy
+from swing_trade_ml.brain.opinions import is_modifier, pick_opinion
+from swing_trade_ml.brain.score_wording import pts
+from swing_trade_ml.core import research_config
+from swing_trade_ml.services.recommendation_status import find_validated
+
+# Every horizon policy has a stop, so only a model trained on "target before stop" answers its question.
+REQUIRED_LABEL_KIND = "barrier"
+NO_MEMORY = "No similar-case record exists for this horizon yet."
+
+
+def decide_policy(rule: HorizonPolicy, base: DecidePolicy = DEFAULT_POLICY) -> DecidePolicy:
+    """The engine's numbers for one horizon: the rule table's trade rule, the other thresholds unchanged."""
+    return replace(
+        base,
+        target_pct=rule.target_pct,
+        stop_pct=rule.stop_pct,
+        first_target_pct=rule.half_out_pct or rule.target_pct,
+        horizon_days=rule.max_sessions,
+    )
+
+
+def assess(
+    symbol: str, horizon: int, opinions: Iterable[c.Opinion], rule: HorizonPolicy | None
+) -> tuple[c.HorizonDecision, c.Opinion | None]:
+    """The horizon's state before any decision, and the opinion that may decide it (None unless "decided")."""
+
+    def record(state: str, reason: str, o: c.Opinion | None = None) -> c.HorizonDecision:
+        identity = {}
+        if o is not None:
+            identity = {
+                "source": o.source,
+                "score": o.probability,
+                "model_id": o.model_id,
+                "model_name": o.model_name,
+                "model_version": o.model_version,
+                "label_kind": o.label_kind,
+                "prediction_horizon_days": o.horizon_days,
+                "model_target_pct": o.target_pct,
+                "model_stop_pct": o.stop_pct,
+            }
+        if rule is not None:
+            identity.update(
+                policy_code=rule.code,
+                target_pct=rule.target_pct,
+                stop_pct=rule.stop_pct,
+                half_out_pct=rule.half_out_pct,
+            )
+        # A "decided" record gets its Decision from the caller before it leaves this module.
+        return c.HorizonDecision(symbol=symbol, horizon=horizon, state=state, reason=reason, **identity)
+
+    if rule is None or not rule.approved or rule.horizon != horizon:
+        return record("no_policy", f"No approved policy for {horizon} sessions."), None
+    scored = [o for o in opinions if not is_modifier(o)]
+    own = pick_opinion(o for o in scored if o.horizon_days == horizon)
+    if own is None or own.probability is None or own.threshold is None:
+        why = f"No {horizon}-session score for this stock."
+        if any(o.horizon_days is None for o in scored):
+            why += " A score without a recorded horizon is not used."
+        return record("missing", why, own), None
+    if not own.model_name or not own.model_version:
+        return record("incompatible", "The model behind this score is not recorded.", own), None
+    label = f"{own.model_name} {own.model_version}"
+    if own.label_kind != REQUIRED_LABEL_KIND:
+        kind = own.label_kind or "not recorded"
+        why = f"{label} was trained on a different kind of question ({kind}) from a target-and-stop rule."
+        return record("incompatible", why, own), None
+    refusal = policy_refusal(label, own.target_pct, own.stop_pct, rule, True)
+    if refusal:
+        return record("incompatible", f"{refusal}.", own), None
+    if research_config.is_research_only(horizon):
+        return record("research_only", f"The {horizon}-session horizon is research only.", own), None
+    entry = own.source == "model" and find_validated(
+        research_config.validated_models(),
+        model_name=own.model_name,
+        model_version=own.model_version,
+        model_id=own.model_id,
+        label_kind=own.label_kind,
+        horizon=horizon,
+        target_pct=rule.target_pct,
+        stop_pct=rule.stop_pct,
+        policy_code=rule.code,
+    )
+    if not entry:
+        return record("unvalidated", f"{label} has not been validated for {rule.code}.", own), None
+    return record("decided", f"{label} is validated for {rule.code}.", own), own
+
+
+def _judge(facts: IdeaFacts, rule: HorizonPolicy, opinion: c.Opinion, base: DecidePolicy) -> c.Decision:
+    policy = decide_policy(rule, base)
+    # M05's similar cases answer one question only; they are evidence for the horizon that asks it.
+    same_question = (rule.horizon, rule.target_pct, rule.stop_pct) == (
+        base.horizon_days,
+        base.target_pct,
+        base.stop_pct,
+    )
+    # The experiment's risk answer (see the module docstring); its note is about the experiment's order.
+    verdict = None if facts.verdict is None else replace(facts.verdict, note="")
+    recall = facts.recall if same_question else None
+    d = decide_idea(replace(facts, opinion=opinion, verdict=verdict, recall=recall), policy)
+    # The policy's score floor holds whatever the engine said; downgrade() only ever lowers.
+    if opinion.probability < rule.trade_min_score:
+        lower = c.IdeaWord.WATCH if opinion.probability >= rule.watch_min_score else c.IdeaWord.WAIT
+        needs = rule.trade_min_score if lower is c.IdeaWord.WATCH else rule.watch_min_score
+        why = f"Score {pts(opinion.probability)} is below the {pts(needs)} {rule.code} needs."
+        d = c.downgrade(d, lower, why)
+    evidence = d.evidence_text
+    if not same_question:
+        evidence = evidence.replace("Similar-case check is not switched on yet.", NO_MEMORY)
+    # No quantity: the risk gate sized on the experiment's stop, not this horizon's (M07 is unchanged).
+    return replace(d, qty=0, horizon_days=rule.horizon, evidence_text=evidence)
+
+
+def judge_horizons(
+    idea_facts: Mapping[str, IdeaFacts],
+    opinions: Iterable[c.Opinion],
+    base: DecidePolicy = DEFAULT_POLICY,
+    policies: Mapping[int, HorizonPolicy] = DEFAULT_POLICIES,
+) -> tuple[c.HorizonDecision, ...]:
+    """One record per stock and horizon."""
+    by_symbol: dict[str, list[c.Opinion]] = {}
+    for o in opinions:
+        by_symbol.setdefault(o.symbol, []).append(o)
+    out = []
+    for symbol, facts in idea_facts.items():
+        for horizon in HORIZONS:
+            rule = policies.get(horizon)
+            record, opinion = assess(symbol, horizon, by_symbol.get(symbol, []), rule)
+            if opinion is not None:
+                record = replace(record, decision=_judge(facts, rule, opinion, base))
+            out.append(record)
+    return tuple(out)

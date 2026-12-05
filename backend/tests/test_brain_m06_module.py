@@ -123,6 +123,8 @@ def test_m06_is_the_reason_step_module_and_starts_on_trial():
 def test_a_combined_calibrated_opinion_with_a_break_even_threshold():
     ctx = _run(Reader(), _payload(), _perceive(), Reasoning)
     op = next(o for o in ctx.opinions if o.source == "combined" and o.symbol == "ABC")
+    assert (op.horizon_days, op.model_name, op.label_kind) == (15, "brain_meta", "barrier")
+    assert (op.target_pct, op.stop_pct) == (0.08, 0.04) and op.model_version
     assert op.calibrated and 0 < op.probability < 1
     assert 0.35 < op.threshold < 0.5  # break-even (about a third) plus a margin
     assert "Tested on 9551 unseen" in op.evidence

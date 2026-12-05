@@ -122,13 +122,23 @@ def nothing(ctx: BrainContext) -> c.Contribution:
     return c.Contribution()
 
 
-def _score_horizon(ctx: BrainContext) -> int | None:
-    """The horizon (trading days) of the model whose scores this run hands out; None when unknown."""
+def _score_identity(ctx: BrainContext) -> dict:
+    """Opinion fields naming the model whose scores this run hands out, its horizon (trading days) and the
+    question it was trained on. Anything unknown is None."""
     try:
-        h = getattr(scoring_model(ctx.reader), "prediction_horizon_days", None)
+        model = scoring_model(ctx.reader)
     except Exception:  # noqa: BLE001 - a label must never fail a run
-        return None
-    return h if isinstance(h, int) and h > 0 else None
+        model = None
+    horizon = getattr(model, "prediction_horizon_days", None)
+    return {
+        "horizon_days": horizon if isinstance(horizon, int) and horizon > 0 else None,
+        "model_id": getattr(model, "id", None),
+        "model_name": getattr(model, "name", None),
+        "model_version": getattr(model, "version", None),
+        "label_kind": getattr(model, "label_kind", None),
+        "target_pct": getattr(model, "target_return_pct", None),
+        "stop_pct": getattr(model, "stop_return_pct", None),
+    }
 
 
 def reason(ctx: BrainContext) -> c.Contribution:
@@ -145,7 +155,8 @@ def reason(ctx: BrainContext) -> c.Contribution:
         if scored is None:
             continue
         p, threshold, model = scored
-        horizon = _score_horizon(ctx)
+        identity = _score_identity(ctx)
+        horizon = identity["horizon_days"]
         opinions.append(
             c.Opinion(
                 source="model",
@@ -154,7 +165,7 @@ def reason(ctx: BrainContext) -> c.Contribution:
                 confidence=min(1.0, abs(2 * p - 1)),
                 probability=p,
                 threshold=threshold,
-                horizon_days=horizon,  # unknown stays unknown, never the 15 default (M5, #697)
+                **identity,  # unknown stays unknown, never a default (M5 and L1, #697)
                 reasons=(
                     f"The active model ({model}) scores this stock {pts(p)} out of 100"
                     f"{f' on its {horizon}-day ranking' if horizon is not None else ''}; "

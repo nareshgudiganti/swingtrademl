@@ -25,6 +25,10 @@ from dataclasses import replace
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import BrainContext
 from swing_trade_ml.brain.market_mode import effective_mode
+from swing_trade_ml.core import research_config
+from swing_trade_ml.core.logging import get_logger
+
+log = get_logger(__name__)
 
 NO_RISK_GATE = "The risk gate is not installed or did not run, so the brain will not suggest new trades."
 NOT_APPROVED = "The risk gate did not approve this trade."
@@ -126,7 +130,12 @@ def _no_new_trades_reasons(ctx: BrainContext) -> list[str]:
 
 
 def _cap_trade(
-    ctx: BrainContext, d: c.Decision, stop_reasons: list[str], score_model: dict | None = None
+    ctx: BrainContext,
+    d: c.Decision,
+    stop_reasons: list[str],
+    score_model: dict | None = None,
+    *,
+    identity_checked: bool = False,
 ) -> c.Decision:
     if d.word is not c.IdeaWord.TRADE:
         return d
@@ -141,7 +150,7 @@ def _cap_trade(
     if not quality.fresh:
         detail = "; ".join(quality.issues) or f"quality score {quality.score:.2f}"
         return c.downgrade(d, c.IdeaWord.WATCH, f"Data is not reliable today ({detail}).")
-    missing = _required_check_missing(ctx, d, score_model)
+    missing = None if identity_checked else _required_check_missing(ctx, d, score_model)
     if missing:
         return c.downgrade(d, c.IdeaWord.WATCH, missing)
     return _check_plan(d, verdict)
@@ -162,6 +171,24 @@ def _check_plan(d: c.Decision, verdict: c.RiskVerdict) -> c.Decision:
             reasons=(*d.reasons, f"Size lowered to the {verdict.max_qty} shares the risk gate approved."),
         )
     return d
+
+
+def _enforce_horizons(ctx: BrainContext, stop_reasons: list[str]) -> None:
+    """#697 L1: C1, C2, C5 and C12 hold per-horizon records too, and every idea stock gets an explicit
+    answer for every horizon. A decided record already proved its model's identity (horizon_judge.py)."""
+    for symbol in ctx.idea_symbols:
+        for horizon in research_config.active().horizons:
+            record = ctx.horizon_decisions.get((symbol, horizon))
+            if record is None:
+                ctx.horizon_decisions[symbol, horizon] = c.HorizonDecision(
+                    symbol=symbol,
+                    horizon=horizon,
+                    state="missing",
+                    reason="The decision rules did not judge this horizon.",
+                )
+            elif record.decision is not None:
+                capped = _cap_trade(ctx, record.decision, stop_reasons, identity_checked=True)
+                ctx.horizon_decisions[symbol, horizon] = replace(record, decision=capped)
 
 
 def enforce(ctx: BrainContext) -> None:
@@ -203,3 +230,10 @@ def enforce(ctx: BrainContext) -> None:
     )
     for symbol, decision in list(ctx.decisions.items()):
         ctx.decisions[symbol] = _cap_trade(ctx, decision, stop_reasons, score_model)
+
+    if ctx.request.multi_horizon:
+        try:
+            _enforce_horizons(ctx, stop_reasons)
+        except Exception as exc:  # noqa: BLE001 - research records never fail a run
+            ctx.horizon_decisions.clear()  # none is kept without these caps
+            log.warning("brain.horizons.not_enforced", run_id=ctx.request.run_id, error=str(exc))

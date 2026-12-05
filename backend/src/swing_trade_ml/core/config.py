@@ -268,6 +268,9 @@ class Settings(BaseSettings):
     # #261 S3: store each decision's check evidence and model identity (brain/evidence.py). Off by default;
     # the owner switches it on after the migration has run. An audit record only: never changes a decision.
     BRAIN_DECISION_EVIDENCE: bool = False
+    # #697 L1: also judge 5-, 10- and 15-session evidence separately and record it (brain_horizon_decisions).
+    # The existing decisions do not change. Off by default.
+    BRAIN_MULTI_HORIZON: bool = False
     # ps7: rules that put the brain back into practice by themselves once it is in the approval or
     # automatic stage (services/brain_golive/pause_rules.py). 0 = off; the owner sets the numbers.
     BRAIN_PAUSE_LOSING_STREAK: int = 0

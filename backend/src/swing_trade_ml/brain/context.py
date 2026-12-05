@@ -31,6 +31,7 @@ CONTRACT_ATTR: dict[str, str] = {
     "Decision@1": "decisions",
     "Banner@1": "banner",
     "TrackPoint@1": "tracks",
+    "HorizonDecision@1": "horizon_decisions",
 }
 
 
@@ -64,10 +65,14 @@ class BrainContext:
     situations: list[c.Situation] = field(default_factory=list)
     recalls: dict[str, c.Recall] = field(default_factory=dict)
     opinions: list[c.Opinion] = field(default_factory=list)
+    # #697 L1, filled only when request.multi_horizon: the first opinion per (source, symbol, horizon).
+    # `opinions` above stays as it was, so the experiment reads the same list with the switch on or off.
+    horizon_opinions: dict[tuple[str, str, int | None], c.Opinion] = field(default_factory=dict)
     verdicts: dict[str, c.RiskVerdict] = field(default_factory=dict)
     decisions: dict[str, c.Decision] = field(default_factory=dict)
     banner: c.Banner | None = None
     tracks: dict[str, c.TrackPoint] = field(default_factory=dict)
+    horizon_decisions: dict[tuple[str, int], c.HorizonDecision] = field(default_factory=dict)
     trace: list[c.TraceEvent] = field(default_factory=list)
     shadow: dict[str, c.Contribution] = field(default_factory=dict)
     risk_gate_ran: bool = False
@@ -108,9 +113,14 @@ class BrainContext:
             self.verdicts.setdefault(v.symbol, v)
         for d in contribution.decisions:
             self.decisions.setdefault(d.symbol, d)
+        for h in contribution.horizon_decisions:
+            self.horizon_decisions.setdefault((h.symbol, h.horizon), h)
         for t in contribution.tracks:
             self.tracks.setdefault(t.symbol, t)
         self.situations.extend(contribution.situations)
+        if self.request.multi_horizon:
+            for o in contribution.opinions:
+                self.horizon_opinions.setdefault((o.source, o.symbol, o.horizon_days), o)
         seen = {(o.source, o.symbol) for o in self.opinions}
         self.opinions.extend(o for o in contribution.opinions if (o.source, o.symbol) not in seen)
         self.market = _fill_gaps(self.market, contribution.market)
@@ -132,6 +142,8 @@ class ContextView:
         self._ctx = ctx
         self._module_id = manifest.id
         self._allowed = {CONTRACT_ATTR[name] for name in manifest.reads if name in CONTRACT_ATTR}
+        if "opinions" in self._allowed:
+            self._allowed.add("horizon_opinions")
 
     @property
     def request(self) -> c.RunRequest:
@@ -146,7 +158,7 @@ class ContextView:
         return self._ctx.holdings
 
     def __getattr__(self, name: str) -> Any:
-        if name not in CONTRACT_ATTR.values():
+        if name not in CONTRACT_ATTR.values() and name != "horizon_opinions":
             raise AttributeError(name)
         if name not in self._allowed:
             raise c.ContractError(f"{self._module_id} read {name!r} without declaring it in reads")

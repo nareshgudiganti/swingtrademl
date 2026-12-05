@@ -37,10 +37,13 @@ KEYED_MODULES = {
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
+    "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
     "services/score_history.py",
+    "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)
     "simulation/ledger.py",
     "simulation/momentum.py",  # picks by security id; behaviour checked in test_simulation_momentum.py (ids, ties, declared universe)
+    "simulation/predictions.py",  # stored scores read through the identity read API, keyed by security id (check below)
     "simulation/runner.py",
     "simulation/source.py",
     "simulation/store.py",
@@ -209,6 +212,47 @@ def test_the_simulation_ledger_keys_every_record_by_security_id_with_no_default(
     for cls in (sim_ledger.Candidate, sim_ledger.FillRecord, sim_ledger.ExitRecord, sim_ledger.BlockRecord, sim_ledger.PositionMark):
         field = {f.name: f for f in dataclasses.fields(cls)}["security_id"]
         assert field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING, cls.__name__
+
+
+def test_the_stored_prediction_and_brain_group_modules_key_by_security_id_not_symbol():
+    import dataclasses
+
+    from swing_trade_ml.simulation import brain_group, predictions
+
+    # A stored score names its stock by id with no default; the symbol is only a label read on the session's date.
+    field = {f.name: f for f in dataclasses.fields(predictions.StoredScore)}["security_id"]
+    assert field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING
+
+    def score(sid, symbol, value):
+        return predictions.StoredScore(
+            security_id=sid, symbol=symbol, session="2026-11-20", score=value, prediction_id=sid,
+            session_cutoff=None, provenance="unverified",
+        )  # fmt: skip
+
+    # Two stocks sharing a symbol label (a renamed stock) and a tied score stay two picks, ordered by stock id.
+    day = {7: score(7, "SAME", 0.8), 3: score(3, "SAME", 0.8), 9: score(9, "LOW", 0.1)}
+    picks = brain_group.model_only_candidates(day, 0.6)
+    assert [c.security_id for c in picks] == [3, 7]
+    # The Brain day files held-back ideas and model scores by security id.
+    assert {f.name for f in dataclasses.fields(brain_group.HeldBack)} >= {"security_id"}
+    assert dataclasses.fields(brain_group.BrainDay)  # model_scores / prediction_ids are keyed by security id (typed dict[int, ...])
+
+
+def test_the_paper_observatory_pairs_buys_and_sales_by_security_id_not_symbol():
+    from swing_trade_ml.services import paper_observatory
+
+    d1, d2, d3 = date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4)
+
+    def fill(sid, day, cost):
+        return {"security_id": sid, "symbol": "SAME", "session_date": day, "cost": cost, "qty": 10}
+
+    def sale(sid, day, proceeds):
+        return {"security_id": sid, "symbol": "SAME", "session_date": day, "proceeds": proceeds, "qty": 10}
+
+    # Two different stocks that carried the same symbol label: each sale closes only its own stock's buy.
+    trades = paper_observatory.completed_trades([fill(1, d1, 100.0), fill(2, d2, 200.0)], [sale(2, d3, 250.0), sale(1, d3, 90.0)])
+    by_id = {t["security_id"]: t["result"] for t in trades}
+    assert by_id == {1: -10.0, 2: 50.0}
 
 
 def test_the_score_ledger_files_each_stock_under_its_own_session(db_session, monkeypatch):

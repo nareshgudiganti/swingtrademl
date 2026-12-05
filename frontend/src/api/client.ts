@@ -137,6 +137,7 @@ import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
 import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
+import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
@@ -929,4 +930,12 @@ export const api = {
   obsEffectiveness: () => get<{ claims: ObsClaim[] }>('/brain/observatory/effectiveness'),
   obsScoreBands: (from: string, to: string) =>
     get<ObsScoreBands>(`/brain/observatory/score-bands?from=${from}&to=${to}`),
+
+  // ---------------------------------------- paper trading observatory (owner, read-only, #284) --
+  paperRuns: () => get<PaperRuns>('/paper/observatory/runs'),
+  paperRun: (runId: number) => get<PaperRunSummary>(`/paper/observatory/runs/${runId}`),
+  paperPortfolio: (runId: number, portfolioId: number) =>
+    get<PaperPortfolioDetail>(`/paper/observatory/runs/${runId}/portfolios/${portfolioId}`),
+  paperFillTrace: (runId: number, fillId: number) =>
+    get<PaperFillTrace>(`/paper/observatory/runs/${runId}/fills/${fillId}`),
 }

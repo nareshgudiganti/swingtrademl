@@ -37,7 +37,7 @@ from typing import Any
 
 from swing_trade_ml.simulation.identity import Policy
 from swing_trade_ml.simulation.ledger import Candidate, Decisions
-from swing_trade_ml.simulation.rules import TradingRules
+from swing_trade_ml.simulation.rules import RULE_BRAIN_PLAN, TradingRules, config_version_of
 
 TRADE = "TRADE"
 NOT_A_PICK = ("WATCH", "WAIT")
@@ -145,9 +145,13 @@ def read_records(
     would be a mix of horizons, a research row for a product rule, or another research config."""
     from swing_trade_ml.services import horizon_records
 
+    if rules.version == RULE_BRAIN_PLAN:
+        raise HorizonSourceError(
+            f"{rules.version} reads no horizon records: its picks come from stored predictions"
+        )
     named = named_models(models)
     horizon = horizon_of(rules)
-    config_version = rules.version.split(":")[0]
+    config_version = config_version_of(rules.version)
     rows: list[Any] = []
     for security_id in _security_ids(db):
         rows.extend(

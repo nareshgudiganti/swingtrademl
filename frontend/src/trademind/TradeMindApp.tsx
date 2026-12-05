@@ -53,6 +53,7 @@ import Records from './pages/Records'
 import MyHoldings from './pages/MyHoldings'
 import Setup from './pages/Setup'
 import Observatory from './pages/Observatory'
+import PaperObservatory from './pages/PaperObservatory'
 import Invites from './pages/Invites'
 import Jobs from './pages/Jobs'
 import Alerts from './pages/Alerts'
@@ -366,6 +367,7 @@ export function TradeMindRoutes({
         <Route path="ai" element={<AIDecision />} />
         <Route path="ai/:symbol" element={<AIDecision />} />
         <Route path="observatory" element={ownerConsole ? <Observatory /> : <Navigate to="/trademind" replace />} />
+        <Route path="paper-observatory" element={ownerConsole ? <PaperObservatory /> : <Navigate to="/trademind" replace />} />
         <Route path="risk" element={ownerConsole ? <Risk /> : <Navigate to="/trademind" replace />} />
         <Route path="learn" element={look === 'new' ? <EvidenceNew owner={ownerConsole} /> : <Learn />} />
         <Route path="system" element={ownerConsole ? <System /> : <Navigate to="/trademind" replace />} />

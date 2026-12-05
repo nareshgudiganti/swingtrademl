@@ -27,8 +27,8 @@ SYNTHETIC_DOMAIN = "example.com"  # reserved by RFC 2606: never a real mailbox
 PERSONA_COUNT = 100
 COMPARED_COUNT = 99  # the validation persona is not part of any comparison
 # #379: the validation persona "exercises the Brain-filtered path using an explicitly selected existing setup".
-# The issue does not name which one. This is a placeholder pending the owner's choice (open question), not a rule.
-VALIDATION_USES_SETUP = "setup-01"
+# The issue does not name one: setup-19 (Rs 10,00,000, start offset 0) is the lead's ruling for #284.
+VALIDATION_USES_SETUP = "setup-19"
 
 _KEY_RE = re.compile(r"^syn-\d{3}$")
 # A copy of the application's own email rule (api/v1/endpoints/invites.py `valid_email` / `normalise_email`), kept here

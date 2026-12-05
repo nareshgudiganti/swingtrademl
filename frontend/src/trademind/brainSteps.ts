@@ -8,7 +8,7 @@
 //   * any other step after the stop says "Not recorded", never a guessed pass;
 //   * the score is a ranking, never a chance of profit; step 8 (learning) only happens after an idea ends.
 
-import type { BrainDecision, BrainRun } from '../api/types'
+import type { BrainDecision, BrainRun, DecisionCheck } from '../api/types'
 import { finalWord, shownWord, stockSituations } from './live'
 import { SCORE_VS_PLAN_SHORT } from './scoreVsPlan'
 import { rankText, scorePoints, scoreRank } from './scoreText'
@@ -157,5 +157,55 @@ export function brainSteps(d: BrainDecision, run: BrainRun, owner = true): Brain
 
   // 8 · learn
   push(8, 'Happens after an idea finishes. You will see it in History.', 'later', 'LATER')
-  return steps
+  return withSavedChecks(steps, d.checks, stopAt)
+}
+
+/** Which saved checks (#261, brain/evidence.py) belong to which step (1-6). Step 7 is the decision itself. */
+export const CHECKS_OF_STEP: Record<number, readonly string[]> = {
+  1: ['data_quality', 'data_freshness'],
+  2: ['market_state'],
+  3: ['sector', 'setups', 'news_events'],
+  4: ['similar_cases'],
+  5: ['model_opinion', 'prediction_identity'],
+  6: ['risk_gate'],
+}
+
+type CheckResult = 'pass' | 'block' | 'unavailable' | 'skipped'
+
+/** One step's result from its saved checks: a block outweighs everything, then a required check that could not
+ * run, then all switched off, then a pass. null when the step saved no check. */
+export function stepCheckResult(checks: DecisionCheck[] | null | undefined, n: number): CheckResult | null {
+  const names = CHECKS_OF_STEP[n]
+  const mine = (checks ?? []).filter((c) => names?.includes(c.check))
+  if (mine.length === 0) return null
+  if (mine.some((c) => c.state === 'BLOCK')) return 'block'
+  if (mine.some((c) => c.state === 'UNAVAILABLE' && c.required)) return 'unavailable'
+  if (mine.every((c) => c.state === 'SKIPPED')) return 'skipped'
+  if (mine.some((c) => c.state === 'PASS')) return 'pass'
+  return 'unavailable'
+}
+
+/** #386: fill steps the record could not speak for from the checks the decision saved. The stopping step, the
+ * decision (7) and learning (8) keep their own lines. A step after the stop stays "not reached" (stepPasses), so
+ * a pass there is tagged "passed too", never counted. A saved block is never hidden behind an "ok". */
+function withSavedChecks(steps: BrainStep[], checks: DecisionCheck[] | null | undefined, stopAt: number): BrainStep[] {
+  if (!checks || checks.length === 0) return steps
+  return steps.map((s) => {
+    if (s.n >= 7 || s.n === stopAt) return s
+    const result = stepCheckResult(checks, s.n)
+    if (result === null) return s
+    const after = s.n > stopAt
+    if (result === 'block') {
+      return after
+        ? { ...s, line: 'Also checked: this step would have held it back too.', state: 'warn', tag: 'ALSO FLAGGED' }
+        : { ...s, line: 'This check raised a concern.', state: 'warn', tag: 'FLAGGED' }
+    }
+    if (s.state !== 'none') return s // the run already says something true for this step
+    if (result === 'unavailable')
+      return { ...s, line: 'This check could not run on this day.', state: 'none', tag: "COULDN'T CHECK" }
+    if (result === 'skipped') return { ...s, line: 'This check is switched off.', state: 'na', tag: 'NOT USED' }
+    return after
+      ? { ...s, line: 'Also checked: this step passed. The idea had already stopped earlier.', state: 'none', tag: 'PASSED TOO' }
+      : { ...s, line: 'Passed this check.', state: 'ok', tag: 'PASSED' }
+  })
 }

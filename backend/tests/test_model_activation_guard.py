@@ -149,6 +149,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261205_1200_brain_horizon_decisions.py",  # #697 L1 new table only: no ml_models write
         "20261205_1300_brain_horizon_outcomes.py",  # #697 L3 new table only: no ml_models write
         "20261205_1300_position_policies.py",  # #697 L5 new table only: no ml_models write
+        "20261205_1400_brain_horizon_memory.py",  # #697 L4 new table and columns: no ml_models write
     }
 )
 

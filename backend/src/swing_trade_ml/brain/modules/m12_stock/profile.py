@@ -17,7 +17,7 @@ TARGET = 0.08
 HORIZON = 15
 
 
-def profile_line(bars: pd.DataFrame) -> str | None:
+def profile_line(bars: pd.DataFrame, target: float = TARGET, horizon: int = HORIZON) -> str | None:
     if len(bars) < MIN_BARS:
         return None
     b = bars.tail(YEAR).reset_index(drop=True)
@@ -29,9 +29,9 @@ def profile_line(bars: pd.DataFrame) -> str | None:
 
     days_to_hit: list[int] = []
     tested = 0
-    for i in range(len(b) - HORIZON):
+    for i in range(len(b) - horizon):
         tested += 1
-        ahead = high[i + 1 : i + 1 + HORIZON] >= close[i] * (1 + TARGET)
+        ahead = high[i + 1 : i + 1 + horizon] >= close[i] * (1 + target)
         if ahead.any():
             days_to_hit.append(int(np.argmax(ahead)) + 1)
 
@@ -42,7 +42,7 @@ def profile_line(bars: pd.DataFrame) -> str | None:
     if tested:
         rate = len(days_to_hit) / tested
         line += (
-            f"; reached +{TARGET:.0%} within {HORIZON} trading days {rate:.0%} of the time in the last year"
+            f"; reached +{target:.0%} within {horizon} trading days {rate:.0%} of the time in the last year"
         )
         if days_to_hit:
             line += f" (typically in {int(np.median(days_to_hit))} days)"

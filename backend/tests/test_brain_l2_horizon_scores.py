@@ -13,9 +13,18 @@ from pathlib import Path
 
 import pytest
 
-from brain_fakes import FakeReader, allow_all_risk_gate, fresh_quality, normal_market_judge, registry, request
+from brain_fakes import (
+    FakeReader,
+    allow_all_risk_gate,
+    fresh_quality,
+    make_module,
+    normal_market_judge,
+    registry,
+    request,
+)
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import horizon_scores
+from swing_trade_ml.brain.module import Step
 from swing_trade_ml.brain.modules.m08_decide.module import DecisionEngine
 from swing_trade_ml.brain.reader import DatedReader
 from swing_trade_ml.brain.runner import execute
@@ -28,12 +37,13 @@ from swing_trade_ml.ml.features import FEATURE_COLUMNS
 from test_scoring_parity_616 import _bundle, _context, _ohlcv
 
 SYMBOL = "L2STOCK"
+REAL_GET_BUNDLE = scoring._get_bundle
 STOCK = _ohlcv(31, n=450)
 LAST = STOCK["ts"].iloc[-1].to_pydatetime()
 
 
 @pytest.fixture()
-def world(db_session, monkeypatch):
+def world(db_session, monkeypatch, tmp_path):
     market_context.clear_cache()
     scoring.clear_cache()
     inst = Instrument(
@@ -71,6 +81,8 @@ def world(db_session, monkeypatch):
     )
 
     def model(name, horizon, **changes):
+        path = tmp_path / f"{name}.joblib"
+        path.write_bytes(name.encode())
         values = {
             "name": name,
             "version": "v1",
@@ -78,12 +90,12 @@ def world(db_session, monkeypatch):
             "status": ModelStatus.ACTIVE,
             "feature_names": list(FEATURE_COLUMNS),
             "training_symbols": [SYMBOL],
-            "artifact_path": f"{name}.joblib",
+            "artifact_path": str(path),
             "label_kind": "barrier",
             "prediction_horizon_days": horizon,
             "target_return_pct": 0.06,
             "stop_return_pct": 0.035,
-            "metrics": {},
+            "metrics": {"artifact_sha256": hashlib.sha256(name.encode()).hexdigest()},
         }
         row = MLModel(**{**values, **changes})
         db_session.add(row)
@@ -129,15 +141,39 @@ def test_two_active_models_for_one_stock_and_horizon_give_no_score(db_session, w
     assert read(db_session) == {}
 
 
-def test_a_model_file_that_is_not_the_recorded_one_gives_no_score(db_session, world, tmp_path):
+def test_only_a_file_matching_its_recorded_hash_is_scored(db_session, world, tmp_path):
     _, model = world
     path = tmp_path / "m.joblib"
     path.write_bytes(b"changed")
     original, changed = (hashlib.sha256(data).hexdigest() for data in (b"original", b"changed"))
     model("l2bad", 5, artifact_path=str(path), metrics={"artifact_sha256": original})
-    model("l2gone", 10, artifact_path=str(tmp_path / "gone"), metrics={"artifact_sha256": "0" * 64})
+    model("l2gone", 10, artifact_path=str(tmp_path / "gone"), metrics={"artifact_sha256": changed})
     model("l2good", 15, artifact_path=str(path), metrics={"artifact_sha256": changed})
     assert list(read(db_session)) == [15]
+
+
+def test_a_file_with_no_recorded_hash_or_no_file_is_not_scored(db_session, world, tmp_path):
+    _, model = world
+    model("l2nohash", 5, metrics={})
+    model("l2nofile", 10, artifact_path=str(tmp_path / "gone"), metrics={})
+    model("l2nopath", 15, artifact_path=None)
+    assert read(db_session) == {}
+
+
+def test_only_one_model_is_held_in_memory_at_a_time(db_session, world, monkeypatch):
+    _, model = world
+    for name, horizon in (("l2five", 5), ("l2ten", 10), ("l2fifteen", 15)):
+        model(name, horizon)
+    held, bundle = [], _bundle()
+
+    def load(path):
+        held.append(len(scoring._bundle_cache))  # models already in memory when this one loads
+        return bundle
+
+    monkeypatch.setattr(scoring, "_get_bundle", REAL_GET_BUNDLE)
+    monkeypatch.setattr(scoring, "load_artifact", load)
+    assert sorted(read(db_session)) == [5, 10, 15]
+    assert held == [0, 0, 0] and scoring._bundle_cache == {}
 
 
 def test_nothing_after_as_of_is_read(db_session, world):
@@ -226,10 +262,73 @@ def test_a_horizon_reader_score_wins_over_the_fallback_model_of_the_same_horizon
     assert ctx.opinions[0].model_name == "swing_classifier"
 
 
-def test_a_failing_horizon_reader_never_breaks_the_run():
+def _states(ctx, symbol="ABC") -> list[str]:
+    return [ctx.horizon_decisions[symbol, h].state for h in (5, 10, 15)]
+
+
+def test_a_failing_horizon_reader_never_breaks_the_run_and_every_horizon_is_missing():
     ctx = _run(Scored(fail=True))
     assert ctx.decisions["ABC"] == _run(Scored(), multi=False).decisions["ABC"]
-    assert ctx.horizon_decisions["ABC", 10].state == "missing"
+    assert _states(ctx) == ["missing"] * 3  # not the fallback's 5-session score
+
+
+@pytest.mark.parametrize("case", ["no_model", "two_models", "bad_file", "untrained_stock", "short", "error"])
+def test_a_refused_horizon_is_missing_in_the_whole_run(db_session, world, monkeypatch, case):
+    """The experiment's fallback has a 5-session score for the stock; it must not take the refused record."""
+    _, model = world
+    as_of = LAST
+    if case == "two_models":
+        model("l2a", 5)
+        model("l2b", 5)
+    elif case == "bad_file":
+        model("l2a", 5, metrics={"artifact_sha256": "0" * 64})
+    elif case == "untrained_stock":
+        model("l2a", 5, training_symbols=["SOMEOTHER"])
+    elif case != "no_model":
+        model("l2a", 5)
+    if case == "short":
+        as_of = STOCK["ts"].iloc[200].to_pydatetime()
+    if case == "error":
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(scoring, "score_stock", boom)
+    reader = FakeReader(symbols=(SYMBOL,), probabilities={SYMBOL: 0.9})
+    reader.db = db_session
+    reader.horizon_scores = DatedReader(db_session, as_of=as_of, live=True).horizon_scores
+    reg = registry(fresh_quality(), normal_market_judge(), allow_all_risk_gate(), DecisionEngine)
+    ctx = execute(replace(request(universe=(SYMBOL,)), multi_horizon=True), reader, reg, {})
+    assert ctx.opinions[0].model_name == "swing_classifier"  # the experiment still has its own score
+    assert _states(ctx, SYMBOL) == ["missing"] * 3
+    five = ctx.horizon_decisions[SYMBOL, 5]
+    assert (five.score, five.model_name, five.decision) == (None, None, None)
+
+
+def test_the_exact_model_score_beats_the_combined_view_in_the_record_only():
+    combined = replace(_opinion(15, 0.2), source="combined", model_name="brain_meta")
+    m06 = make_module(
+        "M99", Step.REASON, writes=("Opinion@1",), run=lambda view: c.Contribution(opinions=(combined,))
+    )
+
+    def go(multi, scores):
+        reg = registry(fresh_quality(), normal_market_judge(), m06, allow_all_risk_gate(), DecisionEngine)
+        req = replace(request(universe=("ABC",)), multi_horizon=multi)
+        return execute(req, Scored(scores), reg, {})
+
+    off, on = go(False, ()), go(True, (_opinion(15, 0.9),))
+    record = on.horizon_decisions["ABC", 15]
+    assert (record.model_name, record.score, record.source) == ("m15", 0.9, "model")
+    assert (on.opinions, on.decisions, on.verdicts) == (off.opinions, off.decisions, off.verdicts)
+    assert go(True, ()).horizon_decisions["ABC", 15].state == "missing"  # no exact model: not the combined
+
+
+def test_a_replay_keeps_the_earlier_horizon_behaviour():
+    reader = Scored()
+    reader.asof_model = object()
+    reg = registry(fresh_quality(), normal_market_judge(), allow_all_risk_gate(), DecisionEngine)
+    ctx = execute(replace(request(universe=("ABC",), live=False), multi_horizon=True), reader, reg, {})
+    assert reader.asked == [] and ctx.horizon_decisions["ABC", 5].model_name == "swing_classifier"
 
 
 def test_an_invalid_horizon_score_is_dropped_alone():

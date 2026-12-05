@@ -16,6 +16,7 @@ from dataclasses import replace
 
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.horizon_memory import PROFILE_PREFIX, HorizonRecall
+from swing_trade_ml.brain.horizon_scores import OWN_SCORE
 from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, HORIZONS, HorizonPolicy, policy_refusal
 from swing_trade_ml.brain.modules.m08_decide.engine import IdeaFacts, decide_idea
 from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY, DecidePolicy
@@ -72,7 +73,12 @@ def assess(
     if rule is None or not rule.approved or rule.horizon != horizon:
         return record("no_policy", f"No approved policy for {horizon} sessions."), None
     scored = [o for o in opinions if not is_modifier(o)]
-    own = pick_opinion(o for o in scored if o.horizon_days == horizon)
+    # #697 L2: where the horizon reader answered, its answer alone counts (score or none).
+    exact = next((o for o in scored if o.horizon_days == horizon and o.evidence == OWN_SCORE), None)
+    if exact is None:
+        own = pick_opinion(o for o in scored if o.horizon_days == horizon)
+    else:
+        own = None if exact.probability is None else replace(exact, evidence="")
     if own is None or own.probability is None or own.threshold is None:
         why = f"No {horizon}-session score for this stock."
         if any(o.horizon_days is None for o in scored):

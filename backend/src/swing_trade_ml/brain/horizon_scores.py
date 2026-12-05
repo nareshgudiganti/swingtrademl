@@ -6,7 +6,9 @@ stock's model, and a model that is not ACTIVE (research) is never used. Scoring 
 bounded by the run's as_of. Live runs only (see `DatedReader.horizon_scores`): today's active model has
 learnt from days a replayed date could not know.
 
-The scores go to `ctx.horizon_opinions` only, never to `ctx.opinions`, so the experiment cannot see them.
+The answers go to `ctx.horizon_opinions` only, never to `ctx.opinions`, so the experiment cannot see them.
+On a live run they are final for the horizon records: where this reader has no score the horizon is "missing",
+whatever the experiment's fallback or M06 scored.
 The horizon judge (brain/horizon_judge.py) still decides whether a score may decide anything. Nothing is
 written, activated or trained here.
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import datetime
 
 from sqlalchemy import select
@@ -32,6 +35,10 @@ from swing_trade_ml.db.models.ml import MLModel
 
 log = get_logger(__name__)
 
+# Marks an opinion in `ctx.horizon_opinions` as this reader's answer for that stock and horizon: the horizon
+# judge then uses it alone. Without a probability it means "no score".
+OWN_SCORE = "horizon-reader"
+
 
 def _active_models(db: Session) -> list[MLModel]:
     return list(
@@ -44,14 +51,13 @@ def _active_models(db: Session) -> list[MLModel]:
 
 
 def _file_is_the_recorded_one(model: MLModel) -> bool:
-    """A score is stored under the row's identity, so a changed or unreadable file gives no score."""
+    """A score is stored under the row's identity, so only a file matching its recorded hash is scored. No
+    recorded hash (models trained before 2026-11-18), no file, or a changed or unreadable one: no score."""
     from swing_trade_ml.ml.registry import artifact_sha256
 
     recorded = (model.metrics or {}).get("artifact_sha256")
-    if not model.artifact_path:
+    if not model.artifact_path or not isinstance(recorded, str):
         return False
-    if not isinstance(recorded, str):
-        return True  # models trained before 2026-11-18 recorded no hash
     try:
         return artifact_sha256(model.artifact_path) == recorded
     except OSError:
@@ -93,47 +99,52 @@ def _opinion(symbol: str, model: MLModel, probability: float) -> c.Opinion:
     )
 
 
+def _score_with(db: Session, model: MLModel, instruments: list[Instrument], as_of: datetime):
+    """One model over its stocks. A stock that cannot be scored is left out."""
+    from swing_trade_ml.ml import scoring  # late: the switched-off path never loads it
+
+    for instrument in instruments:
+        try:
+            with db.begin_nested():
+                result = scoring.score_stock(db, instrument, model, as_of=as_of)
+        except Exception as exc:  # noqa: BLE001 - no score for this one, never a failed run
+            log.warning(
+                "brain.horizon_scores.failed",
+                symbol=instrument.tradingsymbol,
+                horizon=model.prediction_horizon_days,
+                error=str(exc),
+            )
+            continue
+        if isinstance(result, scoring.ScoreResult):
+            yield _opinion(instrument.tradingsymbol, model, result.probability)
+
+
 def score(
     db: Session,
     instrument_for: Callable[[str], Instrument | None],
     symbols: Iterable[str],
     as_of: datetime,
 ) -> tuple[c.Opinion, ...]:
-    """One opinion per stock and horizon that has its own model and enough data. Read-only. A stock or model
-    that cannot be scored is left out (the horizon record then says "missing")."""
-    from swing_trade_ml.ml import scoring  # late: the switched-off path never loads it
+    """One opinion per stock and horizon that has its own model and enough data. Read-only. Model by model,
+    each released before the next is loaded (production memory is tight)."""
+    from swing_trade_ml.ml import scoring
 
     started = time.perf_counter()
     symbols = tuple(symbols)
-    chosen = _models_by_stock(db, set(symbols))
-    usable: dict[int, bool] = {}
+    work: dict[int, tuple[MLModel, list[str]]] = {}
+    for (symbol, _), model in _models_by_stock(db, set(symbols)).items():
+        work.setdefault(model.id, (model, []))[1].append(symbol)
     out: list[c.Opinion] = []
-    try:
-        for symbol in symbols:
-            instrument = None
-            for horizon in HORIZONS:
-                model = chosen.get((symbol, horizon))
-                if model is None:
-                    continue
-                if model.id not in usable:
-                    usable[model.id] = _file_is_the_recorded_one(model)
-                    if not usable[model.id]:
-                        log.warning("brain.horizon_scores.model_file_refused", model=model.name)
-                instrument = instrument or instrument_for(symbol)
-                if not usable[model.id] or instrument is None:
-                    continue
-                try:
-                    with db.begin_nested():
-                        result = scoring.score_stock(db, instrument, model, as_of=as_of)
-                except Exception as exc:  # noqa: BLE001 - no score for this one, never a failed run
-                    log.warning(
-                        "brain.horizon_scores.failed", symbol=symbol, horizon=horizon, error=str(exc)
-                    )
-                    continue
-                if isinstance(result, scoring.ScoreResult):
-                    out.append(_opinion(symbol, model, result.probability))
-    finally:
-        scoring.clear_cache()  # model files are not kept between runs (production memory is tight)
+    for _, (model, stocks) in sorted(work.items()):
+        if not _file_is_the_recorded_one(model):
+            log.warning("brain.horizon_scores.model_file_refused", model=model.name)
+            continue
+        instruments = [i for i in (instrument_for(s) for s in sorted(stocks)) if i is not None]
+        scoring.clear_cache()
+        try:
+            out.extend(_score_with(db, model, instruments, as_of))
+        finally:
+            scoring.clear_cache()
     log.info(
         "brain.horizon_scores.done",
         scored=len(out),
@@ -143,23 +154,43 @@ def score(
     return tuple(out)
 
 
+def _refused(symbol: str, horizon: int) -> c.Opinion:
+    """The reader's "no score" answer. It holds the horizon's place, so no other score can stand in."""
+    return c.Opinion(
+        source="model",
+        symbol=symbol,
+        stance=0.0,
+        confidence=0.0,
+        horizon_days=horizon,
+        evidence=OWN_SCORE,
+        reasons=(f"No {horizon}-session score for this stock.",),
+    )
+
+
 def attach(ctx) -> None:
-    """Put each idea's own-horizon scores on the context, ahead of the reasoning step. Never raises."""
+    """Give every idea and horizon the reader's own answer, a score or "none", ahead of the reasoning step.
+    Never raises. Live runs only: a replay keeps what it had before (its as-of model)."""
     provider = getattr(ctx.reader, "horizon_scores", None)
-    if provider is None or not ctx.request.multi_horizon:
+    if provider is None or not ctx.request.multi_horizon or not ctx.request.live:
         return
+    held = {h.symbol for h in ctx.holdings}
+    symbols = tuple(s for s in ctx.request.universe if s not in held)
     try:
-        held = {h.symbol for h in ctx.holdings}
         db = getattr(ctx.reader, "db", None)
         with db.begin_nested() if db is not None else nullcontext():
-            opinions = provider(tuple(s for s in ctx.request.universe if s not in held))
+            opinions = provider(symbols)
     except Exception as exc:  # noqa: BLE001
         log.warning("brain.horizon_scores.not_read", run_id=ctx.request.run_id, error=str(exc))
-        return
+        opinions = ()
+    answered: dict[tuple[str, int | None], c.Opinion] = {}
     for o in opinions:
         try:
             c.validate_record(o)
         except c.ContractError as exc:
             log.warning("brain.horizon_scores.invalid", symbol=o.symbol, error=str(exc))
             continue
-        ctx.horizon_opinions.setdefault((o.source, o.symbol, o.horizon_days), o)
+        answered[(o.symbol, o.horizon_days)] = replace(o, evidence=OWN_SCORE)
+    for symbol in symbols:
+        for horizon in HORIZONS:
+            answer = answered.get((symbol, horizon)) or _refused(symbol, horizon)
+            ctx.horizon_opinions[("model", symbol, horizon)] = answer

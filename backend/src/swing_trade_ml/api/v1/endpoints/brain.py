@@ -206,6 +206,7 @@ def _decision_out(
         # stock-level one the public screens show.
         verdict = public_verdict.stock_verdict(**fields)
         out["stock_verdict"] = verdict.word
+        recommendation_status.without_quantity_if_not_actionable(out, status)  # qty None, levels "plan"
         out["stock_verdict_restored"] = verdict.restored
         # "What would change it" never quotes the account's room or minimum position, for the owner too: it is
         # read from the scrubbed record (the stored decision and reasons are untouched).
@@ -221,7 +222,7 @@ def _decision_out(
     public = public_verdict.public_fields(**fields)
     out.update(public)
     out["qty"] = 0
-    recommendation_status.non_actionable_for_customer(out, status)  # qty None, levels labelled "plan"
+    recommendation_status.without_quantity_if_not_actionable(out, status)  # qty None, levels labelled "plan"
     out["overrule_reason"] = None
     out["overruled_by"] = None
     out["what_would_change"] = public_verdict.public_what_would_change(
@@ -402,7 +403,9 @@ def overrule(
     except service.OverruleRefusedError as exc:
         raise HTTPException(409, str(exc)) from exc
     run = db.get(BrainRun, d.run_id)
-    return _decision_out(d, _score_evidence(db, run), no_score=_no_score_reasons(db, run, [d]))
+    return _decision_out(
+        d, _score_evidence(db, run), run=run, db=db, no_score=_no_score_reasons(db, run, [d])
+    )
 
 
 @router.get("/health")

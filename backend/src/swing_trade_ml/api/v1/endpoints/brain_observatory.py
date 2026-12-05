@@ -314,15 +314,18 @@ def stock_detail(run_id: str, decision_id: int, db: ReadOnlyDb) -> dict:
         if snap
         else {"state": "not_observed", "why": "No feature snapshot stored by this run for this stock."}
     )
+    brief = _decision_brief(d, r)
+    # #697: no quantity for an idea that is not actionable (the stored row is unchanged).
+    no_qty = d.kind == "idea" and not brief["recommendation"]["actionable"]
     return redact_response(
         {
             "decision": {
-                **_decision_brief(d, r),
+                **brief,
                 "entry_low": d.entry_low,
                 "entry_high": d.entry_high,
                 "target": d.target,
                 "stop": d.stop,
-                "qty": d.qty,
+                "qty": None if no_qty else d.qty,
                 "horizon_days": d.horizon_days,
                 "reasons": list(d.reasons or []),
                 "evidence_text": d.evidence_text,

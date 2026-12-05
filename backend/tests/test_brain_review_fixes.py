@@ -72,6 +72,7 @@ def _stored_run(db, run_id, when, decisions, book="paper", live=True):
     db.commit()
 
 
+@pytest.mark.usefixtures("synthetic_validated")
 def test_a_manual_run_does_not_swallow_the_scheduled_alert(db_session):
     _stored_run(db_session, "fx-a", T0, [("ABC", "WAIT")])
     alerts.send(db_session, "fx-a", sender=lambda t: True)  # scheduled, alerted

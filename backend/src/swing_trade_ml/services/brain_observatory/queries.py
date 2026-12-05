@@ -311,7 +311,7 @@ def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: s
 
     lo, hi = _range(start, end)
     runs = db.execute(
-        select(BrainRun.id, BrainRun.as_of, BrainRun.banner_mode)
+        select(BrainRun.id, BrainRun.as_of, BrainRun.banner_mode, BrainRun.context)  # context: #697
         .where(
             BrainRun.kind == "nightly",
             BrainRun.live.is_(live),

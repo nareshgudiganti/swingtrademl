@@ -778,6 +778,8 @@ def approval_out(a: BrainApproval, db: Session | None = None) -> dict:
         sig = db.get(Signal, a.signal_id)
         status = recommendation_status.classify_signal(db, sig.features if sig else None)
         status = status or recommendation_status.unclassified()
+    # An idea still open to action that is not actionable shows no quantity; a decided row keeps its history.
+    hide_qty = status is not None and not status.actionable and a.status in ("pending", "waiting")
     return {
         "recommendation": status.as_dict() if status is not None else None,
         "id": a.id,
@@ -787,7 +789,7 @@ def approval_out(a: BrainApproval, db: Session | None = None) -> dict:
         "price": a.price,
         "stop_loss": a.stop_loss,
         "take_profit": a.take_profit,
-        "suggested_qty": a.suggested_qty,
+        "suggested_qty": None if hide_qty else a.suggested_qty,
         "reason": a.reason,
         "status": a.status,
         "status_plain": STATUS_PLAIN.get(a.status, a.status),

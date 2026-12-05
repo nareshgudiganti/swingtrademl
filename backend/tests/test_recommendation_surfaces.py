@@ -175,6 +175,17 @@ def test_non_owner_has_no_qty_and_nothing_actionable(client, db_session):
     assert not any(d["recommendation"]["actionable"] for d in body["decisions"])
 
 
+def test_the_owner_gets_no_quantity_on_a_research_idea_either(client, db_session):
+    run = make_run(db_session)
+    make_decision(db_session, run)
+    make_decision(db_session, run, "HELDSYM", word="HOLD", kind="holding", pred=None)
+    before = stored(db_session, run.id)
+    ideas = by_symbol(client.get(f"/api/v1/brain/runs/{run.id}", headers=HEADERS).json())
+    assert ideas["RECSYM"]["qty"] is None and ideas["RECSYM"]["levels_label"] == "plan"
+    assert ideas["HELDSYM"]["qty"] == 7  # a holding's size is portfolio fact
+    assert stored(db_session, run.id) == before
+
+
 def test_a_validated_recommendation_is_actionable_and_keeps_its_levels(client, db_session, validated):
     rec = model_15d()
     run = make_run(db_session, record=rec)
@@ -193,6 +204,15 @@ def test_why_and_overrule_responses_carry_the_fields(client, db_session):
     out = client.post(f"/api/v1/brain/decisions/{d.id}/overrule", json={"word": "AVOID", "reason": "test"}, headers=HEADERS).json()
     assert out["recommendation"]["status"] == "research_experiment"
     assert out["plan_horizon_days"] == 15 and out["prediction_horizon_days"] == 5
+    assert out["qty"] is None
+
+
+def test_the_overrule_response_classifies_with_the_runs_record(client, db_session, validated):
+    rec = model_15d()
+    run = make_run(db_session, record=rec)
+    d = make_decision(db_session, run, "OVRSYM", record=rec, pred=15)
+    out = client.post(f"/api/v1/brain/decisions/{d.id}/overrule", json={"word": "AVOID", "reason": "test"}, headers=HEADERS).json()
+    assert out["recommendation"]["status"] == "recommendation" and out["recommendation"]["actionable"] is False
 
 
 # ---------------------------------------------------------------- alerts
@@ -373,6 +393,36 @@ def test_a_research_brain_signal_is_not_in_the_buy_list(client, db_session):
     assert one and one[0]["recommendation"]["status"] == "research_experiment"
 
 
+@pytest.mark.parametrize("path", ["list", "strategy"])
+def test_signal_lists_give_a_research_brain_signal_no_quantity(client, db_session, path):
+    from datetime import timedelta
+
+    from brain_m18_fixtures import v1_strategy
+
+    brain, v1 = brain_strategy(db_session), v1_strategy(db_session)
+    run = make_run(db_session)
+    d = make_decision(db_session, run, "SIGQTY")
+    inst = instrument(db_session, "SIGQTY", 918710)
+    inst.name = "Signal Quantity Ltd"
+    mine = _signal_for(db_session, brain, inst, d)
+    mine.features = mine.features | {"brain_qty": 7}
+    other = signal(db_session, v1, inst, DAY)
+    mine.generated_at = other.generated_at = datetime.now(UTC) - timedelta(hours=1)
+    db_session.flush()
+
+    def rows(strategy):
+        url = "/api/v1/signals?limit=1000" if path == "list" else f"/api/v1/strategies/{strategy.id}/signals"
+        return {r["id"]: r for r in client.get(url, headers=HEADERS).json()}
+
+    research = rows(brain)[mine.id]
+    assert research["recommendation"]["status"] == "research_experiment"
+    assert research["suggested_quantity"] is None and research["features"]["brain_qty"] is None
+    plain = rows(v1)[other.id]
+    assert plain["recommendation"] is None and plain["suggested_quantity"] == 12 and plain["features"] == {}
+    db_session.expire(mine)
+    assert mine.suggested_quantity == 12 and mine.features["brain_qty"] == 7  # nothing stored changed
+
+
 # ---------------------------------------------------------------- the stock brief, changes and idea report
 
 
@@ -387,6 +437,8 @@ def test_stock_brief_does_not_present_a_research_experiment_as_a_buy(client, db_
     make_decision(db_session, run, "BRIEF1")
     db_session.flush()
     today = datetime.now(UTC).astimezone(beginner_views.IST).date()
+    owners = beginner_views.stock_brief(db_session, inst.tradingsymbol, today, owner=True)
+    assert owners["q2_brain"]["decision"]["qty"] is None and owners["q4_money"]["available"] is False
     out = beginner_views.stock_brief(db_session, inst.tradingsymbol, today, owner=False)
     dec = out["q2_brain"]["decision"]
     assert dec["qty"] is None and dec["recommendation"]["actionable"] is False
@@ -434,15 +486,31 @@ def test_observatory_stock_rows_carry_the_contract_fields(db_session):
 # ---------------------------------------------------------------- groww link, ledger, trading rules
 
 
-def test_a_buy_after_a_research_experiment_is_not_linked_to_a_recommendation(db_session):
+def test_a_buy_after_a_research_experiment_stays_linked_but_is_labelled_research(db_session):
     from swing_trade_ml.services.groww import recommendation as grec
 
     run = make_run(db_session)
     run.finished_at = run.started_at
-    make_decision(db_session, run, "GRWLINK")
+    d = make_decision(db_session, run, "GRWLINK")
     db_session.flush()
     start, end = at(DAY, 0, 0), at(DAY, 23, 59)
-    assert grec._latest_idea(db_session, "GRWLINK", start, end) is None
+    assert grec._latest_idea(db_session, "GRWLINK", start, end) == d.id  # portfolio history is kept
+    label = grec.research_label(db_session, d.id, None)
+    assert label == {"research_experiment": True, "research_label": rs.RESEARCH_SHORT}
+    assert grec.research_label(db_session, None, None)["research_experiment"] is False
+
+
+def test_a_link_to_a_recommendation_or_a_v1_signal_is_not_labelled_research(db_session, validated):
+    from brain_m18_fixtures import v1_strategy
+    from swing_trade_ml.services.groww import recommendation as grec
+
+    rec = model_15d()
+    run = make_run(db_session, record=rec)
+    d = make_decision(db_session, run, "GRWOK", record=rec, pred=15)
+    plain = signal(db_session, v1_strategy(db_session), instrument(db_session, "GRWOK", 918720), DAY)
+    assert grec.research_label(db_session, d.id, None)["research_experiment"] is False
+    research = make_decision(db_session, make_run(db_session), "GRWOK2")
+    assert grec.research_label(db_session, research.id, plain.id)["research_experiment"] is False
 
 
 def test_the_ledger_records_the_scores_own_horizon(db_session):

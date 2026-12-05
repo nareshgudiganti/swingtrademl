@@ -503,7 +503,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "entry_high": dec.entry_high,
                 "target": dec.target,
                 "stop": dec.stop,
-                "qty": None if (research and not owner) else dec.qty,
+                "qty": None if (dec.kind == "idea" and not status.actionable) else dec.qty,
                 "horizon_days": dec.horizon_days,
                 **recommendation_status.contract_fields(dec, status),
                 "confidence": dec.confidence,

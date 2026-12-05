@@ -60,6 +60,7 @@ def decision(**kw):
         "model_id": 7,
         "model_name": "m15",
         "model_version": "v1",
+        "score_source": "model",
     }
     base.update(kw)
     return SimpleNamespace(**base)
@@ -177,3 +178,10 @@ def test_registry_entry_is_frozen_and_fingerprint_changes_with_content():
     assert research_config.validated_models_sha256(()) != research_config.validated_models_sha256((e,))
     assert research_config.validated_models_sha256((e,)) == research_config.validated_models_sha256((replace(e),))
     assert research_config.horizon_validation((e,))["15"] == "validated"
+
+
+@pytest.mark.parametrize("source", ["combined", None])
+def test_a_score_that_is_not_the_models_own_is_never_a_recommendation(source):
+    out = run(decision(score_source=source))
+    assert out.status == rs.RESEARCH_EXPERIMENT and out.actionable is False
+    assert [r.code for r in out.reasons] == [rs.SCORE_NOT_FROM_MODEL]

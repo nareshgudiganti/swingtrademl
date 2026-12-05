@@ -62,6 +62,7 @@ def list_signals(
         stmt = stmt.where(Signal.signal_type == signal_type.upper())
     if executed_only:
         stmt = stmt.where(Signal.was_executed.is_(True))
+    cache: dict = {}
     return [
         {
             "id": signal.id,
@@ -73,11 +74,10 @@ def list_signals(
             "mode": signal.mode,
             "price": signal.price,
             "confidence": signal.confidence,
-            "suggested_quantity": signal.suggested_quantity,
             "stop_loss": signal.stop_loss,
             "take_profit": signal.take_profit,
             "reason": signal.reason,
-            "features": signal.features,
+            **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
             "rejection_reason": signal.rejection_reason,
             "advisory_only": signal.advisory_only,
@@ -132,7 +132,7 @@ def latest_actionable(
             "recommendation": _status_dict(db, signal, cache),
             "price": signal.price,
             "confidence": signal.confidence,
-            "quantity": signal.suggested_quantity,
+            "quantity": recommendation_status.signal_fields(db, signal, cache)["suggested_quantity"],
             "stop_loss": signal.stop_loss,
             "take_profit": signal.take_profit,
             "reason": signal.reason,

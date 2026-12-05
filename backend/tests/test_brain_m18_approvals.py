@@ -510,10 +510,11 @@ def test_the_automatic_stage_buys_through_the_same_checks_at_the_next_open(fx):
 
 
 def test_the_automatic_stage_skips_an_overruled_idea(fx):
+    _pending(fx)  # made while the idea still said TRADE; overruled afterwards
     fx.decision.overruled_word = "WAIT"
     fx.db.flush()
     _stage(fx.db, "auto")
-    assert approvals.after_scan(fx.db, DAY) == {"created": 1, "approved": 0}
+    assert approvals.after_scan(fx.db, DAY)["approved"] == 0
     assert fx.opened == []
 
 

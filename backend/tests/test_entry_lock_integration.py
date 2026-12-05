@@ -244,6 +244,7 @@ def _approval_work(approval_ids):
     return work
 
 
+@pytest.mark.usefixtures("synthetic_validated")
 def test_brain_approvals_on_separate_sessions_never_exceed_the_account_limit(committed, monkeypatch):
     strategy_id, approval_ids = _approval_setup(committed, monkeypatch)
     _race(committed.engine, _approval_work(approval_ids))
@@ -251,6 +252,7 @@ def test_brain_approvals_on_separate_sessions_never_exceed_the_account_limit(com
     assert 1 <= held <= CAP, f"{held} positions open, the account limit is {CAP}"
 
 
+@pytest.mark.usefixtures("synthetic_validated")
 def test_control_the_same_approval_race_without_the_lock_exceeds_the_limit(committed, monkeypatch):
     strategy_id, approval_ids = _approval_setup(committed, monkeypatch)
     _no_lock(monkeypatch, approvals)

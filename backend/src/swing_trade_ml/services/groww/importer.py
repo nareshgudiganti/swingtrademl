@@ -627,9 +627,11 @@ def trade_list(db: Session, limit: int = 200) -> list[dict[str, Any]]:
     out = []
     for f in fills:
         state, reason, found = f.rec_state, f.rec_reason, None
+        decision_id, signal_id = f.rec_brain_decision_id, f.rec_signal_id
         if f.side == SIDE_BUY and state is None:
             found = recommendation.link_fill(db, f)
             state, reason = found.state, found.reason
+            decision_id, signal_id = found.brain_decision_id, found.signal_id
         out.append(
             {
                 "stock": f.trading_symbol or f.isin,
@@ -645,6 +647,7 @@ def trade_list(db: Session, limit: int = 200) -> list[dict[str, Any]]:
                     "state": state,
                     "reason": reason,
                     "text": recommendation.REASON_TEXT.get(reason or "") if state != REC_LINKED else None,
+                    **recommendation.research_label(db, decision_id, signal_id),
                 },
             }
         )

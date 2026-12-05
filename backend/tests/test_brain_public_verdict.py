@@ -323,7 +323,7 @@ def test_owner_keeps_both_answers_and_the_stored_rows_are_untouched(client, db_s
     assert ideas["ROOMCO"]["stock_verdict"] == "TRADE" and ideas["ROOMCO"]["stock_verdict_restored"] is True
     assert ideas["SECTCO"]["stock_verdict"] == "WATCH" and ideas["SECTCO"]["stock_verdict_restored"] is False
     assert ideas["ROOMCO"]["downgrade_reason"] == ROOM  # the owner still sees the account's own text
-    assert ideas["TRADECO"]["qty"] == 40 and "HELDCO" in ideas
+    assert ideas["TRADECO"]["qty"] is None and "HELDCO" in ideas  # #697: research idea, no quantity
     assert body["portfolio"] == {"cash": 123456, "holdings": 3}
     db_session.expire_all()
     after = [

@@ -10,7 +10,8 @@ An idea is a recommendation only if ALL hold:
   2. the scoring model (name and version, plus id where present) equals an entry of the validated-model list
      (core/research_config.py, owner-approved, empty today);
   3. the entry's horizon, label kind, target and stop equal the plan's policy (and the model's own trained rule);
-  4. the entry's policy code equals the plan's policy code.
+  4. the entry's policy code equals the plan's policy code;
+  5. the score is the model's own (`score_source == "model"`), not a combined or unrecorded one.
 
 Anything unknown means research experiment: this only ever moves toward caution. `actionable` is true only for a
 recommendation whose (effective) word is TRADE. Holdings are `not_applicable` (they use HOLD/MONITOR/REDUCE/EXIT).
@@ -36,6 +37,7 @@ NOT_APPLICABLE = "not_applicable"
 HORIZON_MISMATCH = "HORIZON_MISMATCH"
 MODEL_NOT_VALIDATED = "MODEL_NOT_VALIDATED"
 POLICY_MISMATCH = "POLICY_MISMATCH"
+SCORE_NOT_FROM_MODEL = "SCORE_NOT_FROM_MODEL"
 MODEL_UNKNOWN = "MODEL_UNKNOWN"
 HORIZON_UNKNOWN = "HORIZON_UNKNOWN"
 
@@ -184,6 +186,13 @@ def classify(
             )
         )
 
+    # The score must be the validated model's own: a combined score, or one of unrecorded origin, is a
+    # different number from the one that was validated, even when the run names a validated model.
+    if _get(decision, "score_source") != "model":
+        reasons.append(
+            Reason(SCORE_NOT_FROM_MODEL, "This score did not come from the model alone, so it was never validated")
+        )
+
     # 3. The scoring model, against the validated list.
     identity = _identity(decision, model_record)
     validated_entry: ValidatedModel | None = None
@@ -279,9 +288,9 @@ def contract_fields(decision: Any, status: RecommendationStatus, *, owner: bool 
     }
 
 
-def non_actionable_for_customer(out: dict, status: RecommendationStatus) -> dict:
-    """Non-owner rule (contract section 2): a non-actionable idea has no quantity. Levels stay, labelled plan.
-    Mutates and returns `out`."""
+def without_quantity_if_not_actionable(out: dict, status: RecommendationStatus) -> dict:
+    """Contract section 2: a non-actionable idea has no quantity, for any user (owner included). Levels stay,
+    labelled plan. Holdings (not_applicable) are untouched; nothing stored changes. Mutates and returns `out`."""
     if status.status != NOT_APPLICABLE and not status.actionable:
         out["qty"] = None
         out["levels_label"] = "plan"
@@ -326,6 +335,23 @@ def unclassified() -> RecommendationStatus:
         (Reason(MODEL_UNKNOWN, "The model and plan behind this idea were not looked up"),),
         "research experiment",
     )
+
+
+def signal_fields(db: Any, signal: Any, cache: dict | None = None) -> dict[str, Any]:
+    """The quantity and recommendation fields of one stored signal as an API shows it. A Brain signal that is
+    not actionable has no quantity anywhere (`suggested_quantity` and `features["brain_qty"]` are None);
+    every other strategy's signal is exactly as stored. The stored row is never changed."""
+    status = classify_signal(db, signal.features, cache)
+    quantity, features = signal.suggested_quantity, signal.features
+    if status is not None and not status.actionable:
+        quantity = None
+        if "brain_qty" in features:
+            features = {**features, "brain_qty": None}
+    return {
+        "suggested_quantity": quantity,
+        "features": features,
+        "recommendation": status.as_dict() if status is not None else None,
+    }
 
 
 def classify_signal(db: Any, features: Any, cache: dict | None = None) -> RecommendationStatus | None:

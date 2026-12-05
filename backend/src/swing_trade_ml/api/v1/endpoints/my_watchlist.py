@@ -33,6 +33,7 @@ from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatch
 from swing_trade_ml.services import favourite_state, score_history
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
+from swing_trade_ml.services.groww import recommendation as groww_recommendation
 from swing_trade_ml.services.groww import security as groww_security
 
 router = APIRouter(prefix="/me/watchlist", tags=["my-watchlist"])
@@ -431,6 +432,7 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
             item["price_missing"] = tracker.NOT_MATCHED
         item["source"] = r.source
         item["rec_state"] = r.rec_state
+        item.update(groww_recommendation.research_label(db, r.rec_brain_decision_id, r.rec_signal_id))
         item["held_state"] = r.held_state
         item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)

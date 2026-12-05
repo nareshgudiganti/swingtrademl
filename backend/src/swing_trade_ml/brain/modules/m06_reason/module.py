@@ -25,10 +25,15 @@ from swing_trade_ml.brain.context import ContextView
 from swing_trade_ml.brain.module import BrainModule, Manifest, Mode, Step, register_module
 from swing_trade_ml.brain.modules.m06_reason import artifact
 from swing_trade_ml.brain.modules.m06_reason.dataset import CONTEXT_COLUMNS, score_bundle
+from swing_trade_ml.brain.modules.m06_reason.trainer import LABEL_HORIZON_DAYS
 from swing_trade_ml.brain.modules.m08_decide.money import cost_pct
 from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY, DecidePolicy
 
 SAFETY_MARGIN = 0.05  # the chance must beat break-even by this much
+# The question every saved combiner was trained on (dataset.py: `build_label` defaults, over
+# LABEL_HORIZON_DAYS). A test checks these still match.
+LABEL_TARGET_PCT = 0.08
+LABEL_STOP_PCT = 0.04
 
 
 def break_even(price: float, policy: DecidePolicy = DEFAULT_POLICY) -> float:
@@ -152,6 +157,12 @@ class Reasoning(BrainModule):
                     threshold=threshold,
                     calibrated=True,
                     evidence=evidence,
+                    horizon_days=LABEL_HORIZON_DAYS,
+                    model_name="brain_meta",
+                    model_version=saved.get("version"),
+                    label_kind="barrier",
+                    target_pct=LABEL_TARGET_PCT,
+                    stop_pct=LABEL_STOP_PCT,
                 )
             )
         return c.Contribution(opinions=tuple(opinions))

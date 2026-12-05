@@ -242,11 +242,19 @@ class Opinion:
     reasons: tuple[str, ...]
     probability: float | None = None
     threshold: float | None = None
-    horizon_days: int = 15
+    # The horizon (exchange sessions) the score forecasts. None = not recorded; never assume the plan's.
+    horizon_days: int | None = None
     # True only when `probability` is a measured chance (M06's calibrated
     # combiner), not a ranking score; `evidence` says how it was measured.
     calibrated: bool = False
     evidence: str = ""
+    # Which model said it and what it was trained to predict (#697 L1). None = not recorded.
+    model_id: int | None = None
+    model_name: str | None = None
+    model_version: str | None = None
+    label_kind: str | None = None
+    target_pct: float | None = None
+    stop_pct: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

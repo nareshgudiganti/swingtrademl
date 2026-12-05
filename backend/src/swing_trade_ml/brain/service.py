@@ -202,6 +202,10 @@ def _sync_episodes(db: Session, reader: DatedReader, registry: ModuleRegistry, m
         ("M05", (Mode.ON, Mode.SHADOW), memory, "rebuild_from_reader"),
         ("M09", (Mode.ON,), learning, "score_pending_from_reader"),
     )
+    if settings.BRAIN_MULTI_HORIZON:  # #697 L4: each horizon's own cases, in their own table
+        from swing_trade_ml.brain import horizon_memory
+
+        jobs += (("M05", (Mode.ON, Mode.SHADOW), horizon_memory, "rebuild_from_reader"),)
     for module_id, wanted, store, name in jobs:
         cls = registry.get(module_id)
         if cls is None or resolve_mode(cls.manifest, modes.get(module_id)) not in wanted:
@@ -461,6 +465,8 @@ def _store_horizon_decisions(db: Session, ctx: BrainContext) -> None:
                         target_pct=h.target_pct,
                         stop_pct=h.stop_pct,
                         half_out_pct=h.half_out_pct,
+                        memory=h.memory,
+                        score_evidence=h.score_evidence,
                     )
                 )
     except Exception as exc:  # noqa: BLE001

@@ -123,7 +123,8 @@ def test_only_known_owner_only_files_read_lane_records():
     # #697 L1: brain/horizon_judge.py reads only the pure policy table. It runs no workflow and reads no lane
     # or horizon record; M08 calls it only with BRAIN_MULTI_HORIZON on (off by default), and what it returns
     # is stored beside the Brain's decisions, never in their place.
-    for rel in ("services/recommendation_status.py", "brain/horizon_judge.py"):
+    # #697 L4: brain/horizon_memory.py reads only the pure policy table too (each horizon's own rule).
+    for rel in ("services/recommendation_status.py", "brain/horizon_judge.py", "brain/horizon_memory.py"):
         used = {m for m in _imports(SRC / rel) if m.startswith("swing_trade_ml.brain.horizons")}
         assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), (rel, used)
     assert "services/recommendation_status.py" not in _importers(
@@ -131,6 +132,7 @@ def test_only_known_owner_only_files_read_lane_records():
     )
     assert outside == {
         "brain/horizon_judge.py",
+        "brain/horizon_memory.py",
         "services/recommendation_status.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",

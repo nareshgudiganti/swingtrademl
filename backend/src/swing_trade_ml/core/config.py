@@ -269,7 +269,8 @@ class Settings(BaseSettings):
     # the owner switches it on after the migration has run. An audit record only: never changes a decision.
     BRAIN_DECISION_EVIDENCE: bool = False
     # #697 L1: also judge 5-, 10- and 15-session evidence separately and record it (brain_horizon_decisions).
-    # The existing decisions do not change. Off by default.
+    # The existing decisions do not change. Off by default. Also builds and reads each horizon's own
+    # similar-case memory (brain_horizon_experience, #697 L4).
     BRAIN_MULTI_HORIZON: bool = False
     # ps7: rules that put the brain back into practice by themselves once it is in the approval or
     # automatic stage (services/brain_golive/pause_rules.py). 0 = off; the owner sets the numbers.

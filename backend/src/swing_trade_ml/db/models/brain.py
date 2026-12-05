@@ -165,7 +165,39 @@ class BrainHorizonDecision(Base):
     target_pct: Mapped[float | None] = mapped_column(Float)
     stop_pct: Mapped[float | None] = mapped_column(Float)
     half_out_pct: Mapped[float | None] = mapped_column(Float)
+    # #697 L4: this horizon's own similar past cases and measured score record, as they stood at the run.
+    memory: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    score_evidence: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BrainHorizonExperience(Base):
+    """#697 L4: one past stock-day graded under one horizon's own rule (brain/horizon_memory.py). A cache
+    rebuilt from candles, like BrainExperience, which stays the experiment's and is not touched."""
+
+    __tablename__ = "brain_horizon_experience"
+    __table_args__ = (
+        UniqueConstraint("symbol", "day", "horizon_days", name="uq_brain_horizon_experience"),
+        CheckConstraint("horizon_days IN (5, 10, 15)", name="horizon"),
+        Index("ix_brain_horizon_experience_known", "horizon_days", "outcome_day"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64))
+    day: Mapped[date] = mapped_column(Date)
+    horizon_days: Mapped[int] = mapped_column(SmallInteger)
+    target_pct: Mapped[float] = mapped_column(Float)
+    stop_pct: Mapped[float] = mapped_column(Float)
+    market: Mapped[str] = mapped_column(String(32))
+    stock: Mapped[str] = mapped_column(String(16))
+    trend: Mapped[str] = mapped_column(String(16))
+    vol: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str] = mapped_column(String(8))  # target | stop | timeout
+    exit_return: Mapped[float] = mapped_column(Float)
+    days: Mapped[int] = mapped_column(Integer)
+    outcome_day: Mapped[date] = mapped_column(Date)
+    path_day: Mapped[date] = mapped_column(Date)
+    path: Mapped[list] = mapped_column(JSONB, default=list)
 
 
 class BrainProposal(Base, TimestampMixin):

@@ -79,7 +79,7 @@ def test_migration_upgrades_and_downgrades_without_touching_existing_tables(db_e
     assert (mig.revision, mig.down_revision) == ("brainhz01", "growwsecid01")
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["brainhz01"]
+    assert ScriptDirectory.from_config(config).get_revision("brainhz01") is not None
 
     with db_engine.connect() as connection:
         transaction = connection.begin()
@@ -92,7 +92,9 @@ def test_migration_upgrades_and_downgrades_without_touching_existing_tables(db_e
             with Operations.context(MigrationContext.configure(connection)):
                 mig.upgrade()
             created = inspect(connection).get_columns(mig.TABLE, schema="mig_brainhz_test")
-            assert {c["name"]: c["nullable"] for c in created} == {c.name: c.nullable for c in TABLE.columns}
+            assert {c["name"]: c["nullable"] for c in created} == {
+                c.name: c.nullable for c in TABLE.columns if c.name not in ("memory", "score_evidence")
+            }
             with Operations.context(MigrationContext.configure(connection)):
                 mig.downgrade()
             assert tables() == {"brain_runs"}

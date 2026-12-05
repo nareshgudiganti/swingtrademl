@@ -348,6 +348,11 @@ def market(db_session):
     """The golden-day market plus INDIA VIX; returns {symbol: security id} (instrument ids stand in)."""
     from swing_trade_ml.db.models.market import Candle, Instrument
     from test_brain_golden_day import GOLDEN_DAY, _build_market
+    from swing_trade_ml.ml import market_context
+
+    # The loaders cache per process: an empty series left by an earlier test file in the same run would
+    # reach M02 here.
+    market_context.clear_cache()
 
     _build_market(db_session)
     symbol, token, price = VIX
@@ -373,7 +378,8 @@ def market(db_session):
         )
     db_session.flush()
     rows = db_session.query(Instrument.tradingsymbol, Instrument.id).all()
-    return {s: i for s, i in rows if s.startswith("GOLD")}
+    yield {s: i for s, i in rows if s.startswith("GOLD")}
+    market_context.clear_cache()
 
 
 def _bars(db, sid_of) -> dict[int, dict[str, Bar]]:

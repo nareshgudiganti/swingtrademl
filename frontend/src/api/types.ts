@@ -785,8 +785,7 @@ export interface WatchTrackerItem {
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null
-  /** The stock's permanent identity; null until recognised. `security_unresolved` is true for a Groww row without one. */
-  security_id?: number | null
+  /** True for a Groww row the app could not tie to one security (the internal id itself is never sent). */
   security_unresolved?: boolean
   security_unresolved_reason?: 'not_recognised' | 'conflict' | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */

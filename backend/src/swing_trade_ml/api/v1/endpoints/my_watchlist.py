@@ -434,7 +434,6 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         item["held_state"] = r.held_state
         item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)
-        item["security_id"] = r.security_id
         item["security_unresolved"], item["security_unresolved_reason"] = _identity_state(db, r)
         item["pending_sale_qty"] = pending.get(r.id) if _groww_linked(r) else None
         if reviews is not None:

@@ -33,6 +33,8 @@ from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatch
 from swing_trade_ml.services import favourite_state, score_history
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
+from swing_trade_ml.services.groww import details as groww_details
+from swing_trade_ml.services.groww import pnl_report as groww_pnl
 from swing_trade_ml.services.groww import security as groww_security
 
 router = APIRouter(prefix="/me/watchlist", tags=["my-watchlist"])
@@ -413,6 +415,13 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
         db, [r for r in rows if _groww_linked(r)], sales=[tuple(s)[:4] for s in sales]
     )
     half_sold = {(s.symbol, s.bought_on) for s in sales}
+    # What Groww itself says about each holding, for the stock popup; the Groww account owner only.
+    isins = [r.groww_isin for r in rows if r.groww_isin]
+    from_groww = groww_details.for_isins(db, isins) if reviews is not None else {}
+    # Buy dates Groww's own report gives, for stocks the sync first saw without one. Shown only: the plan and
+    # its day-15 rule are not changed by them.
+    held_now = {r.groww_isin: r.quantity for r in rows if r.groww_isin}
+    report_dates = groww_pnl.buy_dates(db, user_id=me.id, held=held_now) if reviews is not None else {}
     for r in rows:
         iid, name = inst.get(r.symbol, (None, None))
         item = tracker.build_item(
@@ -431,6 +440,13 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
             item["price_missing"] = tracker.NOT_MATCHED
         item["source"] = r.source
         item["rec_state"] = r.rec_state
+        bought = tracker.ist_date(r.added_at) if r.buy_date_known else report_dates.get(r.groww_isin)
+        if r.groww_isin and bought:
+            # Which market day of holding today is; the buy day is day 1.
+            item["held_since"] = bought.isoformat()
+            item["held_day"] = (tracker.calendar_days(bought, tracker.today_ist()) or 0) + 1
+        if r.groww_isin in from_groww:
+            item["groww_details"] = from_groww[r.groww_isin]
         item["held_state"] = r.held_state
         item["favourite"] = states.get(r.symbol)
         item["groww_synced_at"] = _iso(r.groww_synced_at)

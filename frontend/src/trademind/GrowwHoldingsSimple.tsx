@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 
-import type { WatchTracker, WatchTrackerItem } from '../api/types'
+import type { GrowwDetails, WatchTracker, WatchTrackerItem } from '../api/types'
 import { GrowwSyncStrip } from './GrowwSyncStrip'
 import StockLink from './StockLink'
 import { halfOutPrice, halfText, plan, stopText, targetText } from './tradingRules'
@@ -16,7 +16,10 @@ import {
   fmtNowPrice,
   fmtPct,
   fmtPrice,
+  fmtRupees,
   isNotHeld,
+  portfolioSummary,
+  totalsNote,
   scoreText,
   signClass,
 } from './trackerRules'
@@ -50,6 +53,16 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
         </button>
         {k.name && <div className="gs-sub">{k.name}</div>}
       </th>
+      <td>
+        {k.held_since ? (
+          <>
+            <b>Day {k.held_day}</b>
+            <div className="gs-sub">{fmtBoughtOn(k.held_since)}</div>
+          </>
+        ) : (
+          <span className="dim">Not known</span>
+        )}
+      </td>
       <td className="num">{k.quantity != null ? k.quantity.toLocaleString('en-IN') : '—'}</td>
       <td className="num">{fmtPrice(k.buy_price)}</td>
       <td className="num">{fmtNowPrice(k.last_price)}</td>
@@ -81,6 +94,49 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
   )
 }
 
+const QUANTITIES: [keyof GrowwDetails, string][] = [
+  ['quantity', 'Shares held'],
+  ['demat_free_quantity', 'Free to sell'],
+  ['t1_quantity', 'Bought, not yet delivered'],
+  ['pledge_quantity', 'Pledged'],
+  ['repledge_quantity', 'Re-pledged'],
+  ['demat_locked_quantity', 'Locked in demat'],
+  ['groww_locked_quantity', 'Locked by Groww'],
+  ['active_demat_transfer_quantity', 'Being transferred'],
+  ['corporate_action_additional_quantity', 'Added by bonus or split'],
+]
+
+/** What Groww itself says. A zero in a special group (pledged, locked…) is left out to keep it short. */
+function FromGroww({ d }: { d: GrowwDetails }) {
+  const shown = QUANTITIES.filter(([key], i) => d[key] != null && (i < 2 || Number(d[key]) !== 0))
+  return (
+    <div data-testid="from-groww">
+      <h4 className="gs-pop-h">From Groww</h4>
+      <p className="tmn-small">
+        {d.symbol} · ISIN {d.isin}
+        {d.exchanges.length ? ` · ${d.exchanges.join(', ')}` : ''} · average {fmtPrice(d.average_price)}
+      </p>
+      <dl className="gs-facts">
+        {shown.map(([key, label]) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd>{Number(d[key]).toLocaleString('en-IN')}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="tmn-small">
+        <b>Trades saved since 4 Dec 2026:</b> {d.trades.length ? '' : 'none for this stock'}
+      </p>
+      {d.trades.map((t, i) => (
+        <div key={`${t.at}-${i}`} className="tmn-small">
+          {t.side === 'BUY' ? 'Bought' : 'Sold'} {t.quantity} at {fmtPrice(t.price)} · {fmtBoughtOn(t.at.slice(0, 10))}{' '}
+          {t.at.slice(11, 16)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** One holding's details, opened by clicking its row. Closes with the button, Escape or a click outside. */
 export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () => void }) {
   useEffect(() => {
@@ -95,7 +151,8 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
     ['Avg buy', fmtPrice(paid)],
     ['Now', fmtNowPrice(k.last_price)],
     ['Profit', k.profit_amount != null ? `${fmtMoney(k.profit_amount)} (${fmtPct(k.return_pct)})` : '—'],
-    ['Bought on', k.buy_date_known === false ? 'Not known' : fmtBoughtOn(k.bought_on)],
+    ['Bought on', k.held_since ? fmtBoughtOn(k.held_since) : 'Not known'],
+    ['Day held', k.held_since ? `Day ${k.held_day} (market days)` : 'Not known'],
     ['Our score', k.score_today != null ? scoreText(k.score_today) : (noScoreText(k) ?? '—')],
     [`Stop (${stopText()})`, paid ? fmtPrice(paid * (1 - plan().stopPct / 100)) : '—'],
     [`Sell half (${halfText()})`, paid ? fmtPrice(halfOutPrice(paid)) : '—'],
@@ -136,11 +193,52 @@ export function HoldingPopup({ k, onClose }: { k: WatchTrackerItem; onClose: () 
           <b>Brain: {review?.word ?? 'No view yet'}</b>
           {review?.reasons?.[0] ? ` · ${review.reasons[0]}` : ''}
         </p>
+        {k.groww_details && <FromGroww d={k.groww_details} />}
         <p className="tmn-small">
           Full stock page: <StockLink symbol={k.symbol} withScore={false} />
         </p>
       </div>
     </div>
+  )
+}
+
+/** Invested, current value, today and total profit, as Groww shows them. Value and total profit use one closing
+ *  price (the server's totals), so value = invested + profit; a stock without that price is named below. */
+function Totals({ data, held }: { data: WatchTracker; held: WatchTrackerItem[] }) {
+  const t = data.totals
+  const priced = t?.value != null
+  const day = portfolioSummary(held)
+  const paid = held.reduce((sum, k) => sum + (k.invested ?? 0), 0)
+  const cards: { label: string; value: string; tone?: string; small?: string }[] = [
+    { label: 'Invested', value: fmtRupees(priced ? t.invested : paid || null) },
+    { label: 'Current value', value: priced ? fmtRupees(t.value) : '—' },
+    {
+      label: 'Today',
+      value: day ? fmtMoney(day.dayReturn) : '—',
+      tone: day ? signClass(day.dayReturn) : '',
+      small: day ? fmtPct(day.dayReturnPct, 2) : undefined,
+    },
+    {
+      label: 'Total profit',
+      value: priced ? fmtMoney(t.pnl) : '—',
+      tone: priced ? signClass(t.pnl) : '',
+      small: priced ? fmtPct(t.pnl_pct, 2) : undefined,
+    },
+  ]
+  return (
+    <section aria-label="Your Groww stocks in total" data-testid="groww-totals">
+      <div className="gt-rep-cards">
+        {cards.map((c) => (
+          <div key={c.label} className="gt-rep-card">
+            <div className="gt-sum-l">{c.label}</div>
+            <div className={`gt-sum-v num ${c.tone ?? ''}`}>
+              {c.value} {c.small && <small>({c.small})</small>}
+            </div>
+          </div>
+        ))}
+      </div>
+      {t && <p className="tm-dim tmn-small">{totalsNote(t)}</p>}
+    </section>
   )
 }
 
@@ -156,11 +254,14 @@ export function GrowwHoldingsSimple({ data }: { data: WatchTracker }) {
           No Groww holdings yet. Press Refresh to bring them in.
         </p>
       ) : (
+        <>
+        <Totals data={data} held={held} />
         <div className="gs-wrap" role="region" aria-label="Your Groww holdings" tabIndex={0}>
           <table className="gs-table">
             <thead>
               <tr>
                 <th scope="col">Stock</th>
+                <th scope="col">Day held</th>
                 <th scope="col" className="num">Shares</th>
                 <th scope="col" className="num">Avg buy</th>
                 <th scope="col" className="num">Now</th>
@@ -177,6 +278,7 @@ export function GrowwHoldingsSimple({ data }: { data: WatchTracker }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="tm-dim tmn-small">Click a stock for its details. You place orders in Groww; nothing here buys or sells.</p>
       {open && <HoldingPopup k={open} onClose={() => setPicked(null)} />}

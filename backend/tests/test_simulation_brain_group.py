@@ -332,7 +332,19 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
 # A deliberate change to a protected file is listed here with the fingerprint of its exact new contents
 # (trial_freeze.fingerprint) and why. Any further edit to that file fails again.
 # Add an entry only for a change the owner has approved, and put the link to that approval in the reason.
-APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {}
+# Owner approval, 5 Dec 2026: #697 L1 with BRAIN_MULTI_HORIZON off.
+_L1 = "#697 L1, https://github.com/nareshgudiganti/swingtrademl/pull/731#issuecomment-7435916996"
+APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
+    "brain/constitution.py": ("4ad0610cafe26cd3", _L1),
+    "brain/context.py": ("1905afb4bf5dbe70", _L1),
+    "brain/contracts.py": ("bd097edfc42a295d", _L1),
+    "brain/fallbacks.py": ("0c3d1f8787a4c322", _L1),
+    "brain/modules/m06_reason/module.py": ("62c2d6bd638355b2", _L1),
+    "brain/modules/m08_decide/engine.py": ("7560a058d64f0746", _L1),
+    "brain/modules/m08_decide/module.py": ("04051292af044c87", _L1),
+    "brain/runner.py": ("fc2749c87b5c1455", _L1),
+    "brain/service.py": ("489addf1b3ee03da", _L1),
+}
 
 
 def _unapproved(changed, protected, approved, fingerprint) -> list[str]:

@@ -231,3 +231,21 @@
 .gt-rep-card { border: 1px solid var(--tm-line); border-radius: 10px; padding: 10px 12px; }
 .gt-rep-note { border-left: 3px solid var(--tm-amber); padding: 4px 10px; }
 .gt-rep-fills { margin: 4px 0 0; padding-left: 16px; }
+
+/* #715 simple Groww Tracker: holdings + the app's view, nothing else. */
+.gs { display: grid; gap: 14px; }
+.gs-wrap { overflow-x: auto; border: 1px solid var(--tm-line); border-radius: 10px; background: var(--tm-card); }
+.gs-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.gs-table th, .gs-table td { padding: 11px 12px; text-align: left; border-top: 1px solid var(--tm-line); vertical-align: middle; white-space: nowrap; }
+.gs-table thead th { border-top: 0; color: var(--tm-dim); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.gs-table .num { text-align: right; }
+.gs-table .pos { color: var(--tm-green-2); }
+.gs-table .neg { color: var(--tm-red); }
+.gs-table .dim { color: var(--tm-dim); }
+.gs-sub { color: var(--tm-dim); font-size: 0.78rem; font-weight: 400; }
+.gs-sub-inline { font-size: 0.8rem; }
+.gs-do { font-weight: 600; }
+.gs-do.neg { color: var(--tm-red); }
+.gs-do.pos { color: var(--tm-green-2); }
+.gs-do.warn { color: var(--tm-amber); }
+.gs-do.dim { font-weight: 400; color: var(--tm-dim); }

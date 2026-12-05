@@ -15,6 +15,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
+
 from brain_fakes import (
     FAKE_MODEL,
     FakeReader,
@@ -24,8 +26,6 @@ from brain_fakes import (
     registry,
     request,
 )
-from sqlalchemy import select
-
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import service
 from swing_trade_ml.brain.modules.m08_decide.module import DecisionEngine

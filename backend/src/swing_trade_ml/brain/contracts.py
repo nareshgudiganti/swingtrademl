@@ -77,6 +77,7 @@ class RunRequest:
     book: str = "paper"
     horizon_days: int = 15
     live: bool = True  # False for replays: live-only inputs (model, holdings) are skipped
+    multi_horizon: bool = False  # #697 L1: also keep and judge 5/10/15-session evidence separately
 
 
 @dataclass(frozen=True, slots=True)

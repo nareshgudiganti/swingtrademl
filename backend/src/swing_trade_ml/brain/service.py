@@ -121,7 +121,15 @@ def run_brain(
         empty = c.RunRequest(run_id=run_id, kind=kind, as_of=as_of, universe=(), book=book, live=live)
         _record_failure(db, empty, exc, int((time.perf_counter() - started) * 1000))
         raise
-    request = c.RunRequest(run_id=run_id, kind=kind, as_of=as_of, universe=universe, book=book, live=live)
+    request = c.RunRequest(
+        run_id=run_id,
+        kind=kind,
+        as_of=as_of,
+        universe=universe,
+        book=book,
+        live=live,
+        multi_horizon=settings.BRAIN_MULTI_HORIZON,
+    )
     # Only a run over the whole stock list may replace today's earlier runs; a
     # run for a few stocks never hides the full nightly run from Performance.
     full_list = kind != "intraday" and not symbols

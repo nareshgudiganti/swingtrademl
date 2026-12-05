@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import select
-from tests.test_horizon_research_nightly import SESSION, model, predict, stock
+from test_horizon_research_nightly import SESSION, model, predict, stock
 
 from swing_trade_ml.core import bar_freshness
 from swing_trade_ml.db.models.identity import ScoreLedger
@@ -90,7 +90,7 @@ def test_a_rerun_writes_nothing_new(db_session, on, horizon):
 
 def test_a_member_screen_reader_never_returns_a_research_row(db_session, monkeypatch):
     """favourite_state is the one member-facing ledger reader; even a tracker-source 10D/15D row is dropped."""
-    from tests.test_favourite_state import NOW, _bars, _fav, _instrument, _user, held_read
+    from test_favourite_state import NOW, _bars, _fav, _instrument, _user, held_read
 
     monkeypatch.setattr(held_read, "_reference_strategies", lambda db: {"large": object()})
     user, _ = _user(db_session, "lg-member")
@@ -137,7 +137,7 @@ def test_the_owner_card_shows_ten_and_fifteen_day_groups_and_a_member_is_refused
     groups = r.json()["groups"]
     assert [g["label"] for g in groups] == ["10-day scores", "15-day scores"]
     assert all(len(g["rows"]) == 1 for g in groups)
-    from tests.test_favourite_state import _user
+    from test_favourite_state import _user
 
     _, member = _user(db_session, "lg-card-member")
     assert client.get("/api/v1/ml/score-recipes/LGCARD").status_code in (401, 403)

@@ -141,9 +141,11 @@ PINNED_MIGRATIONS = frozenset(
         "20261201_1200_groww_brain_review.py",  # Groww Brain review (#388 phase 2): no ml_models write
         "20261122_1000_company_filings_tables.py",  # company filings tables (#420): no ml_models write
         "20261204_1200_groww_fills.py",  # Groww fills and daily marks (#630): no ml_models write
+        "20261204_1300_simulation_provenance.py",  # simulation provenance (#284): no ml_models write
         "20261204_1300_score_recipe.py",  # #616 score recipe + prediction revisions: no ml_models write
         "20261204_1500_brain_decision_evidence.py",  # decision evidence (#261 S2): no ml_models write
         "20261204_1400_groww_backfill.py",  # #687 Groww trade backfill: no ml_models write
+        "20261205_1000_groww_security_id.py",  # #715 G1 Groww security_id: no ml_models write
     }
 )
 

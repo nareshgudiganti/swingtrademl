@@ -36,6 +36,7 @@ from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import client as groww_client
 from swing_trade_ml.services.groww import fills as groww_fills
+from swing_trade_ml.services.groww import security as groww_security
 from swing_trade_ml.services.groww.client import GrowwAuthError, GrowwUnavailable
 
 logger = logging.getLogger(__name__)
@@ -238,6 +239,10 @@ def _store_rows(db: Session, sync: GrowwSync, rows: list[Any]) -> None:
             _auto_confirm(db, isin, instrument_id, _text(row.get("trading_symbol")))
             state = MATCH_CONFIRMED
         extra = {k: _clean_extra(v) for k, v in row.items() if k not in _KNOWN}
+        # Permanent identity (#715 G1): None if unknown or in conflict; the row still syncs.
+        security_id = groww_security.security_for_groww(
+            db, isin=isin, instrument_id=instrument_id if state == MATCH_CONFIRMED else None
+        )
         db.add(
             GrowwHolding(
                 sync_id=sync.id,
@@ -248,6 +253,7 @@ def _store_rows(db: Session, sync: GrowwSync, rows: list[Any]) -> None:
                 extra=extra or None,
                 instrument_id=instrument_id,
                 match_state=state,
+                security_id=security_id,
             )
         )
 
@@ -278,6 +284,19 @@ def _mark_apply_failed(db: Session, sync: GrowwSync) -> None:
         db.commit()
     except Exception as exc:  # noqa: BLE001 - never raised
         logger.error("groww sync %s could not be marked failed (%s)", sync.id, type(exc).__name__)
+        db.rollback()
+
+
+def _backfill_security_safely(db: Session) -> None:
+    """Link Groww rows still without a security_id (#715 G1): rows stored before the column existed and any
+    the owner has confirmed since. Idempotent; writes nothing but security_id; a failure is logged and never
+    fails the sync."""
+    try:
+        with db.begin_nested():
+            groww_security.backfill_security_ids(db)
+        db.commit()
+    except Exception as exc:  # noqa: BLE001 - logged, never raised to the caller
+        logger.error("groww security_id backfill failed (%s)", type(exc).__name__)
         db.rollback()
 
 
@@ -324,6 +343,7 @@ def run_sync(db: Session, *, user_id: int, trigger: str) -> GrowwSync:
                 else:
                     if sync.status == SYNC_COMPLETE:
                         _apply_safely(db, sync, user_id)
+                    _backfill_security_safely(db)
                     return sync
         sync = GrowwSync(
             started_at=started, finished_at=utcnow(), trigger=trigger, status=SYNC_FAILED, error_code=error

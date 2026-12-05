@@ -746,8 +746,6 @@ export interface TrackerAction {
 }
 
 export interface WatchTrackerItem {
-  /** True for a Groww row the app could not tie to one security (#715). */
-  security_unresolved?: boolean
   symbol: string
   name: string | null
   added_at: string
@@ -787,6 +785,9 @@ export interface WatchTrackerItem {
   source?: 'manual' | 'groww'
   held_state?: 'unknown' | 'held' | 'not_held'
   groww_synced_at?: string | null
+  /** True for a Groww row the app could not tie to one security (the internal id itself is never sent). */
+  security_unresolved?: boolean
+  security_unresolved_reason?: 'not_recognised' | 'conflict' | null
   /** Groww shows this many fewer shares than we have: the sale to confirm. */
   pending_sale_qty?: number | null
   /** The Brain's latest review of this holding (#388 phase 2). Groww account owner only; absent otherwise. */
@@ -1394,6 +1395,13 @@ export interface BrainHonestScore {
   }
 }
 
+/** One check a Brain decision saved (#261), as sent for display (#386): no reason text or values. */
+export interface DecisionCheck {
+  check: string
+  state: 'PASS' | 'BLOCK' | 'UNAVAILABLE' | 'SKIPPED'
+  required: boolean
+}
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1415,6 +1423,8 @@ export interface BrainDecision {
   /** Why there is no score (#618): set only when an idea/holding has none. Absent on an older backend. */
   no_score_reason?: { code: string; text: string; observed?: string } | null
   evidence_text: string | null
+  /** #386: the checks this decision saved (#261); null when none were saved. */
+  checks?: DecisionCheck[] | null
   downgraded_from: string | null
   downgrade_reason: string | null
   overruled_word: string | null

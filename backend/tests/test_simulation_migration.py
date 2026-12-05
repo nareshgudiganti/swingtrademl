@@ -21,7 +21,7 @@ from sqlalchemy.exc import DBAPIError
 
 from swing_trade_ml.db import models  # noqa: F401 - registers the mappers
 from swing_trade_ml.db.base import Base
-from swing_trade_ml.db.models.simulation import SIM_TABLES
+from swing_trade_ml.db.models.simulation import SIM_TABLES, SIM_TABLES_02, SIM_TABLES_03
 
 BACKEND = Path(__file__).resolve().parents[1]
 VERSIONS = BACKEND / "alembic" / "versions"
@@ -95,7 +95,8 @@ def test_the_migrations_build_the_columns_the_models_expect(schema):
     connection, name = schema
     _upgrade_all(connection)
     _run(connection, _load("*_simulation_rule_ref.py", "simulation_rule_ref_for_columns").upgrade)
-    for table in SIM_TABLES:
+    _run(connection, _load("*_simulation_provenance.py", "simulation_provenance_for_columns").upgrade)
+    for table in (*SIM_TABLES, *SIM_TABLES_02, *SIM_TABLES_03):
         built = {c["name"]: c for c in inspect(connection).get_columns(table, schema=name)}
         model = Base.metadata.tables[table]
         assert set(built) == {c.name for c in model.columns}, table

@@ -282,9 +282,55 @@ function Totals({ data, held }: { data: WatchTracker; held: WatchTrackerItem[] }
   )
 }
 
+const COLUMNS = [
+  { key: 'stock', label: 'Stock', num: false },
+  { key: 'day', label: 'Day held', num: false },
+  { key: 'shares', label: 'Shares', num: true },
+  { key: 'buy', label: 'Avg buy', num: true },
+  { key: 'now', label: 'Now', num: true },
+  { key: 'value', label: 'Value', num: true },
+  { key: 'profit', label: 'Profit', num: true },
+  { key: 'score', label: 'Our score', num: true },
+  { key: 'brain', label: 'Brain', num: false },
+  { key: 'do', label: 'What to do', num: false },
+] as const
+type SortKey = (typeof COLUMNS)[number]['key']
+export type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null
+
+const sortValue: Record<SortKey, (k: WatchTrackerItem) => string | number | null> = {
+  stock: (k) => k.symbol,
+  day: (k) => k.held_day ?? null,
+  shares: (k) => k.quantity,
+  buy: (k) => k.buy_price,
+  now: (k) => shownPrice(k).price,
+  value: (k) => shownPrice(k).value,
+  profit: (k) => shownPrice(k).profit,
+  score: (k) => k.score_today,
+  brain: (k) => k.brain_review?.word ?? null,
+  do: (k) => doText(k),
+}
+
+/** Rows in the chosen order; a row with nothing in that column stays at the bottom either way. */
+export function sortRows(rows: WatchTrackerItem[], sort: Sort): WatchTrackerItem[] {
+  if (!sort) return rows
+  const get = sortValue[sort.key]
+  const flip = sort.dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = get(a)
+    const y = get(b)
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+    return flip * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)))
+  })
+}
+
+/** First click: names A to Z, numbers biggest first. Click again to reverse. */
+export const nextSort = (old: Sort, key: SortKey, num: boolean): Sort =>
+  old?.key === key ? { key, dir: old.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: num || key === 'day' ? 'desc' : 'asc' }
+
 export function GrowwHoldingsSimple({ data }: { data: WatchTracker }) {
   const held = data.items.filter((k) => !isNotHeld(k) && (k.quantity ?? 0) > 0)
   const [picked, setPicked] = useState<string | null>(null)
+  const [sort, setSort] = useState<Sort>(null)
   const open = held.find((k) => k.symbol === picked)
   return (
     <div className="gs" data-testid="groww-simple">
@@ -300,20 +346,23 @@ export function GrowwHoldingsSimple({ data }: { data: WatchTracker }) {
           <table className="gs-table">
             <thead>
               <tr>
-                <th scope="col">Stock</th>
-                <th scope="col">Day held</th>
-                <th scope="col" className="num">Shares</th>
-                <th scope="col" className="num">Avg buy</th>
-                <th scope="col" className="num">Now</th>
-                <th scope="col" className="num">Value</th>
-                <th scope="col" className="num">Profit</th>
-                <th scope="col" className="num">Our score</th>
-                <th scope="col">Brain</th>
-                <th scope="col">What to do</th>
+                {COLUMNS.map((c) => (
+                  <th
+                    key={c.key}
+                    scope="col"
+                    className={c.num ? 'num' : undefined}
+                    aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  >
+                    <button type="button" className="gs-sort" onClick={() => setSort(nextSort(sort, c.key, c.num))}>
+                      {c.label}
+                      <span aria-hidden="true">{sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ' ↕'}</span>
+                    </button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {held.map((k) => (
+              {sortRows(held, sort).map((k) => (
                 <Row key={k.symbol} k={k} onOpen={() => setPicked(k.symbol)} />
               ))}
             </tbody>

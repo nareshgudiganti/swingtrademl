@@ -55,6 +55,7 @@ import {
   type TrackerFilter,
 } from '../trackerRules'
 import { useTrackerTab } from '../trackerTab'
+import { GrowwHoldingsSimple } from '../GrowwHoldingsSimple'
 import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
 import { GrowwReconcilePanel } from '../GrowwReconcilePanel'
 import { GrowwReportsPanel } from '../GrowwReports' // #688
@@ -137,6 +138,22 @@ export default function GrowwTracker() {
   const soldView = view === 'sold'
   const soldItems = soldQ.data?.items ?? []
   const selected = all.find((i) => i.symbol === picked) ?? shown[0] ?? all[0] ?? null
+
+  // The Groww owner sees only their Groww holdings and the app's view of each (#715, owner decision 5 Dec).
+  // Everything below (activity, import, reports, reconciliation, sold records) is switched off for them.
+  if (data?.groww) {
+    return (
+      <div className="tm-page gt" data-page="groww-tracker">
+        <div className="gt-head">
+          <div>
+            <h2 className="gt-h1">Groww Tracker</h2>
+            <p className="tm-dim gt-lead">Your Groww holdings and what the app thinks about each one.</p>
+          </div>
+        </div>
+        <GrowwHoldingsSimple data={data} />
+      </div>
+    )
+  }
 
   return (
     <div className="tm-page gt" data-page="groww-tracker">

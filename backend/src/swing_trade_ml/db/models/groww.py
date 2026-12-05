@@ -9,7 +9,20 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -70,6 +83,13 @@ FILLS_OK = "ok"
 FILLS_FAILED = "failed"
 SIDE_BUY = "BUY"
 SIDE_SELL = "SELL"
+# groww_fills.source (#687): captured live from the Groww API, or backfilled from an exported report.
+FILL_SOURCE_API = "api"
+FILL_SOURCE_IMPORT = "import"
+# groww_fills.rec_state (#687): the advice that was out before the trade executed.
+REC_LINKED = "linked"
+REC_UNLINKED = "unlinked"
+REC_UNRESOLVED = "unresolved"
 
 
 class GrowwFill(Base):
@@ -85,7 +105,7 @@ class GrowwFill(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     groww_trade_id: Mapped[str] = mapped_column(String(64))
-    groww_order_id: Mapped[str] = mapped_column(String(64))
+    groww_order_id: Mapped[str | None] = mapped_column(String(64))
     isin: Mapped[str] = mapped_column(String(16))
     trading_symbol: Mapped[str | None] = mapped_column(String(64))
     side: Mapped[str] = mapped_column(String(4))  # BUY | SELL
@@ -98,6 +118,35 @@ class GrowwFill(Base):
     item_id: Mapped[int | None] = mapped_column(ForeignKey("user_watchlist_items.id", ondelete="SET NULL"))
     sale_id: Mapped[int | None] = mapped_column(ForeignKey("user_watchlist_sales.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # #687: where this fill came from. A report row with no trade id is stored under an "imp:" key.
+    source: Mapped[str] = mapped_column(String(8), default=FILL_SOURCE_API, server_default=FILL_SOURCE_API)
+    # False when the report gave only a date (`traded_at` is then IST midnight: "some time that day").
+    time_known: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    import_batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("groww_import_batches.id", ondelete="SET NULL")
+    )
+    # The advice link of a buy: linked | unlinked | unresolved, with the reason and the matched ids.
+    rec_state: Mapped[str | None] = mapped_column(String(12))
+    rec_reason: Mapped[str | None] = mapped_column(String(32))
+    rec_brain_decision_id: Mapped[int | None] = mapped_column(BigInteger)
+    rec_signal_id: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class GrowwImportBatch(Base):
+    """One applied report import (#687): provenance only. Hashes and counts, never the file or its rows."""
+
+    __tablename__ = "groww_import_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    file_hash: Mapped[str] = mapped_column(String(64), index=True)
+    file_name_hash: Mapped[str | None] = mapped_column(String(64))
+    rows_total: Mapped[int] = mapped_column(Integer, default=0)
+    rows_new: Mapped[int] = mapped_column(Integer, default=0)
+    rows_present: Mapped[int] = mapped_column(Integer, default=0)
+    rows_unresolved: Mapped[int] = mapped_column(Integer, default=0)
+    rows_invalid: Mapped[int] = mapped_column(Integer, default=0)
+    preview_token: Mapped[str] = mapped_column(String(64))
 
 
 class GrowwDailyMark(Base):

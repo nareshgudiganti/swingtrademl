@@ -1,12 +1,22 @@
-"""Which app recommendation a Groww buy followed (#630, D6 A modified). Display and bookkeeping only.
+"""Which app recommendation a Groww buy followed (#630, timing fixed in #687). Display only.
 
-Saved on the tracker row when the buy date is known: the latest Brain TRADE idea and the latest BUY signal
-for the stock dated within the 5 trading days up to the buy date. Either one makes the buy "followed";
-neither makes it "own_pick". An unknown buy date gives "unknown" (no window to look in). Does not commit.
+A recommendation counts only if it was PUBLISHED BEFORE the trade executed. The Brain's nightly run finishes
+around 15:50 to 16:05 IST and its ideas are for the next session, so a 16:05 idea can never explain a 10:00
+buy. A trade that carries only a date (no clock time) is judged as if it happened at the market open
+(09:15 IST) of that day: only advice already out before the open can have led to it.
+
+The advice must also be recent: the latest TRADE idea or BUY signal published within the 5 trading days up to
+the trade. Three answers for a buy:
+- linked      an eligible recommendation was out (its ids are kept);
+- unlinked    none was: nothing recommended it yet, it was too old, or it came out only after the trade;
+- unresolved  not enough evidence (stock not matched, or an earlier buy already used the advice).
+
+The tracker row keeps its older words (followed / own_pick / unknown). Does not commit.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import func, select
@@ -16,6 +26,13 @@ from swing_trade_ml.core import market_session
 from swing_trade_ml.core.enums import SignalType
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.groww import (
+    REC_LINKED,
+    REC_UNLINKED,
+    REC_UNRESOLVED,
+    SIDE_BUY,
+    GrowwFill,
+)
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
@@ -24,6 +41,29 @@ WINDOW_TRADING_DAYS = 5
 FOLLOWED = "followed"
 OWN_PICK = "own_pick"
 UNKNOWN = "unknown"
+MARKET_OPEN = time(9, 15)
+
+# Reasons (plain English for the screen).
+R_NONE = "no_recommendation"
+R_EXPIRED = "expired"
+R_AFTER = "published_after_trade"
+R_NO_STOCK = "stock_not_matched"
+R_EXISTING_LOT = "existing_lot"
+REASON_TEXT = {
+    R_NONE: "The app had not recommended this stock in the 5 trading days before the buy.",
+    R_EXPIRED: "The app's advice for this stock was more than 5 trading days old when you bought.",
+    R_AFTER: "The app's advice for this stock came out only after you bought.",
+    R_NO_STOCK: "This Groww stock is not matched to a stock in the app yet.",
+    R_EXISTING_LOT: "You had already bought after that advice came out, so this buy cannot be tied to it.",
+}
+
+
+@dataclass(frozen=True)
+class Found:
+    state: str  # linked | unlinked | unresolved
+    reason: str | None = None
+    brain_decision_id: int | None = None
+    signal_id: int | None = None
 
 
 def window(buy_date: date) -> tuple[datetime, datetime]:
@@ -38,32 +78,40 @@ def window(buy_date: date) -> tuple[datetime, datetime]:
     )
 
 
-def link(db: Session, item: UserWatchlistItem) -> None:
-    if not item.buy_date_known:
-        item.rec_brain_decision_id = None
-        item.rec_signal_id = None
-        item.rec_state = UNKNOWN
-        return
-    start, end = window(item.added_at.astimezone(IST).date())
-    idea = db.scalar(
+def cutoff(executed_at: datetime, time_known: bool) -> datetime:
+    """The moment advice must predate: the execution time, or 09:15 IST when only the date is known."""
+    local = executed_at.astimezone(IST)
+    return local if time_known else datetime.combine(local.date(), MARKET_OPEN, tzinfo=IST)
+
+
+def _published(run_col_finished, run_col_started):
+    return func.coalesce(run_col_finished, run_col_started)
+
+
+def _latest_idea(db: Session, symbol: str, start: datetime, end: datetime) -> int | None:
+    published = _published(BrainRun.finished_at, BrainRun.started_at)
+    return db.scalar(
         select(BrainDecision.id)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(
-            BrainDecision.symbol == item.symbol,
+            BrainDecision.symbol == symbol,
             BrainDecision.kind == "idea",
             BrainDecision.word == "TRADE",
             BrainRun.status == "done",
-            BrainRun.as_of >= start,
-            BrainRun.as_of < end,
+            published >= start,
+            published < end,
         )
-        .order_by(BrainRun.as_of.desc(), BrainDecision.id.desc())
+        .order_by(published.desc(), BrainDecision.id.desc())
         .limit(1)
     )
-    signal = db.scalar(
+
+
+def _latest_signal(db: Session, symbol: str, start: datetime, end: datetime) -> int | None:
+    return db.scalar(
         select(Signal.id)
         .join(Instrument, Instrument.id == Signal.instrument_id)
         .where(
-            func.upper(Instrument.tradingsymbol) == item.symbol.upper(),
+            func.upper(Instrument.tradingsymbol) == symbol.upper(),
             Signal.signal_type == SignalType.BUY.value,
             Signal.created_at >= start,
             Signal.created_at < end,
@@ -71,6 +119,121 @@ def link(db: Session, item: UserWatchlistItem) -> None:
         .order_by(Signal.created_at.desc(), Signal.id.desc())
         .limit(1)
     )
-    item.rec_brain_decision_id = idea
-    item.rec_signal_id = signal
-    item.rec_state = FOLLOWED if idea is not None or signal is not None else OWN_PICK
+
+
+def find(db: Session, symbol: str, executed_at: datetime, time_known: bool) -> Found:
+    """The recommendation (if any) that was out before a buy of `symbol` executed at `executed_at`."""
+    stop = cutoff(executed_at, time_known)
+    start, _ = window(stop.date())
+    idea = _latest_idea(db, symbol, start, stop)
+    signal = _latest_signal(db, symbol, start, stop)
+    if idea is not None or signal is not None:
+        return Found(REC_LINKED, None, idea, signal)
+    # Why not: something older than the window, or something that came out only after the trade.
+    far_past = datetime(2000, 1, 1, tzinfo=IST)
+    if _latest_idea(db, symbol, far_past, start) or _latest_signal(db, symbol, far_past, start):
+        return Found(REC_UNLINKED, R_EXPIRED)
+    far_future = stop + timedelta(days=366)
+    if _latest_idea(db, symbol, stop, far_future) or _latest_signal(db, symbol, stop, far_future):
+        return Found(REC_UNLINKED, R_AFTER)
+    return Found(REC_UNLINKED, R_NONE)
+
+
+def _symbol_for_isin(db: Session, isin: str) -> str | None:
+    return db.scalar(
+        select(UserWatchlistItem.symbol)
+        .where(UserWatchlistItem.groww_isin == isin)
+        .order_by(UserWatchlistItem.id)
+        .limit(1)
+    )
+
+
+def _group_start(db: Session, fill: GrowwFill) -> datetime:
+    """Start of the order a fill belongs to: partial fills of one order share its first fill's time, so a
+    later fill can never move the link to advice published between the first and the last fill."""
+    if fill.groww_order_id:
+        same = [GrowwFill.groww_order_id == fill.groww_order_id]
+    else:
+        same = [GrowwFill.trade_date == fill.trade_date, GrowwFill.groww_order_id.is_(None)]
+    first = db.scalar(
+        select(func.min(GrowwFill.traded_at)).where(
+            GrowwFill.isin == fill.isin, GrowwFill.side == SIDE_BUY, *same
+        )
+    )
+    return min(first, fill.traded_at) if first is not None else fill.traded_at
+
+
+def link_fill(db: Session, fill: GrowwFill, symbol: str | None = None) -> Found:
+    """The advice link of one buy fill. Stored on the fill by the caller (see `store_link`)."""
+    if fill.side != SIDE_BUY:
+        return Found(REC_UNLINKED, R_NONE)
+    symbol = symbol or _symbol_for_isin(db, fill.isin)
+    if symbol is None:
+        return Found(REC_UNRESOLVED, R_NO_STOCK)
+    start_at = _group_start(db, fill)
+    found = find(db, symbol, start_at, fill.time_known)
+    if found.state != REC_LINKED:
+        return found
+    # An earlier buy of the same stock (a different order) that the same advice was out for: this buy may
+    # be adding to a lot, not following the advice. Not enough evidence to say: unresolved.
+    prior = db.scalar(
+        select(GrowwFill)
+        .where(
+            GrowwFill.isin == fill.isin,
+            GrowwFill.side == SIDE_BUY,
+            GrowwFill.traded_at < start_at,
+            GrowwFill.groww_order_id.is_distinct_from(fill.groww_order_id),
+        )
+        .order_by(GrowwFill.traded_at.desc())
+        .limit(1)
+    )
+    if prior is not None:
+        before = find(db, symbol, prior.traded_at, prior.time_known)
+        same_idea = (
+            found.brain_decision_id is not None and before.brain_decision_id == found.brain_decision_id
+        )
+        same_signal = found.signal_id is not None and before.signal_id == found.signal_id
+        if before.state == REC_LINKED and (same_idea or same_signal):
+            return Found(REC_UNRESOLVED, R_EXISTING_LOT)
+    return found
+
+
+def store_link(fill: GrowwFill, found: Found) -> None:
+    fill.rec_state = found.state
+    fill.rec_reason = found.reason
+    fill.rec_brain_decision_id = found.brain_decision_id
+    fill.rec_signal_id = found.signal_id
+
+
+def _buy_fill_time(db: Session, item: UserWatchlistItem) -> tuple[datetime, bool]:
+    """When the item's buy executed, if a stored buy fill of its stock on the buy date says so; otherwise the
+    buy date alone (judged at the open)."""
+    day = item.added_at.astimezone(IST).date()
+    if item.groww_isin:
+        fill = db.scalar(
+            select(GrowwFill)
+            .where(
+                GrowwFill.isin == item.groww_isin,
+                GrowwFill.side == SIDE_BUY,
+                GrowwFill.trade_date == day,
+                GrowwFill.time_known.is_(True),
+            )
+            .order_by(GrowwFill.traded_at)
+            .limit(1)
+        )
+        if fill is not None:
+            return fill.traded_at, True
+    return datetime.combine(day, time.min, tzinfo=IST), False
+
+
+def link(db: Session, item: UserWatchlistItem) -> None:
+    if not item.buy_date_known:
+        item.rec_brain_decision_id = None
+        item.rec_signal_id = None
+        item.rec_state = UNKNOWN
+        return
+    executed_at, known = _buy_fill_time(db, item)
+    found = find(db, item.symbol, executed_at, known)
+    item.rec_brain_decision_id = found.brain_decision_id
+    item.rec_signal_id = found.signal_id
+    item.rec_state = FOLLOWED if found.state == REC_LINKED else OWN_PICK

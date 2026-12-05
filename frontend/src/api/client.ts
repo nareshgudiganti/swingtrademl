@@ -100,6 +100,7 @@ import type {
   GrowwMatching,
   GrowwReconcile,
   GrowwHoldingHistory,
+  GrowwReport,
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
@@ -136,6 +137,7 @@ import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
 import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
+import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
 
@@ -651,6 +653,29 @@ export const api = {
   growwReconcile: () => get<GrowwReconcile>('/groww/reconcile'),
   /** One Groww holding's Brain word and model score for each session since it started (#686). */
   growwHistory: (symbol: string) => get<GrowwHoldingHistory>(`/groww/history/${encodeURIComponent(symbol)}`),
+  /** #687: Trade Activity, and the report backfill (preview writes nothing; apply needs the preview's token). */
+  growwTrades: () => get<{ items: GrowwTrade[] }>('/groww/trades'),
+  growwImportPreview: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return requestForm<ImportResult>('/groww/import/preview', form)
+  },
+  growwImportApply: (file: File, token: string) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('token', token)
+    return requestForm<ImportResult>('/groww/import/apply', form)
+  },
+  /** #688: realized profit and estimated charges by sale date (IST). Read-only. */
+  growwReport: (q: { period: string; start?: string; end?: string; link?: string }) => {
+    const p = new URLSearchParams({ period: q.period })
+    if (q.period === 'custom' && q.start && q.end) {
+      p.set('start', q.start)
+      p.set('end', q.end)
+    }
+    if (q.link && q.link !== 'all') p.set('link', q.link)
+    return get<GrowwReport>(`/groww/report?${p.toString()}`)
+  },
   growwMatch: (isin: string, instrumentId: number) =>
     post<unknown>(`/groww/matching/${encodeURIComponent(isin)}`, { instrument_id: instrumentId }),
   growwConfirmAll: () => post<unknown>('/groww/matching/confirm-all'),

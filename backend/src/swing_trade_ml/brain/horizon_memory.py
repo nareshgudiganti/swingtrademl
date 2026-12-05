@@ -4,8 +4,9 @@ Past cases are graded once per horizon under that horizon's own rule (horizons/p
 brain_horizon_experience, apart from the experiment's brain_experience. A horizon is only ever lent cases
 graded under exactly its horizon, target and stop.
 
-The runner calls `attach` after the remember step. It runs outside every module's time budget and never
-raises, so it cannot drop M05 or M08 or change the experiment's answers. It honours the module switches:
+The runner calls `attach` after the remember step (it also brings in each horizon's own score, #697 L2).
+It runs outside every module's time budget and never raises, so it cannot drop M05 or M08 or change the
+experiment's answers. It honours the module switches:
 M05 used = the cases may inform that horizon's record; M05 in trial = recorded beside it, not used; off =
 nothing. M12 profile lines are shown only when M12 is used.
 
@@ -196,6 +197,9 @@ def _profiles(ctx, symbols: list[str]) -> dict[tuple[str, int], str]:
 
 def attach(ctx) -> None:
     """Put each idea's horizon evidence on the context. Never raises; memory and profile fail apart."""
+    from swing_trade_ml.brain import horizon_scores
+
+    horizon_scores.attach(ctx)  # #697 L2: the runner's one multi-horizon call, before the reasoning step
     try:
         held = {h.symbol for h in ctx.holdings}
         symbols = [s for s in ctx.request.universe if s not in held]

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { WatchTracker, WatchTrackerItem } from '../api/types'
-import { GrowwHoldingsSimple, doText, noScoreText } from './GrowwHoldingsSimple'
+import { GrowwHoldingsSimple, HoldingPopup, doText, noScoreText } from './GrowwHoldingsSimple'
 
 const item = (symbol: string, over: Partial<WatchTrackerItem> = {}): WatchTrackerItem =>
   ({
@@ -104,5 +104,19 @@ describe('simple Groww holdings page (#715)', () => {
 
   it('tells the owner to press Refresh when nothing is held yet', () => {
     expect(render(data([]))).toContain('No Groww holdings yet. Press Refresh to bring them in.')
+  })
+
+  it('opens no details until a stock is clicked; the popup shows them', () => {
+    expect(render(data([item('ALPHA')]))).not.toContain('holding-popup')
+    const html = renderToString(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <HoldingPopup k={item('ALPHA')} onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ).replace(/<!-- -->/g, '')
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('What to do: ')
+    expect(html).toContain('Brain: HOLD')
   })
 })

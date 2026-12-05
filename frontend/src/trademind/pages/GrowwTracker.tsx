@@ -150,7 +150,15 @@ export default function GrowwTracker() {
             <p className="tm-dim gt-lead">Your Groww holdings and what the app thinks about each one.</p>
           </div>
         </div>
-        <GrowwHoldingsSimple data={data} />
+        <div className="gt-bar" role="group" aria-label="Groww Tracker views" data-testid="groww-tabs">
+          <button type="button" className="gt-chip" aria-pressed={tab !== 'reports'} onClick={() => setTab('holdings')}>
+            Holdings
+          </button>
+          <button type="button" className="gt-chip" aria-pressed={tab === 'reports'} onClick={() => setTab('reports')} data-testid="tab-reports">
+            Reports
+          </button>
+        </div>
+        {tab === 'reports' ? <GrowwReportsPanel totals={data.totals} startOpen /> : <GrowwHoldingsSimple data={data} />}
       </div>
     )
   }

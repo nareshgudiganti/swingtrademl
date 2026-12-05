@@ -98,6 +98,7 @@ import type {
   SoldRecord,
   WatchTracker,
   GrowwMatching,
+  GrowwPnl,
   GrowwReconcile,
   GrowwHoldingHistory,
   GrowwReport,
@@ -660,6 +661,13 @@ export const api = {
     const form = new FormData()
     form.append('file', file)
     return requestForm<ImportResult>('/groww/import/preview', form)
+  },
+  /** #715: the uploaded Groww P&L report (owner only). */
+  growwPnl: () => get<GrowwPnl>('/groww/pnl'),
+  growwPnlUpload: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return requestForm<{ added: number; skipped: number }>('/groww/pnl/upload', form)
   },
   growwImportApply: (file: File, token: string) => {
     const form = new FormData()

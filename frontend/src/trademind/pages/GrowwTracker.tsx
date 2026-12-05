@@ -57,6 +57,7 @@ import {
 import { useTrackerTab } from '../trackerTab'
 import { GrowwHoldingsSimple } from '../GrowwHoldingsSimple'
 import { GrowwMatchingPanel } from '../GrowwMatchingPanel'
+import { GrowwPnlReports } from '../GrowwPnlReports'
 import { GrowwReconcilePanel } from '../GrowwReconcilePanel'
 import { GrowwReportsPanel } from '../GrowwReports' // #688
 import { GrowwSyncStrip } from '../GrowwSyncStrip'
@@ -158,7 +159,7 @@ export default function GrowwTracker() {
             Reports
           </button>
         </div>
-        {tab === 'reports' ? <GrowwReportsPanel totals={data.totals} startOpen /> : <GrowwHoldingsSimple data={data} />}
+        {tab === 'reports' ? <GrowwPnlReports /> : <GrowwHoldingsSimple data={data} />}
       </div>
     )
   }

@@ -72,6 +72,7 @@ How prices and side data get into the database, and the one reader the Brain use
 | `brain/reader.py::DatedReader.holdings(self, book)` | brain/reader.py:388 | book | tuple of Holding | brain modules | reads open positions | Live state; replays use PointInTimeReader. | No (internal) | yes |
 | `brain/reader.py::DatedReader.model_bundle(self, name, version)` | brain/reader.py:418 | name, version | dict or None | brain modules | reads stored model files | Version-pinned. | No (internal) | yes |
 | `brain/reader.py::DatedReader.model_probability(self, symbol)` | brain/reader.py:460 | symbol | (probability, confidence, source) or None | brain modules (M06) | model bundle, candles | Uses candles bounded by as_of. | No (internal) | yes |
+| `brain/reader.py::DatedReader.horizon_scores(self, symbols)` | brain/reader.py:469 | symbols | tuple of Opinion, one per stock and horizon with its own model | brain/horizon_scores.py via brain/horizon_memory.py (#697 L2, switch off) | ACTIVE models, model files, candles | Live runs only; candles bounded by as_of. | No (internal) | yes |
 
 ## 2. Signals
 

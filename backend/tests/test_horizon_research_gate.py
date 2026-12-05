@@ -131,6 +131,7 @@ def test_only_known_owner_only_files_read_lane_records():
         "services/position_policy.py",
         "brain/horizon_judge.py",
         "brain/horizon_memory.py",
+        "brain/horizon_scores.py",  # #697 L2: the three horizon numbers only; off by default
     ):
         used = {m for m in _imports(SRC / rel) if m.startswith("swing_trade_ml.brain.horizons")}
         assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), (rel, used)
@@ -143,10 +144,12 @@ def test_only_known_owner_only_files_read_lane_records():
     assert "brain/horizon_outcomes.py" not in _importers(
         (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
     )
+    # #697 L2: brain/horizon_scores.py reads only the pure policy table (which horizons exist).
     assert outside == {
         "brain/horizon_judge.py",
         "brain/horizon_outcomes.py",
         "brain/horizon_memory.py",
+        "brain/horizon_scores.py",
         "services/recommendation_status.py",
         "services/position_policy.py",
         "services/horizon_nightly.py",

@@ -335,6 +335,7 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
 # Owner approval, 5 Dec 2026: #697 L1 with BRAIN_MULTI_HORIZON off.
 _L1 = "#697 L1, https://github.com/nareshgudiganti/swingtrademl/pull/731#issuecomment-7435916996"
 _L35 = "L3-L5 (#697), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/733#issuecomment-7440632399"
+_L2 = "L2 (#697), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/734#issuecomment-7441467202"
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/constitution.py": ("4ad0610cafe26cd3", _L1),
     "brain/fallbacks.py": ("0c3d1f8787a4c322", _L1),
@@ -342,12 +343,12 @@ APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/modules/m08_decide/engine.py": ("7560a058d64f0746", _L1),
     "brain/context.py": ("7e5e7242a4a868dd", _L35),
     "brain/contracts.py": ("789498954f8a6ec4", _L35),
-    "brain/reader.py": ("9004a51064b5d1fe", _L35),
     "brain/runner.py": ("413d3f86733f9716", _L35),
     "brain/service.py": ("fc7c83a8b5348cb2", _L35),
     "brain/modules/m05_memory/cases.py": ("11769ad9bc4be928", _L35),
     "brain/modules/m08_decide/module.py": ("e33abcebe7f4a44d", _L35),
     "brain/modules/m12_stock/profile.py": ("34bf9e3a4e48a3af", _L35),
+    "brain/reader.py": ("335f32e09e328ed5", _L2),
 }
 
 

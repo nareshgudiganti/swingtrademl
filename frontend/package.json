@@ -30,7 +30,7 @@
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
     "@capacitor/ios": "^8.6.3",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typescript-eslint/eslint-plugin": "^8.73.0",

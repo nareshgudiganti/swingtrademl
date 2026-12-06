@@ -1,3 +1,4 @@
+import { StockIntelPanel } from '../StockIntelPanel'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -199,6 +200,7 @@ function StockDetailBody() {
         <div style={{ marginTop: '0.9rem' }}>
           <PlainBrief symbol={symbol} />
         </div>
+        <StockIntelPanel symbol={symbol} />
       </div>
     )
   }
@@ -494,6 +496,8 @@ function StockDetailBody() {
       {tab === 'Options' && (
         <NotConnected what="Options" reason="Options data is not connected yet — the brain does not read the options chain." />
       )}
+
+      <StockIntelPanel symbol={symbol} />
     </div>
   )
 }

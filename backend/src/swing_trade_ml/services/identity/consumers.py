@@ -1,3 +1,4 @@
+# ruff: noqa: E501 (long explanatory lines)
 """Read-only adapters for consumers that hold a stock under a key `resolve` does not take (#389 slice 2).
 
 Discover and Portfolio keep an `instrument_id`; the watchlist and Groww Tracker keep symbol text; the real and
@@ -13,9 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
-from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainHorizonOutcome, BrainRun
+from swing_trade_ml.db.models.brain import BrainDecision, BrainHorizonDecision, BrainHorizonOutcome, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.db.models.trading import Position
+from swing_trade_ml.db.models.trading import Position, Signal
 from swing_trade_ml.services.identity import resolve
 
 
@@ -73,3 +74,31 @@ def security_for_horizon_outcome(db: Session, outcome_id: int) -> int | None:
         select(BrainHorizonOutcome.horizon_decision_id).where(BrainHorizonOutcome.id == outcome_id)
     )
     return None if decision_id is None else security_for_horizon_decision(db, decision_id)
+
+
+def security_for_signal(db: Session, signal_id: int) -> int | None:
+    """A research signal (`signals.id`) -> its stock, through the signal's own instrument."""
+    instrument_id = db.scalar(select(Signal.instrument_id).where(Signal.id == signal_id))
+    return None if instrument_id is None else security_for_instrument(db, instrument_id)
+
+
+def security_for_signal_key(db: Session, signal_key: str) -> int | None:
+    """`signals.signal_key` (`<strategy>:<instrument>:<mode>:<type>:<horizon>:<session>`, services/execution.py)
+    -> its stock. The instrument written into the key must be the signal's own `instrument_id`; if they differ the
+    answer is None (a key that names one stock on a row of another is never trusted)."""
+    row = db.execute(select(Signal.instrument_id).where(Signal.signal_key == signal_key)).one_or_none()
+    if row is None:
+        return None
+    parts = signal_key.split(":")
+    if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) != row[0]:
+        return None
+    return security_for_instrument(db, row[0])
+
+
+def security_for_brain_decision(db: Session, decision_id: int) -> int | None:
+    """`brain_decisions` (run_id + symbol; the id a position policy and a signal's features call
+    `brain_decision_id`) -> its stock. Not the per-horizon table: that one is `security_for_horizon_decision`."""
+    row = db.execute(
+        select(BrainDecision.run_id, BrainDecision.symbol).where(BrainDecision.id == decision_id)
+    ).one_or_none()
+    return None if row is None else security_for_brain_symbol(db, row[0], row[1])

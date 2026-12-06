@@ -253,6 +253,28 @@ def _split_warnings(checks: list[dict], stored: dict) -> tuple[list[dict], set[i
     return warnings, affected
 
 
+def _coverage(config: dict, done: list[dict]) -> dict:
+    """Declared, eligible and scored stocks, kept apart. The eligible list is fixed at the start; a stock
+    without a score stays in it and shows as a data-quality gap (nothing is dropped on the way)."""
+    eligible = len(config.get("universe") or [])
+    declared_map = config.get("declared") or {}
+    declared = len(declared_map) or eligible
+    excluded = config.get("not_eligible") or {}
+    latest = (done[-1]["data"] or {}) if done else {}
+    scored = latest.get("scores")
+    return {
+        "declared": declared,
+        "eligible": eligible,
+        "scored_latest": scored,
+        "eligible_coverage": None if scored is None or not eligible else scored / eligible,
+        "overall_coverage": None if scored is None or not declared else scored / declared,
+        "missing_eligible_scores": latest.get("missing_scores") or [],
+        "not_eligible": [
+            {"symbol": declared_map.get(sid, sid), "reason": reason} for sid, reason in sorted(excluded.items())
+        ],
+    }
+
+
 def today(db: Any, run_key: str) -> dict:
     s = _Forward(db)
     run = _run(s, run_key)
@@ -309,6 +331,7 @@ def today(db: Any, run_key: str) -> dict:
         "holding_sessions": stored["run"].get("holding_period_sessions"),
         "start_session": config.get("start_session"),
         "stocks": len(config.get("universe") or []),
+        "coverage": _coverage(config, done),
         "observation_day": len(done),
         "latest_closed_session": last_closed_trading_day(datetime.now(IST)).isoformat(),
         "pending_days": _pending_days(date.fromisoformat(config["start_session"]), planned, jobs),

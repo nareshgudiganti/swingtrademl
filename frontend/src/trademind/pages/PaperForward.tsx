@@ -72,7 +72,17 @@ export function TodayView({ t }: { t: ForwardToday }) {
       <Card title="About this observation" sub="Fixed when it started">
         <dl className="tm-dl" data-testid="paper-today-about">
           <dt>Model</dt><dd>{t.model}</dd>
-          <dt>Stocks</dt><dd>{t.stocks} stocks, fixed at the start</dd>
+          <dt>Stocks</dt>
+          <dd data-testid="paper-today-coverage">{t.coverage
+            ? `${t.coverage.declared} declared · ${t.coverage.eligible} eligible (fixed at the start, the same for every portfolio)`
+            : `${t.stocks} stocks, fixed at the start`}</dd>
+          {t.coverage && (<>
+            <dt>Scored on the latest day</dt>
+            <dd>{t.coverage.scored_latest === null ? 'No finished day yet' : `${t.coverage.scored_latest} of ${t.coverage.eligible} eligible (${pctText(t.coverage.eligible_coverage ?? 0, 0)}) · ${pctText(t.coverage.overall_coverage ?? 0, 0)} of all ${t.coverage.declared} declared`}</dd>
+            {t.coverage.missing_eligible_scores.length > 0 && (<>
+              <dt>Eligible, but no score</dt><dd>{t.coverage.missing_eligible_scores.join(', ')} (a data-quality gap; the stock stays in)</dd>
+            </>)}
+          </>)}
           <dt>Trading plan</dt>
           <dd>{t.plan ? `${t.plan.version}: sell at +${pctText(t.plan.target, 0)}, stop at -${pctText(t.plan.stop, 0)}${t.plan.half_out ? `, half out at +${pctText(t.plan.half_out, 0)}` : ''}, at most ${t.plan.horizon_sessions} trading days` : 'Not recorded'}</dd>
           <dt>Costs</dt><dd>The app's usual trading charges and slippage</dd>
@@ -83,6 +93,13 @@ export function TodayView({ t }: { t: ForwardToday }) {
             : 'Not known'}</dd>
         </dl>
       </Card>
+
+      {t.coverage && t.coverage.not_eligible.length > 0 && (
+        <Card title={`Declared stocks not traded: ${t.coverage.not_eligible.length}`} sub="Kept visible. They have no model score, so no portfolio can use them">
+          <p data-testid="paper-today-not-eligible">{t.coverage.not_eligible.map((n) => n.symbol).join(', ')}</p>
+          <p>{t.coverage.not_eligible[0]?.reason}.</p>
+        </Card>
+      )}
 
       {t.split_warnings.length > 0 && (
         <Card title="A share split or bonus is suspected" sub="Figures marked * include a price jump that may not be a real gain or loss">

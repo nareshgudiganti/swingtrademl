@@ -75,6 +75,7 @@ def world(db_session, monkeypatch):
         "swing_trade_ml.simulation.store.RunMeta.identity",
         lambda self: ("brain-plan:v1", 5, 15, None, "m", "v1", self.model.role, None, "forward"),
     )
+    monkeypatch.setattr(forward, "_recently_scored", lambda db, info, declared, start: {sid})
     forward.start(
         db_session, run_key=RUN, model="m@v1", universe=[sid], start_session=date.fromisoformat(SESSIONS[0]),
         setups=["setup-19"],
@@ -310,6 +311,35 @@ def test_missing_scores_on_the_day_stay_genuine_but_are_marked_incomplete(world)
     assert later.status == "late"  # reconstructed: never genuine evidence
     full = forward.process_day(db, RUN, SESSIONS[2], now=_evening(SESSIONS[2]))
     assert full.status == "complete" and fs.job_days(db, RUN)[SESSIONS[2]].data["inputs_complete"] is True
+
+
+def test_declared_stocks_stay_visible_but_only_scored_ones_are_eligible(world, monkeypatch):
+    from swing_trade_ml.services import paper_forward_view as view
+
+    db = world["db"]
+    other = Security(status="active")
+    db.add(other)
+    db.flush()
+    monkeypatch.setattr(forward, "_recently_scored", lambda db, info, declared, start: {world["sid"]})
+    config = forward.start(
+        db, run_key="fwd-two", model="m@v1", universe=[world["sid"], other.id],
+        start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+    )
+    assert config["universe"] == [world["sid"]]  # the one fixed eligible list every portfolio uses
+    assert set(config["declared"]) == {str(world["sid"]), str(other.id)}
+    assert list(config["not_eligible"]) == [str(other.id)] and config["not_eligible"][str(other.id)]
+    with pytest.raises(forward.ForwardError, match="declared"):
+        forward.start(
+            db, run_key="fwd-bad", model="m@v1", universe=[world["sid"]], eligible=[other.id],
+            start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+        )
+    forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
+    cover = view.today(db, RUN)["coverage"]
+    assert cover["declared"] == 1 and cover["eligible"] == 1 and cover["eligible_coverage"] == 1.0
+    world["no_scores"].add(SESSIONS[1])
+    forward.process_day(db, RUN, SESSIONS[1], now=_evening(SESSIONS[1]))
+    data = fs.job_days(db, RUN)[SESSIONS[1]].data
+    assert data["missing_scores"] == ["AAA"] and data["stocks"] == 1  # a missing score is never dropped
 
 
 def test_which_missing_prices_stop_a_day():

@@ -38,6 +38,8 @@ DEFAULT_SETUPS = ("setup-10", "setup-16", "setup-19")  # Rs 1 lakh, 5 lakh, 10 l
 PLANNED_SESSIONS = 60
 MIN_PRICE_COVERAGE = 0.9
 MIN_SCORE_COVERAGE = 0.9
+ELIGIBILITY_LOOKBACK_SESSIONS = 10  # the model must have scored a stock in this many sessions before the start
+NOT_SCORED_REASON = "the model stored no score for this stock in the 10 sessions before the start"
 SPLIT_JUMP = 0.3  # an open this far from the previous close on a held stock looks like a split or bonus
 LIMITATIONS = (
     "Prices are the ones stored on the day; a later correction is not applied to past days",
@@ -80,8 +82,13 @@ def start(
     start_session: date,
     setups: Sequence[str] = DEFAULT_SETUPS,
     planned_sessions: int = PLANNED_SESSIONS,
+    eligible: Sequence[int] | None = None,
 ) -> dict:
-    """Fix the observation's model, stocks, portfolios and first session. No commit, no day run."""
+    """Fix the observation's model, stocks, portfolios and first session. No commit, no day run.
+
+    `universe` is the declared list. The eligible universe, fixed here for good and shared by every portfolio, is
+    the declared stocks the model had scored in the sessions before the start (or the `eligible` ids given). It
+    is stored as `universe`; the declared list and the reason for each excluded stock are stored beside it."""
     from swing_trade_ml.core.market_session import is_trading_day
     from swing_trade_ml.simulation import predictions
     from swing_trade_ml.simulation.runner import declared_universe, parse_model
@@ -99,9 +106,21 @@ def start(
     info = predictions.resolve_model(db, parse_model(model))
     predictions.check_cutoff(info, start_session)
     specs_for(setups)
+    declared = declared_universe(list(universe))
+    if eligible is None:
+        scored = _recently_scored(db, info, declared, start_session)
+        eligible = tuple(sid for sid in declared if sid in scored)
+    eligible = declared_universe(list(eligible))
+    if not set(eligible) <= set(declared):
+        raise ForwardError("the eligible stocks must all be declared stocks")
+    from swing_trade_ml.simulation import source
+
+    symbol_of = {sid: source.symbol_on(db, sid, start_session) or str(sid) for sid in declared}
     config = {
         "model": f"{info.name}@{info.version}",
-        "universe": list(declared_universe(list(universe))),
+        "universe": list(eligible),
+        "declared": {str(sid): symbol_of[sid] for sid in declared},
+        "not_eligible": {str(sid): NOT_SCORED_REASON for sid in declared if sid not in eligible},
         "setups": list(setups),
         "start_session": start_session.isoformat(),
         "planned_sessions": int(planned_sessions),
@@ -111,6 +130,20 @@ def start(
     }
     fs.create_run(db, run_key, config)
     return config
+
+
+def _recently_scored(db: Any, info: Any, declared: Sequence[int], start_session: date) -> set[int]:
+    """Declared stocks the model stored a score for in the sessions just before the start."""
+    from swing_trade_ml.core.market_session import previous_trading_day
+    from swing_trade_ml.simulation import predictions
+
+    sessions: list[str] = []
+    day = start_session
+    for _ in range(ELIGIBILITY_LOOKBACK_SESSIONS):
+        day = previous_trading_day(day)
+        sessions.append(day.isoformat())
+    found = predictions.read_scores(db, info, sessions, declared)
+    return {sid for by_stock in found.values() for sid in by_stock}
 
 
 def _read_bars(db: Any, universe: Sequence[int], session: str) -> dict[int, Bar]:
@@ -415,6 +448,7 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
     # Provenance and completeness are separate: a day on its own date is genuine forward evidence even when
     # scores are missing. The gap stays visible (a failed check, `inputs_complete`); nothing is dropped.
     inputs_complete = len(today) == len(universe) and _enough_scores(len(scores), len(universe))
+    missing_scores = sorted(symbols.get(sid) or str(sid) for sid in universe if sid not in scores)
 
     fs.save_inputs(db, run_key, session, today)
     fs.save_decisions(db, run_key, session, Policy.MOMENTUM.value, momentum_picks)
@@ -531,6 +565,8 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
         runtime_s=round(time.perf_counter() - started, 3),
         data={
             "stocks": len(universe),
+            "declared": len(config.get("declared") or universe),
+            "missing_scores": missing_scores,
             "prices": len(today),
             "scores": len(scores),
             "inputs_complete": inputs_complete,
@@ -619,7 +655,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     start_session=args.start,
                 )
                 db.commit()
-                print(f"started {args.run_key}: {len(config['universe'])} stocks, model {config['model']}")
+                print(
+                    f"started {args.run_key}: {len(config['declared'])} declared stocks, "
+                    f"{len(config['universe'])} eligible, model {config['model']}"
+                )
             elif args.command == "stop":
                 stop(db, args.run_key)
                 db.commit()

@@ -28,6 +28,11 @@ export interface ForwardToday {
   failed_checks: ForwardCheck[]; unreviewed_days: string[]
   split_warnings: { date: string; stocks: string; portfolios: string[] }[]
   latest_closed_session?: string; pending_days?: string[]
+  coverage?: {
+    declared: number; eligible: number; scored_latest: number | null
+    eligible_coverage: number | null; overall_coverage: number | null
+    missing_eligible_scores: string[]; not_eligible: { symbol: string; reason: string }[]
+  }
   evidence?: { genuine_complete: number; genuine_incomplete: number; reconstructed: number }
   plan?: { version: string; target: number; stop: number; half_out: number | null; horizon_sessions: number } | null
 }

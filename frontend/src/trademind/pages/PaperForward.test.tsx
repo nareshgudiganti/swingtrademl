@@ -18,6 +18,8 @@ const today: ForwardToday = {
   failed_checks: [{ session_date: '2026-08-06', name: 'model_scores_present', component: 'model', expected: 'at least one stored score', actual: '0' }],
   unreviewed_days: ['2026-08-05', '2026-08-06'],
   split_warnings: [{ date: '2026-08-06', stocks: 'AAA', portfolios: ['syn-028'] }],
+  coverage: { declared: 49, eligible: 10, scored_latest: 10, eligible_coverage: 1, overall_coverage: 10 / 49,
+    missing_eligible_scores: [], not_eligible: [{ symbol: 'AAA', reason: 'the model stored no score' }] },
   latest_closed_session: '2026-08-10', pending_days: ['2026-08-07', '2026-08-10'],
   evidence: { genuine_complete: 0, genuine_incomplete: 0, reconstructed: 2 },
   plan: { version: 'brain-plan:v1', target: 0.08, stop: 0.04, half_out: 0.05, horizon_sessions: 15 },
@@ -47,6 +49,9 @@ describe('Paper Observatory Today tab', () => {
     expect(html).toContain('2 (2026-08-07, 2026-08-10)')
     expect(evidenceText('late')).toContain('never counted as genuine')
     expect(evidenceText('complete', false)).toContain('some inputs were missing')
+    expect(html).toContain('49 declared · 10 eligible')
+    expect(html).toContain('10 of 10 eligible (100%) · 20% of all 49 declared')
+    expect(html).toContain('Declared stocks not traded: 1')
     expect(html).toContain('Not known') // the Brain: nothing stored, nothing invented
   })
 })

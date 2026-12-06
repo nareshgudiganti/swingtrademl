@@ -7,6 +7,7 @@ import Modal from '../components/Modal'
 import type { TrackRecordSignal } from '../api/types'
 import { formatCurrency, formatDate } from '../lib/format'
 import { EXPERIMENT_LABEL, isResearchSignal } from '../trademind/recommendation'
+import { StockIntelCollectionPanel } from '../trademind/StockIntelPanel'
 import { SCORE_NOTE, scorePoints, signalScore } from '../trademind/scoreText'
 
 const OUTCOME_LABEL: Record<string, { label: string; icon: string }> = {
@@ -140,6 +141,8 @@ export default function ScanResults() {
           </table>
         </div>
       )}
+
+      <StockIntelCollectionPanel title="Latest model readings by horizon" onlySymbols={rows.map((r) => r.symbol)} />
 
       {selected && (
         <Modal onClose={() => setSelected(null)}>

@@ -34,6 +34,7 @@ import { StockRail, type RailCard } from '../StockRail'
 import { BrainGate, Icon } from '../ui'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
 import { EXPERIMENT_LABEL, isExperimentTrade } from '../recommendation'
+import { StockIntelCollectionPanel } from '../StockIntelPanel'
 import { wordLabel } from '../vocab'
 import '../newlook-w2.css'
 import Opportunities from './Opportunities'
@@ -251,6 +252,8 @@ function DiscoverBody() {
         )}
       </section>
       )}
+
+      <StockIntelCollectionPanel title="Model readings by horizon" filters />
 
       <p className="tm-dim tmn-small tmn-w2-foot" data-testid="discover-foot">
         {DISCOVER_FOOT}

@@ -1,6 +1,6 @@
 # #697: measuring time and memory of the switched-on horizon path
 
-`backend/scripts/measure_horizon_path.py` runs the multi-horizon path (the code that only runs with
+The script `backend/scripts/measure_horizon_path.py` is **not on main** (the model-activation safety check blocks any script that marks models active; owner decision 6 Dec 2026). It is kept on branch `feat/697-verify` (commit d823a399) and runs the multi-horizon path (the code that only runs with
 `BRAIN_MULTI_HORIZON` on) over synthetic stocks, candles and model files, and reports wall time and memory
 per stage. It exists because the L4 memory use and the per-model release (L2) were never measured.
 
@@ -38,7 +38,7 @@ synthetic rows); `--json PATH`.
 It refuses to start (and prints no URL) unless `DATABASE_URL` is set, is a PostgreSQL URL on localhost, has no
 query parameters, no `PG*` routing variable is set, and the database name ends in `_test`. It never reads `.env`.
 It creates missing tables, writes only rows named `ZSYN*` and its own model files in a temporary folder, and
-removes them at the end. Guarded by `backend/tests/test_measure_horizon_path_guard.py`.
+removes them at the end. Its refusal tests are on the same branch.
 
 ## How to read the numbers
 

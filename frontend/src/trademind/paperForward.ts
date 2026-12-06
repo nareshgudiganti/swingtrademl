@@ -27,15 +27,19 @@ export interface ForwardToday {
   }
   failed_checks: ForwardCheck[]; unreviewed_days: string[]
   split_warnings: { date: string; stocks: string; portfolios: string[] }[]
+  latest_closed_session?: string; pending_days?: string[]
+  evidence?: { genuine_complete: number; genuine_incomplete: number; reconstructed: number }
+  plan?: { version: string; target: number; stop: number; half_out: number | null; horizon_sessions: number } | null
 }
 
 export type ReviewStatus = 'not_reviewed' | 'reviewed' | 'issue' | 'follow_up'
 export interface ForwardReview { status: ReviewStatus; comment: string; issue_ref: string }
-export interface ForwardDays { days: { date: string; status: string; failed_checks: number; review_status: ReviewStatus }[] }
+export interface ForwardDays { days: { date: string; status: string; failed_checks: number; review_status: ReviewStatus; inputs_complete?: boolean | null }[] }
 
 interface Row { portfolio: string; policy: string; symbol: string }
 export interface ForwardDay {
   date: string; status: string; reason: string; market_mode: string | null; mode_source: string | null
+  data?: { inputs_complete?: boolean } | null
   decisions: { scope: string; symbol: string; score: number; block_reason: string | null; provenance: string | null }[]
   opened: (Row & { qty: number; price: number; cost: number })[]
   closed: (Row & { reason: string; qty: number; price: number; proceeds: number })[]
@@ -43,6 +47,13 @@ export interface ForwardDay {
   portfolios: ForwardPortfolio[]
   checks: ForwardCheck[]
   review: ForwardReview
+}
+
+/** The kind of evidence a processed day is: when it was made, and whether every input was there. */
+export function evidenceText(status: string, inputsComplete?: boolean | null): string {
+  if (status === 'late') return 'Rebuilt afterwards: never counted as genuine evidence'
+  if (status !== 'complete') return STATUS_LABEL[status] ?? status
+  return inputsComplete === false ? 'Genuine, made on the day, but some inputs were missing' : 'Genuine, made on the day, all inputs there'
 }
 
 export const STATUS_LABEL: Record<string, string> = {

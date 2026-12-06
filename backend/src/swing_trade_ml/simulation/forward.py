@@ -7,8 +7,10 @@ correction cannot rewrite a past day. One day is one transaction: interrupted me
 written, and the next run does it again.
 
 A day processed on its own IST date is `forward_paper`; processed later it is `late` and its decisions
-are `reconstructed`. Missing prices stop the run at that day (`incomplete`, retried). Nothing is
-invented. Nothing here places an order or writes outside the sim_* tables.
+are `reconstructed`. That is provenance. Completeness is separate: a genuine day with missing model scores
+is still genuine, marked `inputs_complete: false` and failing a check. Missing prices stop the run at that
+day (`incomplete`, retried). Nothing is invented. Nothing here places an order or writes outside
+the sim_* tables.
 
     python -m swing_trade_ml.simulation.forward start --run-key f5-obs --model swing_classifier@v2 \\
         --universe FILE --from 2026-12-07
@@ -410,10 +412,9 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
         info = replace(info, role=config["role_at_start"])
     mode, mode_source = _read_mode(db, session)
     scores, momentum_picks, model_picks, symbols = _read_decisions(db, info, universe, session, provenance)
-    if not late and not _enough_scores(len(scores), len(universe)):
-        reason = f"model scores for only {len(scores)} of {len(universe)} stocks so far"
-        fs.set_job_day(db, run_key, session, "incomplete", reason=reason)
-        return DayResult(run_key, session, "incomplete", reason)
+    # Provenance and completeness are separate: a day on its own date is genuine forward evidence even when
+    # scores are missing. The gap stays visible (a failed check, `inputs_complete`); nothing is dropped.
+    inputs_complete = len(today) == len(universe) and _enough_scores(len(scores), len(universe))
 
     fs.save_inputs(db, run_key, session, today)
     fs.save_decisions(db, run_key, session, Policy.MOMENTUM.value, momentum_picks)
@@ -532,6 +533,7 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
             "stocks": len(universe),
             "prices": len(today),
             "scores": len(scores),
+            "inputs_complete": inputs_complete,
             "brain_errors": brain_errors,
         },
     )

@@ -211,6 +211,8 @@ def test_today_journal_and_checks_read_the_stored_rows(world):
     )
     assert today["benchmark"]["available"] is False  # no index candles in this world: said, not filled
     assert today["unreviewed_days"] == SESSIONS
+    assert today["evidence"] == {"genuine_complete": 3, "genuine_incomplete": 0, "reconstructed": 0}
+    assert today["plan"]["version"] == "brain-plan:v1" and today["pending_days"][0] > SESSIONS[-1]
     assert today["failed_checks"] == [] and today["split_warnings"] == []
 
     days = view.journal(db, RUN)["days"]
@@ -298,14 +300,16 @@ def test_a_failed_attempt_never_overwrites_a_finished_day(world, monkeypatch):
     assert fs.job_days(db, RUN)[SESSIONS[0]].status == "complete"
 
 
-def test_no_scores_on_the_day_waits_and_a_day_later_carries_on(world):
+def test_missing_scores_on_the_day_stay_genuine_but_are_marked_incomplete(world):
     db = world["db"]
-    world["no_scores"].add(SESSIONS[0])
-    early = forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
-    assert early.status == "incomplete" and "scores" in early.reason
-    assert _count(db, SimDay) == 0
-    later = forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[1]))
-    assert later.status == "late" and "model_scores_present" in later.failed_checks
+    world["no_scores"].update(SESSIONS[:2])
+    on_time = forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
+    assert on_time.status == "complete" and "model_scores_present" in on_time.failed_checks
+    assert fs.job_days(db, RUN)[SESSIONS[0]].data["inputs_complete"] is False
+    later = forward.process_day(db, RUN, SESSIONS[1], now=_evening(SESSIONS[2]))
+    assert later.status == "late"  # reconstructed: never genuine evidence
+    full = forward.process_day(db, RUN, SESSIONS[2], now=_evening(SESSIONS[2]))
+    assert full.status == "complete" and fs.job_days(db, RUN)[SESSIONS[2]].data["inputs_complete"] is True
 
 
 def test_which_missing_prices_stop_a_day():

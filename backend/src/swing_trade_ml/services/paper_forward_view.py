@@ -8,12 +8,13 @@ candles. A database without the forward tables reads as "no observation", never 
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import MetaData, inspect, select
 
+from swing_trade_ml.core.market_session import is_trading_day, last_closed_trading_day
 from swing_trade_ml.services.paper_observatory import (
     GROUPS,
     NotFoundError,
@@ -202,6 +203,30 @@ def _benchmark(s: _Forward, start: date, sessions: list[date]) -> dict:
     }
 
 
+def _evidence(done: list[dict]) -> dict:
+    """What kind of evidence the finished days are. Provenance (on its own date, or rebuilt later) and
+    completeness (every price and enough model scores) are counted apart; a rebuilt day is never genuine."""
+    genuine = [j for j in done if j["status"] == "complete"]
+    complete = sum(1 for j in genuine if (j["data"] or {}).get("inputs_complete") is True)
+    return {
+        "genuine_complete": complete,
+        "genuine_incomplete": len(genuine) - complete,
+        "reconstructed": sum(1 for j in done if j["status"] == "late"),
+    }
+
+
+def _pending_days(start: date, planned: int, jobs: list[dict]) -> list[str]:
+    """Sessions that have closed but are not finished yet, oldest first (the planned length at most)."""
+    finished = {j["session_date"] for j in jobs if j["status"] in DONE}
+    last = last_closed_trading_day(datetime.now(IST))
+    out, day = [], start
+    while day <= last and len(finished) + len(out) < planned:
+        if is_trading_day(day) and day not in finished:
+            out.append(day.isoformat())
+        day += timedelta(days=1)
+    return out
+
+
 def _split_warnings(checks: list[dict], stored: dict) -> tuple[list[dict], set[int]]:
     """Every suspected split or bonus so far, and who held such a stock that day. It stays: the
     portfolio's figures include the price jump."""
@@ -240,6 +265,7 @@ def today(db: Any, run_key: str) -> dict:
     latest_done = done[-1] if done else None
     rows = _portfolio_rows(stored, latest_done["session_date"]) if latest_done else []
 
+    planned = int(config.get("planned_sessions") or 0)
     split_warnings, affected = _split_warnings(checks, stored)
     for r in rows:
         r["split_affected"] = r["id"] in affected
@@ -273,7 +299,6 @@ def today(db: Any, run_key: str) -> dict:
             if name in mine
         }
 
-    planned = int(config.get("planned_sessions") or 0)
     last = jobs[-1] if jobs else None
     return {
         "run_key": run_key,
@@ -285,6 +310,10 @@ def today(db: Any, run_key: str) -> dict:
         "start_session": config.get("start_session"),
         "stocks": len(config.get("universe") or []),
         "observation_day": len(done),
+        "latest_closed_session": last_closed_trading_day(datetime.now(IST)).isoformat(),
+        "pending_days": _pending_days(date.fromisoformat(config["start_session"]), planned, jobs),
+        "evidence": _evidence(done),
+        "plan": config.get("rules"),
         "planned_sessions": planned,
         "provisional": len(done) < planned,
         "late_days": sum(1 for j in done if j["status"] == "late"),
@@ -337,6 +366,7 @@ def journal(db: Any, run_key: str) -> dict:
                 "date": j["session_date"].isoformat(),
                 "status": j["status"],
                 "failed_checks": failed.get(j["session_date"], 0),
+                "inputs_complete": (j["data"] or {}).get("inputs_complete"),
                 "review_status": _review_of(reviews.get(j["session_date"]))["status"],
             }
             for j in reversed(_job_days(s, run_key))

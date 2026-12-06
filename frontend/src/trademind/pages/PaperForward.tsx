@@ -8,7 +8,7 @@ import { Card } from '../ui'
 import { QueryNotice } from '../PageState'
 import { EXIT_LABEL, inrText, pctText } from '../paperObservatory'
 import {
-  CHECK_LABEL, FORWARD_CAVEATS, REVIEW_LABEL, STATUS_LABEL, horizonCaveat, reasonText, scopeLabel,
+  CHECK_LABEL, FORWARD_CAVEATS, REVIEW_LABEL, STATUS_LABEL, evidenceText, horizonCaveat, reasonText, scopeLabel,
   type ForwardCheck, type ForwardDay, type ForwardReview, type ForwardToday, type ReviewStatus,
 } from '../paperForward'
 
@@ -57,6 +57,8 @@ export function TodayView({ t }: { t: ForwardToday }) {
           <dt>Last day worked on</dt>
           <dd>{t.last_job ? `${t.last_job.session_date}: ${STATUS_LABEL[t.last_job.status] ?? t.last_job.status}${t.last_job.reason ? ` (${t.last_job.reason})` : ''}` : 'No day has run yet'}</dd>
           <dt>Figures are as of</dt><dd>{t.figures_as_of ?? 'No finished day yet'}</dd>
+          <dt>Latest closed trading day</dt><dd>{t.latest_closed_session ?? 'Not known'}</dd>
+          <dt>Days still to do</dt><dd data-testid="paper-today-pending">{t.pending_days?.length ? `${t.pending_days.length} (${t.pending_days.slice(0, 5).join(', ')}${t.pending_days.length > 5 ? ', …' : ''})` : 'None'}</dd>
           <dt>Days done late</dt><dd>{t.late_days}</dd>
           <dt>Prices there</dt><dd>{part('data')}</dd>
           <dt>Model scores there</dt><dd>{part('model')}</dd>
@@ -64,6 +66,21 @@ export function TodayView({ t }: { t: ForwardToday }) {
           <dt>Market mode</dt><dd>{t.market_mode ? `${t.market_mode} (${t.mode_source})` : 'Unknown'}</dd>
           <dt>Days you have not reviewed</dt><dd>{t.unreviewed_days.length}</dd>
           <dt>Scheduled</dt><dd>{t.active ? 'Active' : 'Stopped'}</dd>
+        </dl>
+      </Card>
+
+      <Card title="About this observation" sub="Fixed when it started">
+        <dl className="tm-dl" data-testid="paper-today-about">
+          <dt>Model</dt><dd>{t.model}</dd>
+          <dt>Stocks</dt><dd>{t.stocks} stocks, fixed at the start</dd>
+          <dt>Trading plan</dt>
+          <dd>{t.plan ? `${t.plan.version}: sell at +${pctText(t.plan.target, 0)}, stop at -${pctText(t.plan.stop, 0)}${t.plan.half_out ? `, half out at +${pctText(t.plan.half_out, 0)}` : ''}, at most ${t.plan.horizon_sessions} trading days` : 'Not recorded'}</dd>
+          <dt>Costs</dt><dd>The app's usual trading charges and slippage</dd>
+          <dt>Length</dt><dd>{t.planned_sessions} trading days from {t.start_session}</dd>
+          <dt>Evidence so far</dt>
+          <dd data-testid="paper-today-evidence">{t.evidence
+            ? `${t.evidence.genuine_complete} genuine and complete · ${t.evidence.genuine_incomplete} genuine with missing inputs · ${t.evidence.reconstructed} rebuilt afterwards (not genuine)`
+            : 'Not known'}</dd>
         </dl>
       </Card>
 
@@ -130,7 +147,7 @@ export function JournalTab({ runKey }: { runKey: string }) {
             <select className="tm-select" data-testid="paper-journal-day" value={chosen ?? ''} onChange={(e) => setPicked(e.target.value)}>
               {days.data?.days.map((d) => (
                 <option key={d.date} value={d.date}>
-                  {d.date} · {STATUS_LABEL[d.status] ?? d.status} · {REVIEW_LABEL[d.review_status]}
+                  {d.date} · {STATUS_LABEL[d.status] ?? d.status}{d.inputs_complete === false ? ' · inputs missing' : ''} · {REVIEW_LABEL[d.review_status]}
                   {d.failed_checks ? ` · ${d.failed_checks} failed check(s)` : ''}
                 </option>
               ))}
@@ -148,7 +165,7 @@ export function DayView({ runKey, d }: { runKey: string; d: ForwardDay }) {
   return (
     <>
       <ReviewCard runKey={runKey} session={d.date} review={d.review} />
-      <Card title={`${d.date}: ${STATUS_LABEL[d.status] ?? d.status}`} sub={`${d.reason || 'No problem recorded'} · market mode ${d.market_mode ?? 'unknown'}`}>
+      <Card title={`${d.date}: ${STATUS_LABEL[d.status] ?? d.status}`} sub={`${evidenceText(d.status, d.data?.inputs_complete)} · ${d.reason || 'No problem recorded'} · market mode ${d.market_mode ?? 'unknown'}`}>
         <h4>Bought</h4>
         <Table empty="Nothing was bought." head={['Portfolio', 'Stock', 'Shares', 'Price', 'Cost with charges']}
           rows={d.opened.map((x) => [x.portfolio, x.symbol, x.qty, inrText(x.price), inrText(x.cost)])} />

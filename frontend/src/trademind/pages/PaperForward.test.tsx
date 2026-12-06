@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import { reasonText, type ForwardToday } from '../paperForward'
+import { evidenceText, reasonText, type ForwardToday } from '../paperForward'
 import PaperObservatory from './PaperObservatory'
 
 const today: ForwardToday = {
@@ -18,6 +18,9 @@ const today: ForwardToday = {
   failed_checks: [{ session_date: '2026-08-06', name: 'model_scores_present', component: 'model', expected: 'at least one stored score', actual: '0' }],
   unreviewed_days: ['2026-08-05', '2026-08-06'],
   split_warnings: [{ date: '2026-08-06', stocks: 'AAA', portfolios: ['syn-028'] }],
+  latest_closed_session: '2026-08-10', pending_days: ['2026-08-07', '2026-08-10'],
+  evidence: { genuine_complete: 0, genuine_incomplete: 0, reconstructed: 2 },
+  plan: { version: 'brain-plan:v1', target: 0.08, stop: 0.04, half_out: 0.05, horizon_sessions: 15 },
 }
 
 describe('Paper Observatory Today tab', () => {
@@ -39,6 +42,11 @@ describe('Paper Observatory Today tab', () => {
     expect(reasonText('no_free_slot')).toBe('No free place for another stock')
     expect(reasonText('held_back: brain_word: WATCH')).toBe('The Brain said no (WATCH)')
     expect(reasonText('something_new')).toBe('something_new')
+    expect(html).toContain('2 rebuilt afterwards (not genuine)')
+    expect(html).toContain('sell at +8%, stop at -4%, half out at +5%, at most 15 trading days')
+    expect(html).toContain('2 (2026-08-07, 2026-08-10)')
+    expect(evidenceText('late')).toContain('never counted as genuine')
+    expect(evidenceText('complete', false)).toContain('some inputs were missing')
     expect(html).toContain('Not known') // the Brain: nothing stored, nothing invented
   })
 })

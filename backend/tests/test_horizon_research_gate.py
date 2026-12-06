@@ -134,7 +134,10 @@ def test_only_known_owner_only_files_read_lane_records():
         "brain/horizon_scores.py",  # #697 L2: the three horizon numbers only; off by default
     ):
         used = {m for m in _imports(SRC / rel) if m.startswith("swing_trade_ml.brain.horizons")}
-        assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), (rel, used)
+        # #697 T2: horizon_memory grades its cases with the pure outcome rule (horizons/evaluate.py), like
+        # brain/horizon_outcomes.py; it runs no workflow and reads no lane or record.
+        allowed = pure | {"swing_trade_ml.brain.horizons.evaluate"} if rel == "brain/horizon_memory.py" else pure
+        assert all(any(m == p or m.startswith(p + ".") for p in allowed) for m in used), (rel, used)
     assert "services/recommendation_status.py" not in _importers(
         (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
     )

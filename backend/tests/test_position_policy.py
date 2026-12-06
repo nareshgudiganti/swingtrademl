@@ -267,6 +267,7 @@ def test_only_the_entry_path_knows_the_record_exists():
     assert users == {
         "db/models/__init__.py",
         "db/models/position_policy.py",
+        "api/v1/endpoints/brain.py",  # #697 T3: shows a holding's own plan length (display only)
         "services/execution.py",
         "services/position_policy.py",
     }
@@ -322,3 +323,48 @@ def test_a_long_term_signal_never_records_its_setting_as_the_forecast_horizon(db
     signal = _signal(db_session, strat, inst, horizon=90, features={"model": "long_term_value:v2"})
     r = _record(db_session, _open(db_session, strat, inst, signal))
     assert (r.model_name, r.model_version, r.score_horizon_days) == ("long_term_value", "v2", None)
+
+
+# --- #697 T3: a holding's own horizon, for display only -------------------------------------------------
+
+
+def test_a_holdings_own_plan_length_is_shown_from_its_record(db_session):
+    inst = _inst(db_session, "T3SYN")
+    brain = _strat(db_session, "t3_brain", strategy_type="brain")
+    decision = _brain_decision(db_session, "T3SYN", 10, run_id="t3run", policy=(0.06, 0.035, 0.04))
+    signal = _signal(db_session, brain, inst, features={"brain_decision_id": decision.id})
+    _open(db_session, brain, inst, signal=signal)
+    assert position_policy.plan_horizon(db_session, "paper", "T3SYN") == {"days": 10, "recorded": True}
+
+
+def test_no_record_or_no_plan_is_not_recorded_never_fifteen(db_session):
+    inst = _inst(db_session, "T3NONE")
+    other = _strat(db_session, "t3_ml")
+    assert position_policy.plan_horizon(db_session, "paper", "T3NONE") == {"days": None, "recorded": False}
+    _open(db_session, other, inst)  # an old-style position: a record, but no plan horizon
+    assert position_policy.plan_horizon(db_session, "paper", "T3NONE") == {"days": None, "recorded": False}
+
+
+def test_two_brain_positions_with_different_plans_are_not_guessed(db_session):
+    inst = _inst(db_session, "T3TWO")
+    for name, horizon, run_id in (("t3_a", 5, "t3ra"), ("t3_b", 15, "t3rb")):
+        strat = _strat(db_session, name, strategy_type="brain")
+        policy = (0.02, 0.04, None) if horizon == 5 else None
+        decision = _brain_decision(db_session, "T3TWO", horizon, run_id=run_id, policy=policy)
+        signal = _signal(db_session, strat, inst, features={"brain_decision_id": decision.id})
+        _open(db_session, strat, inst, signal=signal)
+    assert position_policy.plan_horizon(db_session, "paper", "T3TWO") == {"days": None, "recorded": False}
+
+
+def test_the_track_route_carries_the_plan_length(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    inst = _inst(db_session, "T3API")
+    brain = _strat(db_session, "t3_api", strategy_type="brain")
+    decision = _brain_decision(db_session, "T3API", 5, run_id="t3api", policy=(0.02, 0.04, None))
+    signal = _signal(db_session, brain, inst, features={"brain_decision_id": decision.id})
+    _open(db_session, brain, inst, signal=signal)
+    db_session.commit()
+    body = client.get("/api/v1/brain/track/t3api", headers={"X-API-Key": "test-api-key"}).json()
+    assert body["plan_horizon"] == {"days": 5, "recorded": True}
+    body = client.get("/api/v1/brain/track/nothing", headers={"X-API-Key": "test-api-key"}).json()
+    assert body["plan_horizon"] == {"days": None, "recorded": False}

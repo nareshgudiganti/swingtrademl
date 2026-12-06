@@ -24,6 +24,11 @@ export function HoldingTracker({ symbol }: { symbol: string }) {
   const last = data?.points[data.points.length - 1]
   if (!data || !last) return null
 
+  // This trade's own plan length, from its entry record; never assumed (older trades have none recorded).
+  const plan = data.plan_horizon
+  const planLength = plan?.recorded && plan.days
+    ? last.day_n <= plan.days ? `day ${last.day_n} of up to ${plan.days} (this trade's ${plan.days}-day plan)` : `day ${last.day_n}`
+    : `day ${last.day_n} (plan length not recorded)`
   const band = data.band
   const values = [0, ...band.flatMap(([, low, , high]) => [low, high]), ...data.points.map((p) => p.ret)]
   const lo = Math.min(...values)
@@ -48,7 +53,7 @@ export function HoldingTracker({ symbol }: { symbol: string }) {
       <div className="between">
         <strong>{statusPlain()[last.status] ?? last.status}</strong>
         <span className="stat-sub">
-          {last.day_n <= planDays() ? `day ${last.day_n} of up to ${planDays()} (the Brain's ${planDays()}-day plan)` : `day ${last.day_n}`} · {(last.ret * 100).toFixed(1)}%
+          {planLength} · {(last.ret * 100).toFixed(1)}%
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${symbol} against similar trades`}>

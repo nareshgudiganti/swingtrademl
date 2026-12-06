@@ -131,9 +131,16 @@ def _score_record(record: c.HorizonDecision, rule: HorizonPolicy, score_model: d
     if score_model and all(score_model.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
         identity = score_model
     choice = score_evidence.evidence_for_rule(identity, rule.horizon, rule.target_pct, rule.stop_pct)
+    # #697 T4: the strict per-horizon record (missing / insufficient / unvalidated / available + trace).
+    strict = score_evidence.horizon_evidence(rule.horizon, identity)
+    strict = {k: v for k, v in strict.items() if k != "evidence"}  # the file's body is not stored per row
     if choice.evidence is None:
-        return {"status": choice.status}
-    return {**score_evidence.present(record.score, choice.evidence), "status": choice.status}
+        return {"status": choice.status, "horizon_evidence": strict}
+    return {
+        **score_evidence.present(record.score, choice.evidence),
+        "status": choice.status,
+        "horizon_evidence": strict,
+    }
 
 
 def _judge(

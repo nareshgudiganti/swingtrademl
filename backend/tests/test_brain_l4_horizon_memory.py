@@ -232,7 +232,8 @@ def test_horizon_memory_and_score_evidence_are_stored_with_the_record(db_session
         )
     ).scalar_one()
     assert row.memory["horizon_days"] == 5 and row.memory["used"] is True
-    assert row.score_evidence == {"status": "none"}
+    assert row.score_evidence["status"] == "none"
+    assert row.score_evidence["horizon_evidence"]["status"] == "missing"  # #697 T4: no 5-day evidence on file
 
 
 # --- score evidence ---------------------------------------------------------------------------------

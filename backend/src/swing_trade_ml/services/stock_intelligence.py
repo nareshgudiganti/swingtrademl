@@ -414,6 +414,7 @@ def collection(
     state: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    symbols: list[str] | None = None,
 ) -> dict[str, Any]:
     """Many stocks, the LATEST answer per horizon only, filterable and paged. The number of SQL statements does not
     depend on the number of stocks (tests/test_s4_stock_intelligence.py counts them)."""
@@ -431,10 +432,19 @@ def collection(
     until = session if session is not None else as_of
     product_only = not include_research
 
-    ids = horizon_records.securities_with_records(
-        db, hs, since=since, until=until, product_only=product_only, cap=MAX_UNIVERSE
-    )
-    capped = len(ids) >= MAX_UNIVERSE
+    unresolved: list[str] = []
+    if symbols is not None:
+        # #390 S6: a screen asks for exactly its own stocks (held, tracked, listed): one statement, no paging guess.
+        if len(symbols) > MAX_PAGE:
+            raise IntelligenceError(f"at most {MAX_PAGE} symbols")
+        found, unresolved = intelligence_reads.ids_for_symbols(db, symbols, as_of)
+        ids = sorted(set(found.values()))
+        capped = False
+    else:
+        ids = horizon_records.securities_with_records(
+            db, hs, since=since, until=until, product_only=product_only, cap=MAX_UNIVERSE
+        )
+        capped = len(ids) >= MAX_UNIVERSE
     newest = horizon_records.latest_per_horizon(
         db, ids, hs, since=since, until=until, product_only=product_only
     )
@@ -485,6 +495,7 @@ def collection(
         "offset": offset,
         "next_offset": offset + limit if offset + limit < total else None,
         "universe_capped": capped,
+        "unresolved_symbols": unresolved,
         "stocks": stocks,
         "limitations": LIMITATIONS,
         "audience": "owner" if include_research else "member",

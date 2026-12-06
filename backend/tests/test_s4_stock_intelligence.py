@@ -486,3 +486,31 @@ def test_resolve_route_maps_a_symbol_to_the_permanent_id_and_refuses_unknown(db_
         assert exc.status_code == 404
     else:
         raise AssertionError("an unknown symbol must be refused")
+
+
+def test_collection_by_symbols_returns_exactly_those_stocks_in_constant_statements(db_session, models):
+    """#390 S6: Portfolio, Groww Tracker and Daily Scan ask for their own stocks: one call, no paging guess."""
+    a, sid_a = _ficto(db_session, models)
+    b, sid_b = _ficto(db_session, models, horizons=(5,))
+    for _ in range(3):
+        _ficto(db_session, models)  # other stocks with records: never returned when symbols are given
+    got = si.collection(
+        db_session,
+        now=NOW,
+        include_research=True,
+        symbols=[a.tradingsymbol.lower(), b.tradingsymbol, "NOSUCH"],
+    )
+    assert [s["identity"]["security_id"] for s in got["stocks"]] == sorted([sid_a, sid_b])
+    assert got["unresolved_symbols"] == ["NOSUCH"] and got["universe_capped"] is False
+    only_b = next(s for s in got["stocks"] if s["identity"]["security_id"] == sid_b)
+    assert only_b["horizons"]["10"]["status"] == "no_record" and only_b["horizons"]["10"]["latest"] is None
+    with _Counter(db_session) as two:
+        si.collection(db_session, now=NOW, include_research=True, symbols=[a.tradingsymbol, b.tradingsymbol])
+    more = [_ficto(db_session, models)[0].tradingsymbol for _ in range(10)]
+    with _Counter(db_session) as twelve:
+        si.collection(
+            db_session, now=NOW, include_research=True, symbols=[a.tradingsymbol, b.tradingsymbol, *more]
+        )
+    assert twelve.n == two.n, f"statements grew with the number of symbols: {two.n} -> {twelve.n}"
+    with pytest.raises(si.IntelligenceError):
+        si.collection(db_session, now=NOW, symbols=[f"S{i}" for i in range(si.MAX_PAGE + 1)])

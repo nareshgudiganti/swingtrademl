@@ -132,6 +132,19 @@ def _owner_on(owners: list[tuple[int, date, date | None]], day: date) -> int | N
     return max(valid, key=lambda o: o[1])[0] if valid else None
 
 
+def ids_for_symbols(db: Session, symbols: Iterable[str], on_date: date) -> tuple[dict[str, int], list[str]]:
+    """Screen symbols -> permanent ids as of `on_date`, in ONE statement (#390 S6). Same rule as `resolve`: the
+    newest symbol row valid on the day. Returns (found, unresolved); a symbol is never guessed."""
+    wanted = {s.strip().upper() for s in symbols if s and s.strip()}
+    owners = _symbol_owners(db, wanted)
+    found: dict[str, int] = {}
+    for symbol in sorted(wanted):
+        sid = _owner_on(owners.get(symbol, []), on_date)
+        if sid is not None:
+            found[symbol] = sid
+    return found, sorted(wanted - set(found))
+
+
 def brain_assessments(
     db: Session,
     security_ids: Iterable[int],

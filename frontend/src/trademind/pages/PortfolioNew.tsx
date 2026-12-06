@@ -40,6 +40,7 @@ import { useSort } from '../sort'
 import { SellList } from '../HeldRead'
 import { GlowArea, inr, StockLogo, Tag } from '../ui'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
+import HoldingIntelLine, { useHeldIntel } from '../HoldingIntelLine'
 import '../newlook-w2.css'
 
 /** A server refusal for this account (not a failure): said once, quietly. */
@@ -201,6 +202,7 @@ function HeldTable({
   runLoaded: boolean
 }) {
   const caps = useSymbolCaps()
+  const intel = useHeldIntel(rows.map((r) => r.symbol))
   const { sorted, sorter } = useSort(rows, {
     stock: (r: HeldRow) => r.symbol,
     qty: (r: HeldRow) => r.position?.quantity,
@@ -286,6 +288,7 @@ function HeldTable({
                   </span>
                 )}
                 <span className="tmn-w2-hcard-why">{r.why ?? <span className="tm-dim">—</span>}</span>
+                <HoldingIntelLine symbol={r.symbol} intel={intel} />
                 {positionsLoaded && (
                   <span className="tmn-w2-hcard-score" title="How strongly the model likes the stock today, out of 100. A ranking number, not a chance of profit.">
                     {r.score == null ? (

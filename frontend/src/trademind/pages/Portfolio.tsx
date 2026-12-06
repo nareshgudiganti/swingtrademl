@@ -9,6 +9,7 @@ import { SortTh, useSort } from '../sort'
 import { Term, WordTag } from '../term'
 import { BrainOff, Card, CheckItem, Donut, GlowArea, inr, signed, toneClass } from '../ui'
 import StockLink from '../StockLink'
+import HoldingIntelLine, { useHeldIntel } from '../HoldingIntelLine'
 import { PageState, QueryNotice } from '../PageState'
 import AddMoneyCard from '../AddMoney'
 import { HoldingsHealthCard } from '../HoldingsHealth'
@@ -122,6 +123,7 @@ export default function Portfolio() {
 
   const run = latest.data
   const holdings = run ? holdingsFrom(run) : []
+  const intel = useHeldIntel(holdings.map((h) => h.symbol))
   const { sorted: sortedHoldings, sorter } = useSort(holdings, {
     stock: (h: BrainDecision) => h.symbol,
     qty: (h: BrainDecision) => posBySymbol.get(h.symbol)?.quantity,
@@ -304,7 +306,10 @@ export default function Portfolio() {
                     const p = posBySymbol.get(h.symbol)
                     return (
                       <tr key={h.id}>
-                        <td><StockLink symbol={h.symbol} /></td>
+                        <td>
+                          <StockLink symbol={h.symbol} />
+                          <HoldingIntelLine symbol={h.symbol} intel={intel} />
+                        </td>
                         <td className="tm-right tm-num">{p ? p.quantity : '—'}</td>
                         <td className="tm-right tm-num">{p ? `₹${inr(p.entry_price)}` : '—'}</td>
                         <td className="tm-right tm-num">{p && p.current_price != null ? `₹${inr(p.current_value, 0)}` : '—'}</td>

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.brain.horizons.policy import policy_for_rule
+from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.core.strategy_policy import exits_are_advisory
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
@@ -91,3 +93,27 @@ def _brain_evidence(db: Session, instrument: Instrument, decision_id: int | None
         "plan_horizon_days": d.horizon_days,
         "plan_policy_code": rule.code if rule else None,
     }
+
+
+def plan_horizon(db: Session, mode: str, symbol: str) -> dict[str, Any]:
+    """A holding's own plan length in trading days, for DISPLAY only (nothing here sizes, stops or exits).
+
+    Read from the record written when the Brain opened it. Anything else is "not recorded": no record, a
+    position opened before L5, a plan that was never decided, or two open Brain positions in the same stock
+    with different plans (which one is meant is not known). Never assumed to be 15."""
+    days = set(
+        db.scalars(
+            select(PositionPolicy.plan_horizon_days)
+            .join(Position, Position.id == PositionPolicy.position_id)
+            .join(Instrument, Instrument.id == Position.instrument_id)
+            .where(
+                Position.mode == mode,
+                Position.status == PositionStatus.OPEN,
+                Instrument.tradingsymbol == symbol,
+                PositionPolicy.strategy_type == "brain",
+            )
+        )
+    )
+    if len(days) == 1 and None not in days:
+        return {"days": days.pop(), "recorded": True}
+    return {"days": None, "recorded": False}

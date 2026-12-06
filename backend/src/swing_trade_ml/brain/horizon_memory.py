@@ -1,8 +1,9 @@
 """#697 L4: memory (M05) and stock profile (M12) evidence for each horizon. Only with BRAIN_MULTI_HORIZON on.
 
-Past cases are graded once per horizon under that horizon's own rule (horizons/policy.py) and kept in
-brain_horizon_experience, apart from the experiment's brain_experience. A horizon is only ever lent cases
-graded under exactly its horizon, target and stop.
+Past cases are graded once per horizon under that horizon's own rule (horizons/policy.py), by the same
+outcome rule as the live records (entry at the next open, stop before target, a gap fills at the open; see
+`graded_outcomes`), and kept in brain_horizon_experience, apart from the experiment's brain_experience.
+A horizon is only ever lent cases graded under exactly its horizon, target and stop.
 
 The runner calls `attach` after the remember step (it also brings in each horizon's own score, #697 L2).
 It runs outside every module's time budget and never raises, so it cannot drop M05 or M08 or change the
@@ -19,13 +20,16 @@ from __future__ import annotations
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import cache
 
 import pandas as pd
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.brain import contracts as c
+from swing_trade_ml.brain.horizons.evaluate import evaluate_record
 from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, RULE_TOLERANCE, HorizonPolicy
+from swing_trade_ml.brain.horizons.workflow import HorizonRecord
 from swing_trade_ml.brain.reader import IST
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
@@ -79,6 +83,84 @@ class HorizonRecall:
         }
 
 
+@cache
+def _calendar(signal: date, horizon: int) -> tuple[date, ...]:
+    from swing_trade_ml.brain.horizon_outcomes import _sessions  # lazy: horizon_outcomes imports the modules
+
+    return tuple(_sessions(signal, horizon))
+
+
+def graded_outcomes(bars: pd.DataFrame, horizon: int, target: float, stop: float) -> pd.DataFrame:
+    """Each past day's result under the SAME rule as the live records (brain/horizon_outcomes.py): entry at
+    the next session's open, that session being holding session 1; stop checked before target; a stop that
+    gaps below its line fills at the open; a time exit at the last session's close. `exit_return` is the
+    gross move from that entry (the decision step takes costs off, as for the experiment's cases). `days` is
+    the exit's session number.
+
+    Sessions are the exchange's trading days (the app's calendar, as for live records), not the stock's own
+    list of bars: a session with no candle is unmeasurable and the case is left out, never closed up. A case
+    whose full window has not finished by the last bar is left out too (its path is not known yet).
+    The experiment's own M05 cases (modules/m05_memory/cases.py) are unchanged."""
+    from swing_trade_ml.brain.horizon_outcomes import exit_price  # lazy: horizon_outcomes imports the modules
+
+    days = list(bars["day"])
+    by_day: dict = {
+        d: (float(o), float(h), float(low), float(c))
+        for d, o, h, low, c in zip(days, bars["open"], bars["high"], bars["low"], bars["close"], strict=True)
+    }
+    last = days[-1] if days else None
+    rows = []
+    for signal in days:
+        sessions = _calendar(signal, horizon)
+        if sessions[-1] > last or any(d not in by_day for d in sessions[1:]):
+            continue  # the window is unfinished, or a session in it has no candle
+        record = HorizonRecord(
+            decision_horizon=horizon,
+            symbol="",
+            input_session=signal,
+            evaluation_due_session=None,
+            decision="TRADE",
+            reason="",
+            target_pct=target,
+            stop_pct=stop,
+        )
+        result = evaluate_record(record, list(sessions), by_day, as_of=last)
+        if result.status != "complete":
+            continue
+        entry = result.entry_price
+        opened, _, _, close = by_day[result.exit_session]
+        end = exit_price(entry, opened, close, result.exit_reason, target, stop)
+        rows.append(
+            {
+                "day": signal,
+                "outcome": "timeout" if result.exit_reason == "time" else result.exit_reason,
+                "exit_return": float(end / entry - 1),
+                "days": sessions.index(result.exit_session),
+                "outcome_day": result.exit_session,
+                "path_day": sessions[-1],
+                "path": [float(by_day[d][3] / entry - 1) for d in sessions[1:]],
+            }
+        )
+    return pd.DataFrame(
+        rows, columns=["day", "outcome", "exit_return", "days", "outcome_day", "path_day", "path"]
+    )
+
+
+def build_cases(
+    symbol: str, bars: pd.DataFrame, market_labels: pd.Series, horizon: int, target: float, stop: float
+) -> pd.DataFrame:
+    """M05's cases (same situation keys) graded by `graded_outcomes`."""
+    from swing_trade_ml.brain.modules.m05_memory.cases import state_keys
+
+    cases = state_keys(bars, market_labels).merge(
+        graded_outcomes(bars, horizon, target, stop), on="day", how="inner"
+    )
+    cases = cases.dropna(subset=["stock", "trend", "vol", "market"])
+    cases = cases[cases["market"] != "unlabelled"]
+    cases.insert(0, "symbol", symbol)
+    return cases.reset_index(drop=True)
+
+
 def _rules() -> list[HorizonPolicy]:
     return [p for p in DEFAULT_POLICIES.values() if p.approved]
 
@@ -89,7 +171,6 @@ def _rules() -> list[HorizonPolicy]:
 def rebuild_from_reader(db: Session, reader) -> int:
     """Rebuild every horizon's cases from candles, like M05's own experience table."""
     from swing_trade_ml.brain.modules.m04_situations.rules import label_days
-    from swing_trade_ml.brain.modules.m05_memory.cases import build_cases
 
     nifty = reader.dated_closes(settings.BENCHMARK_INDEX_SYMBOL)
     if nifty.empty:

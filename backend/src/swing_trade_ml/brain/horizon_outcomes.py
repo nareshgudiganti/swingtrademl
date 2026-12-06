@@ -118,13 +118,22 @@ def _evaluate(
     return signal, evaluate_record(record, _sessions(signal, row.horizon_days), bars, as_of=upto)
 
 
+def exit_price(
+    entry: float, opened: float, close: float, reason: str, target_pct: float, stop_pct: float
+) -> float:
+    """Where a finished trade leaves: a stop fills at the exit session's open when that opened below the
+    line, a target never fills above its line, a time exit at that session's close. Shared with
+    horizon_memory so past cases and live records are graded by one rule."""
+    if reason == "stop":
+        return min(entry * (1 - stop_pct), opened)
+    if reason == "target":
+        return entry * (1 + target_pct)
+    return close
+
+
 def _exit_price(row: BrainHorizonDecision, result: Evaluation, bars: dict[date, Bar]) -> float:
     opened, _, _, close = bars[result.exit_session]
-    if result.exit_reason == "stop":
-        return min(result.entry_price * (1 - row.stop_pct), opened)
-    if result.exit_reason == "target":
-        return result.entry_price * (1 + row.target_pct)
-    return close
+    return exit_price(result.entry_price, opened, close, result.exit_reason, row.target_pct, row.stop_pct)
 
 
 def _values(row: BrainHorizonDecision, signal: date, result: Evaluation, bars: dict[date, Bar]) -> dict:

@@ -132,9 +132,19 @@ def test_only_known_owner_only_files_read_lane_records():
         "brain/horizon_judge.py",
         "brain/horizon_memory.py",
         "brain/horizon_scores.py",  # #697 L2: the three horizon numbers only; off by default
+        "brain/score_evidence.py",  # #697 T4: reads only the pure policy table
     ):
         used = {m for m in _imports(SRC / rel) if m.startswith("swing_trade_ml.brain.horizons")}
-        assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), (rel, used)
+        # #697 T2: horizon_memory grades its cases with the pure outcome rule (horizons/evaluate.py), like
+        # brain/horizon_outcomes.py; it runs no workflow and reads no lane or record.
+        # It also takes the record shape (HorizonRecord) from the workflow module, and nothing else from it.
+        extra = {
+            "swing_trade_ml.brain.horizons.evaluate",
+            "swing_trade_ml.brain.horizons.workflow",
+            "swing_trade_ml.brain.horizons.workflow.HorizonRecord",
+        }
+        allowed = pure | extra if rel == "brain/horizon_memory.py" else pure
+        assert all(any(m == p or m.startswith(p + ".") for p in allowed) for m in used), (rel, used)
     assert "services/recommendation_status.py" not in _importers(
         (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
     )
@@ -149,6 +159,7 @@ def test_only_known_owner_only_files_read_lane_records():
         "brain/horizon_judge.py",
         "brain/horizon_outcomes.py",
         "brain/horizon_memory.py",
+        "brain/score_evidence.py",
         "brain/horizon_scores.py",
         "services/recommendation_status.py",
         "services/position_policy.py",

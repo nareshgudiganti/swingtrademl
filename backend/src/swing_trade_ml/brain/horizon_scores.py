@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -74,8 +74,32 @@ def _models_by_stock(db: Session, symbols: set[str]) -> dict[tuple[str, int], ML
     return {key: models[0] for key, models in found.items() if len(models) == 1}
 
 
+# What the reader knows about each model it scored with (file hash, inputs fingerprint), keyed by the identity
+# every opinion and record carries (id, name, version). The contracts have no field for the hash and are
+# frozen for the trial, so the horizon judge reads it back from here. Written only for a model whose file
+# matched its recorded hash; a model with no recorded hash never scores, so never appears.
+# One run's worth: `score()` empties all three tables first, and the judge reads them only for an opinion this
+# reader answered in the same run (OWN_SCORE), so a replay or a later run never inherits an entry.
+_SCORED_BY: dict[tuple[int, str, str], dict] = {}
+_SCORED_BAR: dict[tuple[str, int], date] = {}  # (symbol, horizon) -> IST day of the bar that was scored
+_REFUSED_WHY: dict[tuple[str, int], str] = {}  # (symbol, horizon) -> why a stale stock got no score
+
+
+def scored_by(model_id: int | None, name: str | None, version: str | None) -> dict | None:
+    """The full identity (`score_evidence.model_identity`) of a model this reader scored with, or None."""
+    return _SCORED_BY.get((model_id, name, version))
+
+
+def scored_bar(symbol: str, horizon: int) -> date | None:
+    """The day of the newest daily bar this run's score for (symbol, horizon) was computed from."""
+    return _SCORED_BAR.get((symbol, horizon))
+
+
 def _opinion(symbol: str, model: MLModel, probability: float) -> c.Opinion:
+    from swing_trade_ml.brain import score_evidence
+
     horizon = model.prediction_horizon_days
+    _SCORED_BY[model.id, model.name, model.version] = score_evidence.model_identity(model)
     # The plain buy level: the learned one (M09) belongs to the experiment's model only.
     threshold = settings.ML_MIN_CONFIDENCE
     return c.Opinion(
@@ -116,7 +140,20 @@ def _score_with(db: Session, model: MLModel, instruments: list[Instrument], as_o
             )
             continue
         if isinstance(result, scoring.ScoreResult):
-            yield _opinion(instrument.tradingsymbol, model, result.probability)
+            # The app's own stale-bar rule (#353, services/bar_gate.py): a score computed from an old bar is
+            # not today's picture. No new limit is invented here.
+            from swing_trade_ml.services import bar_gate
+
+            bar_day = bar_gate.ist_day(result.ts)
+            why = bar_gate.skip_reason(bar_day, as_of)
+            symbol, horizon = instrument.tradingsymbol, model.prediction_horizon_days
+            if why is not None:
+                _REFUSED_WHY[symbol, horizon] = (
+                    f"No {horizon}-session score: its newest price is stale. {why}"
+                )
+                continue
+            _SCORED_BAR[symbol, horizon] = bar_day
+            yield _opinion(symbol, model, result.probability)
 
 
 def score(
@@ -131,6 +168,9 @@ def score(
 
     started = time.perf_counter()
     symbols = tuple(symbols)
+    _SCORED_BY.clear()
+    _SCORED_BAR.clear()
+    _REFUSED_WHY.clear()
     work: dict[int, tuple[MLModel, list[str]]] = {}
     for (symbol, _), model in _models_by_stock(db, set(symbols)).items():
         work.setdefault(model.id, (model, []))[1].append(symbol)
@@ -154,7 +194,7 @@ def score(
     return tuple(out)
 
 
-def _refused(symbol: str, horizon: int) -> c.Opinion:
+def _refused(symbol: str, horizon: int, why: str | None = None) -> c.Opinion:
     """The reader's "no score" answer. It holds the horizon's place, so no other score can stand in."""
     return c.Opinion(
         source="model",
@@ -163,7 +203,7 @@ def _refused(symbol: str, horizon: int) -> c.Opinion:
         confidence=0.0,
         horizon_days=horizon,
         evidence=OWN_SCORE,
-        reasons=(f"No {horizon}-session score for this stock.",),
+        reasons=(why or f"No {horizon}-session score for this stock.",),
     )
 
 
@@ -192,5 +232,7 @@ def attach(ctx) -> None:
         answered[(o.symbol, o.horizon_days)] = replace(o, evidence=OWN_SCORE)
     for symbol in symbols:
         for horizon in HORIZONS:
-            answer = answered.get((symbol, horizon)) or _refused(symbol, horizon)
+            answer = answered.get((symbol, horizon)) or _refused(
+                symbol, horizon, _REFUSED_WHY.get((symbol, horizon))
+            )
             ctx.horizon_opinions[("model", symbol, horizon)] = answer

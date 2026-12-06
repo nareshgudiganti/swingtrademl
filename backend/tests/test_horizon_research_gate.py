@@ -188,11 +188,14 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     # through the service (admin-only, never a customer route). Nothing else may call it.
     # #352: the 10D/15D research job (off by default) writes research-only records; it never reads them for a screen.
     # #390 S3: services/research_lifecycle.py reads records through the service (derived state, no write).
+    # #390 S2: identity/daily.py is a read-only audit link (a Brain assessment -> the records of the same stock, session and
+    # horizon, including research rows). No screen, order or Brain decision calls it.
     allowed = {
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",
         "services/research_lifecycle.py",
         "simulation/source.py",
+        "services/identity/daily.py",
     }
     assert importers <= allowed, f"new readers of horizon records: {sorted(importers - allowed)}"
     assert "services/horizon_nightly.py" in importers

@@ -159,6 +159,7 @@ export interface StockIntelligenceCollection {
   offset: number
   next_offset: number | null
   universe_capped: boolean
+  unresolved_symbols: string[]
   stocks: StockIntelligenceRow[]
   limitations: string[]
   audience: 'owner' | 'member'
@@ -175,6 +176,8 @@ export interface StockIntelligenceQuery {
   state?: LifecycleState
   limit?: number
   offset?: number
+  /** Only these stocks (max 200): one call for a screen's own list. */
+  symbol?: string[]
 }
 
 export function collectionPath(q: StockIntelligenceQuery = {}): string {
@@ -184,6 +187,7 @@ export function collectionPath(q: StockIntelligenceQuery = {}): string {
   if (q.state) p.set('state', q.state)
   if (q.limit !== undefined) p.set('limit', String(q.limit))
   if (q.offset !== undefined) p.set('offset', String(q.offset))
+  for (const sym of q.symbol ?? []) p.append('symbol', sym)
   const s = p.toString()
   return `/ml/stock-intelligence${s ? `?${s}` : ''}`
 }

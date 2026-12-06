@@ -100,9 +100,7 @@ def _reviews(s: _Forward, run_key: str) -> dict[date, dict]:
 
 def _checks(s: _Forward, run_key: str) -> list[dict]:
     t = s.t("sim_checks")
-    return sorted(
-        s.of("sim_checks", t.c.run_key == run_key), key=lambda r: (r["session_date"], r["id"])
-    )
+    return sorted(s.of("sim_checks", t.c.run_key == run_key), key=lambda r: (r["session_date"], r["id"]))
 
 
 def _stored(s: _Forward, run_key: str) -> dict:
@@ -215,12 +213,12 @@ def _evidence(done: list[dict]) -> dict:
     }
 
 
-def _pending_days(start: date, planned: int, jobs: list[dict]) -> list[str]:
-    """Sessions that have closed but are not finished yet, oldest first (the planned length at most)."""
+def _pending_days(start: date, jobs: list[dict]) -> list[str]:
+    """Sessions that have closed but are not finished yet, oldest first."""
     finished = {j["session_date"] for j in jobs if j["status"] in DONE}
     last = last_closed_trading_day(datetime.now(IST))
     out, day = [], start
-    while day <= last and len(finished) + len(out) < planned:
+    while day <= last:
         if is_trading_day(day) and day not in finished:
             out.append(day.isoformat())
         day += timedelta(days=1)
@@ -270,7 +268,8 @@ def _coverage(config: dict, done: list[dict]) -> dict:
         "overall_coverage": None if scored is None or not declared else scored / declared,
         "missing_eligible_scores": latest.get("missing_scores") or [],
         "not_eligible": [
-            {"symbol": declared_map.get(sid, sid), "reason": reason} for sid, reason in sorted(excluded.items())
+            {"symbol": declared_map.get(sid, sid), "reason": reason}
+            for sid, reason in sorted(excluded.items())
         ],
     }
 
@@ -334,11 +333,12 @@ def today(db: Any, run_key: str) -> dict:
         "coverage": _coverage(config, done),
         "observation_day": len(done),
         "latest_closed_session": last_closed_trading_day(datetime.now(IST)).isoformat(),
-        "pending_days": _pending_days(date.fromisoformat(config["start_session"]), planned, jobs),
+        "pending_days": _pending_days(date.fromisoformat(config["start_session"]), jobs),
         "evidence": _evidence(done),
         "plan": config.get("rules"),
         "planned_sessions": planned,
         "provisional": len(done) < planned,
+        "evaluation_complete": len(done) >= planned,
         "late_days": sum(1 for j in done if j["status"] == "late"),
         "last_job": None
         if last is None
@@ -428,10 +428,7 @@ def journal_day(db: Any, run_key: str, session: date) -> dict:
         "market_mode": job["market_mode"],
         "mode_source": job["mode_source"],
         "data": job["data"],
-        "decisions": [
-            {k: d[k] for k in DECISION_FIELDS}
-            for d in decisions
-        ],
+        "decisions": [{k: d[k] for k in DECISION_FIELDS} for d in decisions],
         "opened": of_day("fills", ("symbol", "qty", "price", "cost")),
         "closed": of_day("exits", ("symbol", "reason", "qty", "price", "proceeds")),
         "held_back": of_day("blocks", ("symbol", "reason")),
@@ -450,9 +447,7 @@ def checks(db: Any, run_key: str) -> dict:
     _run(s, run_key)
     return {
         "checks": [
-            _clean(
-                {k: c[k] for k in ("session_date", "name", "component", "expected", "actual", "passed")}
-            )
+            _clean({k: c[k] for k in ("session_date", "name", "component", "expected", "actual", "passed")})
             for c in reversed(_checks(s, run_key))
         ]
     }

@@ -51,7 +51,7 @@ export function TodayView({ t }: { t: ForwardToday }) {
   }
   return (
     <>
-      <Card title={`Day ${t.observation_day} of ${t.planned_sessions}`} sub={`Started ${t.start_session} · model ${t.model} · ${t.stocks} stocks`}>
+      <Card title={t.observation_day > t.planned_sessions ? `Day ${t.observation_day} · formal ${t.planned_sessions}-day evaluation complete, daily monitoring continues` : `Day ${t.observation_day} of ${t.planned_sessions}`} sub={`Started ${t.start_session} · model ${t.model} · ${t.stocks} stocks`}>
         {t.provisional && <p className="tm-warn" data-testid="paper-today-provisional">Provisional: too few days to judge anything yet.</p>}
         <dl className="tm-dl" data-testid="paper-today-status">
           <dt>Last day worked on</dt>

@@ -38,7 +38,9 @@ DEFAULT_SETUPS = ("setup-10", "setup-16", "setup-19")  # Rs 1 lakh, 5 lakh, 10 l
 PLANNED_SESSIONS = 60
 MIN_PRICE_COVERAGE = 0.9
 MIN_SCORE_COVERAGE = 0.9
-ELIGIBILITY_LOOKBACK_SESSIONS = 10  # the model must have scored a stock in this many sessions before the start
+ELIGIBILITY_LOOKBACK_SESSIONS = (
+    10  # the model must have scored a stock in this many sessions before the start
+)
 NOT_SCORED_REASON = "the model stored no score for this stock in the 10 sessions before the start"
 SPLIT_JUMP = 0.3  # an open this far from the previous close on a held stock looks like a split or bonus
 LIMITATIONS = (
@@ -86,9 +88,10 @@ def start(
 ) -> dict:
     """Fix the observation's model, stocks, portfolios and first session. No commit, no day run.
 
-    `universe` is the declared list. The eligible universe, fixed here for good and shared by every portfolio, is
-    the declared stocks the model had scored in the sessions before the start (or the `eligible` ids given). It
-    is stored as `universe`; the declared list and the reason for each excluded stock are stored beside it."""
+    `universe` is the declared list. The eligible universe, fixed here for good and shared by every
+    portfolio, is the declared stocks the model had scored in the sessions before the start (or the
+    `eligible` ids given). It is stored as `universe`; the declared list and the reason for each excluded
+    stock are stored beside it."""
     from swing_trade_ml.core.market_session import is_trading_day
     from swing_trade_ml.simulation import predictions
     from swing_trade_ml.simulation.runner import declared_universe, parse_model
@@ -578,7 +581,8 @@ def process_day(db: Any, run_key: str, session: str, *, now: datetime | None = N
 
 def run_pending(db: Any, *, now: datetime | None = None) -> list[DayResult]:
     """Every active run's unprocessed sessions, oldest first, up to the last closed trading day. Commits after
-    each day; a day that is incomplete or fails stops its run until the next call."""
+    each day; a day that is incomplete or fails stops its run until the next call. A run never closes itself:
+    only `stop` ends it."""
     from swing_trade_ml.core.market_session import IST, last_closed_trading_day
     from swing_trade_ml.simulation.runner import trading_sessions
     from swing_trade_ml.simulation.store import ReplayMismatchError
@@ -587,10 +591,9 @@ def run_pending(db: Any, *, now: datetime | None = None) -> list[DayResult]:
     results: list[DayResult] = []
     for run_key in fs.active_runs(db):
         config = fs.get_config(db, run_key)
-        sessions = trading_sessions(
-            date.fromisoformat(config["start_session"]), last_closed_trading_day(now)
-        )
-        for session in sessions[: config["planned_sessions"]]:
+        sessions = trading_sessions(date.fromisoformat(config["start_session"]), last_closed_trading_day(now))
+        # `planned_sessions` is only the formal evaluation window; daily monitoring goes on until stopped.
+        for session in sessions:
             known = fs.job_days(db, run_key).get(session)
             if known is not None and known.status in fs.DONE:
                 continue
@@ -611,10 +614,6 @@ def run_pending(db: Any, *, now: datetime | None = None) -> list[DayResult]:
             results.append(result)
             if result.status not in fs.DONE:
                 break
-        finished = sum(1 for d in fs.job_days(db, run_key).values() if d.status in fs.DONE)
-        if finished >= config["planned_sessions"]:
-            stop(db, run_key)
-            db.commit()
     return results
 
 

@@ -77,7 +77,11 @@ def world(db_session, monkeypatch):
     )
     monkeypatch.setattr(forward, "_recently_scored", lambda db, info, declared, start: {sid})
     forward.start(
-        db_session, run_key=RUN, model="m@v1", universe=[sid], start_session=date.fromisoformat(SESSIONS[0]),
+        db_session,
+        run_key=RUN,
+        model="m@v1",
+        universe=[sid],
+        start_session=date.fromisoformat(SESSIONS[0]),
         setups=["setup-19"],
     )
     return {"db": db_session, "sid": sid, "prices": prices, "no_scores": no_scores}
@@ -234,7 +238,11 @@ def test_the_owner_review_is_saved_and_an_unknown_day_is_refused(world, monkeypa
     first = date.fromisoformat(SESSIONS[0])
     paper_review.save(db, RUN, first, "issue", "model scores missing", "#284")
     paper_review.save(db, RUN, first, "reviewed", "fine", "")
-    assert view.journal_day(db, RUN, first)["review"] == {"status": "reviewed", "comment": "fine", "issue_ref": ""}
+    assert view.journal_day(db, RUN, first)["review"] == {
+        "status": "reviewed",
+        "comment": "fine",
+        "issue_ref": "",
+    }
     assert view.today(db, RUN)["unreviewed_days"] == SESSIONS[1:]
     with pytest.raises(NotFoundError):
         paper_review.save(db, RUN, date(2026, 1, 5), "reviewed", "", "")
@@ -267,7 +275,9 @@ def test_the_ledger_checks_catch_a_broken_ledger(world):
     _process_all(db)
     decisions = fs.load_decisions(db, RUN)
     spec = next(s for s in forward.specs_for(forward.DEFAULT_SETUPS) if s.policy is Policy.MOMENTUM)
-    ledger = run_portfolio(spec, SESSIONS, fs.load_bars(db, RUN), decisions["momentum"], TradingRules.brain_plan())
+    ledger = run_portfolio(
+        spec, SESSIONS, fs.load_bars(db, RUN), decisions["momentum"], TradingRules.brain_plan()
+    )
     good = {spec.persona_key: ledger}
     policies = {spec.persona_key: "momentum"}
     assert forward._duplicate_rows(good) == []
@@ -280,7 +290,9 @@ def test_the_ledger_checks_catch_a_broken_ledger(world):
     last = ledger.records[-1]
     mark = replace(last.positions[0], security_id=sid + 1)
     foreign = replace(last, positions=(*last.positions, mark))
-    assert forward._unowned_shares({spec.persona_key: replace(ledger, records=(*ledger.records[:-1], foreign))})
+    assert forward._unowned_shares(
+        {spec.persona_key: replace(ledger, records=(*ledger.records[:-1], foreign))}
+    )
 
 
 # --------------------------------------------------------------------------------------- review findings
@@ -322,16 +334,25 @@ def test_declared_stocks_stay_visible_but_only_scored_ones_are_eligible(world, m
     db.flush()
     monkeypatch.setattr(forward, "_recently_scored", lambda db, info, declared, start: {world["sid"]})
     config = forward.start(
-        db, run_key="fwd-two", model="m@v1", universe=[world["sid"], other.id],
-        start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+        db,
+        run_key="fwd-two",
+        model="m@v1",
+        universe=[world["sid"], other.id],
+        start_session=date.fromisoformat(SESSIONS[0]),
+        setups=["setup-19"],
     )
     assert config["universe"] == [world["sid"]]  # the one fixed eligible list every portfolio uses
     assert set(config["declared"]) == {str(world["sid"]), str(other.id)}
     assert list(config["not_eligible"]) == [str(other.id)] and config["not_eligible"][str(other.id)]
     with pytest.raises(forward.ForwardError, match="declared"):
         forward.start(
-            db, run_key="fwd-bad", model="m@v1", universe=[world["sid"]], eligible=[other.id],
-            start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+            db,
+            run_key="fwd-bad",
+            model="m@v1",
+            universe=[world["sid"]],
+            eligible=[other.id],
+            start_session=date.fromisoformat(SESSIONS[0]),
+            setups=["setup-19"],
         )
     forward.process_day(db, RUN, SESSIONS[0], now=_evening(SESSIONS[0]))
     cover = view.today(db, RUN)["coverage"]
@@ -421,19 +442,28 @@ def test_a_run_key_used_by_a_stored_run_is_refused(world):
     db.expire_all()
     with pytest.raises(forward.ForwardError, match="already used"):
         forward.start(
-            db, run_key=RUN, model="m@v1", universe=[world["sid"]],
-            start_session=date.fromisoformat(SESSIONS[0]), setups=["setup-19"],
+            db,
+            run_key=RUN,
+            model="m@v1",
+            universe=[world["sid"]],
+            start_session=date.fromisoformat(SESSIONS[0]),
+            setups=["setup-19"],
         )
 
 
-def test_an_observation_can_be_stopped_and_closes_after_its_planned_days(world, monkeypatch):
+def test_monitoring_goes_on_after_the_planned_days_until_stopped(world, monkeypatch):
+    from swing_trade_ml.services import paper_forward_view as view
+
     db = world["db"]
     monkeypatch.setattr(db, "commit", db.flush)
     db.get(SimForwardRun, RUN).config = {**fs.get_config(db, RUN), "planned_sessions": 2}
     db.flush()
-    assert len(forward.run_pending(db, now=_evening(SESSIONS[2]))) == 2
-    assert fs.active_runs(db) == []
-    fs.set_active(db, RUN, True)
+    assert (
+        len(forward.run_pending(db, now=_evening(SESSIONS[2]))) == 3
+    )  # the formal window is 2; all 3 are kept
+    assert fs.active_runs(db) == [RUN]
+    today = view.today(db, RUN)
+    assert today["evaluation_complete"] is True and today["observation_day"] == 3
     forward.stop(db, RUN)
     assert fs.active_runs(db) == []
     with pytest.raises(forward.ForwardError):

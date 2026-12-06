@@ -1,0 +1,491 @@
+# ruff: noqa: E501 (long explanatory lines)
+"""#390 S4: ONE read contract for what the app knows about a stock, per horizon. Logical aggregation only.
+
+Docs: docs/architecture/STOCK-INTELLIGENCE-READ.md (what is read from where, and what is NOT stored).
+
+Two shapes: `detail` (one stock, a bounded history per horizon) and `collection` (many stocks, the latest answer per
+horizon, a fixed number of SQL statements however many stocks). Both are pure reads: no write, no commit, no clock
+(the caller passes `now`), no score, no ranking, no decision. Every item says which store it came from; the three
+sources (horizon records, the score ledger, the Brain's per-horizon assessments) are never merged into one number, and
+one horizon is never answered with another horizon's row.
+
+Who sees what (`include_research`, true only for the owner): 10D and 15D, any `research_only` row and every Brain
+assessment are owner-only. Everything whose measured evidence is not `available` is labelled non-actionable, and a
+non-owner is not shown its decision word at all.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from swing_trade_ml.brain import score_evidence
+from swing_trade_ml.core.market_session import (
+    IST,
+    last_closed_trading_day,
+    previous_trading_day,
+    trading_days_between,
+)
+from swing_trade_ml.db.models.market import Candle
+from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.services import horizon_records, research_lifecycle
+from swing_trade_ml.services.identity import intelligence_reads, ledger
+
+HORIZONS = (5, 10, 15)
+PRODUCT_HORIZONS = (5,)
+MAX_HISTORY_SESSIONS = 120  # the widest history window, in market sessions
+DEFAULT_HISTORY_SESSIONS = 30
+MAX_LIST_ITEMS = 120  # items per list in a detail answer (newest first; `truncated` says when more exist)
+MAX_PAGE = 200  # stocks per page in a collection answer
+RECENT_DAYS = 30  # a collection with no session asked for looks at records of this many calendar days
+MAX_UNIVERSE = 2000  # stocks a collection will look at before it filters and pages
+
+LIFECYCLE_STATES = research_lifecycle.STATES
+
+
+class IntelligenceError(ValueError):
+    """The caller asked for something the contract does not allow (a window too wide, a horizon it may not see)."""
+
+
+class ResearchHiddenError(IntelligenceError):
+    """The caller asked for a research-only horizon it may not see."""
+
+
+def visible_horizons(include_research: bool) -> tuple[int, ...]:
+    return HORIZONS if include_research else PRODUCT_HORIZONS
+
+
+def _horizons(requested: list[int] | None, include_research: bool) -> list[int]:
+    allowed = visible_horizons(include_research)
+    if requested is None:
+        return list(allowed)
+    unknown = [h for h in requested if h not in HORIZONS]
+    if unknown:
+        raise IntelligenceError(f"unknown horizon {unknown[0]}: use 5, 10 or 15")
+    hidden = [h for h in requested if h not in allowed]
+    if hidden:
+        raise ResearchHiddenError(
+            f"the {hidden[0]}-day horizon is research only and is not shown to this account"
+        )
+    return sorted(set(requested))
+
+
+def _model(row: Any) -> dict[str, Any]:
+    return {"id": row.model_id, "name": row.model_name or None, "version": row.model_version or None}
+
+
+def _label(research_only: bool, evidence_status: str) -> str:
+    if research_only:
+        return "Research only: not a recommendation."
+    if evidence_status != "available":
+        return "Not validated: not advice."
+    return "Measured evidence is on file for this model."
+
+
+class _Evidence:
+    """Evidence status per (model, horizon): computed on read from the registered model and the evidence file (the
+    same rule as brain/score_evidence.py). Models are read once, in one statement."""
+
+    def __init__(self, db: Session, model_ids: set[int]) -> None:
+        ids = sorted(m for m in model_ids if m is not None)
+        self._models = (
+            {m.id: m for m in db.scalars(select(MLModel).where(MLModel.id.in_(ids)))} if ids else {}
+        )
+        self._cache: dict[tuple[int | None, int], dict[str, Any]] = {}
+
+    def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:
+        key = (model_id, horizon)
+        if key not in self._cache:
+            model = self._models.get(model_id) if model_id is not None else None
+            if model is None:
+                found = {
+                    "status": "missing",
+                    "reason": "No registered model is recorded for this observation."
+                    if model_id is None
+                    else "The model that scored this observation is not in the registry.",
+                    "trace": None,
+                }
+            else:
+                rec = score_evidence.horizon_evidence(horizon, score_evidence.model_identity(model))
+                found = {"status": rec["status"], "reason": rec["reason"], "trace": rec["trace"]}
+            self._cache[key] = found
+        return self._cache[key]
+
+
+def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool) -> dict[str, Any]:
+    ev = evidence.of(row.model_id, row.horizon_days)
+    actionable = ev["status"] == "available" and not row.research_only
+    shown = owner or actionable
+    item: dict[str, Any] = {
+        "source": "horizon_record",
+        "provenance": {
+            "table": "horizon_records",
+            "id": row.id,
+            "research_config": row.research_config_version,
+        },
+        "session_date": row.session_date,
+        "horizon_days": row.horizon_days,
+        "decision": row.decision if shown else None,
+        "decision_hidden": not shown,
+        "reason": row.reason if shown else None,
+        "score": row.score,
+        "input_close": row.input_close,
+        "model": _model(row),
+        "policy_code": row.policy_code,
+        "plan": {"target_pct": row.target_pct, "stop_pct": row.stop_pct, "half_out_pct": row.half_out_pct}
+        if shown
+        else None,
+        "revision": row.revision,
+        "research_only": row.research_only,
+        "scan_key": row.scan_key,
+        "run_ref": row.run_ref,
+        "input_cutoff": row.input_cutoff,
+        "due_session": row.evaluation_due_session,
+        "evidence_status": ev["status"],
+        "evidence_reason": ev["reason"],
+        "actionable": actionable,
+        "label": _label(row.research_only, ev["status"]),
+    }
+    if life is not None:
+        item["lifecycle"] = _life(life)
+    return item
+
+
+def _life(life: Any) -> dict[str, Any]:
+    d = asdict(life)
+    for k in (
+        "record_id",
+        "security_id",
+        "session_date",
+        "horizon_days",
+        "model_id",
+        "model_version",
+        "revision",
+        "research_only",
+    ):
+        d.pop(k)
+    d["outcome_source"] = "derived on read from candles (no outcome is stored for research records)"
+    return d
+
+
+def _ledger_item(row: Any) -> dict[str, Any]:
+    return {
+        "source": "score_ledger",
+        "ledger_source": row.source,
+        "provenance": {"table": "score_ledger", "id": row.id, "recipe_id": row.recipe_id},
+        "session_date": row.session_date,
+        "horizon_days": row.horizon_days,
+        "score": row.score,
+        "status": row.status,
+        "model": _model(row),
+        "scan_key": row.scan_key,
+        "revision": row.revision,
+        "input_cutoff": row.input_cutoff,
+        "note": row.note,
+        "actionable": False,
+        "label": "A recorded score: not advice.",
+    }
+
+
+def _brain_item(a: intelligence_reads.BrainAssessment) -> dict[str, Any]:
+    return {
+        "source": "brain_horizon_decision",
+        "provenance": {
+            "table": intelligence_reads.BRAIN_DECISION_TABLE,
+            "id": a.decision_id,
+            "run_id": a.run_id,
+        },
+        "session_date": a.session_date,
+        "session_note": "derived from the run's time by the Brain's own entry rule",
+        "horizon_days": a.horizon_days,
+        "state": a.state,
+        "word": a.word,
+        "score": a.score,
+        "score_source": a.score_source,
+        "model": {"id": a.model_id, "name": a.model_name, "version": a.model_version},
+        "policy_code": a.policy_code,
+        "plan": {"target_pct": a.target_pct, "stop_pct": a.stop_pct},
+        "evidence_status": a.evidence_status or "missing",
+        "outcome": a.outcome,
+        "outcome_source": intelligence_reads.BRAIN_OUTCOME_TABLE if a.outcome else None,
+        "actionable": False,
+        "label": "The Brain's assessment for this horizon: owner view, not a recommendation.",
+    }
+
+
+def _freshness(db: Session, security_ids: list[int], as_of: date) -> dict[int, dict[str, Any]]:
+    """Newest daily bar per stock (latest close and date) and whether it is behind the last closed session.
+    No indicator is computed: this is the stored candle. Two or three statements for all stocks."""
+    inst = intelligence_reads.instrument_ids_for(db, security_ids)
+    wanted = sorted({i for ids in inst.values() for i in ids})
+    newest: dict[int, tuple[date, float]] = {}
+    if wanted:
+        rows = db.execute(
+            select(Candle.instrument_id, Candle.ts, Candle.close)
+            .where(Candle.instrument_id.in_(wanted), Candle.interval == "day")
+            .distinct(Candle.instrument_id)
+            .order_by(Candle.instrument_id, Candle.ts.desc())
+        ).all()
+        newest = {iid: (ts.astimezone(IST).date(), float(close)) for iid, ts, close in rows}
+    out: dict[int, dict[str, Any]] = {}
+    for sid in security_ids:
+        bars = [newest[i] for i in inst.get(sid, []) if i in newest]
+        if not bars:
+            out[sid] = {"state": "no_prices", "latest_bar_date": None, "latest_close": None}
+            continue
+        day, close = max(bars)
+        out[sid] = {
+            "state": "fresh" if day >= as_of else "stale",
+            "latest_bar_date": day,
+            "latest_close": close,
+            "latest_closed_session": as_of,
+            "source": "candles (daily)",
+        }
+    return out
+
+
+def _identity(ref: Any) -> dict[str, Any]:
+    if ref is None:
+        return {"security_id": None, "symbol": None, "name": None, "status": "unknown"}
+    return {
+        "security_id": ref.id,
+        "symbol": ref.symbol,
+        "name": ref.name,
+        "status": ref.status,
+        "isin": ref.isin,
+    }
+
+
+LIMITATIONS = [
+    "Validation status is computed on read from the registered model and the evidence file; it is not stored.",
+    "No outcome is stored for research records: a lifecycle result is derived on read from daily candles.",
+    "The Brain's session date is derived from its run time by its own entry rule; a Brain assessment is read, never re-scored.",
+    "Classic bot signals and strategies are not part of this read; each item names the store it came from.",
+    "Score ledger rows with no horizon are left out: they belong to no horizon.",
+]
+
+
+def _window(now: datetime, since: date | None, until: date | None, days: int | None) -> tuple[date, date]:
+    as_of = last_closed_trading_day(now)
+    end = min(until, as_of) if until else as_of
+    if since is not None:
+        if since > end:
+            raise IntelligenceError("since is after until")
+        if trading_days_between(since, end) > MAX_HISTORY_SESSIONS:
+            raise IntelligenceError(f"the history window is at most {MAX_HISTORY_SESSIONS} market sessions")
+        return since, end
+    n = DEFAULT_HISTORY_SESSIONS if days is None else days
+    if not 1 <= n <= MAX_HISTORY_SESSIONS:
+        raise IntelligenceError(f"days must be 1 to {MAX_HISTORY_SESSIONS}")
+    start = end
+    for _ in range(n - 1):
+        start = previous_trading_day(start)
+    return start, end
+
+
+def _newest_first(items: list[dict[str, Any]], limit: int) -> tuple[list[dict[str, Any]], bool]:
+    ordered = sorted(items, key=lambda i: (i["session_date"], i["provenance"]["id"]), reverse=True)
+    return ordered[:limit], len(ordered) > limit
+
+
+def detail(
+    db: Session,
+    security_id: int,
+    *,
+    now: datetime,
+    include_research: bool = False,
+    horizons: list[int] | None = None,
+    since: date | None = None,
+    until: date | None = None,
+    days: int | None = None,
+    limit: int = 60,
+) -> dict[str, Any] | None:
+    """One stock, each horizon on its own line, a bounded history. None when the stock is not known."""
+    if not 1 <= limit <= MAX_LIST_ITEMS:
+        raise IntelligenceError(f"limit must be 1 to {MAX_LIST_ITEMS}")
+    hs = _horizons(horizons, include_research)
+    start, end = _window(now, since, until, days)
+    as_of = last_closed_trading_day(now)
+    refs = intelligence_reads.refs_for(db, [security_id], as_of)
+    if security_id not in refs:
+        return None
+    product_only = not include_research
+
+    newest = horizon_records.latest_per_horizon(db, [security_id], hs, until=as_of, product_only=product_only)
+    window_rows = [
+        r
+        for r in horizon_records.records_for(
+            db, security_id, view="latest", since=start, until=end, product_only=product_only
+        )
+        if r.horizon_days in hs
+    ]
+    rows = {r.id: r for r in [*window_rows, *newest.values()]}.values()
+    lives = research_lifecycle.lifecycles_for_rows(db, list(rows), as_of)
+    brain = (
+        intelligence_reads.brain_assessments(db, [security_id], hs, since=start, until=end)
+        if include_research
+        else []
+    )
+    brain_latest = (
+        intelligence_reads.brain_assessments(
+            db, [security_id], hs, since=as_of - timedelta(days=RECENT_DAYS), until=as_of
+        )
+        if include_research
+        else []
+    )
+    memory = (
+        intelligence_reads.experience_counts(db, [security_id], hs, as_of=as_of) if include_research else {}
+    )
+    evidence = _Evidence(db, {r.model_id for r in rows if r.model_id is not None})
+
+    out_h: dict[str, Any] = {}
+    for h in hs:
+        latest_row = newest.get((security_id, h))
+        history, more_scores = _newest_first(
+            [
+                _record_item(r, evidence, lives.get(r.id), include_research)
+                for r in window_rows
+                if r.horizon_days == h
+            ],
+            limit,
+        )
+        ledger_rows = ledger.history(db, security_id, view="latest", horizon_days=h, since=start, until=end)
+        scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
+        brain_items, more_brain = _newest_first([_brain_item(a) for a in brain if a.horizon_days == h], limit)
+        latest_brain = max(
+            (a for a in brain_latest if a.horizon_days == h),
+            key=lambda a: (a.session_date, a.decision_id),
+            default=None,
+        )
+        done = [i for i in history if i.get("lifecycle", {}).get("state") == "completed"]
+        block: dict[str, Any] = {
+            "horizon_days": h,
+            "research_only": h not in PRODUCT_HORIZONS,
+            "status": "recorded" if latest_row is not None else "no_record",
+            "latest": None
+            if latest_row is None
+            else _record_item(latest_row, evidence, lives.get(latest_row.id), include_research),
+            "latest_is_latest_session": latest_row is not None and latest_row.session_date >= as_of,
+            "record_history": history,
+            "score_history": scores,
+            "outcomes": {"research_records": done},
+            "truncated": more_scores or more_ledger or more_brain,
+        }
+        if latest_row is None:
+            block["note"] = (
+                f"No {h}-day record exists for this stock. Another horizon's record is never used instead."
+            )
+        if include_research:
+            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain)
+            block["brain_history"] = brain_items
+            block["outcomes"]["brain"] = [i for i in brain_items if i["outcome"] is not None]
+            block["case_memory"] = {
+                "count": memory.get((security_id, h), 0),
+                "source": intelligence_reads.BRAIN_EXPERIENCE_TABLE,
+                "note": "a count of graded past stock-days, not the cases",
+            }
+        out_h[str(h)] = block
+    return {
+        "identity": _identity(refs[security_id]),
+        "context": _freshness(db, [security_id], as_of)[security_id],
+        "window": {
+            "since": start,
+            "until": end,
+            "max_sessions": MAX_HISTORY_SESSIONS,
+            "limit_per_list": limit,
+        },
+        "horizons": out_h,
+        "limitations": LIMITATIONS,
+        "audience": "owner" if include_research else "member",
+    }
+
+
+def collection(
+    db: Session,
+    *,
+    now: datetime,
+    include_research: bool = False,
+    horizons: list[int] | None = None,
+    session: date | None = None,
+    state: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Many stocks, the LATEST answer per horizon only, filterable and paged. The number of SQL statements does not
+    depend on the number of stocks (tests/test_s4_stock_intelligence.py counts them)."""
+    if not 1 <= limit <= MAX_PAGE:
+        raise IntelligenceError(f"limit must be 1 to {MAX_PAGE}")
+    if offset < 0:
+        raise IntelligenceError("offset must not be negative")
+    if state is not None and state not in LIFECYCLE_STATES:
+        raise IntelligenceError(f"unknown state {state!r}")
+    hs = _horizons(horizons, include_research)
+    as_of = last_closed_trading_day(now)
+    if session is not None and session > as_of:
+        raise IntelligenceError("session is after the last closed session")
+    since = session if session is not None else as_of - timedelta(days=RECENT_DAYS)
+    until = session if session is not None else as_of
+    product_only = not include_research
+
+    ids = horizon_records.securities_with_records(
+        db, hs, since=since, until=until, product_only=product_only, cap=MAX_UNIVERSE
+    )
+    capped = len(ids) >= MAX_UNIVERSE
+    newest = horizon_records.latest_per_horizon(
+        db, ids, hs, since=since, until=until, product_only=product_only
+    )
+    lives = research_lifecycle.lifecycles_for_rows(db, list(newest.values()), as_of)
+    if state is not None:
+        ids = [s for s in ids if any(lives[newest[(s, h)].id].state == state for h in hs if (s, h) in newest)]
+    total = len(ids)
+    page = ids[offset : offset + limit]
+
+    evidence = _Evidence(db, {newest[(s, h)].model_id for s in page for h in hs if (s, h) in newest})
+    refs = intelligence_reads.refs_for(db, page, as_of)
+    fresh = _freshness(db, page, as_of)
+    scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
+    brain = (
+        intelligence_reads.brain_assessments(
+            db, page, hs, since=as_of - timedelta(days=RECENT_DAYS), until=until
+        )
+        if include_research and page
+        else []
+    )
+    stocks = []
+    for sid in page:
+        per_h: dict[str, Any] = {}
+        for h in hs:
+            row = newest.get((sid, h))
+            entry: dict[str, Any] = {
+                "horizon_days": h,
+                "research_only": h not in PRODUCT_HORIZONS,
+                "status": "recorded" if row is not None else "no_record",
+                "latest": None
+                if row is None
+                else _record_item(row, evidence, lives.get(row.id), include_research),
+                "scores": [
+                    _ledger_item(r) for (s, hh, _src), r in sorted(scores.items()) if s == sid and hh == h
+                ],
+            }
+            if include_research:
+                mine = [a for a in brain if a.security_id == sid and a.horizon_days == h]
+                last = max(mine, key=lambda a: (a.session_date, a.decision_id), default=None)
+                entry["brain_latest"] = None if last is None else _brain_item(last)
+            per_h[str(h)] = entry
+        stocks.append({"identity": _identity(refs.get(sid)), "context": fresh[sid], "horizons": per_h})
+    return {
+        "as_of": as_of,
+        "filters": {"horizons": hs, "session": session, "state": state},
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "next_offset": offset + limit if offset + limit < total else None,
+        "universe_capped": capped,
+        "stocks": stocks,
+        "limitations": LIMITATIONS,
+        "audience": "owner" if include_research else "member",
+    }

@@ -190,7 +190,11 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     # #390 S3: services/research_lifecycle.py reads records through the service (derived state, no write).
     # #390 S2: identity/daily.py is a read-only audit link (a Brain assessment -> the records of the same stock, session and
     # horizon, including research rows). No screen, order or Brain decision calls it.
+    # #390 S4: services/stock_intelligence.py reads records through the service for the one stock intelligence read
+    # (detail + collection). Research-only rows are returned only when the caller is the owner (`include_research`);
+    # the API passes `principal.is_owner`. No order, sizing or Brain decision calls it.
     allowed = {
+        "services/stock_intelligence.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",
         "services/research_lifecycle.py",

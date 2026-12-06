@@ -33,7 +33,7 @@ from swing_trade_ml.brain.horizons.workflow import NO_DECISION, HorizonRecord
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.services import horizon_records
-from swing_trade_ml.services.identity import get_ref
+from swing_trade_ml.services.identity import get_ref, intelligence_reads
 
 STATES = (
     "created",
@@ -173,3 +173,35 @@ def lifecycles_for(
         return []
     bars = _bars(db, _instrument_ids(db, security_id, rows[0].session_date), as_of)
     return [lifecycle_of(db, r, as_of, bars) for r in rows]
+
+
+def lifecycles_for_rows(db: Session, rows: list[Any], as_of: date) -> dict[int, Lifecycle]:
+    """record id -> lifecycle, for rows of MANY stocks, with a fixed number of statements (#390 S4): one instrument
+    read (plus one fallback pair for a stock with no stored link) and one candle read bounded below by the oldest
+    row's session. The same rule as `lifecycle_of`; the stock's candles are shared by all of its rows."""
+    if not rows:
+        return {}
+    by_stock = intelligence_reads.instrument_ids_for(db, {r.security_id for r in rows})
+    wanted = sorted({i for ids in by_stock.values() for i in ids})
+    floor = datetime.combine(min(r.session_date for r in rows) - timedelta(days=1), time(0, 0), tzinfo=IST)
+    ceiling = datetime.combine(as_of + timedelta(days=1), time(0, 0), tzinfo=IST)
+    per_instrument: dict[int, dict[date, Bar]] = {}
+    if wanted:
+        for iid, ts, *prices in db.execute(
+            select(Candle.instrument_id, Candle.ts, Candle.open, Candle.high, Candle.low, Candle.close)
+            .where(
+                Candle.instrument_id.in_(wanted),
+                Candle.interval == "day",
+                Candle.ts >= floor,
+                Candle.ts < ceiling,
+            )
+            .order_by(Candle.ts.asc())
+        ):
+            per_instrument.setdefault(iid, {})[ts.astimezone(IST).date()] = tuple(float(p) for p in prices)
+    out: dict[int, Lifecycle] = {}
+    for r in rows:
+        bars: dict[date, Bar] = {}
+        for iid in by_stock.get(r.security_id, []):
+            bars.update(per_instrument.get(iid, {}))
+        out[r.id] = lifecycle_of(db, r, as_of, bars)
+    return out

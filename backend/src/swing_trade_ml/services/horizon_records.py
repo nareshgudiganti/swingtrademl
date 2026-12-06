@@ -196,3 +196,56 @@ def records_for(
 def product_records(db: Session, security_id: int, **kwargs: Any) -> list[HorizonRecordRow]:
     """The only reader for a customer screen or a Brain decision: research-only rows (10D, 15D) never appear."""
     return records_for(db, security_id, product_only=True, **kwargs)
+
+
+def securities_with_records(
+    db: Session,
+    horizons: list[int],
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    product_only: bool = False,
+    cap: int = 2000,
+) -> list[int]:
+    """Stocks that have a record of one of these horizons in [since, until], in id order (one statement, #390 S4)."""
+    query = select(HorizonRecordRow.security_id).where(HorizonRecordRow.horizon_days.in_(horizons))
+    if since is not None:
+        query = query.where(HorizonRecordRow.session_date >= since)
+    if until is not None:
+        query = query.where(HorizonRecordRow.session_date <= until)
+    if product_only:
+        query = query.where(HorizonRecordRow.research_only.is_(False))
+    return list(db.scalars(query.distinct().order_by(HorizonRecordRow.security_id).limit(cap)))
+
+
+def latest_per_horizon(
+    db: Session,
+    security_ids: list[int],
+    horizons: list[int],
+    *,
+    since: date | None = None,
+    until: date | None = None,
+    product_only: bool = False,
+) -> dict[tuple[int, int], HorizonRecordRow]:
+    """(security id, horizon) -> the newest record of that stock for that horizon only: newest session, then newest
+    revision, in ONE statement however many stocks (#390 S4). A horizon with no record is simply absent: another
+    horizon's record never stands in."""
+    if not security_ids or not horizons:
+        return {}
+    query = select(HorizonRecordRow).where(
+        HorizonRecordRow.security_id.in_(security_ids), HorizonRecordRow.horizon_days.in_(horizons)
+    )
+    if since is not None:
+        query = query.where(HorizonRecordRow.session_date >= since)
+    if until is not None:
+        query = query.where(HorizonRecordRow.session_date <= until)
+    if product_only:
+        query = query.where(HorizonRecordRow.research_only.is_(False))
+    query = query.distinct(HorizonRecordRow.security_id, HorizonRecordRow.horizon_days).order_by(
+        HorizonRecordRow.security_id,
+        HorizonRecordRow.horizon_days,
+        HorizonRecordRow.session_date.desc(),
+        HorizonRecordRow.revision.desc(),
+        HorizonRecordRow.id.desc(),
+    )
+    return {(r.security_id, r.horizon_days): r for r in db.scalars(query)}

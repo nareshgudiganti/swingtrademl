@@ -15,6 +15,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 
 from swing_trade_ml.brain import contracts as c
+from swing_trade_ml.brain.horizon_memory import PROFILE_PREFIX, HorizonRecall
+from swing_trade_ml.brain.horizon_scores import OWN_SCORE
 from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, HORIZONS, HorizonPolicy, policy_refusal
 from swing_trade_ml.brain.modules.m08_decide.engine import IdeaFacts, decide_idea
 from swing_trade_ml.brain.modules.m08_decide.policy import DEFAULT_POLICY, DecidePolicy
@@ -71,7 +73,12 @@ def assess(
     if rule is None or not rule.approved or rule.horizon != horizon:
         return record("no_policy", f"No approved policy for {horizon} sessions."), None
     scored = [o for o in opinions if not is_modifier(o)]
-    own = pick_opinion(o for o in scored if o.horizon_days == horizon)
+    # #697 L2: where the horizon reader answered, its answer alone counts (score or none).
+    exact = next((o for o in scored if o.horizon_days == horizon and o.evidence == OWN_SCORE), None)
+    if exact is None:
+        own = pick_opinion(o for o in scored if o.horizon_days == horizon)
+    else:
+        own = None if exact.probability is None else replace(exact, evidence="")
     if own is None or own.probability is None or own.threshold is None:
         why = f"No {horizon}-session score for this stock."
         if any(o.horizon_days is None for o in scored):
@@ -105,7 +112,38 @@ def assess(
     return record("decided", f"{label} is validated for {rule.code}.", own), own
 
 
-def _judge(facts: IdeaFacts, rule: HorizonPolicy, opinion: c.Opinion, base: DecidePolicy) -> c.Decision:
+def _score_record(record: c.HorizonDecision, rule: HorizonPolicy, score_model: dict | None) -> dict | None:
+    """What this score really meant on unseen days, from this horizon's own evidence only."""
+    if record.score is None:
+        return None
+    from swing_trade_ml.brain import score_evidence  # late: it imports the installed modules
+
+    identity = {
+        "model_id": record.model_id,
+        "name": record.model_name,
+        "version": record.model_version,
+        "label_kind": record.label_kind,
+        "horizon_days": record.prediction_horizon_days,
+        "target_return": record.model_target_pct,
+        "stop_return": record.model_stop_pct,
+    }
+    # The run's own record of its model also carries the file and input fingerprints.
+    if score_model and all(score_model.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
+        identity = score_model
+    choice = score_evidence.evidence_for_rule(identity, rule.horizon, rule.target_pct, rule.stop_pct)
+    if choice.evidence is None:
+        return {"status": choice.status}
+    return {**score_evidence.present(record.score, choice.evidence), "status": choice.status}
+
+
+def _judge(
+    facts: IdeaFacts,
+    rule: HorizonPolicy,
+    opinion: c.Opinion,
+    base: DecidePolicy,
+    memory: HorizonRecall | None,
+    profile: str | None,
+) -> c.Decision:
     policy = decide_policy(rule, base)
     # M05's similar cases answer one question only; they are evidence for the horizon that asks it.
     same_question = (rule.horizon, rule.target_pct, rule.stop_pct) == (
@@ -115,8 +153,16 @@ def _judge(facts: IdeaFacts, rule: HorizonPolicy, opinion: c.Opinion, base: Deci
     )
     # The experiment's risk answer (see the module docstring); its note is about the experiment's order.
     verdict = None if facts.verdict is None else replace(facts.verdict, note="")
-    recall = facts.recall if same_question else None
-    d = decide_idea(replace(facts, opinion=opinion, verdict=verdict, recall=recall), policy)
+    if memory is not None:
+        recall = memory.recall if memory.used else None
+    else:
+        recall = facts.recall if same_question else None
+    # M12's profile line is about the experiment's rule: another horizon shows only its own.
+    notes = facts.notes
+    if profile or not same_question:
+        notes = tuple(n for n in notes if not n.startswith(PROFILE_PREFIX))
+        notes += (profile,) if profile else ()
+    d = decide_idea(replace(facts, opinion=opinion, verdict=verdict, recall=recall, notes=notes), policy)
     # The policy's score floor holds whatever the engine said; downgrade() only ever lowers.
     if opinion.probability < rule.trade_min_score:
         lower = c.IdeaWord.WATCH if opinion.probability >= rule.watch_min_score else c.IdeaWord.WAIT
@@ -124,7 +170,7 @@ def _judge(facts: IdeaFacts, rule: HorizonPolicy, opinion: c.Opinion, base: Deci
         why = f"Score {pts(opinion.probability)} is below the {pts(needs)} {rule.code} needs."
         d = c.downgrade(d, lower, why)
     evidence = d.evidence_text
-    if not same_question:
+    if not same_question and memory is None:
         evidence = evidence.replace("Similar-case check is not switched on yet.", NO_MEMORY)
     # No quantity: the risk gate sized on the experiment's stop, not this horizon's (M07 is unchanged).
     return replace(d, qty=0, horizon_days=rule.horizon, evidence_text=evidence)
@@ -135,6 +181,9 @@ def judge_horizons(
     opinions: Iterable[c.Opinion],
     base: DecidePolicy = DEFAULT_POLICY,
     policies: Mapping[int, HorizonPolicy] = DEFAULT_POLICIES,
+    memory: Mapping[tuple[str, int], HorizonRecall] | None = None,
+    profiles: Mapping[tuple[str, int], str] | None = None,
+    score_model: dict | None = None,
 ) -> tuple[c.HorizonDecision, ...]:
     """One record per stock and horizon."""
     by_symbol: dict[str, list[c.Opinion]] = {}
@@ -145,7 +194,18 @@ def judge_horizons(
         for horizon in HORIZONS:
             rule = policies.get(horizon)
             record, opinion = assess(symbol, horizon, by_symbol.get(symbol, []), rule)
+            own = (memory or {}).get((symbol, horizon))
+            if rule is not None:
+                # Cases graded under another rule than this policy's are never lent to it.
+                if own is not None and (own.target_pct, own.stop_pct) != (rule.target_pct, rule.stop_pct):
+                    own = None
+                record = replace(
+                    record,
+                    memory=own.record() if own else None,
+                    score_evidence=_score_record(record, rule, score_model),
+                )
             if opinion is not None:
-                record = replace(record, decision=_judge(facts, rule, opinion, base))
+                line = (profiles or {}).get((symbol, horizon))
+                record = replace(record, decision=_judge(facts, rule, opinion, base, own, line))
             out.append(record)
     return tuple(out)

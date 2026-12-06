@@ -317,6 +317,13 @@ class DatedReader:
 
         return load_experience(self.db, self.as_of.astimezone(IST).date())
 
+    def horizon_experience(self, horizon: int, target_pct: float, stop_pct: float) -> pd.DataFrame:
+        """#697 L4: past cases of one horizon's own rule, known by the run's IST date."""
+        from swing_trade_ml.brain import horizon_memory
+
+        day = self.as_of.astimezone(IST).date()
+        return horizon_memory.load(self.db, day, horizon, target_pct, stop_pct)
+
     def index_closes(self) -> pd.Series:
         return self._closes(settings.BENCHMARK_INDEX_SYMBOL)
 
@@ -458,6 +465,15 @@ class DatedReader:
             return None
         # The plain buy level: the accepted one is learned from later outcomes and would leak.
         return score, settings.ML_MIN_CONFIDENCE, f"{model.name} {model.version}"
+
+    def horizon_scores(self, symbols) -> tuple[c.Opinion, ...]:
+        """#697 L2: each stock's own-horizon scores (brain/horizon_scores.py). Live runs only."""
+        if not self.live:
+            return ()
+        from swing_trade_ml.brain import horizon_scores
+
+        self.refresh_context_if_stale()
+        return horizon_scores.score(self.db, self._instrument, symbols, self.as_of)
 
     def model_probability(self, symbol: str) -> tuple[float, float, str] | None:
         """The active model's score for the latest bar, or None. Live only: the model

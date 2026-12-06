@@ -369,3 +369,10 @@ def test_totals_with_nothing_priced_are_empty_not_zero():
     out = t.totals([{"held": True, "invested": 200.0, "current_value": None, "price_date": None}], None)
     assert (out["invested"], out["value"], out["pnl"], out["pnl_pct"]) == (None, None, None, None)
     assert out["no_price"] == 1
+
+
+def test_stored_scores_become_points_so_a_fall_can_warn():
+    assert [t.points(x) for x in (0.0, 0.55, 0.714, 1.0, None)] == [0.0, 55.0, 71.0, 100.0, None]
+    assert t.points(66.0) == 66.0  # already points
+    first, today = t.points(0.80), t.points(0.62)
+    assert t.state(ret=0.0, days=3, score_first=first, score_today=today) == "weak"

@@ -61,6 +61,7 @@ How prices and side data get into the database, and the one reader the Brain use
 | `brain/reader.py::DatedReader.dated_closes(self, symbol)` | brain/reader.py:291 | symbol | Series | brain modules | reads candles | Bounded by as_of. | No (internal) | yes |
 | `brain/reader.py::DatedReader.dated_bars(self, symbol)` | brain/reader.py:305 | symbol | DataFrame | brain modules | reads candles | Bounded by as_of. | No (internal) | yes |
 | `brain/reader.py::DatedReader.experience(self)` | brain/reader.py:314 | none | DataFrame | brain modules | reads stored outcomes | Dated. | No (internal) | yes |
+| `brain/reader.py::DatedReader.horizon_experience(self, horizon, target_pct, stop_pct)` | brain/reader.py:320 | horizon | DataFrame | brain/horizon_memory.py (#697 L4, switch off) | reads stored outcomes of one rule | Dated. | No (internal) | yes |
 | `brain/reader.py::DatedReader.index_closes(self)` | brain/reader.py:320 | none | Series | brain modules | reads index candles | Bounded by as_of. | No (internal) | yes |
 | `brain/reader.py::DatedReader.sector_closes(self)` | brain/reader.py:323 | none | dict of Series | brain modules | reads sector candles | Bounded by as_of. | No (internal) | yes |
 | `brain/reader.py::DatedReader.vix_closes(self)` | brain/reader.py:335 | none | Series | brain modules | reads volatility index candles | Bounded by as_of. | No (internal) | yes |
@@ -71,6 +72,7 @@ How prices and side data get into the database, and the one reader the Brain use
 | `brain/reader.py::DatedReader.holdings(self, book)` | brain/reader.py:388 | book | tuple of Holding | brain modules | reads open positions | Live state; replays use PointInTimeReader. | No (internal) | yes |
 | `brain/reader.py::DatedReader.model_bundle(self, name, version)` | brain/reader.py:418 | name, version | dict or None | brain modules | reads stored model files | Version-pinned. | No (internal) | yes |
 | `brain/reader.py::DatedReader.model_probability(self, symbol)` | brain/reader.py:460 | symbol | (probability, confidence, source) or None | brain modules (M06) | model bundle, candles | Uses candles bounded by as_of. | No (internal) | yes |
+| `brain/reader.py::DatedReader.horizon_scores(self, symbols)` | brain/reader.py:469 | symbols | tuple of Opinion, one per stock and horizon with its own model | brain/horizon_scores.py via brain/horizon_memory.py (#697 L2, switch off) | ACTIVE models, model files, candles | Live runs only; candles bounded by as_of. | No (internal) | yes |
 
 ## 2. Signals
 

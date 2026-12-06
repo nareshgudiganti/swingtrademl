@@ -3,7 +3,7 @@
 Six new tables, nothing else changes. No user id; the only foreign key is to the securities master.
 
 Revision ID: forward01
-Revises: brainhz01
+Revises: brainhzmem01
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "forward01"
-down_revision: str | None = "brainhz01"
+down_revision: str | None = "brainhzmem01"
 branch_labels = None
 depends_on = None
 

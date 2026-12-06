@@ -165,7 +165,72 @@ class BrainHorizonDecision(Base):
     target_pct: Mapped[float | None] = mapped_column(Float)
     stop_pct: Mapped[float | None] = mapped_column(Float)
     half_out_pct: Mapped[float | None] = mapped_column(Float)
+    # #697 L4: this horizon's own similar past cases and measured score record, as they stood at the run.
+    memory: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    score_evidence: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BrainHorizonOutcome(Base):
+    """#697 L3: how one horizon record turned out under the one outcome rule (brain/horizon_outcomes.py).
+    One row per record, written once when the result is known; an unfinished record has none."""
+
+    __tablename__ = "brain_horizon_outcomes"
+    __table_args__ = (
+        UniqueConstraint("horizon_decision_id", name="uq_brain_horizon_outcome"),
+        CheckConstraint("status IN ('complete', 'unmeasurable')", name="status"),
+        CheckConstraint("(status = 'complete') = (net_return IS NOT NULL)", name="result_only_when_complete"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    horizon_decision_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "brain_horizon_decisions.id", ondelete="CASCADE", name="fk_brain_horizon_outcomes_decision"
+        )
+    )
+    rule_version: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(Text)
+    input_session: Mapped[date] = mapped_column(Date)
+    entry_session: Mapped[date | None] = mapped_column(Date)
+    entry_price: Mapped[float | None] = mapped_column(Float)
+    exit_reason: Mapped[str | None] = mapped_column(String(8))  # target | stop | time
+    exit_session: Mapped[date | None] = mapped_column(Date)
+    exit_price: Mapped[float | None] = mapped_column(Float)
+    label: Mapped[int | None] = mapped_column(SmallInteger)  # 1 = target reached first
+    gross_return: Mapped[float | None] = mapped_column(Float)
+    cost_return: Mapped[float | None] = mapped_column(Float)
+    net_return: Mapped[float | None] = mapped_column(Float)
+    graded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BrainHorizonExperience(Base):
+    """#697 L4: one past stock-day graded under one horizon's own rule (brain/horizon_memory.py). A cache
+    rebuilt from candles, like BrainExperience, which stays the experiment's and is not touched."""
+
+    __tablename__ = "brain_horizon_experience"
+    __table_args__ = (
+        UniqueConstraint("symbol", "day", "horizon_days", name="uq_brain_horizon_experience"),
+        CheckConstraint("horizon_days IN (5, 10, 15)", name="horizon"),
+        Index("ix_brain_horizon_experience_known", "horizon_days", "outcome_day"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64))
+    day: Mapped[date] = mapped_column(Date)
+    horizon_days: Mapped[int] = mapped_column(SmallInteger)
+    target_pct: Mapped[float] = mapped_column(Float)
+    stop_pct: Mapped[float] = mapped_column(Float)
+    market: Mapped[str] = mapped_column(String(32))
+    stock: Mapped[str] = mapped_column(String(16))
+    trend: Mapped[str] = mapped_column(String(16))
+    vol: Mapped[str] = mapped_column(String(16))
+    outcome: Mapped[str] = mapped_column(String(8))  # target | stop | timeout
+    exit_return: Mapped[float] = mapped_column(Float)
+    days: Mapped[int] = mapped_column(Integer)
+    outcome_day: Mapped[date] = mapped_column(Date)
+    path_day: Mapped[date] = mapped_column(Date)
+    path: Mapped[list] = mapped_column(JSONB, default=list)
 
 
 class BrainProposal(Base, TimestampMixin):

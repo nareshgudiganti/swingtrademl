@@ -584,6 +584,30 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _grade_horizons(db, since) -> None:
+    """#697 L3: grade the per-horizon records and print one line per horizon and model. Silent while
+    BRAIN_MULTI_HORIZON is off; prints no results while the blind trial is sealed."""
+    from datetime import UTC, datetime
+
+    from swing_trade_ml.brain import horizon_outcomes
+    from swing_trade_ml.services import trial_seal
+
+    graded = horizon_outcomes.grade_if_enabled(db, datetime.now(UTC))
+    if graded is None:
+        return
+    db.commit()
+    print(f"Horizon records graded: {graded}")
+    if trial_seal.SEALED:
+        return
+    report = horizon_outcomes.horizon_report(db, since)
+    print(report["caveat"])
+    for g in report["groups"]:
+        print(
+            f"  {g['horizon_days']}d {g['model_name']} {g['model_version']} ({g['state']}): "
+            f"{g['n']} finished, target {g['hit_rate']:.0%}, average after costs {g['avg_net_return']:+.2%}"
+        )
+
+
 def _print_learning_summary(report: dict, since, heading: str) -> None:
     scope = f" since {since.isoformat()}" if since else ""
     print(heading)
@@ -812,6 +836,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
                 ],
             )
             _print_learning_summary(shown, since, title)
+            _grade_horizons(db, since)
             return 0
         if args.brain_command in ("replay-week", "validate-week"):
             from swing_trade_ml.brain import queue as brain_queue

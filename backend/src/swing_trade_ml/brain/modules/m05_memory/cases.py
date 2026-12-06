@@ -31,12 +31,15 @@ TARGET = 0.08
 STOP = 0.04
 
 
-def barrier_outcomes(bars: pd.DataFrame) -> pd.DataFrame:
+def barrier_outcomes(
+    bars: pd.DataFrame, horizon: int = HORIZON, target: float = TARGET, stop: float = STOP
+) -> pd.DataFrame:
+    """The defaults are the experiment's rule; another horizon passes its own (#697 L4)."""
     close = bars["close"].to_numpy(float)
     high = bars["high"].to_numpy(float)
     low = bars["low"].to_numpy(float)
     days = list(bars["day"])
-    n = len(bars) - HORIZON
+    n = len(bars) - horizon
     if n <= 0:
         return pd.DataFrame(
             columns=["day", "outcome", "exit_return", "days", "outcome_day", "path_day", "path"]
@@ -45,15 +48,15 @@ def barrier_outcomes(bars: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for i in range(n):
         entry = close[i]
-        outcome, k_hit, exit_return = "timeout", HORIZON, close[i + HORIZON] / entry - 1
-        for k in range(1, HORIZON + 1):
-            stop = low[i + k] <= entry * (1 - STOP)
-            target = high[i + k] >= entry * (1 + TARGET)
-            if stop:  # a same-bar touch of both is a stop
-                outcome, k_hit, exit_return = "stop", k, -STOP
+        outcome, k_hit, exit_return = "timeout", horizon, close[i + horizon] / entry - 1
+        for k in range(1, horizon + 1):
+            stopped = low[i + k] <= entry * (1 - stop)
+            reached = high[i + k] >= entry * (1 + target)
+            if stopped:  # a same-bar touch of both is a stop
+                outcome, k_hit, exit_return = "stop", k, -stop
                 break
-            if target:
-                outcome, k_hit, exit_return = "target", k, TARGET
+            if reached:
+                outcome, k_hit, exit_return = "target", k, target
                 break
         rows.append(
             {
@@ -62,8 +65,8 @@ def barrier_outcomes(bars: pd.DataFrame) -> pd.DataFrame:
                 "exit_return": float(exit_return),
                 "days": k_hit,
                 "outcome_day": days[i + k_hit],
-                "path_day": days[i + HORIZON],
-                "path": [float(close[i + k] / entry - 1) for k in range(1, HORIZON + 1)],
+                "path_day": days[i + horizon],
+                "path": [float(close[i + k] / entry - 1) for k in range(1, horizon + 1)],
             }
         )
     return pd.DataFrame(rows)
@@ -122,9 +125,16 @@ def state_keys(bars: pd.DataFrame, market_labels: pd.Series) -> pd.DataFrame:
     )
 
 
-def build_cases(symbol: str, bars: pd.DataFrame, market_labels: pd.Series) -> pd.DataFrame:
+def build_cases(
+    symbol: str,
+    bars: pd.DataFrame,
+    market_labels: pd.Series,
+    horizon: int = HORIZON,
+    target: float = TARGET,
+    stop: float = STOP,
+) -> pd.DataFrame:
     keys = state_keys(bars, market_labels)
-    cases = keys.merge(barrier_outcomes(bars), on="day", how="inner")
+    cases = keys.merge(barrier_outcomes(bars, horizon, target, stop), on="day", how="inner")
     cases = cases.dropna(subset=["stock", "trend", "vol", "market"])
     cases = cases[cases["market"] != "unlabelled"]
     cases.insert(0, "symbol", symbol)

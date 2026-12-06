@@ -73,6 +73,9 @@ class BrainContext:
     banner: c.Banner | None = None
     tracks: dict[str, c.TrackPoint] = field(default_factory=dict)
     horizon_decisions: dict[tuple[str, int], c.HorizonDecision] = field(default_factory=dict)
+    # #697 L4, filled only when request.multi_horizon (brain/horizon_memory.py), keyed (symbol, horizon).
+    horizon_recalls: dict[tuple[str, int], Any] = field(default_factory=dict)
+    horizon_profiles: dict[tuple[str, int], str] = field(default_factory=dict)
     trace: list[c.TraceEvent] = field(default_factory=list)
     shadow: dict[str, c.Contribution] = field(default_factory=dict)
     risk_gate_ran: bool = False
@@ -143,7 +146,9 @@ class ContextView:
         self._module_id = manifest.id
         self._allowed = {CONTRACT_ATTR[name] for name in manifest.reads if name in CONTRACT_ATTR}
         if "opinions" in self._allowed:
-            self._allowed.add("horizon_opinions")
+            self._allowed.update(("horizon_opinions", "horizon_profiles"))
+        if "recalls" in self._allowed:
+            self._allowed.add("horizon_recalls")
 
     @property
     def request(self) -> c.RunRequest:
@@ -158,7 +163,8 @@ class ContextView:
         return self._ctx.holdings
 
     def __getattr__(self, name: str) -> Any:
-        if name not in CONTRACT_ATTR.values() and name != "horizon_opinions":
+        extra = ("horizon_opinions", "horizon_profiles", "horizon_recalls")
+        if name not in CONTRACT_ATTR.values() and name not in extra:
             raise AttributeError(name)
         if name not in self._allowed:
             raise c.ContractError(f"{self._module_id} read {name!r} without declaring it in reads")

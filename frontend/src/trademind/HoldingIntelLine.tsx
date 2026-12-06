@@ -1,7 +1,7 @@
 // #390 S6-B: one compact line per held or tracked stock, read from the shared stock intelligence collection.
 // Broker data (shares, price, profit) is never touched here. The line does not depend on holding the stock.
-// ONE collection request (a few pages at most) serves a whole screen: rows are matched by the stock's symbol on
-// the last closed session. Owner-only today: a 403 (or any failure) shows nothing and the old view stays as it was.
+// ONE collection request per 200 symbols serves a whole screen: the read is asked for exactly these symbols and rows
+// are matched by the stock's symbol on the last closed session. Owner-only today: a 403 (or any failure) shows nothing and the old view stays as it was.
 
 import { useQuery } from '@tanstack/react-query'
 
@@ -9,8 +9,7 @@ import { api } from '../api/client'
 import type { IntelHorizon, IntelRecord, StockIntelligenceRow } from '../api/stockIntelligence'
 import { EVIDENCE_TEXT, horizonTitle, INTEL_HORIZONS, recordBadge } from './intelLabels'
 
-const PAGE = 200
-const MAX_PAGES = 3
+const CHUNK = 200 // the read's own maximum number of symbols per request
 
 export type HeldIntel = {
   /** True once the read answered; false while loading or when it is not available to this viewer. */
@@ -18,18 +17,16 @@ export type HeldIntel = {
   bySymbol: Map<string, StockIntelligenceRow>
 }
 
-/** At most MAX_PAGES requests in all, stopping early once every wanted symbol is found. */
+/** One request per 200 wanted symbols (normally exactly one), asking for those symbols only. */
 export async function fetchHeldIntel(wanted: string[]): Promise<Map<string, StockIntelligenceRow>> {
   const found = new Map<string, StockIntelligenceRow>()
-  let offset: number | null = 0
-  for (let page = 0; page < MAX_PAGES && offset != null; page++) {
-    const res = await api.stockIntelligenceList({ limit: PAGE, offset })
+  for (let i = 0; i < wanted.length; i += CHUNK) {
+    const chunk = wanted.slice(i, i + CHUNK)
+    const res = await api.stockIntelligenceList({ symbol: chunk, limit: CHUNK })
     for (const row of res.stocks ?? []) {
       const sym = row.identity.symbol?.toUpperCase()
-      if (sym && wanted.includes(sym)) found.set(sym, row)
+      if (sym && chunk.includes(sym)) found.set(sym, row)
     }
-    if (found.size >= wanted.length) break
-    offset = res.next_offset
   }
   return found
 }

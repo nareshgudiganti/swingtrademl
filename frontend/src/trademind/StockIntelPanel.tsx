@@ -23,9 +23,14 @@ import { scorePoints } from './scoreText'
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
 
 /** One collection request. A 403/401 becomes "unavailable" (keep the old view); other errors still throw. */
-export async function fetchIntelCollection(limit = 100): Promise<IntelResult<StockIntelligenceCollection>> {
+export async function fetchIntelCollection(
+  limit = 100,
+  symbols?: string[],
+): Promise<IntelResult<StockIntelligenceCollection>> {
   try {
-    return { state: 'ok', data: await api.stockIntelligenceList({ limit }) }
+    // With symbols (a page's own list, max 200) the read returns exactly those stocks; otherwise the latest page.
+    const q = symbols && symbols.length ? { symbol: symbols.slice(0, 200), limit: 200 } : { limit }
+    return { state: 'ok', data: await api.stockIntelligenceList(q) }
   } catch (err) {
     if (isNotAvailable(err)) return { state: 'unavailable' }
     throw err
@@ -277,8 +282,8 @@ export function StockIntelCollectionPanel({
   filters?: boolean
 }) {
   const q = useQuery({
-    queryKey: ['stockIntelCollection'],
-    queryFn: () => fetchIntelCollection(),
+    queryKey: ['stockIntelCollection', (onlySymbols ?? []).join(',')],
+    queryFn: () => fetchIntelCollection(100, onlySymbols),
     retry: false,
     staleTime: 60_000,
   })

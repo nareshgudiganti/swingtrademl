@@ -31,7 +31,7 @@ const row = (symbol: string, id: number, over: Record<string, unknown> = {}): St
 
 const coll = (stocks: StockIntelligenceRow[], next: number | null = null): StockIntelligenceCollection => ({
   as_of: '2026-12-04', filters: { horizons: [], session: null, state: null }, total: stocks.length, limit: 200, offset: 0,
-  next_offset: next, universe_capped: false, stocks, limitations: [], audience: 'owner',
+  next_offset: next, universe_capped: false, unresolved_symbols: [], stocks, limitations: [], audience: 'owner',
 })
 
 const intel = (rows: StockIntelligenceRow[]): HeldIntel => ({
@@ -63,18 +63,25 @@ describe('HoldingIntelLine', () => {
 })
 
 describe('fetchHeldIntel', () => {
-  it('uses one collection call for many symbols and stops once all are found', async () => {
-    const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([row('KEI', 1), row('CYIENT', 2), row('X', 3)], 200))
-    const found = await fetchHeldIntel(['KEI', 'CYIENT'])
+  it('asks the read for exactly the wanted symbols in one call', async () => {
+    const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([row('KEI', 1), row('CYIENT', 2)], 200))
+    const found = await fetchHeldIntel(['CYIENT', 'KEI'])
     expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy.mock.calls[0][0]).toMatchObject({ symbol: ['CYIENT', 'KEI'] })
     expect([...found.keys()].sort()).toEqual(['CYIENT', 'KEI'])
   })
 
-  it('is bounded to three pages when a symbol is never found', async () => {
+  it('an unknown symbol costs no extra call and is simply not found', async () => {
     const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([row('KEI', 1)], 200))
     const found = await fetchHeldIntel(['KEI', 'NOPE'])
-    expect(spy).toHaveBeenCalledTimes(3)
+    expect(spy).toHaveBeenCalledTimes(1)
     expect(found.has('NOPE')).toBe(false)
+  })
+
+  it('splits more than 200 symbols into requests of 200', async () => {
+    const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([], 0))
+    await fetchHeldIntel(Array.from({ length: 450 }, (_, i) => `S${i}`))
+    expect(spy).toHaveBeenCalledTimes(3)
   })
 
   it('a 403 rejects as "not available", so the old view stays', async () => {

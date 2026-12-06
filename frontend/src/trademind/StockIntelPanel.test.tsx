@@ -82,6 +82,7 @@ const collection: StockIntelligenceCollection = {
   offset: 0,
   next_offset: null,
   universe_capped: false,
+  unresolved_symbols: [],
   stocks: [
     {
       identity,

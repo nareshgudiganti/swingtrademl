@@ -59,6 +59,7 @@ MODEL_USERS = {
     "db/models/position_policy.py",
     "db/models/__init__.py",
     "services/position_policy.py",
+    "services/identity/consumers.py",  # read-only: maps a Brain decision, outcome or position to its stock (#390 S1); never writes
 }
 
 

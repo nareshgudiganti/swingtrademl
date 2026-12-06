@@ -452,3 +452,37 @@ def test_a_tester_reaching_the_route_never_gets_research_rows(client, db_session
     r = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=tester)
     if r.status_code == 200:
         assert list(r.json()["horizons"]) == ["5"]
+
+
+def test_resolve_route_maps_a_symbol_to_the_permanent_id_and_refuses_unknown(db_session):
+    """#390 S6 prep: screens hold a symbol; the shared read is keyed by the permanent id."""
+    from datetime import datetime
+
+    from fastapi import HTTPException
+
+    from swing_trade_ml.api.v1.endpoints import ml as ml_routes
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.db.models.market import Instrument
+    from swing_trade_ml.services.identity import resolve, writer
+
+    inst = Instrument(
+        instrument_token=990_777, tradingsymbol="FICTOR", exchange="NSE", instrument_type="EQ", is_active=True
+    )
+    db_session.add(inst)
+    db_session.flush()
+    sid = writer.ensure_for_instrument(db_session, inst)
+    assert resolve(db_session, symbol="FICTOR", on_date=datetime.now(IST).date()) == sid
+
+    class _P:
+        is_owner = False
+
+    assert ml_routes.stock_intelligence_resolve("fictor", db_session, _P()) == {
+        "symbol": "FICTOR",
+        "security_id": sid,
+    }
+    try:
+        ml_routes.stock_intelligence_resolve("NOSUCHSTOCK", db_session, _P())
+    except HTTPException as exc:
+        assert exc.status_code == 404
+    else:
+        raise AssertionError("an unknown symbol must be refused")

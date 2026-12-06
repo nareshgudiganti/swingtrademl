@@ -665,6 +665,18 @@ def stock_intelligence_collection(
         raise _intelligence_error(exc) from exc
 
 
+@router.get("/stock-intelligence/resolve/{symbol}")
+def stock_intelligence_resolve(symbol: str, db: DbSession, principal: PrincipalDep) -> dict:
+    """A screen symbol -> the permanent stock id (today, IST). 404 when unknown or ambiguous."""
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.services.identity import resolve
+
+    security_id = resolve(db, symbol=symbol.upper(), on_date=datetime.now(IST).date())
+    if security_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Stock not found.")
+    return {"symbol": symbol.upper(), "security_id": security_id}
+
+
 @router.get("/stock-intelligence/{security_id}")
 def stock_intelligence_detail(
     security_id: int,

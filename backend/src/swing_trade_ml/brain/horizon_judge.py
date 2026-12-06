@@ -130,16 +130,31 @@ def _score_record(record: c.HorizonDecision, rule: HorizonPolicy, score_model: d
     # The run's own record of its model also carries the file and input fingerprints.
     if score_model and all(score_model.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
         identity = score_model
+    else:
+        # A horizon reader's model (L2): the reader recorded the hash of the file it scored with.
+        from swing_trade_ml.brain import horizon_scores
+
+        known = horizon_scores.scored_by(record.model_id, record.model_name, record.model_version)
+        if known and all(known.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
+            identity = known
+    scored_by = {  # every scored record names the file that scored it, evidence or not
+        "model_id": identity.get("model_id"),
+        "name": identity.get("name"),
+        "version": identity.get("version"),
+        "artifact_sha256": identity.get("artifact_sha256") or "not recorded",
+        "inputs_fingerprint": identity.get("inputs_fingerprint") or "not recorded",
+    }
     choice = score_evidence.evidence_for_rule(identity, rule.horizon, rule.target_pct, rule.stop_pct)
     # #697 T4: the strict per-horizon record (missing / insufficient / unvalidated / available + trace).
     strict = score_evidence.horizon_evidence(rule.horizon, identity)
     strict = {k: v for k, v in strict.items() if k != "evidence"}  # the file's body is not stored per row
     if choice.evidence is None:
-        return {"status": choice.status, "horizon_evidence": strict}
+        return {"status": choice.status, "horizon_evidence": strict, "scored_by": scored_by}
     return {
         **score_evidence.present(record.score, choice.evidence),
         "status": choice.status,
         "horizon_evidence": strict,
+        "scored_by": scored_by,
     }
 
 

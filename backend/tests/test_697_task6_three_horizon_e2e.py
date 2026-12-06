@@ -377,19 +377,6 @@ def test_a_horizon_with_no_evidence_file_is_missing_never_lent_another(db_sessio
         assert row.score_evidence["status"] in {"none", "unverified_evidence"}
 
 
-def test_today_the_live_path_reports_unvalidated_because_the_record_carries_no_hash(chain):
-    """Documents the defect pinned by the xfail test below, so the cause is checked, not assumed."""
-    for row in chain.rows.values():
-        ev = row.score_evidence["horizon_evidence"]
-        assert ev["status"] == "unvalidated" and "No artifact hash is recorded" in ev["reason"]
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="DEFECT (#697 T4): brain/horizon_judge.py:_score_record builds the evidence identity from the record, "
-    "which has no artifact_sha256 or inputs_fingerprint; only the experiment's own model (score_model) carries "
-    "them. So a 5D/10D/15D horizon-reader model can never reach 'available'.",
-)
 def test_evidence_for_a_matching_horizon_model_can_reach_available(chain):
     statuses = {r.score_evidence["horizon_evidence"]["status"] for r in chain.rows.values()}
     assert statuses == {"available"}
@@ -498,12 +485,6 @@ def test_every_record_names_its_model_version_and_run_time(db_session, chain):
         assert row.policy_code and row.prediction_id.startswith(f"{chain.run_id}:idea:")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DEFECT (#697 traceability): brain_horizon_decisions has no artifact-hash column and the record's "
-    "score_evidence carries the hash only from the evidence file (db/models/brain.py BrainHorizonDecision; "
-    "brain/horizon_judge.py:_score_record). A record with no evidence on file cannot name the file that scored it.",
-)
 def test_every_record_names_its_artifact_hash_even_without_evidence(db_session, monkeypatch, tmp_path):
     got = build(db_session, monkeypatch, tmp_path, evidence=False)
     for (_symbol, h), row in got.rows.items():

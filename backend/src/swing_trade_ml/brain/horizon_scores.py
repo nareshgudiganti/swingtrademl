@@ -74,8 +74,23 @@ def _models_by_stock(db: Session, symbols: set[str]) -> dict[tuple[str, int], ML
     return {key: models[0] for key, models in found.items() if len(models) == 1}
 
 
+# What the reader knows about each model it scored with (file hash, inputs fingerprint), keyed by the identity
+# every opinion and record carries (id, name, version). The contracts have no field for the hash and are
+# frozen for the trial, so the horizon judge reads it back from here. Written only for a model whose file
+# matched its recorded hash; a model with no recorded hash never scores, so never appears.
+_SCORED_BY: dict[tuple[int, str, str], dict] = {}
+
+
+def scored_by(model_id: int | None, name: str | None, version: str | None) -> dict | None:
+    """The full identity (`score_evidence.model_identity`) of a model this reader scored with, or None."""
+    return _SCORED_BY.get((model_id, name, version))
+
+
 def _opinion(symbol: str, model: MLModel, probability: float) -> c.Opinion:
+    from swing_trade_ml.brain import score_evidence
+
     horizon = model.prediction_horizon_days
+    _SCORED_BY[model.id, model.name, model.version] = score_evidence.model_identity(model)
     # The plain buy level: the learned one (M09) belongs to the experiment's model only.
     threshold = settings.ML_MIN_CONFIDENCE
     return c.Opinion(

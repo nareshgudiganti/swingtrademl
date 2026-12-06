@@ -10,6 +10,7 @@ import { api } from '../../api/client'
 import type { IdeaReportRow } from '../../api/types'
 import { Card, Icon, Tag, toneClass } from '../ui'
 import StockLink from '../StockLink'
+import ResearchOutcomes from '../ResearchOutcomes'
 import { PageState } from '../PageState'
 import { pickState } from '../stateRules'
 import { planDays, stopText, targetText } from '../tradingRules'
@@ -159,6 +160,7 @@ export default function IdeaReports() {
   const resTotal = res ? res.target + res.stop + res.timeout : 0
   const share = (n: number) => (resTotal ? Math.round((n / resTotal) * 100) : 0)
   return (
+    <>
     <Card
       title="Idea reports"
       sub="Only the stocks we hold or have sold, unless you switch to every idea. See how many days have passed and what happened."
@@ -357,5 +359,7 @@ export default function IdeaReports() {
         </div>
       )}
     </Card>
+    <ResearchOutcomes sealed={sealed} />
+    </>
   )
 }

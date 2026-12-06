@@ -358,3 +358,96 @@ def test_the_h05_pins_still_match_and_the_lane_imports():
     assert names
     for name in names:
         importlib.import_module(f"swing_trade_ml.brain.lanes.{name}")
+
+
+# --- #697 review round: stale prices, the quoted record, one run's identities -------------------------------
+
+
+def test_a_score_from_a_stale_bar_is_refused_with_the_reason(db_session, world):
+    from datetime import timedelta
+
+    _, model = world
+    model("l2stale", 5)
+    fresh = read(db_session)
+    assert list(fresh) == [5] and horizon_scores.scored_bar(SYMBOL, 5) == LAST.date()
+    assert (SYMBOL, 5) not in horizon_scores._REFUSED_WHY
+    late = LAST + timedelta(days=12)  # the newest candle is weeks behind the run
+    assert read(db_session, as_of=late) == {}
+    why = horizon_scores._REFUSED_WHY[SYMBOL, 5]
+    assert "stale" in why and why.startswith("No 5-session score")
+    assert horizon_scores.scored_bar(SYMBOL, 5) is None  # a refused score records no bar
+
+
+def test_the_refusal_reaches_the_record_as_missing_with_the_reason():
+    reader = Scored(())
+    horizon_scores._REFUSED_WHY["ABC", 10] = "No 10-session score: its newest price is stale. x"
+    try:
+        answer = horizon_scores._refused("ABC", 10, horizon_scores._REFUSED_WHY["ABC", 10])
+    finally:
+        horizon_scores._REFUSED_WHY.clear()
+    assert answer.probability is None and "stale" in answer.reasons[0] and reader is not None
+
+
+def test_a_new_run_starts_with_no_identities_from_an_earlier_one(db_session, world):
+    _, model = world
+    five = model("l2run", 5)
+    read(db_session)
+    assert horizon_scores.scored_by(five.id, "l2run", "v1")["artifact_sha256"]
+    DatedReader(db_session, as_of=LAST, live=True).horizon_scores(("NOSUCH",))
+    assert horizon_scores.scored_by(five.id, "l2run", "v1") is None
+    assert horizon_scores.scored_bar(SYMBOL, 5) is None
+
+
+def test_a_replayed_opinion_never_reads_the_registry(monkeypatch):
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain import horizon_judge
+    from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES
+
+    horizon_scores._SCORED_BY[(95, "m5", "v1")] = {
+        "model_id": 95, "name": "m5", "version": "v1", "artifact_sha256": "a" * 64,
+    }  # fmt: skip
+    try:
+        rec = SimpleNamespace(
+            symbol="ABC", score=0.9, model_id=95, model_name="m5", model_version="v1", label_kind="barrier",
+            prediction_horizon_days=5, model_target_pct=0.02, model_stop_pct=0.04,
+        )  # fmt: skip
+        rule = DEFAULT_POLICIES[5]
+        replay = horizon_judge._score_record(rec, rule, None, own_score=False)
+        live = horizon_judge._score_record(rec, rule, None, own_score=True)
+    finally:
+        horizon_scores._SCORED_BY.clear()
+    assert replay["scored_by"]["artifact_sha256"] == "not recorded"
+    assert live["scored_by"]["artifact_sha256"] == "a" * 64
+
+
+def test_a_track_record_is_quoted_only_when_the_strict_status_is_available(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain import horizon_judge
+    from swing_trade_ml.brain import score_evidence as se
+    from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES
+
+    ident = {
+        "model_id": 95, "name": "m5", "version": "v1", "label_kind": "barrier", "horizon_days": 5,
+        "target_return": 0.02, "stop_return": 0.04, "artifact_sha256": None,
+    }  # fmt: skip
+    rows = [
+        {"fold": f"w{i % 8}", "end": "2026-01-01", "day": f"2026-01-{1 + i % 28:02d}", "p": 0.5, "hit": i % 2}
+        for i in range(1600)
+    ]
+    # evidence measured with no recorded hash: the experiment's rule still matches it, the strict one does not
+    applies = se.applies_to(5, 0.02, 0.04)
+    built = se.build(rows, "2026-12-05", {**ident, "protocol": "synthetic"}, applies=applies, rule="r")
+    path = tmp_path / "e.json"
+    path.write_text(json.dumps(built), encoding="utf-8")
+    monkeypatch.setitem(se.EVIDENCE_FILES, 5, path)
+    rec = SimpleNamespace(
+        symbol="ABC", score=0.5, model_id=95, model_name="m5", model_version="v1", label_kind="barrier",
+        prediction_horizon_days=5, model_target_pct=0.02, model_stop_pct=0.04,
+    )  # fmt: skip
+    assert se.evidence_for_rule(ident, 5, 0.02, 0.04).status == "match"
+    out = horizon_judge._score_record(rec, DEFAULT_POLICIES[5], None)
+    assert out["status"] == "unvalidated" and "track_record" not in out and "honest_chance" not in out
+    assert out["horizon_evidence"]["status"] == "unvalidated"

@@ -132,9 +132,19 @@ def test_only_known_owner_only_files_read_lane_records():
         "brain/horizon_judge.py",
         "brain/horizon_memory.py",
         "brain/horizon_scores.py",  # #697 L2: the three horizon numbers only; off by default
+        "brain/score_evidence.py",  # #697 T4: reads only the pure policy table
     ):
         used = {m for m in _imports(SRC / rel) if m.startswith("swing_trade_ml.brain.horizons")}
-        assert all(any(m == p or m.startswith(p + ".") for p in pure) for m in used), (rel, used)
+        # #697 T2: horizon_memory grades its cases with the pure outcome rule (horizons/evaluate.py), like
+        # brain/horizon_outcomes.py; it runs no workflow and reads no lane or record.
+        # It also takes the record shape (HorizonRecord) from the workflow module, and nothing else from it.
+        extra = {
+            "swing_trade_ml.brain.horizons.evaluate",
+            "swing_trade_ml.brain.horizons.workflow",
+            "swing_trade_ml.brain.horizons.workflow.HorizonRecord",
+        }
+        allowed = pure | extra if rel == "brain/horizon_memory.py" else pure
+        assert all(any(m == p or m.startswith(p + ".") for p in allowed) for m in used), (rel, used)
     assert "services/recommendation_status.py" not in _importers(
         (*LANE_MODULES, "swing_trade_ml.services.horizon_records", "swing_trade_ml.db.models.horizon")
     )
@@ -149,11 +159,13 @@ def test_only_known_owner_only_files_read_lane_records():
         "brain/horizon_judge.py",
         "brain/horizon_outcomes.py",
         "brain/horizon_memory.py",
+        "brain/score_evidence.py",
         "brain/horizon_scores.py",
         "services/recommendation_status.py",
         "services/position_policy.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",
+        "services/research_lifecycle.py",  # #390 S3: read-only lifecycle, pure outcome rule + record shape only
         "services/scan_rank_writer.py",
     }, f"live code imports the horizon workflows: {sorted(outside)}"
 
@@ -175,7 +187,13 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     # The nightly 5-session job (disabled by default) writes 5D records; the research simulation reads 5D records
     # through the service (admin-only, never a customer route). Nothing else may call it.
     # #352: the 10D/15D research job (off by default) writes research-only records; it never reads them for a screen.
-    allowed = {"services/horizon_nightly.py", "services/horizon_research_nightly.py", "simulation/source.py"}
+    # #390 S3: services/research_lifecycle.py reads records through the service (derived state, no write).
+    allowed = {
+        "services/horizon_nightly.py",
+        "services/horizon_research_nightly.py",
+        "services/research_lifecycle.py",
+        "simulation/source.py",
+    }
     assert importers <= allowed, f"new readers of horizon records: {sorted(importers - allowed)}"
     assert "services/horizon_nightly.py" in importers
     table_importers = _importers(("swing_trade_ml.db.models.horizon",)) - {"services/horizon_records.py"}

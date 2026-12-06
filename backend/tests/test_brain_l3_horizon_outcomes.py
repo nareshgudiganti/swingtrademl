@@ -313,6 +313,38 @@ def test_tracking_is_empty_with_the_switch_off(db_session, monkeypatch):
     assert ho.open_trades(db_session, days[-1]) == []
 
 
+# --- #697 T3: the owner report has a caller for unfinished trades ---------
+
+
+def test_the_owner_report_lists_unfinished_trades_in_their_own_window(db_session, monkeypatch, capsys):
+    from swing_trade_ml import cli
+    from swing_trade_ml.services import trial_seal
+
+    seen = []
+    row = {
+        "symbol": "AAA",
+        "horizon_days": 10,
+        "policy_code": "h10-policy-v1",
+        "reason": "Day 3 of up to 10: +1.0%",
+    }
+    monkeypatch.setattr(ho, "open_trades", lambda db, upto: seen.append(upto) or [row])
+    monkeypatch.setattr(trial_seal, "SEALED", False)
+    monkeypatch.setattr(settings, "BRAIN_MULTI_HORIZON", True)
+    cli._grade_horizons(db_session, None)
+    out = capsys.readouterr().out
+    assert len(seen) == 1 and "AAA 10d (h10-policy-v1): Day 3 of up to 10: +1.0%" in out
+
+    seen.clear()
+    monkeypatch.setattr(trial_seal, "SEALED", True)  # sealed trial: nothing result-like is printed
+    cli._grade_horizons(db_session, None)
+    assert seen == [] and "AAA" not in capsys.readouterr().out
+
+    monkeypatch.setattr(trial_seal, "SEALED", False)
+    monkeypatch.setattr(settings, "BRAIN_MULTI_HORIZON", False)  # switch off: silent, nothing read
+    cli._grade_horizons(db_session, None)
+    assert seen == [] and capsys.readouterr().out == ""
+
+
 # --- the weekly job ------------------------------------------------------
 
 

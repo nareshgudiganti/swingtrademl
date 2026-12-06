@@ -512,9 +512,13 @@ def holding_track(
 
     symbol = symbol.strip().upper()
     rows = track_rows(db, book, symbol)
+    from swing_trade_ml.services import position_policy
+
     return {
         "symbol": symbol,
         "opened_on": rows[0].opened_on if rows else None,
+        # The holding's own plan length from its entry record (display only); not recorded is never 15.
+        "plan_horizon": position_policy.plan_horizon(db, book, symbol),
         "points": [
             {
                 "day": r.day,

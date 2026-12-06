@@ -1560,6 +1560,7 @@ export interface BrainWhatIf {
 export interface BrainTrack {
   symbol: string
   opened_on: string | null
+  plan_horizon?: { days: number | null; recorded: boolean }
   points: { day: string; day_n: number; ret: number; status: string; reason: string; stop: number | null }[]
   band: [number, number, number, number][]
 }

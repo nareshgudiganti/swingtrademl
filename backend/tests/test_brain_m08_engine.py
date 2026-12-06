@@ -365,3 +365,47 @@ def test_expected_result_uses_the_average_exit_not_every_miss_as_a_full_loss():
 def test_an_honest_average_below_costs_is_wait():
     d = decide_idea(_idea(recall=_honest(honest_mean=-0.002)), POLICY)
     assert d.word is IdeaWord.WAIT and "lost money on average" in d.reasons[0]
+
+
+# --- #697 T5: the evidence line states the policy's own target and stop, not a rounded copy ------------
+
+HORIZON_RULES = (
+    (5, 0.02, 0.04, "+2%", "-4%"),
+    (10, 0.06, 0.035, "+6%", "-3.5%"),
+    (15, 0.08, 0.04, "+8%", "-4%"),
+)
+
+
+@pytest.mark.parametrize(("days", "target", "stop", "up", "down"), HORIZON_RULES)
+@pytest.mark.parametrize("kind", ["honest", "raw", "calibrated"])
+def test_the_evidence_line_names_the_policys_own_levels(days, target, stop, up, down, kind):
+    policy = DecidePolicy(target_pct=target, stop_pct=stop, horizon_days=days)
+    recall = c.Recall(
+        symbol="ABC",
+        n_similar=124,
+        hit_rate=0.38,
+        mean_return=0.01,
+        honest_hit_rate=0.2 if kind == "honest" else None,
+        honest_mean_return=0.005 if kind == "honest" else None,
+    )
+    facts = _idea(recall=recall if kind != "calibrated" else None)
+    if kind == "calibrated":
+        facts = _idea(
+            recall=None,
+            opinion=c.Opinion(
+                source="model",
+                symbol="ABC",
+                stance=0.4,
+                confidence=0.4,
+                probability=0.7,
+                threshold=0.6,
+                calibrated=True,
+                reasons=("x",),
+            ),
+        )
+    text = decide_idea(facts, policy).evidence_text
+    assert up in text and f"1 R = the {stop * 100:g}% risked" in text
+    if kind != "honest":
+        assert f"before {down}" in text
+    if stop != 0.04:
+        assert "4%" not in text.replace("3.5%", "")  # a 3.5% stop is never shown as 4%

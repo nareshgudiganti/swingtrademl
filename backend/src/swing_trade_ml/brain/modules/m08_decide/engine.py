@@ -82,11 +82,11 @@ def _evidence(f: IdeaFacts, qty: int, policy: DecidePolicy) -> str:
             else ""
         )
         return (
-            f"Similar cases: {r.n_similar} · reached +{policy.target_pct:.0%} first in "
+            f"Similar cases: {r.n_similar} · reached +{_pct(policy.target_pct)} first in "
             f"{r.hit_rate:.0%}{band}{days}. "
             f"On months it had not seen, cases like these came true about {r.honest_hit_rate:.0%}; "
             f"expected result after costs {recall_r(r, f, policy):+.2f} R per trade "
-            f"(1 R = the {policy.stop_pct:.0%} risked)."
+            f"(1 R = the {_pct(policy.stop_pct)} risked)."
         )
     if r is not None and r.hit_rate is not None and r.n_similar >= policy.min_similar_cases and f.snapshot:
         ev = expected_r(
@@ -98,9 +98,9 @@ def _evidence(f: IdeaFacts, qty: int, policy: DecidePolicy) -> str:
             else ""
         )
         return (
-            f"Similar cases: {r.n_similar} · reached +{policy.target_pct:.0%} before "
-            f"-{policy.stop_pct:.0%} in {r.hit_rate:.0%}{band}. Expected result after costs: "
-            f"{ev:+.2f} R per trade (1 R = the {policy.stop_pct:.0%} risked)."
+            f"Similar cases: {r.n_similar} · reached +{_pct(policy.target_pct)} before "
+            f"-{_pct(policy.stop_pct)} in {r.hit_rate:.0%}{band}. Expected result after costs: "
+            f"{ev:+.2f} R per trade (1 R = the {_pct(policy.stop_pct)} risked)."
         )
     o = f.opinion
     if o is not None and o.calibrated and o.probability is not None and f.snapshot:
@@ -108,9 +108,9 @@ def _evidence(f: IdeaFacts, qty: int, policy: DecidePolicy) -> str:
             o.probability, cost_pct(f.snapshot.close, cost_qty(f.verdict, f.snapshot.close, policy)), policy
         )
         return (
-            f"Calibrated chance of +{policy.target_pct:.0%} before -{policy.stop_pct:.0%}: "
+            f"Calibrated chance of +{_pct(policy.target_pct)} before -{_pct(policy.stop_pct)}: "
             f"{o.probability:.0%}. "
-            f"Expected result after costs: {ev:+.2f} R per trade (1 R = the {policy.stop_pct:.0%} risked). "
+            f"Expected result after costs: {ev:+.2f} R per trade (1 R = the {_pct(policy.stop_pct)} risked). "
             f"{o.evidence}"
         ).strip()
     if o is not None and o.probability is not None:

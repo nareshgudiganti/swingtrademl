@@ -606,6 +606,14 @@ def _grade_horizons(db, since) -> None:
             f"  {g['horizon_days']}d {g['model_name']} {g['model_version']} ({g['state']}): "
             f"{g['n']} finished, target {g['hit_rate']:.0%}, average after costs {g['avg_net_return']:+.2%}"
         )
+    # Unfinished practice trades, each in its own window (read only; nothing is stored or acted on).
+    from swing_trade_ml.core.market_session import last_closed_trading_day
+
+    open_ = horizon_outcomes.open_trades(db, last_closed_trading_day(datetime.now(UTC)))
+    if open_:
+        print("Unfinished practice trades, each in its own window:")
+    for t in open_:
+        print(f"  {t['symbol']} {t['horizon_days']}d ({t['policy_code']}): {t['reason']}")
 
 
 def _print_learning_summary(report: dict, since, heading: str) -> None:

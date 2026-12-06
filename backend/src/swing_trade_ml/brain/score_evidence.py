@@ -290,6 +290,131 @@ def evidence_for_rule(identity: dict | None, horizon: int, target: float, stop: 
         evidence = None
     return choose(identity, evidence, wanted)
 
+# --- #697 T4: independent score evidence for each horizon ------------------------------------------------
+# A horizon's evidence is looked up by its OWN rule (horizons/policy.py) and never borrowed from another
+# horizon. Four statuses, none of them a number:
+#   missing       no evidence file for the horizon, or no ACTIVE model asking this horizon's question
+#   unvalidated   a file exists, but it cannot be tied to this model and this prediction definition (other
+#                 model, other definition, or no artifact hash recorded on either side)
+#   insufficient  tied to this model, but too little history to quote (MIN_STOCK_DAYS / MIN_WINDOWS)
+#   available     tied to this model by id, version and artifact hash, on this definition, with enough history
+# Nothing here trains, tunes or activates anything, and the shipped 15-day file is read as it is.
+
+# MIN_STOCK_DAYS / MIN_WINDOWS are the engineering's call (not an owner or statistical decision): enough
+# stock-days and separate market windows that a band's hit rate is not one lucky month. Revisit with owner.
+# No recency limit is applied: the project has no existing constant for how old evidence may be.
+MIN_STOCK_DAYS = 1000  # finished stock-days the evidence was measured on
+MIN_WINDOWS = 6  # separate market windows they came from
+HORIZON_STATUSES = ("missing", "insufficient", "unvalidated", "available")
+
+
+def _definition(identity: dict | None) -> dict:
+    keys = ("label_kind", "horizon_days", "target_return", "stop_return")
+    return {k: (identity or {}).get(k) for k in keys}
+
+
+def _trace(identity: dict | None, evidence: dict | None) -> dict | None:
+    """Where a horizon's evidence came from: the model, the definition, the data and when it was made.
+    A field that was not recorded is None (shown as not recorded), never filled in."""
+    if evidence is None:
+        return None
+    measured = evidence.get("measured_on") if isinstance(evidence.get("measured_on"), dict) else {}
+    applied = evidence.get("applies_to") or {}
+    return {
+        "model_id": measured.get("model_id"),
+        "name": measured.get("name"),
+        "version": measured.get("version"),
+        "artifact_sha256": measured.get("artifact_sha256"),
+        "prediction_definition": _definition(applied),
+        "data_range": {"from": evidence.get("first_day"), "to": evidence.get("last_day")},
+        "count": evidence.get("stock_days"),
+        "windows": evidence.get("windows"),
+        "created_at": evidence.get("generated_on"),
+        "as_of": evidence.get("last_day"),
+    }
+
+
+def _horizon_record(horizon: int, status: str, reason: str, evidence: dict | None = None) -> dict:
+    return {
+        "horizon_days": horizon,
+        "status": status,
+        "reason": reason,
+        "evidence": evidence if status == "available" else None,
+        "trace": _trace(None, evidence),
+    }
+
+
+def horizon_evidence(horizon: int, identity: dict | None) -> dict:
+    """The evidence record for one horizon and the model (by its recorded identity) that scored it."""
+    from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES
+
+    policy = DEFAULT_POLICIES.get(horizon)
+    if policy is None or not policy.approved:
+        return _horizon_record(horizon, "missing", f"There is no approved {horizon}-day rule.")
+    if identity is None or identity.get("horizon_days") != horizon:
+        return _horizon_record(horizon, "missing", f"No active model asks the {horizon}-day question.")
+    path = EVIDENCE_FILES.get(horizon)
+    evidence = load(path) if path else None
+    if evidence is None:
+        return _horizon_record(horizon, "missing", f"No {horizon}-day evidence is on file.")
+
+    def unvalidated(reason: str) -> dict:
+        return _horizon_record(horizon, "unvalidated", reason, evidence)
+
+    wanted = applies_to(horizon, policy.target_pct, policy.stop_pct)
+    if evidence.get("applies_to") != wanted:
+        return unvalidated("The evidence on file was measured on another question.")
+    if _definition(identity) != wanted:
+        return unvalidated("The model was trained on another prediction definition.")
+    measured = evidence.get("measured_on")
+    if not isinstance(measured, dict) or not measured.get("protocol"):
+        return unvalidated("The evidence on file does not record which model it was measured on.")
+    if any(measured.get(k) is None for k in IDENTITY_KEYS) or any(
+        identity.get(k) != measured[k] for k in IDENTITY_KEYS
+    ):
+        return unvalidated("The evidence on file was measured on another model.")
+    if measured.get("artifact_sha256") is None or identity.get("artifact_sha256") is None:
+        return unvalidated("No artifact hash is recorded for the model or its evidence.")
+    for k in ("artifact_sha256", *(c for c in CHECKED_IF_RECORDED if c != "artifact_sha256")):
+        if measured.get(k) is not None and identity.get(k) != measured[k]:
+            return unvalidated(f"The model's {k.replace('_', ' ')} differs from the one measured.")
+    if (evidence.get("stock_days") or 0) < MIN_STOCK_DAYS or (evidence.get("windows") or 0) < MIN_WINDOWS:
+        return _horizon_record(
+            horizon, "insufficient", "Too little history to quote a measured record.", evidence
+        )
+    return _horizon_record(horizon, "available", "Measured on this model and this definition.", evidence)
+
+
+def horizon_evidence_for_model(horizon: int, model) -> dict:
+    """`horizon_evidence` for a registry row; only an ACTIVE model has evidence to look up."""
+    if model is None or getattr(model, "status", None) != "ACTIVE":
+        return _horizon_record(horizon, "missing", f"No active model asks the {horizon}-day question.")
+    return horizon_evidence(horizon, model_identity(model))
+
+
+def build_horizon(
+    horizon: int, rows: list[dict], generated_on: str, measured_on: dict, *, rule: str | None = None
+) -> dict:
+    """`build` for one horizon: the definition comes from the policy table, and the model it was measured on
+    must be recorded in full (id, name, version, artifact hash, protocol) and ask exactly that question."""
+    from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES
+
+    policy = DEFAULT_POLICIES.get(horizon)
+    if policy is None:
+        raise ValueError(f"no {horizon}-day policy")
+    wanted = applies_to(horizon, policy.target_pct, policy.stop_pct)
+    if _definition(measured_on) != wanted:
+        raise ValueError("the model was not trained on this horizon's prediction definition")
+    if any(measured_on.get(k) is None for k in (*IDENTITY_KEYS, "artifact_sha256")) or not measured_on.get(
+        "protocol"
+    ):
+        raise ValueError("the model's id, name, version, artifact hash and protocol must all be recorded")
+    text = rule or (
+        f"+{policy.target_pct * 100:g}% target before the -{policy.stop_pct * 100:g}% stop, "
+        f"within {horizon} trading days"
+    )
+    return build(rows, generated_on, measured_on, applies=wanted, rule=text)
+
 
 def one_in(rate: float) -> str:
     return f"about 1 in {max(1, round(1 / rate))}" if rate > 0 else "almost none"

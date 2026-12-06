@@ -165,6 +165,7 @@ def test_only_known_owner_only_files_read_lane_records():
         "services/position_policy.py",
         "services/horizon_nightly.py",
         "services/horizon_research_nightly.py",
+        "services/research_lifecycle.py",  # #390 S3: read-only lifecycle, pure outcome rule + record shape only
         "services/scan_rank_writer.py",
     }, f"live code imports the horizon workflows: {sorted(outside)}"
 
@@ -186,7 +187,13 @@ def test_nothing_reads_horizon_records_outside_its_own_service_and_the_nightly_w
     # The nightly 5-session job (disabled by default) writes 5D records; the research simulation reads 5D records
     # through the service (admin-only, never a customer route). Nothing else may call it.
     # #352: the 10D/15D research job (off by default) writes research-only records; it never reads them for a screen.
-    allowed = {"services/horizon_nightly.py", "services/horizon_research_nightly.py", "simulation/source.py"}
+    # #390 S3: services/research_lifecycle.py reads records through the service (derived state, no write).
+    allowed = {
+        "services/horizon_nightly.py",
+        "services/horizon_research_nightly.py",
+        "services/research_lifecycle.py",
+        "simulation/source.py",
+    }
     assert importers <= allowed, f"new readers of horizon records: {sorted(importers - allowed)}"
     assert "services/horizon_nightly.py" in importers
     table_importers = _importers(("swing_trade_ml.db.models.horizon",)) - {"services/horizon_records.py"}

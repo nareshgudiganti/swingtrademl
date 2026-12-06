@@ -83,6 +83,8 @@ def assess(
         why = f"No {horizon}-session score for this stock."
         if any(o.horizon_days is None for o in scored):
             why += " A score without a recorded horizon is not used."
+        if exact is not None and exact.probability is None and exact.reasons:
+            why = exact.reasons[0]  # the horizon reader says why (for example a stale price)
         return record("missing", why, own), None
     if not own.model_name or not own.model_version:
         return record("incompatible", "The model behind this score is not recorded.", own), None
@@ -112,7 +114,9 @@ def assess(
     return record("decided", f"{label} is validated for {rule.code}.", own), own
 
 
-def _score_record(record: c.HorizonDecision, rule: HorizonPolicy, score_model: dict | None) -> dict | None:
+def _score_record(
+    record: c.HorizonDecision, rule: HorizonPolicy, score_model: dict | None, own_score: bool = False
+) -> dict | None:
     """What this score really meant on unseen days, from this horizon's own evidence only."""
     if record.score is None:
         return None
@@ -130,26 +134,39 @@ def _score_record(record: c.HorizonDecision, rule: HorizonPolicy, score_model: d
     # The run's own record of its model also carries the file and input fingerprints.
     if score_model and all(score_model.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
         identity = score_model
-    else:
-        # A horizon reader's model (L2): the reader recorded the hash of the file it scored with.
+    elif own_score:
+        # A horizon reader's model (L2): the reader recorded the hash of the file it scored with. Read only
+        # for a score the reader gave in this run, never for a replayed or borrowed one.
         from swing_trade_ml.brain import horizon_scores
 
         known = horizon_scores.scored_by(record.model_id, record.model_name, record.model_version)
         if known and all(known.get(k) == identity[k] for k in score_evidence.IDENTITY_KEYS):
             identity = known
+    bar = None
+    if own_score:
+        from swing_trade_ml.brain import horizon_scores
+
+        day = horizon_scores.scored_bar(record.symbol, rule.horizon)
+        bar = day.isoformat() if day else None
     scored_by = {  # every scored record names the file that scored it, evidence or not
         "model_id": identity.get("model_id"),
         "name": identity.get("name"),
         "version": identity.get("version"),
         "artifact_sha256": identity.get("artifact_sha256") or "not recorded",
         "inputs_fingerprint": identity.get("inputs_fingerprint") or "not recorded",
+        "scored_bar": bar,  # the daily bar the score was computed from (None: not recorded)
     }
     choice = score_evidence.evidence_for_rule(identity, rule.horizon, rule.target_pct, rule.stop_pct)
     # #697 T4: the strict per-horizon record (missing / insufficient / unvalidated / available + trace).
     strict = score_evidence.horizon_evidence(rule.horizon, identity)
     strict = {k: v for k, v in strict.items() if k != "evidence"}  # the file's body is not stored per row
-    if choice.evidence is None:
-        return {"status": choice.status, "horizon_evidence": strict, "scored_by": scored_by}
+    # A quoted track record only where the strict record says "available"; otherwise just the status.
+    if choice.evidence is None or strict["status"] != "available":
+        return {
+            "status": strict["status"] if choice.evidence is not None else choice.status,
+            "horizon_evidence": strict,
+            "scored_by": scored_by,
+        }
     return {
         **score_evidence.present(record.score, choice.evidence),
         "status": choice.status,
@@ -217,6 +234,10 @@ def judge_horizons(
             rule = policies.get(horizon)
             record, opinion = assess(symbol, horizon, by_symbol.get(symbol, []), rule)
             own = (memory or {}).get((symbol, horizon))
+            own_score = any(
+                o.horizon_days == horizon and o.evidence == OWN_SCORE and o.probability is not None
+                for o in by_symbol.get(symbol, [])
+            )
             if rule is not None:
                 # Cases graded under another rule than this policy's are never lent to it.
                 if own is not None and (own.target_pct, own.stop_pct) != (rule.target_pct, rule.stop_pct):
@@ -224,7 +245,7 @@ def judge_horizons(
                 record = replace(
                     record,
                     memory=own.record() if own else None,
-                    score_evidence=_score_record(record, rule, score_model),
+                    score_evidence=_score_record(record, rule, score_model, own_score),
                 )
             if opinion is not None:
                 line = (profiles or {}).get((symbol, horizon))

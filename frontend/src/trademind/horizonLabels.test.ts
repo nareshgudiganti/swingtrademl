@@ -63,7 +63,7 @@ const LABELS: Label[] = [
   },
   {
     file: 'frontend/src/components/HoldingTracker.tsx',
-    now: "`Past the Brain's ${planDays()}-day plan`",
+    now: "`Past this trade's ${planLen}-day plan`",
     was: "'Past 15 days'",
     about: 'brain',
   },

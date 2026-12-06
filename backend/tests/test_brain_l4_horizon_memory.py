@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -47,9 +47,19 @@ BACKEND = Path(__file__).resolve().parents[1]
 TODAY = AS_OF.astimezone(IST).date()
 
 
+def _sessions_ending(end, n):
+    """The last `n` exchange sessions up to `end` on the app's own calendar (holidays are not sessions)."""
+    from swing_trade_ml.core.market_session import is_trading_day, previous_trading_day
+
+    out = [end if is_trading_day(end) else previous_trading_day(end)]
+    while len(out) < n:
+        out.append(previous_trading_day(out[-1]))
+    return out[::-1]
+
+
 def bars(n=320, step=0.004, end=TODAY) -> pd.DataFrame:
     """A steady climb: +0.4% a day, so +2% comes within 5 days but +8% does not within 15."""
-    days = [d.date() for d in pd.bdate_range(end=end, periods=n)]
+    days = _sessions_ending(end, n)
     close = 100.0 * (1 + step) ** np.arange(n)
     return pd.DataFrame(
         {"day": days, "open": close, "high": close * 1.001, "low": close * 0.999, "close": close,
@@ -331,7 +341,7 @@ def test_the_nightly_rebuild_of_horizon_cases_follows_the_switch(db_session, mon
 
 
 def _bars_from(opens, highs, lows, closes):
-    days = list(pd.bdate_range("2026-01-05", periods=len(closes)).date)
+    days = _sessions_ending(date(2026, 3, 31), len(closes))
     return pd.DataFrame({"day": days, "open": opens, "high": highs, "low": lows, "close": closes})
 
 
@@ -363,7 +373,22 @@ def test_past_cases_check_the_stop_first_and_fill_a_gap_at_the_open():
     assert first["exit_return"] == pytest.approx(-0.10)
 
 
-def test_past_cases_and_live_records_agree_on_every_exit(monkeypatch):
+def test_a_missing_candle_is_not_a_session_and_its_cases_are_skipped():
+    # Session 3 has no candle. The stock's own bar list would count the next bar as session 3 and grade the
+    # case; the trading calendar says session 3 is missing, so the case is unmeasurable and left out.
+    closes = [100.0] * 12
+    full = _bars_from(closes, [101.0] * 12, [99.0] * 12, closes)
+    cut = full.drop(index=3).reset_index(drop=True)
+    days = list(full["day"])
+    assert len(horizon_memory.graded_outcomes(full, 5, 0.02, 0.04)) == 7
+    got = horizon_memory.graded_outcomes(cut, 5, 0.02, 0.04)
+    # a signal whose five sessions include the missing day (signals on sessions 0..2) cannot be graded
+    assert not ({days[0], days[1], days[2]} & set(got["day"]))
+    assert days[3] not in set(got["day"])  # no candle, so no case of its own either
+    assert set(got["day"]) == set(days[4:7])  # the rest still are
+
+
+def test_past_cases_and_live_records_agree_on_every_exit_on_the_calendar():
     from swing_trade_ml.brain import horizon_outcomes as ho
     from swing_trade_ml.brain.horizons.evaluate import evaluate_record
     from swing_trade_ml.brain.horizons.workflow import HorizonRecord
@@ -372,18 +397,22 @@ def test_past_cases_and_live_records_agree_on_every_exit(monkeypatch):
     close = 100 * np.cumprod(1 + rng.normal(0, 0.02, 80))
     opens = close * (1 + rng.normal(0, 0.01, 80))
     b = _bars_from(opens, np.maximum(opens, close) * 1.01, np.minimum(opens, close) * 0.99, close)
+    b = b.drop(index=[20, 21, 50]).reset_index(drop=True)  # gaps in the series
+    by_day = {d: (o, h, lo, c) for d, o, h, lo, c in zip(b.day, b.open, b.high, b.low, b.close, strict=True)}
+    last = b["day"].iloc[-1]
     for horizon, target, stop in ((5, 0.02, 0.04), (10, 0.06, 0.035), (15, 0.08, 0.04)):
         got = horizon_memory.graded_outcomes(b, horizon, target, stop)
-        days = list(b["day"])
-        rows = zip(days, b.open, b.high, b.low, b.close, strict=True)
-        by_day = {d: (o, h, lo, c) for d, o, h, lo, c in rows}
+        assert len(got) > 20
         for _, case in got.iterrows():
-            i = days.index(case["day"])
             rec = HorizonRecord(
                 horizon, "X", case["day"], None, "TRADE", "", target_pct=target, stop_pct=stop
             )
-            res = evaluate_record(rec, days[i : i + horizon + 1], by_day, as_of=days[-1])
+            res = evaluate_record(rec, ho._sessions(case["day"], horizon), by_day, as_of=last)
+            assert res.status == "complete"
             o, _, _, c = by_day[res.exit_session]
             expect = ho.exit_price(res.entry_price, o, c, res.exit_reason, target, stop) / res.entry_price - 1
             assert case["exit_return"] == pytest.approx(expect)
             assert case["outcome_day"] == res.exit_session
+        # and no gap-spanning case slipped in: every graded case has a candle on each of its sessions
+        for _, case in got.iterrows():
+            assert all(d in by_day for d in ho._sessions(case["day"], horizon)[1:])

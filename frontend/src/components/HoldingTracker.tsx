@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import { planDays } from '../trademind/tradingRules'
-
-// A function: the plan's length comes from the server (trademind/tradingRules.ts).
-const statusPlain = (): Record<string, string> => ({
+// This trade's own recorded plan length (days), or null when it was not recorded; never the app's default.
+const statusPlain = (planLen: number | null): Record<string, string> => ({
   'on track': 'On track',
   drift: 'Drifting',
   breakdown: 'Breaking down',
   'stop hit': 'Stop hit',
-  'past horizon': `Past the Brain's ${planDays()}-day plan`,
+  'past horizon': planLen ? `Past this trade's ${planLen}-day plan` : "Past this trade's plan window (length not recorded)",
   'no data': 'No new prices',
 })
 
@@ -29,12 +27,14 @@ export function HoldingTracker({ symbol }: { symbol: string }) {
   const planLength = plan?.recorded && plan.days
     ? last.day_n <= plan.days ? `day ${last.day_n} of up to ${plan.days} (this trade's ${plan.days}-day plan)` : `day ${last.day_n}`
     : `day ${last.day_n} (plan length not recorded)`
+  const planLen = plan?.recorded && plan.days ? plan.days : null
   const band = data.band
   const values = [0, ...band.flatMap(([, low, , high]) => [low, high]), ...data.points.map((p) => p.ret)]
   const lo = Math.min(...values)
   const hi = Math.max(...values)
   const span = hi - lo || 0.01
-  const days = Math.max(planDays(), ...data.points.map((p) => p.day_n))
+  // The axis runs to the recorded plan length; without one, just to the days actually seen.
+  const days = Math.max(planLen ?? 1, ...band.map(([d]) => d), ...data.points.map((p) => p.day_n))
   const x = (d: number) => PAD + (d / days) * (W - 2 * PAD)
   const y = (r: number) => H - PAD - ((r - lo) / span) * (H - 2 * PAD)
 
@@ -51,7 +51,7 @@ export function HoldingTracker({ symbol }: { symbol: string }) {
   return (
     <div className="card" style={{ margin: '0.8rem 0', padding: '0.7rem' }}>
       <div className="between">
-        <strong>{statusPlain()[last.status] ?? last.status}</strong>
+        <strong>{statusPlain(planLen)[last.status] ?? last.status}</strong>
         <span className="stat-sub">
           {planLength} · {(last.ret * 100).toFixed(1)}%
         </span>

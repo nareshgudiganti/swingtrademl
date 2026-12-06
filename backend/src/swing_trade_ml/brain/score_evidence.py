@@ -300,6 +300,9 @@ def evidence_for_rule(identity: dict | None, horizon: int, target: float, stop: 
 #   available     tied to this model by id, version and artifact hash, on this definition, with enough history
 # Nothing here trains, tunes or activates anything, and the shipped 15-day file is read as it is.
 
+# MIN_STOCK_DAYS / MIN_WINDOWS are the engineering's call (not an owner or statistical decision): enough
+# stock-days and separate market windows that a band's hit rate is not one lucky month. Revisit with owner.
+# No recency limit is applied: the project has no existing constant for how old evidence may be.
 MIN_STOCK_DAYS = 1000  # finished stock-days the evidence was measured on
 MIN_WINDOWS = 6  # separate market windows they came from
 HORIZON_STATUSES = ("missing", "insufficient", "unvalidated", "available")

@@ -20,6 +20,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import date
+from functools import cache
 
 import pandas as pd
 from sqlalchemy import delete, func, insert, select
@@ -82,12 +83,24 @@ class HorizonRecall:
         }
 
 
+@cache
+def _calendar(signal: date, horizon: int) -> tuple[date, ...]:
+    from swing_trade_ml.brain.horizon_outcomes import _sessions  # lazy: horizon_outcomes imports the modules
+
+    return tuple(_sessions(signal, horizon))
+
+
 def graded_outcomes(bars: pd.DataFrame, horizon: int, target: float, stop: float) -> pd.DataFrame:
     """Each past day's result under the SAME rule as the live records (brain/horizon_outcomes.py): entry at
     the next session's open, that session being holding session 1; stop checked before target; a stop that
     gaps below its line fills at the open; a time exit at the last session's close. `exit_return` is the
     gross move from that entry (the decision step takes costs off, as for the experiment's cases). `days` is
-    the exit's session number. The experiment's own M05 cases (modules/m05_memory/cases.py) are unchanged."""
+    the exit's session number.
+
+    Sessions are the exchange's trading days (the app's calendar, as for live records), not the stock's own
+    list of bars: a session with no candle is unmeasurable and the case is left out, never closed up. A case
+    whose full window has not finished by the last bar is left out too (its path is not known yet).
+    The experiment's own M05 cases (modules/m05_memory/cases.py) are unchanged."""
     from swing_trade_ml.brain.horizon_outcomes import exit_price  # lazy: horizon_outcomes imports the modules
 
     days = list(bars["day"])
@@ -97,8 +110,10 @@ def graded_outcomes(bars: pd.DataFrame, horizon: int, target: float, stop: float
     }
     last = days[-1] if days else None
     rows = []
-    for i in range(len(days) - horizon):
-        signal = days[i]
+    for signal in days:
+        sessions = _calendar(signal, horizon)
+        if sessions[-1] > last or any(d not in by_day for d in sessions[1:]):
+            continue  # the window is unfinished, or a session in it has no candle
         record = HorizonRecord(
             decision_horizon=horizon,
             symbol="",
@@ -109,22 +124,21 @@ def graded_outcomes(bars: pd.DataFrame, horizon: int, target: float, stop: float
             target_pct=target,
             stop_pct=stop,
         )
-        result = evaluate_record(record, days[i : i + horizon + 1], by_day, as_of=last)
+        result = evaluate_record(record, list(sessions), by_day, as_of=last)
         if result.status != "complete":
             continue
         entry = result.entry_price
         opened, _, _, close = by_day[result.exit_session]
         end = exit_price(entry, opened, close, result.exit_reason, target, stop)
-        k = days.index(result.exit_session, i + 1) - i
         rows.append(
             {
                 "day": signal,
                 "outcome": "timeout" if result.exit_reason == "time" else result.exit_reason,
                 "exit_return": float(end / entry - 1),
-                "days": k,
+                "days": sessions.index(result.exit_session),
                 "outcome_day": result.exit_session,
-                "path_day": days[i + horizon],
-                "path": [float(by_day[days[i + j]][3] / entry - 1) for j in range(1, horizon + 1)],
+                "path_day": sessions[-1],
+                "path": [float(by_day[d][3] / entry - 1) for d in sessions[1:]],
             }
         )
     return pd.DataFrame(

@@ -89,6 +89,14 @@ from swing_trade_ml.db.models.simulation import (
     SimPortfolio,
     SimRun,
 )
+from swing_trade_ml.db.models.simulation_forward import (
+    SimCheck,
+    SimDecision,
+    SimForwardRun,
+    SimInput,
+    SimJobDay,
+    SimReview,
+)
 from swing_trade_ml.db.models.position_policy import PositionPolicy
 from swing_trade_ml.db.models.trading import (
     CapitalDeposit,
@@ -200,6 +208,12 @@ __all__ = [
     "Signal",
     "SimBlock",
     "SimBrainDay",
+    "SimCheck",
+    "SimDecision",
+    "SimForwardRun",
+    "SimInput",
+    "SimJobDay",
+    "SimReview",
     "SimDay",
     "SimExit",
     "SimFill",

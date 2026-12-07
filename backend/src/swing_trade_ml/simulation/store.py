@@ -325,9 +325,11 @@ def _validate_meta(ledgers: Mapping[str, PortfolioLedger], rules: TradingRules, 
         raise StoreError(
             "a historical run cannot hold forward_paper rows; forward results are a separate run"
         )
-    if meta.run_kind == "forward" and classes - {"forward_paper"}:
+    # `reconstructed` is a day processed after its own date (a late day), labelled as such.
+    other = classes - {"forward_paper", "reconstructed"}
+    if meta.run_kind == "forward" and other:
         raise StoreError(
-            f"a forward run holds only forward_paper rows, found {sorted(classes - {'forward_paper'})}"
+            f"a forward run holds only forward_paper rows or late (reconstructed) ones, found {sorted(other)}"
         )
     if any(not isinstance(text_, str) or not text_ for text_ in meta.limitations):
         raise StoreError("every limitation must be a non-empty sentence")
@@ -441,6 +443,7 @@ def persist_run(
     momentum_not_ranked: Mapping[int, str] | None = None,
     meta: RunMeta | None = None,
     brain_days: Mapping[str, Sequence[Any]] | None = None,
+    partial_brain_days: bool = False,
 ) -> StoreResult:
     """Write the run (and everything under it) that is not stored yet; check what is. See the module docstring.
 
@@ -588,7 +591,9 @@ def persist_run(
                 day_mode_sources(ledger, None if meta is None else meta.mode_sources),
             )
             if brain_days is not None and key in brain_days:
-                _store_brain_days(db, portfolio, key, brain_days[key], out, SimBrainDay)
+                _store_brain_days(
+                    db, portfolio, key, brain_days[key], out, SimBrainDay, partial=partial_brain_days
+                )
         db.flush()
     return out
 
@@ -660,7 +665,14 @@ def brain_day_row(day: Any) -> tuple[str, str, list, list, dict]:
 
 
 def _store_brain_days(
-    db: Any, portfolio: Any, key: str, days: Sequence[Any], out: StoreResult, model: Any
+    db: Any,
+    portfolio: Any,
+    key: str,
+    days: Sequence[Any],
+    out: StoreResult,
+    model: Any,
+    *,
+    partial: bool = False,
 ) -> None:
     from sqlalchemy import select
 
@@ -693,7 +705,7 @@ def _store_brain_days(
             )
             out.found("sim_brain_days")
     left_out = set(stored) - seen
-    if left_out:
+    if left_out and not partial:  # a forward day passes only its new Brain day
         raise ReplayMismatchError(
             f"{key}: the replay leaves out {len(left_out)} stored Brain days (first: {sorted(left_out)[0]}); "
             "a replay must contain everything already stored"
@@ -1032,6 +1044,29 @@ def _store_records(
 # `performance_by_policy` and `trace_fills` are the command line's and the tests' readers. The owner's page reads the
 # same tables through `services/paper_observatory.py` (read-only, reflected tables), which works its figures out from
 # the stored rows itself.
+
+
+def run_exists(db: Any, run_key: str) -> bool:
+    from sqlalchemy import select
+
+    from swing_trade_ml.db.models.simulation import SimRun
+
+    return db.scalar(select(SimRun.id).where(SimRun.run_key == run_key)) is not None
+
+
+def stored_holdings(db: Any, run_key: str, session: str) -> set[int]:
+    """The stocks any portfolio of the run held at that session's close."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.db.models.simulation import SimMark, SimPortfolio, SimRun
+
+    query = (
+        select(SimMark.security_id)
+        .join(SimPortfolio, SimPortfolio.id == SimMark.portfolio_id)
+        .join(SimRun, SimRun.id == SimPortfolio.run_id)
+        .where(SimRun.run_key == run_key, SimMark.session_date == date.fromisoformat(session))
+    )
+    return set(db.scalars(query))
 
 
 def performance_by_policy(db: Any, run_key: str) -> dict[str, dict[str, float]]:

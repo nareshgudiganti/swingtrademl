@@ -335,11 +335,9 @@ def test_only_the_store_writes_the_simulation_tables_and_the_page_only_reads_the
             for node in ast.walk(tree)
         ):
             readers.add(path.relative_to(SRC).as_posix())
-    assert (
-        readers - {"simulation/store.py", "db/models/simulation.py", "services/paper_observatory.py"} == set()
-    ), sorted(readers)
-    page = SRC / "services" / "paper_observatory.py"
-    tree = ast.parse(page.read_text(encoding="utf8"))
+    pages = ("services/paper_observatory.py", "services/paper_forward_view.py")
+    assert readers - {"simulation/store.py", "db/models/simulation.py", *pages} == set(), sorted(readers)
+    tree = ast.parse("\n".join((SRC / p).read_text(encoding="utf8").replace("from __future__ import annotations", "") for p in pages))
     writes = [
         node.attr
         for node in ast.walk(tree)
@@ -370,9 +368,15 @@ def test_only_the_store_imports_the_simulation_models():
                 for n in names
             ):
                 importers.add(path.relative_to(SRC).as_posix())
-    assert importers - {"db/models/__init__.py", "simulation/store.py", "db/models/simulation.py"} == set(), (
-        sorted(importers)
-    )
+    allowed = {
+        "db/models/__init__.py",
+        "simulation/store.py",
+        "db/models/simulation.py",
+        # the forward observation tables have their own models and their own one writer (forward01)
+        "simulation/forward_store.py",
+        "db/models/simulation_forward.py",
+    }
+    assert importers - allowed == set(), sorted(importers)
     assert not [
         p
         for p in SRC.glob("api/**/*.py")

@@ -79,8 +79,8 @@ so any fix that has to change prod behaviour must be a **code** change.
    git push origin fix/<short-name>          # then a PR the owner merges
    ```
 
-   `main` takes pull requests only (required checks: backend, frontend, e2e, gitleaks and
-   **owner-gate**; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
+   `main` takes pull requests only (required check: **ci-gate**, which passes only when every part the change needed
+   (backend, frontend, e2e) has passed, plus gitleaks and **owner-gate**; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
    use a pull request. owner-gate passes only when the owner has ticked the "Owner approval" box in
    the PR description. Only the owner ticks it: an agent never ticks, pre-ticks or edits that box, and
    never merges with `--admin`. An agent may turn on auto-merge (`gh pr merge <n> --auto --squash`)

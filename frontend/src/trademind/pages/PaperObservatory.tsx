@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
-import { Card, GlowArea } from '../ui'
+import { Card, GlowArea, Tabs } from '../ui'
+import { ChecksTab, JournalTab, TodayTab } from './PaperForward'
 import { QueryNotice } from '../PageState'
 import {
   CAUSE_LABEL, DECIDED_BY_LABEL, EXIT_LABEL, MODE_LABEL, NOT_RECORDED, PAPER_BANNER, PROVENANCE_LABEL,
@@ -21,14 +22,27 @@ export default function PaperObservatory() {
   return <ObservatoryBoundary title="Paper Trading Observatory"><PaperObservatoryPage /></ObservatoryBoundary>
 }
 
+const TABS = ['Today', 'Portfolios', 'Journal', 'Checks', 'Historical experiments'] as const
+
 export function PaperObservatoryPage() {
+  const [picked, setPicked] = useState<(typeof TABS)[number] | null>(null)
+  const [observation, setObservation] = useState<string | null>(null)
+  const forward = useQuery({ queryKey: ['paper-forward-runs'], queryFn: api.paperForwardRuns })
+  const observations = forward.data?.runs ?? []
+  const runKey = observation ?? observations[0]?.run_key ?? null
+  // Today is the page to open on; with no daily observation stored yet, the past-data runs are.
+  const tab = picked ?? (runKey ? 'Today' : 'Historical experiments')
+  const historical = tab === 'Historical experiments'
+
   const [runId, setRunId] = useState<number | null>(null)
   const [portfolioId, setPortfolioId] = useState<number | null>(null)
   const [fillId, setFillId] = useState<number | null>(null)
 
   const runs = useQuery({ queryKey: ['paper-runs'], queryFn: api.paperRuns })
-  const runList = runs.data?.runs ?? []
-  const chosen = runId ?? runList[0]?.id ?? null
+  // Past-data runs and the daily observation are never listed together.
+  const runList = (runs.data?.runs ?? []).filter((r) => r.run_kind !== 'forward')
+  const observationRun = (runs.data?.runs ?? []).find((r) => r.run_key === runKey)?.id ?? null
+  const chosen = historical ? (runId ?? runList[0]?.id ?? null) : observationRun
   const summary = useQuery({
     queryKey: ['paper-run', chosen],
     queryFn: () => api.paperRun(chosen as number),
@@ -39,9 +53,21 @@ export function PaperObservatoryPage() {
 
   return (
     <div className="tm-page tm-grid" data-testid="paper-obs-page">
-      <Card title="Paper Trading Observatory" sub="Owner only · Read-only · Simulated paper portfolios">
+      <Card title="Paper Trading Observatory" sub="Owner only · Simulated paper portfolios · Past-data experiments are kept apart from the daily observation">
         <p className="tm-warn" data-testid="paper-obs-banner"><b>{PAPER_BANNER}</b></p>
-        <div className="tm-toolbar">
+        <Tabs tabs={TABS} active={tab} onChange={setPicked} />
+        {!historical && observations.length > 1 && (
+          <div className="tm-toolbar">
+            <label>Observation{' '}
+              <select className="tm-select" value={runKey ?? ''} onChange={(e) => setObservation(e.target.value)}>
+                {observations.map((r) => <option key={r.run_key} value={r.run_key}>{r.run_key} · from {r.start_session}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        {!historical && <QueryNotice q={forward} what="the daily observations" />}
+        {!historical && forward.data && runKey === null && <p className="tm-dim">No daily observation has been started yet.</p>}
+        {historical && <><div className="tm-toolbar">
           <label>Run{' '}
             <select className="tm-select" data-testid="paper-obs-run-select" value={chosen ?? ''}
               disabled={runList.length === 0} onChange={(e) => pick(Number(e.target.value))}>
@@ -56,9 +82,17 @@ export function PaperObservatoryPage() {
             {runs.data.note ? ` ${runs.data.note}` : ''}
           </p>
         )}
+        </>}
       </Card>
 
-      {chosen !== null && (
+      {tab === 'Today' && runKey && <TodayTab runKey={runKey} />}
+      {tab === 'Journal' && runKey && <JournalTab key={runKey} runKey={runKey} />}
+      {tab === 'Checks' && runKey && <ChecksTab runKey={runKey} />}
+
+      {tab === 'Portfolios' && runKey && chosen === null && runs.data && (
+        <p className="tm-dim">No day of this observation has been stored yet.</p>
+      )}
+      {(tab === 'Portfolios' || historical) && chosen !== null && (
         <>
           <QueryNotice q={summary} what="this run" notFound="This run is no longer stored." />
           {summary.data && (

@@ -57,7 +57,7 @@ class Strategy(Base, TimestampMixin):
 
     # Key into the STRATEGY_REGISTRY, e.g. "sma_crossover" | "ml_swing"
     strategy_type: Mapped[str] = mapped_column(String(64), index=True)
-    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    params: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     mode: Mapped[str] = mapped_column(String(8), default=TradingMode.PAPER, index=True)
@@ -81,7 +81,7 @@ class Strategy(Base, TimestampMixin):
     allow_pyramiding: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Empty means "every watchlisted instrument"
-    symbols: Mapped[list[str]] = mapped_column(JSON, default=list)
+    symbols: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=True)
 
     # Per-strategy risk overrides; fall back to global settings when null
     max_positions: Mapped[int | None] = mapped_column(Integer)
@@ -128,7 +128,7 @@ class Signal(Base, TimestampMixin):
     # Human-readable rationale — what the dashboard and Telegram message show
     reason: Mapped[str | None] = mapped_column(Text)
     # Indicator values / feature vector at signal time, for later post-mortems
-    features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
 
     was_executed: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text)

@@ -55,9 +55,9 @@ class MLModel(Base, TimestampMixin):
     artifact_path: Mapped[str | None] = mapped_column(String(512))
 
     # Reproducibility: the exact inputs that produced this artifact
-    feature_names: Mapped[list[str]] = mapped_column(JSON, default=list)
-    hyperparameters: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    training_symbols: Mapped[list[str]] = mapped_column(JSON, default=list)
+    feature_names: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=True)
+    hyperparameters: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
+    training_symbols: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=True)
     train_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     train_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     n_samples: Mapped[int | None] = mapped_column(Integer)
@@ -87,8 +87,8 @@ class MLModel(Base, TimestampMixin):
     recall: Mapped[float | None] = mapped_column(Float)
     f1_score: Mapped[float | None] = mapped_column(Float)
     roc_auc: Mapped[float | None] = mapped_column(Float)
-    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    feature_importance: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
+    feature_importance: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
 
     notes: Mapped[str | None] = mapped_column(Text)
     trained_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -126,7 +126,7 @@ class Prediction(Base):
     probability: Mapped[float] = mapped_column(Float)
     price_at_prediction: Mapped[float] = mapped_column(Float)
 
-    features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=True)
 
     # Which question this row was scored against. Rows written before the
     # barrier label existed stay "endpoint" forever; the calibration report

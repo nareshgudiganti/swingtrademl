@@ -64,8 +64,9 @@ def _paths(run_id: int, portfolio_id: int = 1, fill_id: int = 1) -> list[str]:
 def test_only_get_routes_exist():
     from swing_trade_ml.api.v1.endpoints.paper_observatory import router
 
-    assert {m for r in router.routes for m in r.methods} == {"GET"}
-    assert len(router.routes) == 4
+    writes = [r.path for r in router.routes if r.methods != {"GET"}]
+    assert writes == ["/paper/observatory/forward/{run_key}/days/{session}/review"]  # the owner's note only
+    assert len(router.routes) == 10
 
 
 def test_a_non_owner_is_refused_and_no_sign_in_is_401(stored):

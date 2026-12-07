@@ -13,19 +13,19 @@ Read API details: `IDENTITY-READ-API.md`. Tests: `backend/tests/test_s1_identity
 | Instrument | `instruments.id` (token + symbol; `security_id` column, filled by the admin backfill) | `consumers.security_for_instrument`: token and symbol must agree, and so must the stored column if set | S1 `test_instrument_*` |
 | Symbol text on a date (watchlist, Brain tables, fills) | symbol + exchange + the row's own date | `consumers.security_for_symbol(on=date)`; old symbol works only for old dates | S1 `test_symbol_change_*`, `test_date_outside_*` |
 | Broker token (incl. re-issued) | `security_aliases` (kite_token) | `resolve(token=)`; old and new token agree | S1 `test_reissued_token_*` |
-| Daily scan | `scan_key` (`h5:2026-11-26`) + horizon + pass (`scan_runs`) | no stock of its own; it is the scan that scored the stock rows below | `test_horizon_records.py`; GAP: no test of `scan_runs` here (S2) |
+| Daily scan | `scan_key` (`h5:2026-11-26`) + horizon + pass (`scan_runs`) | no stock of its own; it is the scan that scored the stock rows below | `test_horizon_records.py`; S2 `test_scan_runs_one_row_per_key_horizon_pass_*` |
 | Model | `ml_models.id`; the record also copies name + version | plain copied ids, so a record outlives the model row | `test_score_history.py` |
 | Prediction | `predictions` (model_id, instrument_id, ts) | `instrument_id` -> `security_for_instrument` | S1 `test_prediction_*` |
 | Prediction revision | `prediction_revisions` (model_id, instrument_id, ts, revision) | same instrument path; exact retry adds nothing, a new value is the next revision | S1 `test_prediction_exact_retry_*` |
 | Score ledger row | security_id + session + horizon + source + model name/version + revision | stored `security_id` | S1 `test_score_ledger_*`; `test_identity_s2_ledger.py` |
 | Research record (horizon record) | `horizon_records` security_id + session + horizon + model_id + version + revision | stored `security_id` (`save_for_symbol` resolves the symbol on the record's session) | S1 `test_horizon_record_*`, FICTO test |
-| Research signal | `signals.signal_key` (unique where set) -> `instrument_id` | instrument path | GAP: key format not covered by an S1 test (S2) |
+| Research signal | `signals.signal_key` (unique where set) -> `instrument_id` | instrument path | `consumers.security_for_signal_key` (the key's instrument must be the row's own); S2 `test_signal_key_resolves_*` |
 | Research tracking / rank | `horizon_ranks.horizon_record_id` (+ rank_revision) | its record's `security_id` (also stored) | `test_horizon_records.py` (ranks not re-tested in S1) |
 | Brain decision | `brain_decisions` (run_id, symbol) | `security_for_brain_symbol`: symbol on the run's IST day | S1 `test_brain_decision_and_outcome_*` |
 | Brain horizon decision | `brain_horizon_decisions` (run_id, symbol, horizon) | `security_for_horizon_decision` | S1 same test |
 | Historical outcome | `brain_horizon_outcomes.horizon_decision_id` (one per decision) | `security_for_horizon_outcome`: its decision's stock | S1 same test |
 | Position | `positions.id` -> `instrument_id` | `consumers.security_for_position` | S1 `test_position_and_its_policy_*` |
-| Position-policy provenance | `position_policies.position_id` (is the position id) with plain `signal_id`, `brain_run_id`, `brain_decision_id`, `model_id/name/version` | the position's stock; provenance ids are plain copies (not foreign keys) so they survive deletes | S1 same test. GAP: `signal_id` / `brain_decision_id` are not checked to belong to the same stock |
+| Position-policy provenance | `position_policies.position_id` (is the position id) with plain `signal_id`, `brain_run_id`, `brain_decision_id`, `model_id/name/version` | the position's stock; provenance ids are plain copies (not foreign keys) so they survive deletes | S1 same test; S2 `daily.check_position_provenance` checks `signal_id` (a signal) and `brain_decision_id` (a `brain_decisions` row, not the per-horizon table) belong to the position's stock: agree / disagree / unknown |
 
 Horizons 5, 10 and 15 never share a key: `horizon_days` is part of every key above (S1 `test_the_three_horizons_never_share_a_key`).
 
@@ -41,4 +41,4 @@ Horizons 5, 10 and 15 never share a key: `horizon_days` is part of every key abo
   resolution falls back to token + symbol. Minimum fix: have `ensure_for_instrument` set it (no schema change; needs owner review).
 - `brain_decisions` / `brain_horizon_decisions` keep symbol text only. It resolves through symbol + run date, which is
   correct unless the symbol history is missing (then `None`). Adding a `security_id` column is NOT needed today.
-- `position_policies.signal_id` / `brain_decision_id` are not cross-checked against the position's stock (S2).
+- (closed in S2, read-only) `position_policies.signal_id` / `brain_decision_id` are cross-checked by `daily.check_position_provenance`; nothing calls it from trading code.

@@ -268,6 +268,7 @@ def test_only_the_entry_path_knows_the_record_exists():
         "db/models/__init__.py",
         "db/models/position_policy.py",
         "api/v1/endpoints/brain.py",  # #697 T3: shows a holding's own plan length (display only)
+        "services/identity/daily.py",  # #390 S2: read-only provenance check (agree/disagree); no exit, sizing or limit use
         "services/execution.py",
         "services/position_policy.py",
     }

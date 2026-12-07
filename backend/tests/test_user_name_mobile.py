@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["brainhzmem01"]  # per-horizon memory (#697 L4), the last of L3, L5 and L4
+    assert heads == ["forward01"]  # the paper forward observation tables (#284)
+    assert script.get_revision("forward01").down_revision == "brainhzmem01"  # per-horizon memory (#697 L4)
     assert script.get_revision("brainhzmem01").down_revision == "pospolicy01"
     assert script.get_revision("pospolicy01").down_revision == "brainhzout01"
     assert script.get_revision("brainhzout01").down_revision == "brainhz01"

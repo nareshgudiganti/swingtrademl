@@ -308,6 +308,9 @@ def start_scheduler() -> None:
     # HORIZON10_NIGHTLY_ENABLED / HORIZON15_NIGHTLY_ENABLED. Research records only; never trades.
     add_horizon_research_jobs(scheduler)
 
+    # Daily paper portfolios (disabled by default): only when the owner sets PAPER_FORWARD_ENABLED.
+    add_paper_forward_job(scheduler)
+
     # Scan record and per-horizon ranks for the final evening pass (disabled by default): the job exists only
     # when the owner has set SCAN_RANK_WRITER_ENABLED. It reads horizon_records; writes scan_runs, horizon_ranks.
     add_scan_rank_job(scheduler)
@@ -408,6 +411,19 @@ def add_horizon_nightly_job(target: BackgroundScheduler) -> bool:
         return added
     except Exception as exc:  # noqa: BLE001
         log.error("horizon5.job_registration_failed", error_kind=type(exc).__name__)
+        return False
+
+
+def add_paper_forward_job(target: BackgroundScheduler) -> bool:
+    """Register the paper forward observation only if PAPER_FORWARD_ENABLED is true. Never raises."""
+    try:
+        from swing_trade_ml.services import paper_forward_job
+
+        added = paper_forward_job.register(target)
+        log.info("paper_forward.job", registered=added)
+        return added
+    except Exception as exc:  # noqa: BLE001
+        log.error("paper_forward.job_registration_failed", error_kind=type(exc).__name__)
         return False
 
 

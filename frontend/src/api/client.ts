@@ -147,6 +147,7 @@ import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
+import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
@@ -953,4 +954,14 @@ export const api = {
     get<PaperPortfolioDetail>(`/paper/observatory/runs/${runId}/portfolios/${portfolioId}`),
   paperFillTrace: (runId: number, fillId: number) =>
     get<PaperFillTrace>(`/paper/observatory/runs/${runId}/fills/${fillId}`),
+  // daily forward observation; the review note is the only write
+  paperForwardRuns: () => get<ForwardRuns>('/paper/observatory/forward'),
+  paperToday: (runKey: string) => get<ForwardToday>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/today`),
+  paperDays: (runKey: string) => get<ForwardDays>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days`),
+  paperDay: (runKey: string, day: string) =>
+    get<ForwardDay>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days/${day}`),
+  paperChecks: (runKey: string) =>
+    get<{ checks: ForwardCheck[] }>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/checks`),
+  paperSaveReview: (runKey: string, day: string, review: ForwardReview) =>
+    put<ForwardReview>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days/${day}/review`, review),
 }

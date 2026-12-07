@@ -67,7 +67,7 @@ describe('fetchHeldIntel', () => {
     const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([row('KEI', 1), row('CYIENT', 2)], 200))
     const found = await fetchHeldIntel(['CYIENT', 'KEI'])
     expect(spy).toHaveBeenCalledTimes(1)
-    expect(spy.mock.calls[0][0]).toMatchObject({ symbol: ['CYIENT', 'KEI'] })
+    expect(spy.mock.calls[0]?.[0]).toMatchObject({ symbol: ['CYIENT', 'KEI'] })
     expect([...found.keys()].sort()).toEqual(['CYIENT', 'KEI'])
   })
 

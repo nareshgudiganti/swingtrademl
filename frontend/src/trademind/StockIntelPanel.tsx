@@ -163,7 +163,7 @@ export function StockIntelPanel({ symbol }: { symbol: string }) {
     <div className="tm-card" style={{ marginTop: '0.9rem', padding: '0.9rem' }} data-testid="stock-intel-panel">
       <h3 style={{ marginTop: 0 }}>What each model horizon says</h3>
       <p className="tm-dim" style={{ marginTop: 0 }}>
-        5-day, 10-day and 15-day answers are kept apart. Nothing here is advice unless it says Recommendation.
+        {INTEL_HORIZONS.map(horizonTitle).join(', ')} answers are kept apart. Nothing here is advice unless it says Recommendation.
       </p>
       <IntelDetailView detail={res.data} />
     </div>

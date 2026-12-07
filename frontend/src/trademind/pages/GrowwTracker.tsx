@@ -12,6 +12,7 @@ import type { GrowwBrainReview, SoldRecord, TrackerState, WatchTracker, WatchTra
 import { QueryNotice } from '../PageState'
 import { useSort, type Sorter } from '../sort'
 import StockLink from '../StockLink'
+import HoldingIntelLine, { useHeldIntel, type HeldIntel } from '../HoldingIntelLine'
 import { halfText, planDays, stopText, targetText } from '../tradingRules'
 import { GLOSSARY } from '../vocab'
 import {
@@ -134,6 +135,7 @@ export default function GrowwTracker() {
   // Click a column heading to sort by it; click again to reverse. Until then: the urgent-first order above.
   const { sorted: all, sorter } = useSort<WatchTrackerItem, TrackerSortKey>(base, TRACKER_SORT, { key: null }, TRACKER_FIRST_DIR)
   const shown = filterItems(all, filter)
+  const intel = useHeldIntel(shown.map((i) => i.symbol))
   const summary = useMemo(() => portfolioSummary(all), [all])
   const heldCount = all.filter((i) => !isNotHeld(i)).length
   const soldView = view === 'sold'
@@ -328,6 +330,7 @@ export default function GrowwTracker() {
                         key={k.symbol}
                         k={k}
                         horizon={horizon}
+                        intel={intel}
                         selected={panelOpen && selected?.symbol === k.symbol}
                         onPick={() => {
                           setPicked(k.symbol)
@@ -626,12 +629,14 @@ function GrowwBadges({ k }: { k: WatchTrackerItem }) {
 function Row({
   k,
   horizon,
+  intel,
   selected,
   onPick,
   onEdit,
 }: {
   k: WatchTrackerItem
   horizon: number
+  intel: HeldIntel
   selected: boolean
   onPick: () => void
   onEdit: () => void
@@ -655,6 +660,7 @@ function Row({
         <div className="gt-sym">{k.symbol}</div>
         <div className="gt-sub">{k.name ?? ''}</div>
         <GrowwBadges k={k} />
+        <HoldingIntelLine symbol={k.symbol} intel={intel} />
         {k.note && <div className="gt-sub gt-notetext">{k.note}</div>}
       </div>
       <DayCell k={k} horizon={horizon} />

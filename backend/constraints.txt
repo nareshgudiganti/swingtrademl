@@ -8,7 +8,7 @@ apscheduler==3.11.3
 attrs==26.1.0
 autobahn==19.11.2
 automat==25.4.16
-bcrypt==5.0.0
+bcrypt==5.1.0
 casparser==1.4.1
 casparser-isin==2026.6.9
 certifi==2026.11.20

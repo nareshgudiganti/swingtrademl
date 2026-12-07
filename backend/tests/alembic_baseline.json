@@ -3,7 +3,6 @@
  "counts": {
   "#422 column type": 2,
   "#423 server default": 77,
-  "#424 nullability": 9,
   "#425 constraint/index naming": 6
  },
  "differences": [
@@ -559,69 +558,6 @@
    "column": "auth_provider",
    "detail": "server default \"'local'::character varying\" in the database, None in the model",
    "category": "#423 server default"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "ml_models",
-   "column": "feature_importance",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "ml_models",
-   "column": "feature_names",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "ml_models",
-   "column": "hyperparameters",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "ml_models",
-   "column": "metrics",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "ml_models",
-   "column": "training_symbols",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "predictions",
-   "column": "features",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "signals",
-   "column": "features",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "strategies",
-   "column": "params",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
-  },
-  {
-   "kind": "modify_nullable",
-   "table": "strategies",
-   "column": "symbols",
-   "detail": "nullable=True in the database, nullable=False in the model",
-   "category": "#424 nullability"
   },
   {
    "kind": "add_index",

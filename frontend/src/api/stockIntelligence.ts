@@ -1,0 +1,202 @@
+// Shared read contract for stock intelligence (#390 S4). Backend: GET /ml/stock-intelligence[...].
+// Owner-only today (members get 403): screens must treat 403 as "not available" and keep their old view.
+// Horizons are never merged: each item says its own horizon and source. `actionable` is false for unvalidated research.
+
+export type IntelHorizon = 5 | 10 | 15
+export type EvidenceStatus = 'missing' | 'insufficient' | 'unvalidated' | 'available'
+export type LifecycleState =
+  | 'created'
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'outcome_recorded'
+  | 'insufficient'
+  | 'missing_evidence'
+
+export interface IntelModel {
+  id: number | null
+  name: string | null
+  version: string | null
+}
+
+export interface IntelProvenance {
+  table: string
+  id: number
+  [key: string]: unknown
+}
+
+export interface IntelLifecycle {
+  state: LifecycleState
+  due_session: string | null
+  sessions_elapsed: number
+  exit_reason?: string | null
+  exit_session?: string | null
+  gross_return?: number | null
+  label?: number | null
+  note?: string
+  [key: string]: unknown
+}
+
+export interface IntelRecord {
+  source: 'horizon_record'
+  provenance: IntelProvenance
+  session_date: string
+  horizon_days: IntelHorizon
+  decision: string | null
+  decision_hidden: boolean
+  reason: string | null
+  score: number | null
+  model: IntelModel
+  policy_code: string | null
+  plan: { target_pct: number | null; stop_pct: number | null; half_out_pct: number | null } | null
+  revision: number
+  research_only: boolean
+  scan_key: string | null
+  input_cutoff: string | null
+  due_session: string | null
+  evidence_status: EvidenceStatus
+  evidence_reason: string | null
+  actionable: boolean
+  label: string
+  lifecycle?: IntelLifecycle | null
+  [key: string]: unknown
+}
+
+export interface IntelScore {
+  source: 'score_ledger'
+  ledger_source: string
+  provenance: IntelProvenance
+  session_date: string
+  horizon_days: IntelHorizon
+  score: number | null
+  status: string
+  model: IntelModel
+  revision: number
+  actionable: false
+  label: string
+  [key: string]: unknown
+}
+
+export interface IntelBrainAssessment {
+  source: 'brain_horizon_decision'
+  provenance: IntelProvenance
+  session_date: string | null
+  horizon_days: IntelHorizon
+  state: string
+  word: string | null
+  score: number | null
+  model: IntelModel
+  evidence_status: EvidenceStatus
+  outcome: Record<string, unknown> | null
+  actionable: false
+  label: string
+  [key: string]: unknown
+}
+
+export interface IntelIdentity {
+  security_id: number | null
+  symbol: string | null
+  name: string | null
+  status: string
+  isin?: string | null
+}
+
+export interface IntelContext {
+  state: 'fresh' | 'stale' | string
+  latest_bar_date: string | null
+  latest_close: number | null
+  latest_closed_session: string | null
+  source: string
+}
+
+export interface IntelHorizonDetail {
+  horizon_days: IntelHorizon
+  research_only: boolean
+  status: 'recorded' | 'no_record'
+  latest: IntelRecord | null
+  latest_is_latest_session: boolean
+  record_history: IntelRecord[]
+  score_history: IntelScore[]
+  outcomes: { research_records: IntelRecord[]; brain?: IntelBrainAssessment[] }
+  truncated: boolean
+  note?: string
+  // owner only:
+  brain_latest?: IntelBrainAssessment | null
+  brain_history?: IntelBrainAssessment[]
+  case_memory?: { count: number; source: string; note: string }
+}
+
+// Keyed by horizon as a string: '5' | '10' | '15'. Members get only '5'.
+export type IntelHorizonMap<T> = Partial<Record<'5' | '10' | '15', T>>
+
+export interface StockIntelligenceDetail {
+  identity: IntelIdentity
+  context: IntelContext
+  window: { since: string; until: string; max_sessions: number; limit_per_list: number }
+  horizons: IntelHorizonMap<IntelHorizonDetail>
+  limitations: string[]
+  audience: 'owner' | 'member'
+}
+
+export interface StockIntelligenceRow {
+  identity: IntelIdentity
+  context: IntelContext
+  horizons: IntelHorizonMap<{
+    horizon_days: IntelHorizon
+    research_only: boolean
+    status: 'recorded' | 'no_record'
+    latest: IntelRecord | null
+    scores: IntelScore[]
+    brain_latest?: IntelBrainAssessment | null
+  }>
+}
+
+export interface StockIntelligenceCollection {
+  as_of: string
+  filters: { horizons: number[]; session: string | null; state: string | null }
+  total: number
+  limit: number
+  offset: number
+  next_offset: number | null
+  universe_capped: boolean
+  unresolved_symbols: string[]
+  stocks: StockIntelligenceRow[]
+  limitations: string[]
+  audience: 'owner' | 'member'
+}
+
+export interface StockIntelligenceResolve {
+  symbol: string
+  security_id: number
+}
+
+export interface StockIntelligenceQuery {
+  horizon?: IntelHorizon[]
+  session?: string
+  state?: LifecycleState
+  limit?: number
+  offset?: number
+  /** Only these stocks (max 200): one call for a screen's own list. */
+  symbol?: string[]
+}
+
+export function collectionPath(q: StockIntelligenceQuery = {}): string {
+  const p = new URLSearchParams()
+  for (const h of q.horizon ?? []) p.append('horizon', String(h))
+  if (q.session) p.set('session', q.session)
+  if (q.state) p.set('state', q.state)
+  if (q.limit !== undefined) p.set('limit', String(q.limit))
+  if (q.offset !== undefined) p.set('offset', String(q.offset))
+  for (const sym of q.symbol ?? []) p.append('symbol', sym)
+  const s = p.toString()
+  return `/ml/stock-intelligence${s ? `?${s}` : ''}`
+}
+
+export function detailPath(securityId: number, opts: { horizon?: IntelHorizon[]; days?: number; limit?: number } = {}): string {
+  const p = new URLSearchParams()
+  for (const h of opts.horizon ?? []) p.append('horizon', String(h))
+  if (opts.days !== undefined) p.set('days', String(opts.days))
+  if (opts.limit !== undefined) p.set('limit', String(opts.limit))
+  const s = p.toString()
+  return `/ml/stock-intelligence/${securityId}${s ? `?${s}` : ''}`
+}

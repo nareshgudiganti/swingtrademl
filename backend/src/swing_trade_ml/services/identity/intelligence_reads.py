@@ -1,0 +1,268 @@
+# ruff: noqa: E501 (long explanatory lines)
+"""Bulk, read-only table reads for the stock intelligence read contract (#390 S4).
+
+Docs: docs/architecture/STOCK-INTELLIGENCE-READ.md. Every function takes MANY stocks and answers with a fixed number
+of SQL statements, so a screen that lists 200 stocks costs the same as one that lists 2. Nothing here writes, scores
+or decides; a Brain assessment is only ever the row's own score (None stays None), and one horizon never stands in for
+another.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.db.models.brain import (
+    BrainHorizonDecision,
+    BrainHorizonExperience,
+    BrainHorizonOutcome,
+    BrainRun,
+)
+from swing_trade_ml.db.models.identity import Security, SecuritySymbol
+from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.services.identity import DEFAULT_EXCHANGE, SecurityRef
+
+# Table names, kept here so the callers (which may not name these tables) can label where a Brain item came from.
+BRAIN_DECISION_TABLE = "brain_horizon_decisions"
+BRAIN_OUTCOME_TABLE = "brain_horizon_outcomes"
+BRAIN_EXPERIENCE_TABLE = "brain_horizon_experience"
+
+
+def refs_for(db: Session, security_ids: Iterable[int], on_date: date) -> dict[int, SecurityRef]:
+    """`get_ref` for many stocks (two statements): the symbol each one carries on `on_date`."""
+    ids = sorted(set(security_ids))
+    if not ids:
+        return {}
+    securities = {s.id: s for s in db.scalars(select(Security).where(Security.id.in_(ids)))}
+    symbols: dict[int, str] = {}
+    for sid, symbol in db.execute(
+        select(SecuritySymbol.security_id, SecuritySymbol.symbol)
+        .where(
+            SecuritySymbol.security_id.in_(ids),
+            SecuritySymbol.exchange == DEFAULT_EXCHANGE,
+            SecuritySymbol.valid_from <= on_date,
+            (SecuritySymbol.valid_to.is_(None)) | (SecuritySymbol.valid_to >= on_date),
+        )
+        .order_by(SecuritySymbol.valid_from)  # the newest valid_from wins: it is written last
+    ):
+        symbols[sid] = symbol
+    return {
+        sid: SecurityRef(s.id, s.isin, s.name, DEFAULT_EXCHANGE, symbols.get(sid), s.status)
+        for sid, s in securities.items()
+    }
+
+
+def instrument_ids_for(db: Session, security_ids: Iterable[int]) -> dict[int, list[int]]:
+    """security id -> its `instruments` rows: the stored link, else the symbol the stock carries (three statements
+    at most). A stock with neither is absent from the answer."""
+    ids = sorted(set(security_ids))
+    out: dict[int, list[int]] = {}
+    if not ids:
+        return out
+    for iid, sid in db.execute(
+        select(Instrument.id, Instrument.security_id).where(Instrument.security_id.in_(ids))
+    ):
+        out.setdefault(sid, []).append(iid)
+    unlinked = [s for s in ids if s not in out]
+    if unlinked:
+        names: dict[str, list[int]] = {}
+        for sid, symbol in db.execute(
+            select(SecuritySymbol.security_id, SecuritySymbol.symbol).where(
+                SecuritySymbol.security_id.in_(unlinked), SecuritySymbol.exchange == DEFAULT_EXCHANGE
+            )
+        ):
+            names.setdefault(symbol, []).append(sid)
+        if names:
+            for iid, symbol in db.execute(
+                select(Instrument.id, Instrument.tradingsymbol).where(
+                    Instrument.exchange == DEFAULT_EXCHANGE, Instrument.tradingsymbol.in_(list(names))
+                )
+            ):
+                for sid in names[symbol]:
+                    out.setdefault(sid, []).append(iid)
+    return out
+
+
+@dataclass(frozen=True)
+class BrainAssessment:
+    decision_id: int
+    security_id: int
+    session_date: date  # the session the run's decisions rest on (the Brain's own entry rule, as in S2)
+    run_id: str
+    run_as_of: datetime
+    horizon_days: int
+    state: str
+    word: str | None
+    score: float | None  # the decision's own score; None stays None
+    score_source: str | None
+    model_id: int | None
+    model_name: str | None
+    model_version: str | None
+    policy_code: str | None
+    target_pct: float | None
+    stop_pct: float | None
+    evidence_status: str | None  # the status stored beside the decision, never recomputed here
+    outcome: dict[str, Any] | None  # the graded result in `brain_horizon_outcomes`, or None (not graded yet)
+
+
+def _symbol_owners(db: Session, symbols: set[str]) -> dict[str, list[tuple[int, date, date | None]]]:
+    owners: dict[str, list[tuple[int, date, date | None]]] = {}
+    if symbols:
+        for sid, symbol, v_from, v_to in db.execute(
+            select(
+                SecuritySymbol.security_id,
+                SecuritySymbol.symbol,
+                SecuritySymbol.valid_from,
+                SecuritySymbol.valid_to,
+            ).where(SecuritySymbol.exchange == DEFAULT_EXCHANGE, SecuritySymbol.symbol.in_(sorted(symbols)))
+        ):
+            owners.setdefault(symbol, []).append((sid, v_from, v_to))
+    return owners
+
+
+def _owner_on(owners: list[tuple[int, date, date | None]], day: date) -> int | None:
+    """The security that carried the symbol on `day` (the newest valid_from, as `resolve` does)."""
+    valid = [o for o in owners if o[1] <= day and (o[2] is None or o[2] >= day)]
+    return max(valid, key=lambda o: o[1])[0] if valid else None
+
+
+def ids_for_symbols(db: Session, symbols: Iterable[str], on_date: date) -> tuple[dict[str, int], list[str]]:
+    """Screen symbols -> permanent ids as of `on_date`, in ONE statement (#390 S6). Same rule as `resolve`: the
+    newest symbol row valid on the day. Returns (found, unresolved); a symbol is never guessed."""
+    wanted = {s.strip().upper() for s in symbols if s and s.strip()}
+    owners = _symbol_owners(db, wanted)
+    found: dict[str, int] = {}
+    for symbol in sorted(wanted):
+        sid = _owner_on(owners.get(symbol, []), on_date)
+        if sid is not None:
+            found[symbol] = sid
+    return found, sorted(wanted - set(found))
+
+
+def brain_assessments(
+    db: Session,
+    security_ids: Iterable[int],
+    horizons: Iterable[int],
+    *,
+    since: date,
+    until: date,
+) -> list[BrainAssessment]:
+    """The Brain's per-horizon assessments of these stocks whose session is in [since, until], oldest first, with the
+    graded outcome beside each one when it exists. Two or three statements whatever the number of stocks."""
+    from swing_trade_ml.brain.horizon_outcomes import entry_session
+    from swing_trade_ml.core.market_session import previous_trading_day
+
+    ids = set(security_ids)
+    hs = sorted(set(horizons))
+    if not ids or not hs:
+        return []
+    # every symbol these stocks ever carried, then (below) only the rows the dated history ties to THIS stock
+    names = {
+        symbol
+        for (symbol,) in db.execute(
+            select(SecuritySymbol.symbol).where(
+                SecuritySymbol.security_id.in_(sorted(ids)), SecuritySymbol.exchange == DEFAULT_EXCHANGE
+            )
+        )
+    }
+    if not names:
+        return []
+    owners = _symbol_owners(db, names)
+    floor = datetime.combine(since - timedelta(days=7), datetime.min.time(), tzinfo=IST)
+    ceiling = datetime.combine(until + timedelta(days=8), datetime.min.time(), tzinfo=IST)
+    rows = db.execute(
+        select(BrainHorizonDecision, BrainRun.as_of, BrainHorizonOutcome)
+        .join(BrainRun, BrainRun.id == BrainHorizonDecision.run_id)
+        .outerjoin(BrainHorizonOutcome, BrainHorizonOutcome.horizon_decision_id == BrainHorizonDecision.id)
+        .where(
+            BrainHorizonDecision.symbol.in_(sorted(names)),
+            BrainHorizonDecision.horizon_days.in_(hs),
+            BrainRun.as_of >= floor,
+            BrainRun.as_of < ceiling,
+        )
+        .order_by(BrainRun.as_of, BrainHorizonDecision.id)
+    ).all()
+    out: list[BrainAssessment] = []
+    for dec, as_of, outcome in rows:
+        sid = _owner_on(owners.get(dec.symbol, []), as_of.astimezone(IST).date())
+        if sid is None or sid not in ids:
+            continue
+        session = previous_trading_day(entry_session(as_of))
+        if not (since <= session <= until):
+            continue
+        stored = dec.score_evidence if isinstance(dec.score_evidence, dict) else None
+        out.append(
+            BrainAssessment(
+                decision_id=dec.id,
+                security_id=sid,
+                session_date=session,
+                run_id=dec.run_id,
+                run_as_of=as_of,
+                horizon_days=dec.horizon_days,
+                state=dec.state,
+                word=dec.word,
+                score=dec.score,
+                score_source=dec.score_source,
+                model_id=dec.model_id,
+                model_name=dec.model_name,
+                model_version=dec.model_version,
+                policy_code=dec.policy_code,
+                target_pct=dec.target_pct,
+                stop_pct=dec.stop_pct,
+                evidence_status=None if stored is None else stored.get("status"),
+                outcome=None
+                if outcome is None
+                else {
+                    "id": outcome.id,
+                    "status": outcome.status,
+                    "rule_version": outcome.rule_version,
+                    "entry_session": outcome.entry_session,
+                    "exit_session": outcome.exit_session,
+                    "exit_reason": outcome.exit_reason,
+                    "label": outcome.label,
+                    "gross_return": outcome.gross_return,
+                    "net_return": outcome.net_return,
+                    "note": outcome.note,
+                },
+            )
+        )
+    return out
+
+
+def experience_counts(
+    db: Session, security_ids: Iterable[int], horizons: Iterable[int], *, as_of: date
+) -> dict[tuple[int, int], int]:
+    """(security id, horizon) -> how many graded past stock-days the Brain's case memory holds up to `as_of`
+    (a pointer, not the cases). One symbol-history read and one grouped count."""
+    ids = sorted(set(security_ids))
+    hs = sorted(set(horizons))
+    if not ids or not hs:
+        return {}
+    by_symbol: dict[str, list[int]] = {}
+    for sid, symbol in db.execute(
+        select(SecuritySymbol.security_id, SecuritySymbol.symbol).where(
+            SecuritySymbol.security_id.in_(ids), SecuritySymbol.exchange == DEFAULT_EXCHANGE
+        )
+    ):
+        by_symbol.setdefault(symbol, []).append(sid)
+    if not by_symbol:
+        return {}
+    out: dict[tuple[int, int], int] = {}
+    for symbol, horizon, n in db.execute(
+        select(BrainHorizonExperience.symbol, BrainHorizonExperience.horizon_days, func.count())
+        .where(
+            BrainHorizonExperience.symbol.in_(sorted(by_symbol)),
+            BrainHorizonExperience.horizon_days.in_(hs),
+            BrainHorizonExperience.outcome_day <= as_of,
+        )
+        .group_by(BrainHorizonExperience.symbol, BrainHorizonExperience.horizon_days)
+    ):
+        for sid in by_symbol[symbol]:
+            out[(sid, horizon)] = out.get((sid, horizon), 0) + n
+    return out

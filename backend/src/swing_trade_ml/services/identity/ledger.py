@@ -303,6 +303,38 @@ def history(
     return sorted(best.values(), key=lambda r: (r.session_date, r.id))
 
 
+def latest_per_horizon(
+    db: Session,
+    security_ids: list[int],
+    horizons: list[int],
+    *,
+    since: date | None = None,
+    until: date | None = None,
+) -> dict[tuple[int, int, str], ScoreLedger]:
+    """(security id, horizon, source) -> that source's newest row for that horizon: newest session, a scored row
+    before a gap of the same session, then the newest revision. ONE statement however many stocks (#390 S4). Rows
+    with no horizon are not returned and sources are never merged."""
+    if not security_ids or not horizons:
+        return {}
+    query = select(ScoreLedger).where(
+        ScoreLedger.security_id.in_(security_ids), ScoreLedger.horizon_days.in_(horizons)
+    )
+    if since is not None:
+        query = query.where(ScoreLedger.session_date >= since)
+    if until is not None:
+        query = query.where(ScoreLedger.session_date <= until)
+    query = query.distinct(ScoreLedger.security_id, ScoreLedger.horizon_days, ScoreLedger.source).order_by(
+        ScoreLedger.security_id,
+        ScoreLedger.horizon_days,
+        ScoreLedger.source,
+        ScoreLedger.session_date.desc(),
+        (ScoreLedger.status == "scored").desc(),
+        ScoreLedger.revision.desc(),
+        ScoreLedger.id.desc(),
+    )
+    return {(r.security_id, r.horizon_days, r.source): r for r in db.scalars(query)}
+
+
 def session_state(
     db: Session,
     security_ids: Iterable[int],

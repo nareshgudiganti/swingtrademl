@@ -8,7 +8,7 @@ import re
 import tempfile
 import zipfile
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import IO, Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Integer, cast, func, select
 
-from swing_trade_ml.api.deps import DbSession, Principal, require_owner
+from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, require_owner
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.core.release_switches import promotion_refusal
 from swing_trade_ml.db.models.market import Instrument
@@ -37,7 +37,7 @@ from swing_trade_ml.schemas import (
     PredictionRunOut,
     TrainRequest,
 )
-from swing_trade_ml.services import watchlist_prediction
+from swing_trade_ml.services import stock_intelligence, watchlist_prediction
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 log = get_logger(__name__)
@@ -622,3 +622,89 @@ def calibration(
             db, model_id=model_id, label_kind=label_kind
         )
     return CalibrationReport.model_validate(report)
+
+
+# --- #390 S4: the one stock intelligence read (docs/architecture/STOCK-INTELLIGENCE-READ.md) ---
+# Read only. Not listed in core/plans.py ROUTE_RULES, so only the owner (or the API key) reaches it today; the
+# service still hides research-only rows from anyone who is not the owner, so a later plan rule cannot open
+# them.
+
+
+def _intelligence_error(exc: stock_intelligence.IntelligenceError) -> HTTPException:
+    code = (
+        status.HTTP_403_FORBIDDEN
+        if isinstance(exc, stock_intelligence.ResearchHiddenError)
+        else status.HTTP_422_UNPROCESSABLE_ENTITY
+    )
+    return HTTPException(code, str(exc))
+
+
+@router.get("/stock-intelligence")
+def stock_intelligence_collection(
+    db: DbSession,
+    principal: PrincipalDep,
+    horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
+    session: Annotated[date | None, Query(description="only records of this market session")] = None,
+    state: Annotated[str | None, Query(description="lifecycle state of the latest record")] = None,
+    limit: Annotated[int, Query(ge=1, le=stock_intelligence.MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    symbol: Annotated[list[str] | None, Query(description="only these stocks (repeat; max 200)")] = None,
+) -> dict:
+    """Many stocks, the latest answer per horizon (Daily Scan, Discover). A fixed number of queries."""
+    try:
+        return stock_intelligence.collection(
+            db,
+            now=datetime.now(UTC),
+            include_research=principal.is_owner,
+            horizons=horizon,
+            session=session,
+            state=state,
+            limit=limit,
+            offset=offset,
+            symbols=symbol,
+        )
+    except stock_intelligence.IntelligenceError as exc:
+        raise _intelligence_error(exc) from exc
+
+
+@router.get("/stock-intelligence/resolve/{symbol}")
+def stock_intelligence_resolve(symbol: str, db: DbSession, principal: PrincipalDep) -> dict:
+    """A screen symbol -> the permanent stock id (today, IST). 404 when unknown or ambiguous."""
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.services.identity import resolve
+
+    security_id = resolve(db, symbol=symbol.upper(), on_date=datetime.now(IST).date())
+    if security_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Stock not found.")
+    return {"symbol": symbol.upper(), "security_id": security_id}
+
+
+@router.get("/stock-intelligence/{security_id}")
+def stock_intelligence_detail(
+    security_id: int,
+    db: DbSession,
+    principal: PrincipalDep,
+    horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
+    since: date | None = None,
+    until: date | None = None,
+    days: Annotated[int | None, Query(ge=1, le=stock_intelligence.MAX_HISTORY_SESSIONS)] = None,
+    limit: Annotated[int, Query(ge=1, le=stock_intelligence.MAX_LIST_ITEMS)] = 60,
+) -> dict:
+    """One stock: identity, freshness, and each horizon on its own line with a bounded history."""
+    try:
+        found = stock_intelligence.detail(
+            db,
+            security_id,
+            now=datetime.now(UTC),
+            include_research=principal.is_owner,
+            horizons=horizon,
+            since=since,
+            until=until,
+            days=days,
+            limit=limit,
+        )
+    except stock_intelligence.IntelligenceError as exc:
+        raise _intelligence_error(exc) from exc
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Stock not found.")
+    return found

@@ -129,6 +129,15 @@ import type {
   Trade,
   TrackRecordSignal,
 } from './types'
+import {
+  collectionPath as intelCollectionPath,
+  detailPath as intelDetailPath,
+  type IntelHorizon,
+  type StockIntelligenceCollection,
+  type StockIntelligenceDetail,
+  type StockIntelligenceQuery,
+  type StockIntelligenceResolve,
+} from './stockIntelligence'
 import type { AlertSettings, AlertSettingsUpdate } from '../trademind/alerts'
 import type { AdminJobs } from '../trademind/jobs'
 import type { AuthOptions, InviteForm } from '../auth/authRules'
@@ -624,6 +633,12 @@ export const api = {
   // made, symbol-resolved, with the outcome once its horizon has elapsed.
   stockScoreRecipes: (symbol: string) => get<StockScoreRecipes>(`/ml/score-recipes/${encodeURIComponent(symbol)}`),
   stockScoreTrail: (symbol: string) => get<StockScoreTrail>(`/ml/score-trail/${encodeURIComponent(symbol)}`),
+  // #390 S4 shared stock intelligence (owner-only today; a member gets 403 -> keep the old view).
+  stockIntelligenceResolve: (symbol: string) =>
+    get<StockIntelligenceResolve>(`/ml/stock-intelligence/resolve/${encodeURIComponent(symbol)}`),
+  stockIntelligence: (securityId: number, opts: { horizon?: IntelHorizon[]; days?: number; limit?: number } = {}) =>
+    get<StockIntelligenceDetail>(intelDetailPath(securityId, opts)),
+  stockIntelligenceList: (q: StockIntelligenceQuery = {}) => get<StockIntelligenceCollection>(intelCollectionPath(q)),
   predictions: (limit = 100) => get<Prediction[]>(`/ml/predictions?limit=${limit}`),
   // "What if we judged this model on X days instead?" — read-only re-score
   // of every prediction on record against an arbitrary horizon.

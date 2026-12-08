@@ -658,8 +658,9 @@ def _pending_ingest_alert(db: Session, target: date) -> dict[str, Any] | None:
     _mark_ingest_alert_sent, so two paths never both send it.
 
     #755: the list is checked again against the candles just before sending. A stock whose price
-    came in after the report was written (a later retry or a manual backfill) is left out, and if
-    none is still missing there is nothing to send."""
+    came in after the report was written (a later retry or a manual backfill) is left out. If none
+    is still missing, an empty dict is returned: falsy, so nothing is sent, but callers can tell it
+    from "already delivered"."""
 
     def pending() -> dict[str, Any] | None:
         report = heartbeat.read_last_ingest() or {}
@@ -671,9 +672,7 @@ def _pending_ingest_alert(db: Session, target: date) -> dict[str, Any] | None:
             return None
         have = ingest_report.symbols_with_session_candle(db, target)
         still_missing = [f for f in report["failed"] if f.get("symbol") not in have]
-        if not still_missing:
-            return None
-        return {**report, "failed": still_missing}
+        return {**report, "failed": still_missing} if still_missing else {}
 
     return _ingest_report_safely("alert", pending)
 
@@ -717,6 +716,8 @@ def ingest_alert(now: datetime | None = None) -> str:
             report = _pending_ingest_alert(db, target)
             if report is None:
                 return "already_sent"
+            if not report:
+                return "nothing_missing"  # #755: every listed stock got its price after the report
             log.warning(
                 "job.ingest.missing_alert", target_session=target.isoformat(), failed=len(report["failed"])
             )

@@ -842,3 +842,11 @@ def test_the_give_up_alert_leaves_out_a_stock_backfilled_after_the_report(world)
     alert = world.alerts[0]
     assert "No daily scan for 13 Nov" in alert
     assert missing[1] in alert and missing[0] not in alert
+
+
+def test_a_recheck_that_finds_nothing_missing_says_so(world):
+    for s in _session_expired_day(world):
+        _backfill(world, s)
+    world.tick(17, 0)  # the scan's outcome is known by now
+
+    assert jobs.ingest_alert(now=at(17, 5)) == "nothing_missing"  # not "already_sent": nothing was sent

@@ -22,7 +22,9 @@ _spec.loader.exec_module(tool)
 
 HOW_TO_UPDATE = (
     "If this change is deliberate, regenerate the snapshot and commit it with the PR, explaining the break:\n"
-    "    cd backend && PYTHONPATH=src python scripts/update_openapi_snapshot.py"
+    "    cd backend && PYTHONPATH=src python scripts/update_openapi_snapshot.py\n"
+    "Note: renaming a route handler function renames FastAPI's generated Body_* request schema, which shows "
+    "up here as a removed schema."
 )
 
 
@@ -55,6 +57,9 @@ def _schema_with(snap, pred):
 def test_live_api_does_not_break_the_snapshot(committed, live):
     breaks = tool.breaking_changes(committed, live)
     assert not breaks, "Breaking API changes:\n  " + "\n  ".join(breaks) + "\n" + HOW_TO_UPDATE
+    assert tool.dump(committed) == tool.dump(live), (
+        "API changed but snapshot not regenerated: run scripts/update_openapi_snapshot.py\n" + HOW_TO_UPDATE
+    )
 
 
 def test_snapshot_generation_is_deterministic(live):
@@ -205,3 +210,39 @@ def test_direction_aware_unsafe_opposites_fail():
     breaks = tool.breaking_changes(old, new)
     assert any("schema Res.f" in b and "type changed" in b for b in breaks)
     assert any("schema Req.f" in b and "type changed" in b for b in breaks)
+
+
+def _optional(inner: dict) -> dict:
+    return {"anyOf": [inner, {"type": "null"}]}
+
+
+def test_changes_inside_optional_fields_are_caught():
+    cases = {
+        "datetime to date": (
+            _optional({"type": "string", "format": "date-time"}),
+            _optional({"type": "string", "format": "date"}),
+        ),
+        "list of int to list of str": (
+            _optional({"type": "array", "items": {"type": "integer"}}),
+            _optional({"type": "array", "items": {"type": "string"}}),
+        ),
+        "inline object loses a field": (
+            _optional({"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}),
+            _optional({"type": "object", "properties": {"a": {"type": "string"}}}),
+        ),
+        "optional enum loses a value": (
+            _optional({"type": "string", "enum": ["A", "B"]}),
+            _optional({"type": "string", "enum": ["A"]}),
+        ),
+    }
+    for label, (was, now) in cases.items():
+        assert tool.breaking_changes(_mini(was, was), _mini(now, now)), label
+
+
+def test_additive_changes_inside_optional_fields_still_pass():
+    obj = _optional({"type": "object", "properties": {"a": {"type": "string"}}})
+    bigger = _optional({"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}})
+    enum_a = _optional({"type": "string", "enum": ["A"]})
+    enum_ab = _optional({"type": "string", "enum": ["A", "B"]})
+    assert tool.breaking_changes(_mini(obj, obj), _mini(bigger, bigger)) == []
+    assert tool.breaking_changes(_mini(enum_a, enum_a), _mini(enum_ab, enum_ab)) == []

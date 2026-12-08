@@ -175,39 +175,56 @@ def _compare_kinds(where: str, old: dict, new: dict, sent: bool, received: bool,
         out.append(f"{where}: type changed from {sorted(ko)} to {sorted(kn)}")
 
 
+def _leaves(node: dict) -> list[dict]:
+    """The concrete options of a node: the node itself, or every leaf under its anyOf/oneOf (Optional[X])."""
+    options = node.get("anyOf") or node.get("oneOf")
+    if not options:
+        return [node]
+    return [leaf for option in options if isinstance(option, dict) for leaf in _leaves(option)]
+
+
 def _compare_schema(where: str, old, new, sent: bool, received: bool, out: list) -> None:
     """Append plain-English breaking changes between two normalised schema nodes."""
     if isinstance(old, dict) and isinstance(new, dict):
         _compare_kinds(where, old, new, sent, received, out)
-        composite = any(k in n for n in (old, new) for k in ("$ref", "anyOf", "oneOf"))
-        if composite:
-            return  # which options exist was judged above; referenced schemas are compared by name
-        for key in ("format", "const"):
-            if old.get(key) != new.get(key) and key in old:
-                out.append(f"{where}: {key} changed from {old[key]!r} to {new.get(key)!r}")
-        if "enum" in old:
-            gone = [v for v in old["enum"] if v not in new.get("enum", old["enum"])]
-            if gone:
-                out.append(f"{where}: enum value(s) removed: {gone}")
-        for name, sub in old.get("properties", {}).items():
-            if name not in new.get("properties", {}):
-                out.append(f"{where}: field '{name}' removed")
-            else:
-                _compare_schema(f"{where}.{name}", sub, new["properties"][name], sent, received, out)
-        old_req, new_req = set(old.get("required", [])), set(new.get("required", []))
-        for name in sorted(new_req - old_req):
-            if sent and name in old.get("properties", {}):
-                out.append(f"{where}: field '{name}' became required")
-            elif sent:
-                out.append(f"{where}: new required field '{name}'")
-        if received:
-            for name in sorted(old_req - new_req):
-                if name in new.get("properties", {}):
-                    out.append(f"{where}: field '{name}' is no longer always present")
-        if "items" in old:
-            _compare_schema(f"{where}[]", old["items"], new.get("items", {}), sent, received, out)
+        # Look INSIDE each option (Optional[date], Optional[list[int]], an inline object): pair old and new
+        # options of the same kind and compare them. Referenced schemas are compared by name elsewhere.
+        for old_leaf in _leaves(old):
+            if "$ref" in old_leaf:
+                continue
+            for new_leaf in _leaves(new):
+                if "$ref" not in new_leaf and _kinds(new_leaf) == _kinds(old_leaf):
+                    _compare_leaf(where, old_leaf, new_leaf, sent, received, out)
+                    break
     elif old != new:
         out.append(f"{where}: changed")
+
+
+def _compare_leaf(where: str, old: dict, new: dict, sent: bool, received: bool, out: list) -> None:
+    for key in ("format", "const"):
+        if old.get(key) != new.get(key) and key in old:
+            out.append(f"{where}: {key} changed from {old[key]!r} to {new.get(key)!r}")
+    if "enum" in old:
+        gone = [v for v in old["enum"] if v not in new.get("enum", old["enum"])]
+        if gone:
+            out.append(f"{where}: enum value(s) removed: {gone}")
+    for name, sub in old.get("properties", {}).items():
+        if name not in new.get("properties", {}):
+            out.append(f"{where}: field '{name}' removed")
+        else:
+            _compare_schema(f"{where}.{name}", sub, new["properties"][name], sent, received, out)
+    old_req, new_req = set(old.get("required", [])), set(new.get("required", []))
+    for name in sorted(new_req - old_req):
+        if sent and name in old.get("properties", {}):
+            out.append(f"{where}: field '{name}' became required")
+        elif sent:
+            out.append(f"{where}: new required field '{name}'")
+    if received:
+        for name in sorted(old_req - new_req):
+            if name in new.get("properties", {}):
+                out.append(f"{where}: field '{name}' is no longer always present")
+    if "items" in old:
+        _compare_schema(f"{where}[]", old["items"], new.get("items", {}), sent, received, out)
 
 
 def breaking_changes(old: dict, new: dict) -> list[str]:

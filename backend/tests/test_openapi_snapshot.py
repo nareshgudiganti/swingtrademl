@@ -1,0 +1,172 @@
+"""#767: the /api/v1 OpenAPI contract may grow, but must not break what clients already use.
+
+tests/snapshots/openapi_v1.json is the promised contract. The live app must not remove or change
+anything in it. If a break is deliberate, regenerate on purpose:
+    cd backend && PYTHONPATH=src python scripts/update_openapi_snapshot.py
+and say why in the PR. See also docs/ai notes on API compatibility (target architecture section 14).
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+_PATH = Path(__file__).resolve().parents[1] / "scripts" / "update_openapi_snapshot.py"
+_spec = importlib.util.spec_from_file_location("update_openapi_snapshot", _PATH)
+tool = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tool)
+
+HOW_TO_UPDATE = (
+    "If this change is deliberate, regenerate the snapshot and commit it with the PR, explaining the break:\n"
+    "    cd backend && PYTHONPATH=src python scripts/update_openapi_snapshot.py"
+)
+
+
+@pytest.fixture(scope="module")
+def committed() -> dict:
+    return json.loads(tool.SNAPSHOT.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def live() -> dict:
+    return tool.normalize(tool.build_live_spec())
+
+
+def _first_operation(snap, *, need_request=False):
+    for path, ops in snap["paths"].items():
+        for method, op in ops.items():
+            if need_request and not op["request"]:
+                continue
+            return path, method, op
+    raise AssertionError("snapshot has no operations")
+
+
+def _schema_with(snap, pred):
+    for name, s in snap["schemas"].items():
+        if pred(s):
+            return name, s
+    raise AssertionError("no schema matched in snapshot")
+
+
+def test_live_api_does_not_break_the_snapshot(committed, live):
+    breaks = tool.breaking_changes(committed, live)
+    assert not breaks, "Breaking API changes:\n  " + "\n  ".join(breaks) + "\n" + HOW_TO_UPDATE
+
+
+def test_snapshot_generation_is_deterministic(live):
+    assert tool.dump(live) == tool.dump(tool.normalize(tool.build_live_spec()))
+
+
+def test_snapshot_covers_the_v1_api(committed):
+    assert len(committed["paths"]) > 100
+    assert all(p.startswith(tool.PREFIX) for p in committed["paths"])
+
+
+def test_identical_spec_has_no_breaks(committed):
+    assert tool.breaking_changes(committed, copy.deepcopy(committed)) == []
+
+
+def test_removed_path_is_caught(committed):
+    new = copy.deepcopy(committed)
+    path, _, _ = _first_operation(new)
+    del new["paths"][path]
+    assert f"route removed: {path}" in tool.breaking_changes(committed, new)
+
+
+def test_removed_method_is_caught(committed):
+    new = copy.deepcopy(committed)
+    path, method, _ = _first_operation(new)
+    del new["paths"][path][method]
+    assert any("method removed" in b for b in tool.breaking_changes(committed, new))
+
+
+def test_removed_response_field_is_caught(committed):
+    name, s = _schema_with(committed, lambda s: s.get("properties"))
+    field = next(iter(s["properties"]))
+    new = copy.deepcopy(committed)
+    del new["schemas"][name]["properties"][field]
+    assert any(f"field '{field}' removed" in b for b in tool.breaking_changes(committed, new))
+
+
+def test_changed_field_type_is_caught(committed):
+    name, s = _schema_with(committed, lambda s: any("type" in p for p in s.get("properties", {}).values()))
+    field = next(f for f, p in s["properties"].items() if "type" in p)
+    new = copy.deepcopy(committed)
+    new["schemas"][name]["properties"][field]["type"] = "planted-other-type"
+    assert any("type changed" in b and field in b for b in tool.breaking_changes(committed, new))
+
+
+def test_removed_enum_value_is_caught(committed):
+    name, _ = _schema_with(
+        committed,
+        lambda s: (
+            any(len(p.get("enum", [])) > 1 for p in s.get("properties", {}).values())
+            or len(s.get("enum", [])) > 1
+        ),
+    )
+    new = copy.deepcopy(committed)
+    target = new["schemas"][name]
+    holder = (
+        target
+        if len(target.get("enum", [])) > 1
+        else next(p for p in target["properties"].values() if len(p.get("enum", [])) > 1)
+    )
+    holder["enum"] = holder["enum"][1:]
+    assert any("enum value(s) removed" in b for b in tool.breaking_changes(committed, new))
+
+
+def _request_schema_name(snap, *, with_optional=False):
+    for ops in snap["paths"].values():
+        for op in ops.values():
+            for s in (op["request"] or {"content": {}})["content"].values():
+                ref = s.get("$ref")
+                sch = snap["schemas"].get(ref, {})
+                has_optional = set(sch.get("properties", {})) - set(sch.get("required", []))
+                if ref and sch.get("properties") and (has_optional or not with_optional):
+                    return ref
+    raise AssertionError("no request body schema")
+
+
+def test_new_required_request_field_is_caught(committed):
+    name = _request_schema_name(committed)
+    new = copy.deepcopy(committed)
+    new["schemas"][name]["properties"]["planted_new_field"] = {"type": "string"}
+    new["schemas"][name]["required"] = sorted(
+        [*new["schemas"][name].get("required", []), "planted_new_field"]
+    )
+    assert any("new required field 'planted_new_field'" in b for b in tool.breaking_changes(committed, new))
+
+
+def test_optional_request_field_made_required_is_caught(committed):
+    name = _request_schema_name(committed, with_optional=True)
+    sch = committed["schemas"][name]
+    field = sorted(set(sch["properties"]) - set(sch.get("required", [])))[0]
+    new = copy.deepcopy(committed)
+    new["schemas"][name]["required"] = sorted([*sch.get("required", []), field])
+    assert any(f"field '{field}' became required" in b for b in tool.breaking_changes(committed, new))
+
+
+def test_additive_changes_pass(committed):
+    new = copy.deepcopy(committed)
+    # a new route, a new optional request field, a new response field and an extra enum value are all fine
+    new["paths"]["/api/v1/planted/new-route"] = {
+        "get": {"parameters": {}, "request": None, "responses": {"200": {}}}
+    }
+    name = _request_schema_name(committed)
+    new["schemas"][name]["properties"]["planted_optional"] = {"type": "string"}
+    out_name, _ = _schema_with(
+        committed, lambda s: any(len(p.get("enum", [])) > 1 for p in s.get("properties", {}).values())
+    )
+    next(p for p in new["schemas"][out_name]["properties"].values() if len(p.get("enum", [])) > 1)[
+        "enum"
+    ].append("PLANTED")
+    new["schemas"]["PlantedNewSchema"] = {
+        "type": "object",
+        "properties": {"x": {"type": "string"}},
+        "required": ["x"],
+    }
+    assert tool.breaking_changes(committed, new) == []

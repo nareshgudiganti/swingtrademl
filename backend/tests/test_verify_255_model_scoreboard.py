@@ -40,7 +40,6 @@ from swing_trade_ml.shadow_lanes.lane_service import SLOTS
 from test_lane_shadow_api import seed
 
 SRC = Path(swing_trade_ml.__file__).parent
-GAP = {"strict": True, "raises": AssertionError}
 
 
 def _rows(db):
@@ -355,11 +354,9 @@ def test_d5_the_experiments_report_leaves_a_missing_mean_empty_and_never_calls_a
 # ================================================================================ (e) counts reconcile with stored rows
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="gap e1: a pick whose outcome is 'unresolved' (no return) is in neither 'completed' nor 'open', so the lane counts do not add up",
-)
 def test_e1_picks_equal_completed_plus_open_plus_unresolved(db_session):
+    """Gap e1, closed by #474 (`5f78f6fa`): a matured pick with no usable price lands in its own `unresolved` bucket,
+    which the lanes screens show as "with no usable price (unresolved)". Each pick is in exactly one bucket."""
     seed(db_session, slot="15d-midcap", group="mid", horizon=15, name="sl1_S0M_a")
     pick = db_session.scalars(
         select(LanePick).where(LanePick.slot_key == "15d-midcap", LanePick.signal_day == date(2026, 9, 3))
@@ -369,10 +366,8 @@ def test_e1_picks_equal_completed_plus_open_plus_unresolved(db_session):
         entry for entry in lanes.build_lanes(db_session)["lanes"] if entry["slot_key"] == "15d-midcap"
     )
     f = lane["forward"]
-    assert f["picks"] == 6
-    assert f["completed"] + f["open"] == f["picks"], (
-        f
-    )  # 4 + 1 != 6: the unresolved pick is not counted anywhere
+    assert (f["picks"], f["completed"], f["open"], f["unresolved"]) == (6, 4, 1, 1), f
+    assert f["completed"] + f["open"] + f["unresolved"] == f["picks"]
 
 
 def test_e2_without_unresolved_outcomes_the_lane_counts_add_up(db_session):

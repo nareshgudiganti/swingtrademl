@@ -11,8 +11,13 @@ code in the app was changed.
 cd backend
 PYTHONPATH=src python scripts/load_test_349.py seed                      # once: fictional users, 40 stocks, prices
 PYTHONPATH=src python scripts/load_test_349.py serve --port 8013         # the API, own process
-PYTHONPATH=src python scripts/load_test_349.py run --server-pid <pid>    # 100 users, 90 s, 20 s ramp
+PYTHONPATH=src python scripts/load_test_349.py run --base-url http://127.0.0.1:8013 --server-pid <pid> \n    --users 100 --duration 90 --ramp 20      # the recorded run (the script's own default is 120 s)
 ```
+
+**Run the load only against the server started by this script's own `serve` command** (a dev port, scratch
+database). The paper-mode check reads `/api/v1/status` from whatever local server answers on the URL, so it
+proves nothing about a server you started some other way, for example the everyday dev stack on port 8000
+(which the script also refuses by port).
 
 Guards (tested in `tests/test_load_test_349_guard.py`): the base URL must be http on localhost, 127.0.0.1 or
 ::1 and never ports 8000 or 5173 (the owner's everyday stack); the database must be a local `_test` database;
@@ -22,7 +27,7 @@ Guards (tested in `tests/test_load_test_349_guard.py`): the base URL must be htt
 ## Traffic, ramp, targets
 
 - 100 users: 1 owner, 79 members (plan Pro), 20 testers. Users start evenly over a 20 s ramp, then loop for
-  90 s in total with 0.5 to 2.0 s of think time.
+  90 s in total (`--duration 90`; the script's default is 120 s) with 0.5 to 2.0 s of think time.
 - Mix by weight: Today 25, Discover 20, Stock page 25, Watchlist 15 (11 reads, 4 add/remove), Portfolio 10,
   Reports 5. Only watchlist add and remove write, each user on their own list.
 - Before the load, each role asks every read once; what answers 200 forms that role's pool. Members, for
@@ -32,6 +37,11 @@ Guards (tested in `tests/test_load_test_349_guard.py`): the base URL must be htt
 - Targets (recorded, not enforced): p95 under 1.0 s, p99 under 2.5 s, errors under 1 %, no 5xx, steady memory.
 
 ## Results
+
+The rows were run for different lengths on purpose (the smaller ones only to find where it breaks), so compare
+latency and errors, not request counts: 1 user 25 s, 10 users 40 s with an 8 s ramp, 25 users 40 s with an 8 s
+ramp, 100 users 90 s with a 20 s ramp. The wall-clock time is a few seconds longer than `--duration` because the
+last requests finish after the stop time.
 
 | Users | Duration | Requests | Throughput | p50 | p95 | p99 | Errors | API CPU (one core = 100 %) |
 |---|---|---|---|---|---|---|---|---|

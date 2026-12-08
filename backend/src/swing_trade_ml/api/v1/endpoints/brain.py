@@ -257,6 +257,20 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
     evidence = _score_evidence(db, run, decisions)
     ranks = model_ranks(decisions)
     no_score = _no_score_reasons(db, run, decisions)
+    # The permanent stock id of each decision's symbol on the run's own day (INT-02): one statement, additive.
+    from swing_trade_ml.services.identity import intelligence_reads
+
+    run_day = run.as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    stock_ids, _ = intelligence_reads.ids_for_symbols(db, {d.symbol for d in decisions}, run_day)
+    decisions_out = [
+        {
+            **_decision_out(
+                d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
+            ),
+            "security_id": stock_ids.get(d.symbol.upper()),
+        }
+        for d in decisions
+    ]
     return {
         "quality": run.quality,
         "sectors": (run.context or {}).get("sectors", []),
@@ -277,10 +291,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
-        "decisions": [
-            _decision_out(d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score)
-            for d in decisions
-        ],
+        "decisions": decisions_out,
     }
 
 

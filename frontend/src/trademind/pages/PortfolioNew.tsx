@@ -19,6 +19,7 @@ import { ideasFrom, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import {
   heldRows,
+  heldSecurityId,
   moneyFigures,
   moneyRoom,
   pointsInRange,
@@ -202,7 +203,7 @@ function HeldTable({
   runLoaded: boolean
 }) {
   const caps = useSymbolCaps()
-  const intel = useHeldIntel(rows.map((r) => r.symbol))
+  const intel = useHeldIntel(rows.map((r) => ({ symbol: r.symbol, securityId: heldSecurityId(r) })))
   const { sorted, sorter } = useSort(rows, {
     stock: (r: HeldRow) => r.symbol,
     qty: (r: HeldRow) => r.position?.quantity,
@@ -288,7 +289,7 @@ function HeldTable({
                   </span>
                 )}
                 <span className="tmn-w2-hcard-why">{r.why ?? <span className="tm-dim">—</span>}</span>
-                <HoldingIntelLine symbol={r.symbol} intel={intel} />
+                <HoldingIntelLine symbol={r.symbol} securityId={heldSecurityId(r)} intel={intel} />
                 {positionsLoaded && (
                   <span className="tmn-w2-hcard-score" title="How strongly the model likes the stock today, out of 100. A ranking number, not a chance of profit.">
                     {r.score == null ? (

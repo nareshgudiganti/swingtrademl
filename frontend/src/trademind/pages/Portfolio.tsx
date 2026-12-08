@@ -123,7 +123,7 @@ export default function Portfolio() {
 
   const run = latest.data
   const holdings = run ? holdingsFrom(run) : []
-  const intel = useHeldIntel(holdings.map((h) => h.symbol))
+  const intel = useHeldIntel(holdings.map((h) => ({ symbol: h.symbol, securityId: posBySymbol.get(h.symbol)?.security_id ?? h.security_id ?? null })))
   const { sorted: sortedHoldings, sorter } = useSort(holdings, {
     stock: (h: BrainDecision) => h.symbol,
     qty: (h: BrainDecision) => posBySymbol.get(h.symbol)?.quantity,
@@ -308,7 +308,7 @@ export default function Portfolio() {
                       <tr key={h.id}>
                         <td>
                           <StockLink symbol={h.symbol} />
-                          <HoldingIntelLine symbol={h.symbol} intel={intel} />
+                          <HoldingIntelLine symbol={h.symbol} securityId={p?.security_id ?? h.security_id ?? null} intel={intel} />
                         </td>
                         <td className="tm-right tm-num">{p ? p.quantity : '—'}</td>
                         <td className="tm-right tm-num">{p ? `₹${inr(p.entry_price)}` : '—'}</td>

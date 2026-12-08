@@ -156,6 +156,26 @@ def _kinds(node: dict) -> set[str]:
     return found or {"*"}
 
 
+# The schemas of the two snapshots being compared, so a $ref can be read as the type it names.
+_SCHEMAS: dict[str, dict] = {"old": {}, "new": {}}
+
+
+def _has_ref(kinds: set[str]) -> bool:
+    return any(k.startswith("ref:") for k in kinds)
+
+
+def _base_kinds(kinds: set[str], schemas: dict) -> set[str]:
+    """Replace each ref:Name by the type that schema declares (an object stays an object)."""
+    out = set()
+    for k in kinds:
+        if k.startswith("ref:"):
+            base = schemas.get(k[4:], {}).get("type")
+            out.add(base if isinstance(base, str) else k)
+        else:
+            out.add(k)
+    return out
+
+
 def _covers(wide: set[str], narrow: set[str]) -> bool:
     return "*" in wide or narrow <= wide
 
@@ -165,6 +185,12 @@ def _compare_kinds(where: str, old: dict, new: dict, sent: bool, received: bool,
     ko, kn = _kinds(old), _kinds(new)
     if ko == kn:
         return
+    if not (_has_ref(ko) and _has_ref(kn)):
+        # An inline object that became a named model (or back) is the same kind of thing: judge by base type.
+        bo, bn = _base_kinds(ko, _SCHEMAS["old"]), _base_kinds(kn, _SCHEMAS["new"])
+        if bo == bn:
+            return
+        ko, kn = bo, bn
     if sent and not received:
         ok = _covers(kn, ko)
     elif received and not sent:
@@ -189,12 +215,19 @@ def _compare_schema(where: str, old, new, sent: bool, received: bool, out: list)
         _compare_kinds(where, old, new, sent, received, out)
         # Look INSIDE each option (Optional[date], Optional[list[int]], an inline object): pair old and new
         # options of the same kind and compare them. Referenced schemas are compared by name elsewhere.
-        for old_leaf in _leaves(old):
-            if "$ref" in old_leaf:
-                continue
-            for new_leaf in _leaves(new):
-                if "$ref" not in new_leaf and _kinds(new_leaf) == _kinds(old_leaf):
+        # Identical options pair with each other first (so a union holding a date and a date-time string, both
+        # of type string, compares cleanly); only what is left over is paired by kind and compared.
+        olds = [leaf for leaf in _leaves(old) if "$ref" not in leaf]
+        news = [leaf for leaf in _leaves(new) if "$ref" not in leaf]
+        for leaf in list(olds):
+            if leaf in news:
+                olds.remove(leaf)
+                news.remove(leaf)
+        for old_leaf in olds:
+            for new_leaf in news:
+                if _kinds(new_leaf) == _kinds(old_leaf):
                     _compare_leaf(where, old_leaf, new_leaf, sent, received, out)
+                    news.remove(new_leaf)
                     break
     elif old != new:
         out.append(f"{where}: changed")
@@ -242,6 +275,7 @@ def _compare_leaf(where: str, old: dict, new: dict, sent: bool, received: bool, 
 def breaking_changes(old: dict, new: dict) -> list[str]:
     """Every way `new` breaks what `old` promised. Empty list means only additive (or no) change."""
     out: list[str] = []
+    _SCHEMAS["old"], _SCHEMAS["new"] = old["schemas"], new["schemas"]
     for path, ops in old["paths"].items():
         if path not in new["paths"]:
             out.append(f"route removed: {path}")

@@ -282,3 +282,46 @@ def test_a_changed_map_value_type_is_checked_inside():
     other = {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
     breaks = tool.breaking_changes(_map_snapshot(STR, TYPED_MAP), _map_snapshot(STR, other))
     assert any("type changed" in b for b in breaks)
+
+
+def test_an_unchanged_union_of_a_date_and_a_date_time_string_reports_nothing():
+    union = {
+        "anyOf": [
+            {"type": "string", "format": "date"},
+            {"type": "string", "format": "date-time"},
+            {"type": "null"},
+        ]
+    }
+    assert tool.breaking_changes(_mini(union, union), _mini(union, union)) == []
+    reordered = {"anyOf": list(reversed(union["anyOf"]))}
+    assert tool.breaking_changes(_mini(union, union), _mini(reordered, reordered)) == []
+
+
+def test_changing_one_option_of_a_union_of_two_strings_is_still_caught():
+    was = {"anyOf": [{"type": "string", "format": "date"}, {"type": "string", "format": "date-time"}]}
+    now = {"anyOf": [{"type": "string", "format": "date"}, {"type": "string", "format": "time"}]}
+    assert tool.breaking_changes(_mini(was, was), _mini(now, now))
+
+
+def _with_model(snap: dict, name: str = "Model") -> dict:
+    snap["schemas"][name] = {"type": "object", "properties": {"a": {"type": "string"}}}
+    return snap
+
+
+def test_an_untyped_response_object_becoming_a_named_model_is_a_safe_tightening():
+    """The alert-health case after #791: a plain object response became a typed model."""
+    old = _map_snapshot(STR, {"type": "object", "additionalProperties": True})
+    new = _with_model(_map_snapshot(STR, {"$ref": "Model"}))
+    assert tool.breaking_changes(old, new) == []
+
+
+def test_a_named_model_response_becoming_an_untyped_object_is_still_a_break():
+    old = _with_model(_map_snapshot(STR, {"$ref": "Model"}))
+    new = _map_snapshot(STR, {"type": "object", "additionalProperties": True})
+    assert tool.breaking_changes(old, new)  # the model's fields are gone from the response
+
+
+def test_a_response_changing_from_one_model_to_another_is_still_reported():
+    old = _with_model(_map_snapshot(STR, {"$ref": "Model"}))
+    new = _with_model(_with_model(_map_snapshot(STR, {"$ref": "Other"})), "Other")
+    assert tool.breaking_changes(old, new)

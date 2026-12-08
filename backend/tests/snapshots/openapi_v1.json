@@ -179,8 +179,7 @@
     "responses": {
      "200": {
       "application/json": {
-       "additionalProperties": true,
-       "type": "object"
+       "$ref": "AlertHealthOut"
       }
      },
      "422": {
@@ -3554,6 +3553,72 @@
         },
         {
          "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/brain/data-quality/{symbol}": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:symbol": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "query:as_of": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
         }
        ]
       }
@@ -17146,6 +17211,126 @@
   }
  },
  "schemas": {
+  "AlertHealthOut": {
+   "properties": {
+    "last_success_at": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "needs_attention": {
+     "items": {
+      "$ref": "AlertHealthRow"
+     },
+     "type": "array"
+    },
+    "recent": {
+     "items": {
+      "$ref": "AlertHealthRow"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "last_success_at",
+    "needs_attention",
+    "recent"
+   ],
+   "type": "object"
+  },
+  "AlertHealthRow": {
+   "properties": {
+    "attempts": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "event": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "first_failed_at": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "last_attempt_at": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "retry_lost": {
+     "type": "boolean"
+    },
+    "state": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "status": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "attempts",
+    "event",
+    "first_failed_at",
+    "id",
+    "last_attempt_at",
+    "retry_lost",
+    "state",
+    "status"
+   ],
+   "type": "object"
+  },
   "AlertSettingsUpdate": {
    "properties": {
     "digest_enabled": {
@@ -21913,6 +22098,17 @@
       }
      ]
     },
+    "effective_stop_loss_pct": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "number"
+      }
+     ],
+     "readOnly": true
+    },
     "execution_mode": {
      "type": "string"
     },
@@ -21987,6 +22183,7 @@
     "capital_allocation",
     "created_at",
     "description",
+    "effective_stop_loss_pct",
     "execution_mode",
     "id",
     "is_active",

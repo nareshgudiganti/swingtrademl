@@ -3,8 +3,8 @@
 Each section is one row of the #345 table. Tests only: no application code is changed here.
   S2  No secrets in the repo: the only tracked env files are examples holding names and placeholders, and CI
       scans the full history (the scan itself runs in .github/workflows/secret-scan.yml).
-  S3  Admin-only: every admin read refuses a signed-in member and a tester on the server (401/403, with the
-      features switched on so no route hides behind a "switched off" answer).
+  S3  Admin-only: every admin read refuses a member, a tester and an anonymous caller on the server (401/403,
+      with the features switched on so no route hides behind a "switched off" answer).
   S4  Tester-to-tester isolation: saved screens are private per tester.
   S5  Synthetic portfolios: the simulation package is imported by no API module, and the only routes that show
       the stored simulation (the Paper Trading Observatory) refuse members and testers, plans on or off.
@@ -153,10 +153,10 @@ def test_s3_the_admin_walk_sees_the_admin_area():
 
 
 @pytest.mark.parametrize("plans_on", [False, True])
-@pytest.mark.parametrize("role", ["member", "tester"])
-def test_s3_every_admin_read_refuses_a_signed_in_non_admin(client, db_session, features_on, role, plans_on):
+@pytest.mark.parametrize("role", ["member", "tester", "anonymous"])
+def test_s3_every_admin_read_refuses_everyone_but_the_admin(client, db_session, features_on, role, plans_on):
     set_plans_enabled(db_session, plans_on)
-    headers = _as(db_session, f"s3-{role}", role)
+    headers = {} if role == "anonymous" else _as(db_session, f"s3-{role}", role)
     let_through = [
         (p, r.status_code)
         for p in _gets("/admin")

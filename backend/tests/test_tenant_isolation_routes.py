@@ -93,6 +93,44 @@ GROWW_ROUTES = sorted(k for k in ROUTES if k[1] == "/groww" or k[1].startswith("
 OWNER_ONLY_READS = sorted(k for k in ROUTES if k[0] == "GET" and _owner_only_read(*k))
 TESTER_CLOSED_READS = sorted(k for k in OWNER_ONLY_READS if _closed_to_testers_even_with_plans_off(*k))
 
+#: Owner-only areas, written out here on purpose: the lists above come from the guards themselves, so a route
+#: that lost its guard would drop out of them silently. This list does not depend on any guard or app list.
+OWNER_AREAS = (
+    "/admin",
+    "/finance",
+    "/mutual-funds",
+    "/auth/kite",
+    "/safety",
+    "/notifications",
+    "/brain/alerts",
+    "/brain/approvals",
+    "/brain/stage",
+    "/brain/compare",
+    "/brain/trial-journal",
+    "/brain/observatory",
+    "/brain/runs/{run_id}/trace",
+    "/brain/runs/{run_id}/alerts",
+    "/paper/observatory",
+    "/groww",
+)
+#: Reads inside those areas that are open by design, and why.
+OPEN_IN_OWNER_AREAS = {
+    ("GET", "/auth/kite/login"): "starts the Zerodha login: a redirect, no data",
+    ("GET", "/auth/kite/callback"): "Zerodha's redirect back; the browser cannot send a credential",
+}
+#: The number of owner-area reads on 8 Dec 2026. Fewer means an area was renamed or a route moved out of it:
+#: check it before lowering this number.
+OWNER_AREA_READS_FLOOR = 74
+
+
+def _in_owner_area(path: str) -> bool:
+    return any(path == a or path.startswith(a + "/") for a in OWNER_AREAS)
+
+
+OWNER_AREA_READS = sorted(
+    k for k in ROUTES if k[0] == "GET" and _in_owner_area(k[1]) and k not in OPEN_IN_OWNER_AREAS
+)
+
 _SAMPLE = {"symbol": "ISOALPHA", "isin": "INE000A01011", "session": "2026-12-01", "day": "2026-12-01"}
 
 
@@ -236,3 +274,39 @@ def test_nobody_without_credentials_gets_an_owner_only_read(client, db_session, 
         (m, p, r.status_code) for m, p in OWNER_ONLY_READS if not _refused(r := _call(client, m, p, {}))
     ]
     assert let_through == [], let_through
+
+
+# ----------------------------------------------------------------------------- 4. owner areas, by path
+
+
+def test_the_owner_areas_still_hold_their_reads():
+    assert len(OWNER_AREA_READS) >= OWNER_AREA_READS_FLOOR, len(OWNER_AREA_READS)
+    empty = [
+        a for a in OWNER_AREAS if not any(_in_owner_area(p) and p.startswith(a) for _, p in OWNER_AREA_READS)
+    ]
+    assert empty == [], f"owner areas with no reads left (renamed?): {empty}"
+    assert all(k in ROUTES for k in OPEN_IN_OWNER_AREAS), "an open-by-design entry no longer matches a route"
+
+
+@pytest.mark.parametrize(
+    ("who", "plans_on"),
+    [
+        ("free", False),
+        ("free", True),
+        ("pro", True),
+        ("tester", False),
+        ("tester", True),
+        ("anonymous", False),
+    ],
+)
+def test_every_read_in_an_owner_area_refuses_everyone_but_the_owner(
+    client, db_session, callers, who, plans_on
+):
+    # By path, not by guard: a route that loses its guard fails here.
+    set_plans_enabled(db_session, plans_on)
+    let_through = [
+        (m, p, r.status_code)
+        for m, p in OWNER_AREA_READS
+        if not _refused(r := _call(client, m, p, callers[who]))
+    ]
+    assert let_through == [], f"{who} (plans {'on' if plans_on else 'off'}) got past: {let_through}"

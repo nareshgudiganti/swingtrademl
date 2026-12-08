@@ -57,6 +57,23 @@ def test_fixture_refuses_a_non_test_database():
         fx.assert_dedicated_test_database(make_url("postgresql+psycopg://u:p@db.example.com/swing_trade_ml"))
     with pytest.raises(pytest.fail.Exception):
         fx.assert_dedicated_test_database(make_url("postgresql+psycopg://u:p@localhost/swing_trade_ml"))
+    with pytest.raises(pytest.fail.Exception):
+        fx.assert_dedicated_test_database(
+            make_url("postgresql+psycopg://u:p@db.example.com/swing_trade_ml_test")
+        )
+
+
+def test_fixture_accepts_each_lanes_own_local_test_database(monkeypatch):
+    # Each developer lane runs on its own swing_trade_ml_<lane>_test; the guard is the name and the host,
+    # then the live connection must be that same database.
+    for name in ("swing_trade_ml_test", "swing_trade_ml_dev03_test"):
+        monkeypatch.setattr(fx, "_connected_database", lambda name=name: name)
+        fx.assert_dedicated_test_database(make_url(f"postgresql+psycopg://u:p@localhost:5433/{name}"))
+    monkeypatch.setattr(fx, "_connected_database", lambda: "swing_trade_ml")
+    with pytest.raises(pytest.fail.Exception):
+        fx.assert_dedicated_test_database(
+            make_url("postgresql+psycopg://u:p@localhost:5433/swing_trade_ml_test")
+        )
 
 
 def test_namespace_is_unique_to_this_session():

@@ -49,13 +49,6 @@ def record_dir(monkeypatch, tmp_path):
     return tmp_path
 
 
-@pytest.fixture(autouse=True)
-def no_success_yet(monkeypatch):
-    """`failure_log.last_success()` comes with DEV-01's #761. Until it is on main, stand in for "none
-    recorded"."""
-    monkeypatch.setattr(failure_log, "last_success", lambda: None, raising=False)
-
-
 def _write(folder, entries) -> None:
     (folder / ".telegram_failures.json").write_text(json.dumps(entries))
 
@@ -150,9 +143,13 @@ def test_writes_are_not_offered(client, db_session, record_dir):
 # ---------------------------------------------------------------- #517: last good send and recent failures --
 
 
-def test_last_success_is_sent_as_a_utc_time(client, db_session, record_dir, monkeypatch):
-    at = datetime(2026, 12, 8, 10, 30, tzinfo=UTC)
-    monkeypatch.setattr(failure_log, "last_success", lambda: at, raising=False)
+def test_last_success_is_none_until_a_message_gets_through(client, db_session, record_dir):
+    body = client.get(URL, headers=_as(db_session, "owner")).json()
+    assert body["last_success_at"] is None
+
+
+def test_last_success_is_sent_as_a_utc_time(client, db_session, record_dir):
+    failure_log.mark_success(datetime(2026, 12, 8, 10, 30, tzinfo=UTC))
     body = client.get(URL, headers=_as(db_session, "owner")).json()
     assert body["last_success_at"] == "2026-12-08T10:30:00+00:00"
 
@@ -172,15 +169,15 @@ def test_recent_lists_every_failure_of_the_day_newest_first_including_retries(cl
     assert [e["retry_lost"] for e in body["recent"]] == [False, False, False]
 
 
-def test_a_retry_lost_to_a_restart_is_flagged_in_both_lists(client, db_session, record_dir, monkeypatch):
-    stuck = _entry("s1", failure_log.RETRYING, minutes_ago=20)
-    _write(record_dir, [stuck])
-    # DEV-01's #761 needing_attention() reports a stuck retry as gave up with retry_lost.
-    lost = {**stuck, "state": "gave_up", "retry_lost": True}
-    monkeypatch.setattr(failure_log, "needing_attention", lambda: [lost])
+def test_a_retry_lost_to_a_restart_is_flagged_in_both_lists(client, db_session, record_dir):
+    # Stuck longer than RETRY_STALE_AFTER: needing_attention() (#761) says gave up, with retry_lost.
+    _write(record_dir, [_entry("s1", failure_log.RETRYING, minutes_ago=20)])
     body = client.get(URL, headers=_as(db_session, "owner")).json()
     assert body["needs_attention"][0]["state"] == "gave_up"
     assert body["needs_attention"][0]["retry_lost"] is True
     assert body["recent"][0]["id"] == "s1"
     assert body["recent"][0]["state"] == "gave_up"
     assert body["recent"][0]["retry_lost"] is True
+    # Reading never rewrites the stored record: it still says retrying.
+    stored = json.loads((record_dir / ".telegram_failures.json").read_text())
+    assert stored[0]["state"] == failure_log.RETRYING

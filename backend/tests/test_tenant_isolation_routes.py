@@ -118,9 +118,39 @@ OPEN_IN_OWNER_AREAS = {
     ("GET", "/auth/kite/login"): "starts the Zerodha login: a redirect, no data",
     ("GET", "/auth/kite/callback"): "Zerodha's redirect back; the browser cannot send a credential",
 }
-#: The number of owner-area reads on 8 Dec 2026. Fewer means an area was renamed or a route moved out of it:
-#: check it before lowering this number.
-OWNER_AREA_READS_FLOOR = 74
+#: The exact number of owner-area reads (8 Dec 2026). If a route is added to an owner area, raise it; if one
+#: leaves (renamed, moved, deleted), check why first. Either way the change is visible in review.
+OWNER_AREA_READS_COUNT = 74
+
+#: Owner-only reads outside those areas, pinned by name (today's behaviour, not a new rule): the real account
+#: is the named owner's only (15 Oct decision) and research, experiments and model registry are owner-only
+#: (#390 S4). Each must refuse members, testers and anonymous callers whatever its guard says.
+PINNED_OWNER_READS = (
+    "/brain/idea-report",
+    "/experiments/outcomes",
+    "/experiments/protocol",
+    "/experiments/report",
+    "/experiments/selections",
+    "/ml/score-recipes/{symbol}",
+    "/model-registry/models/{model_id}",
+    "/model-registry/slots",
+    "/portfolio/capital-added",
+    "/portfolio/holdings",
+    "/portfolio/real/account",
+    "/portfolio/real/orders-status",
+    "/portfolio/real/quote",
+    "/real-report",
+    "/real-report/tax",
+    "/real-report/tax.csv",
+    "/research/h05/protocol",
+    "/research/h05/report",
+    "/research/lane-picks",
+    "/research/lanes",
+    "/research/lanes/horizon-report",
+    "/research/lanes/outcome-ledger",
+    "/research/lanes/{slot_key}/picks",
+    "/research/weekly-report",
+)
 
 
 def _in_owner_area(path: str) -> bool:
@@ -130,6 +160,7 @@ def _in_owner_area(path: str) -> bool:
 OWNER_AREA_READS = sorted(
     k for k in ROUTES if k[0] == "GET" and _in_owner_area(k[1]) and k not in OPEN_IN_OWNER_AREAS
 )
+PINNED_READS = sorted(("GET", p) for p in PINNED_OWNER_READS)
 
 _SAMPLE = {"symbol": "ISOALPHA", "isin": "INE000A01011", "session": "2026-12-01", "day": "2026-12-01"}
 
@@ -280,7 +311,7 @@ def test_nobody_without_credentials_gets_an_owner_only_read(client, db_session, 
 
 
 def test_the_owner_areas_still_hold_their_reads():
-    assert len(OWNER_AREA_READS) >= OWNER_AREA_READS_FLOOR, len(OWNER_AREA_READS)
+    assert len(OWNER_AREA_READS) == OWNER_AREA_READS_COUNT, len(OWNER_AREA_READS)
     empty = [
         a for a in OWNER_AREAS if not any(_in_owner_area(p) and p.startswith(a) for _, p in OWNER_AREA_READS)
     ]
@@ -302,11 +333,17 @@ def test_the_owner_areas_still_hold_their_reads():
 def test_every_read_in_an_owner_area_refuses_everyone_but_the_owner(
     client, db_session, callers, who, plans_on
 ):
-    # By path, not by guard: a route that loses its guard fails here.
+    # By path or by name, not by guard: a route that loses its guard fails here.
     set_plans_enabled(db_session, plans_on)
     let_through = [
         (m, p, r.status_code)
-        for m, p in OWNER_AREA_READS
+        for m, p in OWNER_AREA_READS + PINNED_READS
         if not _refused(r := _call(client, m, p, callers[who]))
     ]
     assert let_through == [], f"{who} (plans {'on' if plans_on else 'off'}) got past: {let_through}"
+
+
+def test_every_pinned_owner_read_still_exists_outside_the_owner_areas():
+    missing = [p for m, p in PINNED_READS if (m, p) not in ROUTES]
+    assert missing == [], f"pinned owner-only reads no longer served (renamed?): {missing}"
+    assert not [p for _, p in PINNED_READS if _in_owner_area(p)], "a pinned read is already in an owner area"

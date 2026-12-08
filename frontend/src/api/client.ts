@@ -1,6 +1,7 @@
 // Thin fetch wrapper around the FastAPI backend.
 
 import type {
+  AlertHealth,
   BillingCheckout,
   BillingMe,
   BillingPlans,
@@ -473,6 +474,8 @@ export const api = {
   // ---------------------------------------- scheduled jobs (owner, read-only) --
   adminJobs: () => get<AdminJobs>('/admin/jobs'),
   adminIngest: () => get<IngestStatus>('/admin/jobs/ingest'),
+  // Urgent Telegram alerts that did not get through (#516; owner, read-only).
+  adminAlertHealth: () => get<AlertHealth>('/admin/alert-health'),
 
   // ------------------------------------------- invites (signed-in owner only) --
   adminInvites: () => get<InviteRequestRow[]>('/admin/invites'),

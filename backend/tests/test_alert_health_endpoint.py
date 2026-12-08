@@ -90,7 +90,7 @@ def test_owner_sees_gave_up_and_permanent_but_not_retrying(client, db_session, r
         [
             _entry("a1", failure_log.GAVE_UP),
             _entry("b2", failure_log.PERMANENT, event="order", status=403, attempts=1),
-            _entry("c3", failure_log.RETRYING),
+            _entry("c3", failure_log.RETRYING, minutes_ago=1),  # fresh: under the stale-retry limit (#761)
         ],
     )
     body = client.get(URL, headers=_as(db_session, "owner")).json()

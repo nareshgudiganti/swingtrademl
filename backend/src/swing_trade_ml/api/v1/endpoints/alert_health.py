@@ -23,13 +23,14 @@ admin = APIRouter(prefix="/admin/alert-health", tags=["admin"], dependencies=[De
 
 #: The only fields a row may carry. Anything else in the record stays on the server.
 FIELDS = ("id", "state", "event", "status", "attempts", "first_failed_at", "last_attempt_at")
+_INT_FIELDS = {"status", "attempts"}
 
 
 class AlertHealthRow(BaseModel):
     """One failed urgent alert, as the banner and the Admin card show it (frontend `AlertHealthRow`).
 
-    Every field but `retry_lost` may be null: an odd entry in the record file reads as nulls, never as a
-    server error."""
+    Every field but `retry_lost` may be null: a missing value, or one of the wrong type in a damaged record
+    file, reads as null (`_row`), so the answer never fails and the banner still shows the failure."""
 
     id: str | None
     state: str | None
@@ -49,9 +50,20 @@ class AlertHealthOut(BaseModel):
     last_success_at: str | None
 
 
+def _typed(key: str, value: Any) -> Any:
+    """The value if it has the type the answer promises, else None. A damaged record must not fail the
+    response validation: a 500 would hide the urgent banner."""
+    if key in _INT_FIELDS:
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return value if isinstance(value, str) else None
+
+
 def _row(entry: dict[str, Any]) -> dict[str, Any]:
     # retry_lost (#518): a retry that a worker restart cut short, reported as gave up by needing_attention().
-    return {**{k: entry.get(k) for k in FIELDS}, "retry_lost": bool(entry.get("retry_lost", False))}
+    return {
+        **{k: _typed(k, entry.get(k)) for k in FIELDS},
+        "retry_lost": bool(entry.get("retry_lost", False)),
+    }
 
 
 @admin.get("", response_model=AlertHealthOut)

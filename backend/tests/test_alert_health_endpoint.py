@@ -221,3 +221,21 @@ def test_a_record_with_missing_fields_still_answers_with_nulls(client, db_sessio
     row = r.json()["needs_attention"][0]
     assert row["event"] is None and row["status"] is None and row["attempts"] is None
     assert row["retry_lost"] is False
+
+
+def test_a_damaged_value_reads_as_null_and_the_banner_still_gets_its_rows(client, db_session, record_dir):
+    """A value of the wrong type in the record file (a text status, a number id) must not turn the answer
+    into a server error: the banner would then hide an urgent failure. The bad value reads as null; the
+    rest is intact."""
+    _write(
+        record_dir,
+        [_entry("ok1", failure_log.GAVE_UP), _entry("x", failure_log.PERMANENT, status="network", id=12345)],
+    )
+    r = client.get(URL, headers=_as(db_session, "owner"))
+    assert r.status_code == 200
+    rows = r.json()["needs_attention"]
+    assert len(rows) == 2
+    good, bad = sorted(rows, key=lambda row: row["id"] is None)
+    assert good["id"] == "ok1" and good["status"] == 401 and good["state"] == "gave_up"
+    assert bad["id"] is None and bad["status"] is None
+    assert bad["state"] == "permanent" and bad["event"] == "error" and bad["attempts"] == 3

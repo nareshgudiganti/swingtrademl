@@ -17,6 +17,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.notifications import failure_log
+from swing_trade_ml.services import service_keys
 
 URL = "/api/v1/admin/alert-health"
 _n = count()
@@ -110,6 +111,12 @@ def test_reading_does_not_change_the_record(client, db_session, record_dir):
 @pytest.mark.parametrize("role", ["member", "tester"])
 def test_non_owner_is_refused(client, db_session, record_dir, role):
     assert client.get(URL, headers=_as(db_session, role)).status_code == 403
+
+
+@pytest.mark.parametrize("scope", ["read_status", "read_ops", "read_all"])
+def test_a_service_key_is_refused_whatever_its_scope(client, db_session, record_dir, scope):
+    _, raw = service_keys.create_key(db_session, name=f"alert-{scope}", scope=scope, created_by="test")
+    assert client.get(URL, headers={"X-API-Key": raw}).status_code == 403
 
 
 def test_no_credentials_is_refused(client, record_dir):

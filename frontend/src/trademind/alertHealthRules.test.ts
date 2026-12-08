@@ -91,4 +91,20 @@ describe('acknowledgements in this browser', () => {
   it('forgets ids that are no longer in the list (recovered or aged out)', () => {
     expect(pruneAcks(new Set(['a1', 'gone']), [row('a1')])).toEqual(new Set(['a1']))
   })
+
+  it('keeps every acknowledgement when a read comes back empty (a half-written record reads as empty)', () => {
+    const acked = new Set(['a1', 'b2'])
+    expect(pruneAcks(acked, [])).toEqual(acked)
+    // ...so the alerts the owner already acknowledged do not come back on the next read.
+    expect(bannerFor([row('a1'), row('b2')], pruneAcks(acked, []))).toBeNull()
+  })
+
+  it('stores at most the newest 50 acknowledgements', () => {
+    const store = memoryStore()
+    saveAcks(store, new Set(Array.from({ length: 60 }, (_, i) => `id${i}`)))
+    const kept = loadAcks(store)
+    expect(kept.size).toBe(50)
+    expect(kept.has('id59')).toBe(true)
+    expect(kept.has('id0')).toBe(false)
+  })
 })

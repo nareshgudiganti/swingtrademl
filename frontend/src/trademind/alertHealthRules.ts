@@ -6,6 +6,8 @@
 import type { AlertHealthRow } from '../api/types'
 
 export const ACK_KEY = 'tm.alertHealth.acked'
+/** The stored list keeps only the newest acknowledgements. Ids are random and never reused, so old ones are harmless. */
+export const MAX_ACKS = 50
 
 /** The part of localStorage the rules use, so tests can pass a stand-in. */
 export type AckStore = Pick<Storage, 'getItem' | 'setItem'>
@@ -53,14 +55,17 @@ export function loadAcks(store: AckStore): Set<string> {
 
 export function saveAcks(store: AckStore, acked: Set<string>): void {
   try {
-    store.setItem(ACK_KEY, JSON.stringify([...acked]))
+    store.setItem(ACK_KEY, JSON.stringify([...acked].slice(-MAX_ACKS)))
   } catch {
     // storage blocked (private mode): the banner simply shows again on the next visit
   }
 }
 
-/** Keep only acknowledgements for alerts still listed, so the stored list never grows. */
+/** Keep only acknowledgements for alerts still listed. An empty list is never trusted for this: the server reads a
+ *  half-written failure record as empty, and pruning then would bring back alerts the owner already acknowledged
+ *  (review #757 L1). Stale ids are harmless; MAX_ACKS bounds the stored list. */
 export function pruneAcks(acked: Set<string>, rows: AlertHealthRow[]): Set<string> {
+  if (rows.length === 0) return acked
   const live = new Set(rows.map((r) => r.id))
   return new Set([...acked].filter((id) => live.has(id)))
 }

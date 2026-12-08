@@ -13,8 +13,6 @@ the stored model identity of a below-buy-level WAIT.
 
 from __future__ import annotations
 
-import pytest
-
 from brain_fakes import (
     FakeReader,
     allow_all_risk_gate,
@@ -97,15 +95,14 @@ def test_the_recall_manifest_default_is_shadow_for_m05_m06_and_m12_but_on_for_m0
     }
 
 
-@pytest.mark.xfail(
-    strict=False,  # documents the defect; PR #644 (Feature 4 X8) fixes it. Remove this test after both merge.
-    reason="X8: under 30 similar cases the card hides the count",
-)
-def test_too_few_similar_cases_are_reported_as_no_record_not_as_a_small_count():
-    """12 cases exist (the policy needs 30): the card says 'No similar-case record yet', which hides that 12 were found."""
+def test_too_few_similar_cases_are_reported_as_a_count_not_as_no_record():
+    """Regression for X8, fixed by PR #644: with 12 cases (the policy needs 30) the card says 12 were found and
+    that 30 are needed, and uses none of their numbers. It no longer says 'No similar-case record yet'."""
     few = c.Recall(symbol="ABC", n_similar=12, hit_rate=0.6, p25=-0.02, p75=0.06)
-    d = decide_idea(_idea(recall=few), POLICY)
-    assert "No similar-case record yet" in d.evidence_text and "12" not in d.evidence_text
+    text = decide_idea(_idea(recall=few), POLICY).evidence_text
+    assert "12 similar past cases found" in text
+    assert f"at least {POLICY.min_similar_cases} are needed" in text
+    assert "No similar-case record yet" not in text and "60%" not in text  # the hit rate is not used
     enough = c.Recall(symbol="ABC", n_similar=POLICY.min_similar_cases, hit_rate=0.6, p25=-0.02, p75=0.06)
     assert "Similar cases: 30" in decide_idea(_idea(recall=enough), POLICY).evidence_text  # the control
 

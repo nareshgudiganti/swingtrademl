@@ -67,11 +67,11 @@ test.describe('#350 beginner: sign in, a 5-day idea and why', () => {
     const card = page.getByTestId('top-ideas').getByRole('row').filter({ has: page.getByRole('link', { name: /INFY/ }) })
     await expect(card).toContainText('71')
     await expect(card).toContainText('BUY')
-    await card.getByRole('link', { name: /INFY/ }).first().click()
+    await card.getByRole('link', { name: /INFY/ }).click()
 
     await expect(page).toHaveURL(/\/trademind\/stock\/INFY$/)
-    await expect(page.getByText('5-day model score').first()).toBeVisible()
-    await expect(page.getByText('Brain’s run on 16 Oct, 06:00 pm').first()).toBeVisible()
+    await expect(page.getByText('5-day model score')).toBeVisible()
+    await expect(page.getByText('Brain’s run on 16 Oct, 06:00 pm')).toBeVisible()
     await expect(page.getByTestId('brain-steps')).toBeVisible()
 
     await page.getByTestId('full-analysis-cta').click()
@@ -96,7 +96,10 @@ test.describe('#350 beginner: save to my watchlist', () => {
       await hits.getByRole('button', { name: 'Add' }).click()
 
       const table = page.getByTestId('watch-table')
-      await expect(table).toContainText('INFY')
+      const infyRow = table.getByRole('row').filter({ hasText: 'INFY' })
+      await expect(infyRow).toHaveCount(1)
+      // Tonight's word for INFY comes from the brain's last run (a BUY idea in the fixture), not from the list.
+      await expect(infyRow).toContainText('BUY')
       expect(wl.posts).toEqual([{ symbol: 'INFY' }])
     })
   }
@@ -108,9 +111,9 @@ test.describe('#350 beginner: portfolio drill-down', () => {
     await openPage(page, '/trademind/portfolio')
     const held = page.getByTestId('held-table')
     await expect(held).toContainText('TCS')
-    await held.getByRole('link', { name: /TCS/ }).first().click()
+    await held.getByRole('link', { name: /TCS/ }).click()
     await expect(page).toHaveURL(/\/trademind\/stock\/TCS$/)
-    await expect(page.getByText('TCS').first()).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'TCS' })).toBeVisible()
   })
 
   test('owner: the bot positions show the price paid and the stop for each holding', async ({ page }) => {
@@ -151,13 +154,14 @@ test.describe('#350 admin access', () => {
   test('owner: Admin & Safety opens, and People asks for the two-step code first', async ({ page }) => {
     await setup(page, 'owner')
     await openPage(page, '/trademind/admin')
-    await expect(page.getByText('Admin & Safety').first()).toBeVisible()
+    await expect(page.getByText('Admin & Safety')).toBeVisible()
     await expect(page.getByTestId('admin-status')).toBeVisible()
     await expect(page.getByTestId('admin-switches')).toBeVisible()
 
     await openPage(page, '/trademind/people')
-    // Not enrolled yet in the fake backend: the console asks to set up two-step sign-in, it shows no list.
-    await expect(page.getByText(/two-step/i).first()).toBeVisible()
+    // Relies on the fake backend's contract (support/mockApi.ts): the owner is "not enrolled" for two-step
+    // sign-in, so the console asks to set it up and shows no list. A real enrolled owner would see the code box.
+    await expect(page.getByText(/two-step/i)).toBeVisible()
   })
 
   test('member: no Admin in the menu, and the Admin and People addresses go back to Today', async ({ page }) => {
@@ -181,13 +185,18 @@ test.describe('#350 stale or missing evidence', () => {
     await openPage(page, '/trademind/stock/INFY')
     await expect(page.getByTestId('brain-steps')).toContainText(/old prices/i)
     await expect(page.getByTestId('full-analysis-cta')).toBeVisible()
-    // The score trail answered "nothing here" (404) and the page still drew; a crash would fail the test.
+    // The brain's own score trail answered "nothing here" (404): the full analysis says in words that it is
+    // showing the daily check's line instead, and keeps the brain's score today apart from that line.
+    await page.getByTestId('full-analysis-cta').click()
+    const monitor = page.getByTestId('score-monitor')
+    await expect(monitor).toContainText('on each of the last days the daily check ran')
+    await expect(monitor).toContainText('it is not a point on the daily line above')
     expect(api.unmocked.some((c) => c.includes('/score-trail/INFY'))).toBe(true)
   })
 
   test('owner: Admin shows prices that are out of date', async ({ page }) => {
     await setup(page, 'owner')
     await openPage(page, '/trademind/admin')
-    await expect(page.getByText('OUT OF DATE').first()).toBeVisible()
+    await expect(page.getByText('OUT OF DATE')).toBeVisible()
   })
 })

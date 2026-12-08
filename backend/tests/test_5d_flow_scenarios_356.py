@@ -502,9 +502,10 @@ def test_ts6_failures_are_counted_and_reported_apart_from_no_new_bars(db_session
 
 
 def test_ts8_a_session_that_expires_mid_ingest_is_recorded_and_alerted_once(db_session, monkeypatch):
-    """Fixed by #357 (PR #755), with #353 (PR #601) for "no stale bar scored". The first symbol downloads, then the
-    Kite token dies. The failed symbols are recorded as session_expired, the scan is Partial (their old bars are not
-    scored), and one "Log in to Kite" alert names them once the retry deadline passes (17:00 IST), not per window."""
+    """Fixed by #357 (PR #755). The first symbol downloads, then the Kite token dies. The failed symbols are recorded
+    as session_expired, the scan status reads Partial, and one "Log in to Kite" alert names them once the retry
+    deadline passes (17:00 IST), not per window. The scan itself is a stub here (the World harness): that stale bars
+    are not scored is proved by TS1 and TS2 (#353, PR #601)."""
     from kiteconnect import exceptions as kex
 
     from test_ingest_failure_report import World

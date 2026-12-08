@@ -103,8 +103,10 @@ def _run_drill(
     (root / "release-20261208_1600" / "database.sql").write_text(
         "-- fictional dump\n\\connect swing_trade_ml\nSELECT 1;\n", encoding="utf-8", newline="\n"
     )
+    # Only the test's own inputs: an inherited BACKUP_FILE (or container or DB name) would point the drill elsewhere.
+    inherited = {k: v for k, v in os.environ.items() if k not in DRILL_INPUTS}
     env = {
-        **os.environ,
+        **inherited,
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "BACKUP_ROOT": str(root),
         "STUB_COUNTS": json.dumps({"live": live, "drill": drill}),
@@ -119,6 +121,20 @@ def _run_drill(
 def _same(n: int = 1000) -> dict:
     return dict.fromkeys(ALL_TABLES, n)
 
+
+DRILL_INPUTS = frozenset(
+    {
+        "BACKUP_FILE",
+        "BACKUP_ROOT",
+        "LIVE_CONTAINER",
+        "DB_USER",
+        "DB_NAME",
+        "UPGRADE_CHECK",
+        "UPGRADE_REF",
+        "API_CONTAINER",
+        "APP_DIR",
+    }
+)
 
 needs_bash = pytest.mark.skipif(BASH is None, reason="needs bash")
 
@@ -139,6 +155,16 @@ def test_ts9_a_backup_whose_totals_match_the_source_passes(tmp_path):
         assert any(line.split()[:4] == [table, "1000", "1000", "ok"] for line in done.stdout.splitlines()), (
             table
         )
+
+
+@needs_bash
+def test_ts9_an_unrelated_backup_file_in_the_shell_does_not_change_the_drill(tmp_path, monkeypatch):
+    """restore-drill.sh gives BACKUP_FILE precedence over BACKUP_ROOT; the test must use its own fixture anyway."""
+    monkeypatch.setenv("BACKUP_FILE", str(tmp_path / "somewhere-else" / "not-a-backup.sql.gz"))
+    done, record = _run_drill(tmp_path, live=_same(), drill=_same())
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "RESTORE DRILL PASSED" in done.stdout and record.startswith("passed ")
+    assert "not-a-backup" not in done.stdout + done.stderr
 
 
 @needs_bash

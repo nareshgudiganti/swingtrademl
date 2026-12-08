@@ -223,6 +223,18 @@ def _compare_leaf(where: str, old: dict, new: dict, sent: bool, received: bool, 
         for name in sorted(old_req - new_req):
             if name in new.get("properties", {}):
                 out.append(f"{where}: field '{name}' is no longer always present")
+    if isinstance(old.get("additionalProperties"), dict):  # a map whose values are typed
+        was, now = old["additionalProperties"], new.get("additionalProperties")
+        if isinstance(now, dict):
+            _compare_schema(f"{where}{{}}", was, now, sent, received, out)
+        else:  # the values are now untyped (True, or no longer described)
+            if (
+                received or not sent
+            ):  # clients that read the values lose their type; only a pure request may loosen
+                out.append(f"{where}: map values were typed, now untyped (additionalProperties loosened)")
+    elif old.get("additionalProperties") is True and isinstance(new.get("additionalProperties"), dict):
+        if sent:  # an untyped map the client may SEND is now restricted to typed values
+            out.append(f"{where}: map values were untyped, now typed (additionalProperties tightened)")
     if "items" in old:
         _compare_schema(f"{where}[]", old["items"], new.get("items", {}), sent, received, out)
 

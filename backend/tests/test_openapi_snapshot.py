@@ -246,3 +246,39 @@ def test_additive_changes_inside_optional_fields_still_pass():
     enum_ab = _optional({"type": "string", "enum": ["A", "B"]})
     assert tool.breaking_changes(_mini(obj, obj), _mini(bigger, bigger)) == []
     assert tool.breaking_changes(_mini(enum_a, enum_a), _mini(enum_ab, enum_ab)) == []
+
+
+TYPED_MAP = {
+    "type": "object",
+    "additionalProperties": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+}
+UNTYPED_MAP = {"type": "object", "additionalProperties": True}
+
+
+def _map_snapshot(request_prop: dict, response_body: dict) -> dict:
+    snap = _mini(request_prop, STR)
+    snap["paths"]["/api/v1/x"]["post"]["responses"]["200"] = {"application/json": response_body}
+    return snap
+
+
+def test_a_response_map_that_loses_its_value_type_is_a_break():
+    """The exact alert-health case: a map of arrays of objects became an untyped map."""
+    old = _map_snapshot(STR, TYPED_MAP)
+    breaks = tool.breaking_changes(old, _map_snapshot(STR, UNTYPED_MAP))
+    assert any("response 200" in b and "additionalProperties loosened" in b for b in breaks)
+
+
+def test_a_response_map_that_gains_a_value_type_is_safe():
+    assert tool.breaking_changes(_map_snapshot(STR, UNTYPED_MAP), _map_snapshot(STR, TYPED_MAP)) == []
+
+
+def test_a_request_map_may_loosen_but_not_tighten():
+    assert tool.breaking_changes(_map_snapshot(TYPED_MAP, STR), _map_snapshot(UNTYPED_MAP, STR)) == []
+    breaks = tool.breaking_changes(_map_snapshot(UNTYPED_MAP, STR), _map_snapshot(TYPED_MAP, STR))
+    assert any("additionalProperties tightened" in b for b in breaks)
+
+
+def test_a_changed_map_value_type_is_checked_inside():
+    other = {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
+    breaks = tool.breaking_changes(_map_snapshot(STR, TYPED_MAP), _map_snapshot(STR, other))
+    assert any("type changed" in b for b in breaks)

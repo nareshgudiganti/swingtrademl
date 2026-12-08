@@ -22,6 +22,7 @@ from swing_trade_ml.api.v1.endpoints import (
     brain_idea_report,
     brain_observatory,
     brain_shadow,
+    capabilities,
     company,
     compare,
     experiments,
@@ -77,6 +78,8 @@ api_router.include_router(invites.admin)
 # the app learns what to show), and /admin/* checks for the owner itself.
 api_router.include_router(plans.router)
 api_router.include_router(plans.admin)
+api_router.include_router(capabilities.router)
+api_router.include_router(capabilities.admin)
 api_router.include_router(service_keys.admin)
 api_router.include_router(admin_modules.admin)
 api_router.include_router(alert_health.admin)

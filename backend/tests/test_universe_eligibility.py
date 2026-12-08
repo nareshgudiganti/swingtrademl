@@ -18,7 +18,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-from swing_trade_ml.services.universe_eligibility import Reason
 
 from brain_m18_fixtures import v1_strategy
 from swing_trade_ml.brain.reader import DatedReader
@@ -26,6 +25,7 @@ from swing_trade_ml.core.market_session import is_trading_day, previous_trading_
 from swing_trade_ml.db.models.feeds import TradingRestriction, UpcomingEvent
 from swing_trade_ml.db.models.market import Candle, Instrument, WatchlistSnapshot
 from swing_trade_ml.services import universe_eligibility as ue
+from swing_trade_ml.services.universe_eligibility import Reason
 
 IST = ZoneInfo("Asia/Kolkata")
 DAY = date(2026, 11, 25)  # a Wednesday
@@ -227,6 +227,33 @@ def test_a_replay_does_not_see_prices_after_its_date(db_session):
     assert stock.eligible
 
 
+def test_a_replay_before_a_stocks_first_price_has_no_price(db_session):
+    """Every bar is after as_of: a replay must not see any of them."""
+    _bars(db_session, _inst(db_session, "ELGNEW"), last_day=DAY, n=3)  # 21, 24, 25 Nov (Mon is a trading day)
+    _scan(db_session, ["ELGNEW"])
+    before_listing = datetime(2026, 11, 18, 13, 0, tzinfo=UTC)
+    assert _by_symbol(_run(db_session, as_of=before_listing))["ELGNEW"].reasons == (Reason.NO_PRICE,)
+
+
+def test_a_price_reset_after_a_corporate_action_is_noted_but_does_not_block(db_session):
+    """M13 writes a "price reset" situation on and just after the ex-date; M08 does not avoid on it."""
+    _bars(db_session, _inst(db_session, "ELGRESET"))
+    _scan(db_session, ["ELGRESET"])
+    db_session.add(UpcomingEvent(symbol="ELGRESET", kind="corporate_action", event_date=DAY, detail="Bonus 1:1", created_at=BEFORE))
+    db_session.flush()
+    assert _by_symbol(_run(db_session))["ELGRESET"].eligible
+
+
+def test_an_upcoming_corporate_action_puts_the_stock_in_an_event_window(db_session):
+    _bars(db_session, _inst(db_session, "ELGSPLIT"))
+    _scan(db_session, ["ELGSPLIT"])
+    db_session.add(UpcomingEvent(symbol="ELGSPLIT", kind="corporate_action", event_date=_trading_days_ahead(2), detail="Split 1:5", created_at=BEFORE))
+    db_session.flush()
+    stock = _by_symbol(_run(db_session))["ELGSPLIT"]
+    assert stock.reasons == (Reason.EVENT_WINDOW,)
+    assert any("Split 1:5" in d and "resets the share price" in d for d in stock.details)
+
+
 def test_a_replay_does_not_see_events_stored_after_it_ran(db_session):
     _bars(db_session, _inst(db_session, "ELGLATE"))
     _scan(db_session, ["ELGLATE"])
@@ -256,10 +283,14 @@ def test_a_replay_uses_the_watchlist_snapshot_of_its_day_not_a_later_one(db_sess
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="KNOWN (#464 D3, owner decision pending): DatedReader.action_days (trial-frozen) reads corporate actions "
     "with no as_of bound, so one stored after the run excuses a big price move in a replay. Fixed when D3 lands.",
 )
 def test_a_corporate_action_stored_after_the_run_does_not_excuse_a_price_jump(db_session):
+    """A 50% one-day drop (spike, -0.3) on a zero-volume day (-0.2): unexcused, the score is 0.5, below the 0.6
+    floor, so the stock is not fresh. Today the split stored AFTER the run excuses the drop (score 0.8, fresh), so
+    this fails; with D3's as_of bound on action_days it passes (checked on a scratch copy of reader.py)."""
     inst = _inst(db_session, "ELGJUMP")
     _bars(db_session, inst, last_day=previous_trading_day(DAY), close=100.0)
     db_session.add(
@@ -271,7 +302,7 @@ def test_a_corporate_action_stored_after_the_run_does_not_excuse_a_price_jump(db
             high=51,
             low=49,
             close=50,
-            volume=1000,
+            volume=0,
         )
     )
     db_session.add(
@@ -281,7 +312,9 @@ def test_a_corporate_action_stored_after_the_run_does_not_excuse_a_price_jump(db
     )
     _scan(db_session, ["ELGJUMP"])
     db_session.flush()
-    assert _by_symbol(_run(db_session))["ELGJUMP"].reasons == (Reason.DATA_NOT_FRESH,)
+    stock = _by_symbol(_run(db_session))["ELGJUMP"]
+    assert stock.reasons == (Reason.DATA_NOT_FRESH,)
+    assert any("with no split or bonus on record" in d for d in stock.details), stock.details
 
 
 # ------------------------------------------------------------------------------- read-only, decides nothing

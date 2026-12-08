@@ -10,13 +10,25 @@ States:
 - gave_up   : retries used up. This is the warning the owner should see.
 - permanent : refused for a reason retrying cannot fix (bad token, blocked chat). Shown at once.
 A message that gets through on a retry removes its entry, so a recovery is silent.
+
+Safe across processes and restarts (#518), still without a migration:
+- every save writes a temporary file and swaps it in, so a reader never sees half a file;
+- worker and API take turns through a lock file next to the record. A lock left by a crashed process
+  is taken over after LOCK_STALE_AFTER_SECONDS, and an alert never waits more than LOCK_WAIT_SECONDS;
+- retries live in a background thread, so a worker restart can strand an entry at "retrying". After
+  RETRY_STALE_AFTER it is shown to the owner as not delivered (`retry_lost`).
+A second small file keeps only the time of the last message that got through (#517).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import threading
+import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -29,12 +41,71 @@ PERMANENT = "permanent"
 #: A failure stays visible for a day, then drops off so an old outage does not nag forever.
 KEEP_FOR = timedelta(hours=24)
 MAX_ENTRIES = 30
+#: Longer than the whole retry schedule (last retry about 2 min after the first try) plus slack.
+RETRY_STALE_AFTER = timedelta(minutes=5)
+LOCK_WAIT_SECONDS = 2.0
+LOCK_STALE_AFTER_SECONDS = 10.0
 
 _lock = threading.Lock()
 
 
 def _path() -> Path:
     return Path(settings.MODEL_ARTIFACT_DIR) / ".telegram_failures.json"
+
+
+def _lock_path() -> Path:
+    return _path().with_name(".telegram_failures.lock")
+
+
+def _success_path() -> Path:
+    return _path().with_name(".telegram_last_success.json")
+
+
+@contextmanager
+def _file_lock() -> Iterator[None]:
+    """Take turns with the other process. Never raises and never blocks the alert path for long:
+    without the lock after LOCK_WAIT_SECONDS, it goes ahead (a rare lost update beats a lost alert)."""
+    lock = _lock_path()
+    held = False
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    try:
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        while True:
+            try:
+                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                held = True
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - lock.stat().st_mtime > LOCK_STALE_AFTER_SECONDS:
+                        lock.unlink(missing_ok=True)  # left by a crashed process
+                        continue
+                except OSError:
+                    continue  # freed between the two calls: try again
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if held:
+            with suppress(OSError):
+                lock.unlink(missing_ok=True)
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Write beside the target, then swap it in, so a reader sees the old file or the new one."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    except OSError:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise
 
 
 def _now() -> datetime:
@@ -50,12 +121,8 @@ def _load() -> list[dict[str, Any]]:
 
 
 def _save(entries: list[dict[str, Any]]) -> None:
-    try:
-        path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(entries[-MAX_ENTRIES:]))
-    except OSError:
-        pass  # a record that cannot be written must never break the alert path
+    with suppress(OSError):  # a record that cannot be written must never break the alert path
+        _write_atomic(_path(), json.dumps(entries[-MAX_ENTRIES:]))
 
 
 def record(
@@ -70,7 +137,7 @@ def record(
     """Create or update one entry and return its id."""
     entry_id = entry_id or uuid.uuid4().hex[:12]
     now = _now().isoformat(timespec="seconds")
-    with _lock:
+    with _lock, _file_lock():
         entries = _load()
         row = next((e for e in entries if e.get("id") == entry_id), None)
         if row is None:
@@ -89,7 +156,7 @@ def record(
 
 
 def clear(entry_id: str) -> None:
-    with _lock:
+    with _lock, _file_lock():
         _save([e for e in _load() if e.get("id") != entry_id])
 
 
@@ -106,5 +173,34 @@ def recent(now: datetime | None = None) -> list[dict[str, Any]]:
 
 
 def needing_attention(now: datetime | None = None) -> list[dict[str, Any]]:
-    """Entries the owner should see: gave up or permanent (still-retrying ones are not yet a problem)."""
-    return [e for e in recent(now) if e.get("state") in (GAVE_UP, PERMANENT)]
+    """Entries the owner should see: gave up or permanent. A retry still inside its window is not yet a
+    problem; one stuck past RETRY_STALE_AFTER lost its retries to a restart and is shown as gave up."""
+    now = now or _now()
+    out = []
+    for e in recent(now):
+        state = e.get("state")
+        if state in (GAVE_UP, PERMANENT):
+            out.append(e)
+        elif state == RETRYING:
+            try:
+                stuck = datetime.fromisoformat(e["last_attempt_at"]) < now - RETRY_STALE_AFTER
+            except (KeyError, ValueError):
+                continue
+            if stuck:
+                out.append({**e, "state": GAVE_UP, "retry_lost": True})
+    return out
+
+
+def mark_success(now: datetime | None = None) -> None:
+    """Remember when a message last got through. Only the time is kept."""
+    stamp = (now or _now()).isoformat(timespec="seconds")
+    with suppress(OSError):  # never break the send path
+        _write_atomic(_success_path(), json.dumps({"at": stamp}))
+
+
+def last_success() -> datetime | None:
+    """When a Telegram message last got through, or None if none is recorded yet."""
+    try:
+        return datetime.fromisoformat(json.loads(_success_path().read_text())["at"])
+    except (FileNotFoundError, json.JSONDecodeError, OSError, KeyError, TypeError, ValueError):
+        return None

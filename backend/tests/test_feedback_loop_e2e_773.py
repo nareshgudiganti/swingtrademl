@@ -81,6 +81,8 @@ NOW_EARLY = datetime.combine(date(2031, 1, 16), time(16, 0), tzinfo=IST).astimez
     UTC
 )  # Thu, after the close
 NOW_LATE = datetime.combine(date(2031, 2, 3), time(16, 0), tzinfo=IST).astimezone(UTC)  # past FLTC's horizon
+# FLTF (decision 13 Jan) has its 15th trading day on 3 Feb too, so it stays open here only because of the
+# two-day grace in evaluate_pending_signals (and because M09 has just 4 bars for it).
 
 QUIET = (101.0, 99.0, 100.0)  # (high, low, close): touches neither barrier
 
@@ -561,6 +563,7 @@ def test_without_a_validated_model_finished_ideas_never_count_toward_the_gate(db
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="#773 finding: evaluate_pending_signals scores EXPIRED_NO_HIT from the last bar it can find at or "
     "before the horizon end, even when only a few bars exist (data missing). M09 needs the "
     "full 15 bars. Such an outcome counts toward the 30-idea gate (ml/predict.py).",

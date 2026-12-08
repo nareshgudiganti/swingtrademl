@@ -8,11 +8,11 @@ Baseline: main at 5de3b9c (24 Nov 2026 IST). Tests and this note only. No model 
 - **A model stays research-only** unless its name and horizon match a known slot. A new slot is checked before it is accepted, and adding a slot runs nothing: a lane also needs the owner's switch and an owner-chosen model. Of the research rules, only the 5-day horizon is not research-only.
 - **Adding a data feed is one entry** in `brain/connectors.py`. The quality check (M01) then reports that feed when it is empty or behind, but a late side feed only adds a line to the report: it never stops trading on its own.
 - **Adding an optional module is one declaration.** It is on by default, the registry refuses a core module being switched off or a dependency being broken, and it records every request.
-- **Four gaps found** (each a strict expected failure, none fixed):
+- **Four gaps found** (each a strict expected failure; gap 4 fixed since, see below):
   1. Activation does not check that the model's inputs exist in the live feature pipeline.
   2. Activation does not compare the new model's horizon with the one it replaces.
   3. A model registered without a horizon is stored as 15 days, not as unknown.
-  4. A feed that reports a day after the run date is treated as fresh and nothing is said.
+  4. ~~A feed that reports a day after the run date is treated as fresh and nothing is said.~~ **Fixed (#259 g4):** every `FeedSource` is bounded by the run date when it is built. A day after the run reads as no usable day, M01 reports the feed, and `connector_status` gives a plain-words note. Caution only.
 
 ## How to add a model (checklist)
 
@@ -33,7 +33,7 @@ Baseline: main at 5de3b9c (24 Nov 2026 IST). Tests and this note only. No model 
 | Step | What to do | Backed by |
 |---|---|---|
 | 1 | Ingestion (fetch and store) stays with v1's jobs. Store a dated row per day | `brain/connectors.py` header |
-| 2 | Add one `FeedSource(name, latest)` to `FEEDS`. Build `latest` with the shared helper so it is bounded by the run date | `brain/connectors.py:23`, `:35`; test `a_feed_that_uses_the_shared_latest_helper...` |
+| 2 | Add one `FeedSource(name, latest)` to `FEEDS`. Build `latest` with the shared helper; any connector is bounded by the run date anyway (a later day is not trusted) | `brain/connectors.py:23`, `:35`; test `a_feed_that_uses_the_shared_latest_helper...` |
 | 3 | Free: M01 reports the feed when empty or behind | `brain/modules/m01_quality/module.py:62`; test `a_new_feed_is_one_entry...` |
 | 4 | Not free: if the feed must block trading, add that rule. Today a late side feed only adds an issue line | `m01_quality/quality.py` (`summarise`); test `a_late_new_feed...` |
 | 5 | Not free: to use the data in a decision, add a dated read method to `DatedReader` bounded by the run date (existing: `event_rows`, `restriction_rows`, `delivery_rows`, `deal_rows`) | `brain/reader.py:202-270`; `test_brain_m12_stock.py` |

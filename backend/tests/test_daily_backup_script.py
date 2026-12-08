@@ -71,6 +71,8 @@ def run_backup(
     record_is_dir: bool = False,
     before_bin: Path | None = None,
     root_mode: int | None = None,
+    extra_env: dict[str, str] | None = None,
+    flag_file: bool = False,
 ):
     root = tmp / "backups"
     root.mkdir()
@@ -95,7 +97,13 @@ def run_backup(
         "STUB_LOG": str(tmp / "rclone.log"),
         "STUB_RCLONE_FAIL": fail,
         "STUB_DOCKER_FAIL": "1" if docker_fail else "",
+        # Never read the real flag on the machine running the tests.
+        "OFFSITE_REQUIRED_FLAG": str(tmp / "offsite-required-flag"),
+        "OFFSITE_BACKUP_REQUIRED": "",
     }
+    if flag_file:
+        (tmp / "offsite-required-flag").write_text("", encoding="utf-8")
+    env.update(extra_env or {})
     if not offsite:
         # Hide any real rclone on this machine: the "not set up" path must be what runs.
         env["PATH"] = os.pathsep.join(
@@ -237,3 +245,72 @@ def test_status_file_unwritable_on_a_good_backup_is_reported_and_backup_stays_ok
     assert done.returncode == 0, done.stdout + done.stderr
     assert "could not write the status record" in done.stderr
     assert "DAILY BACKUP OK (off-server: not set up)" in done.stdout
+
+
+# --- #375: OFFSITE_BACKUP_REQUIRED (env var or flag file) turns "off-server not set up" into a failure ---
+
+
+def _local_copies(root: Path) -> list[Path]:
+    return list(root.glob("daily-*/database.sql.gz"))
+
+
+def test_switch_off_and_not_set_up_is_unchanged_ok(tmp_path):
+    done, record, _ = run_backup(tmp_path, release_folder=False)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert record is not None and record.startswith("ok ") and "offsite=not set up" in record
+    assert "REQUIRED BUT NOT SET UP" not in done.stderr
+
+
+@pytest.mark.parametrize("how", ["env-1", "env-true", "env-yes", "flag"])
+def test_switch_on_and_not_set_up_fails_but_keeps_the_local_copy(tmp_path, how):
+    kwargs = (
+        {"flag_file": True}
+        if how == "flag"
+        else {"extra_env": {"OFFSITE_BACKUP_REQUIRED": how.split("-")[1]}}
+    )
+    done, record, _ = run_backup(tmp_path, release_folder=False, **kwargs)
+
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert "OFF-SERVER COPY REQUIRED BUT NOT SET UP" in done.stderr
+    assert "docs/BACKUP-OFFSITE.md" in done.stderr
+    assert "DAILY BACKUP OK" not in done.stdout
+    assert record is not None and record.startswith("failed ") and "offsite=not set up" in record
+    assert len(_local_copies(tmp_path / "backups")) == 1, "the local copy is made and kept"
+
+
+@pytest.mark.parametrize("value", ["0", "no", "false", ""])
+def test_switch_values_that_mean_off_change_nothing(tmp_path, value):
+    done, record, _ = run_backup(tmp_path, release_folder=False, extra_env={"OFFSITE_BACKUP_REQUIRED": value})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert record is not None and record.startswith("ok ")
+
+
+@pytest.mark.parametrize("how", ["env", "flag"])
+def test_switch_on_and_off_server_ok_exits_zero(tmp_path, how):
+    kwargs = {"flag_file": True} if how == "flag" else {"extra_env": {"OFFSITE_BACKUP_REQUIRED": "1"}}
+    done, record, remote = run_backup(tmp_path, release_folder=False, offsite=True, **kwargs)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert record is not None and record.startswith("ok ") and "offsite=ok" in record
+    assert [p.suffix for p in remote.iterdir()] == [".enc"]
+
+
+def test_inherited_offsite_missing_value_cannot_fail_a_good_backup(tmp_path):
+    done, record, _ = run_backup(
+        tmp_path, release_folder=False, offsite=True, extra_env={"offsite_missing": "1"}
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert record is not None and record.startswith("ok ") and "offsite=ok" in record
+
+
+@pytest.mark.parametrize("how", ["env", "flag"])
+def test_switch_on_and_upload_fails_exits_non_zero(tmp_path, how):
+    kwargs = {"flag_file": True} if how == "flag" else {"extra_env": {"OFFSITE_BACKUP_REQUIRED": "1"}}
+    done, record, _ = run_backup(tmp_path, release_folder=False, offsite=True, fail="copy", **kwargs)
+
+    assert done.returncode != 0
+    assert record is not None and record.startswith("failed ") and "offsite=failed" in record
+    assert len(_local_copies(tmp_path / "backups")) == 1

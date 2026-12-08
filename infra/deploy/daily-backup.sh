@@ -106,6 +106,13 @@ else
 fi
 echo "Free disk after: $(df -h / | awk 'NR==2 {print $4}')"
 
-if [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
+required=0
+case "${OFFSITE_BACKUP_REQUIRED:-}" in 1|true|TRUE|True|yes|YES|Yes) required=1 ;; esac
+[ -e "${OFFSITE_REQUIRED_FLAG:-/root/.backup-offsite-required}" ] && required=1
+if [ "$required" = 1 ] && [ "$offsite" = "not set up" ]; then
+  offsite_missing=1
+  echo "OFF-SERVER COPY REQUIRED BUT NOT SET UP: rclone remote '${REMOTE%%:*}' or $PASSPHRASE_FILE is missing. The local copy is fine; see docs/BACKUP-OFFSITE.md." >&2
+fi
+if [ "${offsite_missing:-0}" = 1 ] || [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
 note ok "$offsite"
 echo "DAILY BACKUP OK (off-server: $offsite)"

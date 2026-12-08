@@ -143,6 +143,34 @@ so any fix that has to change prod behaviour must be a **code** change.
 8. **Clean up.** `git worktree remove <tmp-dir> --force && git worktree prune`.
    Leave the main checkout as you found it.
 
+## Post-deploy smoke list
+
+Read-only checks, after every deploy and before saying it went well. Use the same `KEY` and `curl` form
+as step 7 above (`https://swingtrademl.com/api/v1/...`). `DIGEST` below means
+`GET /api/v1/ops/digest` (owner key or ops key). Nothing here changes anything.
+
+1. **Commit.** The deploy run (Actions, "Deploy to production") is green and its commit is the `main`
+   head you meant to deploy. No endpoint shows the released commit: `GET /health` returns only
+   `status`, `app`, `environment` and `version` (the package version, not a commit), and `/status` does not
+   expose it either. Good: run green, commit matches, `/health` says `"status":"ok"`.
+2. **Paper mode.** `GET /status`: `trading_mode` is `paper` and `live_trading_enabled` is `false`
+   (`GET /ready` shows the same two fields). Anything else: stop and tell the owner.
+3. **Scheduler and worker up.** `GET /status`: `scheduler_running` is `true`; `DIGEST`:
+   `scheduler.worker_alive` is `true`. Right after a deploy the worker can take a minute to report.
+4. **Brain module modes.** `GET /brain/modules` (list `modules`, field `mode`): M08 and M10 are `on`; the
+   others are as expected (as of 8 Dec M05, M06 and M12 are `shadow`). A module that moved on its own
+   is a finding.
+5. **Release switches off.** `GET /status`, list `scheduled_jobs` (field `id`): none of
+   `horizon10_nightly`, `horizon15_nightly`, `scan_rank_final` or `paper_forward_daily` appears, unless the
+   owner turned that one on (each job exists only when its switch is on). The multi-horizon switch
+   (`BRAIN_MULTI_HORIZON`) has no read-only endpoint: the owner confirms it from the server settings.
+6. **Latest candle is the last trading day.** `DIGEST`: `data_freshness.stale` is `false` and
+   `data_freshness.latest_daily_candle` equals `expected_latest_candle`.
+7. **Server disk below the warning level** (85% by default, `OPS_DISK_WARN_PCT`) (from #404 disk digest).
+   `DIGEST`: the `server_disk` section has status `ok`. Warning or error: free space before the next deploy.
+8. **No jobs needing a look.** `DIGEST`: `scheduler.jobs_needing_a_look` is empty and `all_clear` is `true`.
+   If `all_clear` is `false`, `needs_attention` says why in plain words.
+
 ## Timing
 
 The scan that trades runs at **15:45 IST, Mon–Fri**. A deploy restarts the worker,

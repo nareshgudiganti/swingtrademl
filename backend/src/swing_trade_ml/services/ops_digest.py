@@ -15,6 +15,7 @@ Every section is built on its own: if one fails, that section says so and the re
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -327,12 +328,14 @@ def _risk_section(db: Session) -> dict[str, Any]:
 
 def _classify_disk(reading, warn_at: int) -> dict[str, Any]:
     total, used, free = reading
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (total, used, free)):
+        raise ValueError("non-finite disk reading")
     if not total or total <= 0 or used is None or used < 0 or used > total or free is None or free < 0:
         raise ValueError("implausible disk reading")
     pct = used / total * 100
     free_gb = round(free / 1024**3, 1)
     shown = {"used_pct": round(pct, 1), "free_gb": free_gb, "total_gb": round(total / 1024**3, 1)}
-    phrase = f"Server disk {pct:.0f}% full ({free_gb:.1f} GB free)."
+    phrase = f"Server disk {pct:.1f}% full ({free_gb:.1f} GB free)."
     status = "warn" if pct >= warn_at else "ok"
     plain = f"{phrase} Free space before the next deploy." if status == "warn" else phrase
     return {"status": status, **shown, "warn_at_pct": warn_at, "plain": plain}

@@ -14,7 +14,7 @@
 # Writes /root/backups/daily-last.txt: "<ok|failed> <UTC time> local=<file> offsite=<ok|not set up|failed>"
 # (+ " cleanup=failed" when old copies could not be listed, or " stopped=exit-N" after an unexpected stop).
 # Writing it is best effort: if it cannot be written, a WARNING goes to stderr and the exit code is unchanged.
-# Exit 0 = the local copy is good and the off-server copy is ok or not set up yet; non-zero = something failed.
+# Exit 0 = the local copy is good and the off-server copy is ok or not set up yet (unless OFFSITE_BACKUP_REQUIRED or the flag file is set, see docs/BACKUP-OFFSITE.md); non-zero = something failed.
 # Reads the live database only (pg_dumpall). Never touches trading.
 set -euo pipefail
 

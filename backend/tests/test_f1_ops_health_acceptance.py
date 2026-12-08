@@ -49,20 +49,16 @@ def test_a2_boundary_around_85_percent(client, monkeypatch, used_tenths, status)
 
 # ---------------------------------------------------------------- A5 NaN and other unknowns ----
 
-# DEFECT (found by this test, reported to the feature manager, not fixed here): ops_digest._classify_disk
-# lets NaN / infinite numbers through its checks (every comparison with NaN is False), so the digest says
-# status "ok" with null numbers. A reading that makes no sense must be "unknown". strict=True: when the
-# developer fixes it, these start passing and the marker must be removed.
-DEFECT_NAN = pytest.mark.xfail(strict=True, reason="_classify_disk accepts NaN/inf readings as ok")
+# A reading that makes no sense (NaN, infinite) must be "unknown", never "ok".
 
 
 @pytest.mark.parametrize(
     "reading",
     [
-        pytest.param((100 * GB, math.nan, 0), marks=DEFECT_NAN, id="used-nan"),
-        pytest.param((math.nan, 10, 0), marks=DEFECT_NAN, id="total-nan"),
-        pytest.param((100 * GB, 10, math.nan), marks=DEFECT_NAN, id="free-nan"),
-        pytest.param((math.inf, 10, 0), marks=DEFECT_NAN, id="total-inf"),
+        pytest.param((100 * GB, math.nan, 0), id="used-nan"),
+        pytest.param((math.nan, 10, 0), id="total-nan"),
+        pytest.param((100 * GB, 10, math.nan), id="free-nan"),
+        pytest.param((math.inf, 10, 0), id="total-inf"),
         pytest.param((100 * GB, math.inf, 0), id="used-inf"),
     ],
 )

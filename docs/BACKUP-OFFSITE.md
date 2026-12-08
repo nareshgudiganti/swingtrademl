@@ -83,7 +83,7 @@ Today, if rclone or the passphrase is missing, the nightly backup says "not set 
 success, so you get no message. This switch makes that a failure, so the same Telegram message arrives.
 
 - **Turn on** (only after rclone and the passphrase are set up and one off-server copy has worked, step 5 above):
-  on the droplet run `touch /root/.backup-offsite-required`. (Alternatively set `OFFSITE_BACKUP_REQUIRED=1` in
+  on the droplet run `touch /root/.backup-offsite-required`. (Alternatively set `OFFSITE_BACKUP_REQUIRED` (accepted: `1`, `true` or `yes`) in
   the environment of the script; the file needs no change to the workflow.)
 - **What you then get:** if the off-server copy is missing or fails, the nightly job fails and you get the
   usual Telegram message with a link to the run. The log line reads "OFF-SERVER COPY REQUIRED BUT NOT SET UP"

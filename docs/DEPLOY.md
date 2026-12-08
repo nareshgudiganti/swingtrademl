@@ -167,7 +167,7 @@ as step 7 above (`https://swingtrademl.com/api/v1/...`). `DIGEST` below means
 6. **Latest candle is the last trading day.** `DIGEST`: `data_freshness.stale` is `false` and
    `data_freshness.latest_daily_candle` equals `expected_latest_candle`.
 7. **Server disk below the warning level** (85% by default, `OPS_DISK_WARN_PCT`) (from #404 disk digest).
-   `DIGEST`: the `server_disk` section has status `ok`. Warning or error: free space before the next deploy.
+   `DIGEST`: the `server_disk` section has status `ok`. `warn` or `unknown`: free space (or find out why it cannot be read) before the next deploy.
 8. **No jobs needing a look.** `DIGEST`: `scheduler.jobs_needing_a_look` is empty and `all_clear` is `true`.
    If `all_clear` is `false`, `needs_attention` says why in plain words.
 

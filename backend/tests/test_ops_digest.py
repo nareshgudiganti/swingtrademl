@@ -235,7 +235,7 @@ def test_disk_ok_has_no_attention_line(client, db_session, monkeypatch):
     body, d = _disk_part(client)
     assert d["status"] == "ok" and d["warn_at_pct"] == 85
     assert d["used_pct"] == 58.0 and d["total_gb"] == 95.5 and d["free_gb"] == 40.1
-    assert d["plain"] == "Server disk 58% full (40.1 GB free)."
+    assert d["plain"] == "Server disk 58.0% full (40.1 GB free)."
     assert not any("disk" in line.lower() for line in body["needs_attention"])
 
 
@@ -251,11 +251,18 @@ def test_disk_just_below_threshold_is_ok(client, db_session, monkeypatch):
     assert _disk_part(client)[1]["status"] == "ok"
 
 
+def test_disk_84_6_percent_is_ok_and_text_does_not_claim_85(client, db_session, monkeypatch):
+    _disk(monkeypatch, 1000 * GB, 846 * GB)
+    _, d = _disk_part(client)
+    assert d["status"] == "ok" and d["used_pct"] == 84.6
+    assert "84.6% full" in d["plain"] and "85" not in d["plain"].split("(")[0]
+
+
 def test_disk_95_percent_warns_in_plain_english(client, db_session, monkeypatch):
     _disk(monkeypatch, 74 * GB, int(70.3 * GB))
     body, d = _disk_part(client)
     assert d["status"] == "warn" and d["free_gb"] == 3.7
-    line = "Server disk 95% full (3.7 GB free). Free space before the next deploy."
+    line = "Server disk 95.0% full (3.7 GB free). Free space before the next deploy."
     assert line in body["needs_attention"] and body["all_clear"] is False
 
 

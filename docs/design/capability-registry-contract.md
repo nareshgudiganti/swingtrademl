@@ -74,7 +74,8 @@ Rules:
 - **Protected** capabilities ignore layers 3 and 4 entirely. Admin writes to them are refused (409).
 - Unlisted routes stay **owner-only**, exactly as today.
 - **Zero behaviour change at deploy:** both new tables start empty, so every answer equals today's.
-- A change takes effect without a deploy, within 5 seconds in every process (same cache rule as module switches).
+- A change takes effect without a deploy, at once in every process: the two small tables are read on each request
+  with the request's own database session (no cache).
 
 `reason` codes, first denying layer: `deployment_off`, `admin_off`, `not_in_plan`. `null` when allowed.
 
@@ -182,8 +183,12 @@ Newest first. `limit` is 1–200.
 ### Existing Plans Manager (`PUT /admin/plans/{key}`)
 
 Same request and response as today.
-- Feature toggles are saved as `plan_capabilities` rows (one store, one audit trail). Limits stay in
-  `subscription_plans`.
+- Feature toggles are saved as `plan_capabilities` rows through the same code path as 5.3 (one store, one audit
+  trail). Each toggle whose resolved value changes writes one row and one `capability.plan_map` audit row
+  (reason `"Plans Manager"`); unchanged toggles write nothing. The existing `plans.edit` row is still written.
+  Limits stay in `subscription_plans`, whose `features` are kept in step for rollback.
+- Changed 2026-12-08 (coordinator decision): this route now needs the same always-on second step
+  (`X-Admin-Mfa`) as the capability writes. The shared API key can no longer save plan toggles.
 - `GET /admin/plans` and `/me/plan` return the resolved values in their existing shapes.
 
 ## 6. `audit_log` row per change
@@ -196,10 +201,20 @@ The existing table, via `services/audit.record`; no new columns.
 | `target_type` | `capability` |
 | `target_id` | `<id>` for an override, `<id>@<plan>` for a plan grant |
 | `before` | `{"state": "off" or null, "reason": ...}` for an override; `{"allowed": bool or null, "source": "plan_map" / "legacy_plan" / "default"}` for a plan grant |
-| `after` | the same shape after the change, plus `"reason"`; a revert adds `"reverts": <audit_id>` |
+| `after` | **never null**: the same shape after the change, plus `"reason"`; a revert adds `"reverts": <audit_id>` |
 | `actor_user_id`, `actor_label` | from the credential, never from the body |
 
-`null` in `before` or `after` means "no row" (inherited). That is what makes every change revertible.
+Inherited state ("no row") is shown **inside** the object, never as a null object: `"state": null` for an
+override set back to `inherit`, `"allowed": null` (with the inherited `source`) for a deleted plan grant. So
+every history line keeps its reason, and every change is revertible. (Changed 2026-12-08, review L2.)
+
+Examples:
+```json
+{"action": "capability.override", "target": "picks.view",
+ "before": {"state": "off", "reason": "data problem"}, "after": {"state": null, "reason": "data fixed"}}
+{"action": "capability.plan_map", "target": "picks.sizing@free",
+ "before": {"allowed": true, "source": "plan_map"}, "after": {"allowed": null, "source": "default", "reason": "promo over"}}
+```
 
 Example plan-grant row as served by 5.6:
 ```json

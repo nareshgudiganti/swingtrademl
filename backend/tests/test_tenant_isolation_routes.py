@@ -121,7 +121,8 @@ OPEN_IN_OWNER_AREAS = {
 #: The exact number of owner-area reads (8 Dec 2026). If a route is added to an owner area, raise it; if one
 #: leaves (renamed, moved, deleted), check why first. Either way the change is visible in review.
 #: 75 since #757 added GET /admin/alert-health (owner-only, 8 Dec 2026).
-OWNER_AREA_READS_COUNT = 75
+#: 77 since #335 added GET /admin/capabilities and /admin/capabilities/audit (owner-only, 8 Dec 2026).
+OWNER_AREA_READS_COUNT = 77
 
 #: Owner-only reads outside those areas, pinned by name (today's behaviour, not a new rule): the real account
 #: is the named owner's only (15 Oct decision) and research, experiments and model registry are owner-only

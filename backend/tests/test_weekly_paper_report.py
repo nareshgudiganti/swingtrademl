@@ -278,7 +278,7 @@ def test_h05_is_its_own_section_and_says_when_outcomes_are_not_there_yet(db_sess
     out = w.h05_section(db_session, date(2026, 11, 2), date(2026, 11, 3))
     assert out["active"] and set(out["groups"]) == {"large", "mid", "small"}
     for g in out["groups"].values():
-        assert g["signal_days_recorded"] == 2 and g["picks_made"] == 10
+        assert g["signal_days_recorded"] == 2 and g["selections_including_repeats"] == 10
         assert g["picks_matured"] == 0 and "no outcomes yet" in g["outcomes_status"]
     assert out["sessions_not_recorded"] == []  # both sessions of the window were recorded
 

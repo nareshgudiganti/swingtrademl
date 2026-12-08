@@ -287,8 +287,9 @@ def test_a_feed_that_uses_the_shared_latest_helper_ignores_rows_dated_after_the_
     assert latest == {"deliveries test": FRI}  # the Tuesday row after the run is not seen
 
 
-@pytest.mark.xfail(**GAP, reason="gap g4: a connector that reports a day after the run date is treated as fresh and nothing is said; only connectors built with the shared helper are bounded by the run date")
 def test_a_feed_that_claims_a_day_after_the_run_date_is_flagged(world, monkeypatch):
+    """Gap g4, fixed: every connector is bounded by the run date (brain/connectors.py), not only the shared helper.
+    A day after the run is not trusted, so the quality check reports the feed (caution only: nothing gates on it)."""
     quality = _quality_with_feed(world, monkeypatch, FeedSource("licensed news", lambda db, upto: date(2026, 10, 30)), symbol="CN259F")
     assert any("licensed news" in i for i in quality.issues), quality.issues
 

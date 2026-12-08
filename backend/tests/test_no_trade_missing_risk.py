@@ -8,7 +8,8 @@ What is covered where (the findings note is docs/verification/253-no-trade-missi
   (a) Brain, risk gate missing or failing   -> tests/test_bad_data_drills.py::test_drill_risk_gate_fault_means_no_new_trades
   (b) Brain, stale or missing market data   -> tests/test_bad_data_drills.py::test_db_drill_*  (cited, re-run in the note)
       v1 scan, missing market context        -> below (a reduced deployable band, not zero)
-      v1 scan, a STALE candle                -> below: a confirmed gap, pinned as a strict xfail
+      v1 scan, a STALE candle                -> below (engine gate, #353); the strategy alone still scores it (strict xfail);
+                                                the real strategy behind the gate: tests/test_m3_verification_set.py
   (c) drawdown halt                          -> tests/test_portfolio_risk_layer.py::test_halt_rejects_new_entries (cited)
       stale or missing equity snapshots      -> below
   (d) simulation ledger                      -> tests/test_simulation_app_rules.py (cited)
@@ -222,7 +223,8 @@ def test_the_real_ml_swing_strategy_says_buy_on_a_fresh_bar_control(db_session, 
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
-    reason="GAP (#344/#353): the real ml_swing strategy scores a 12-day-old newest bar and says BUY (strategies/ml_swing.py:107)",
+    reason="The strategy ON ITS OWN still scores a 12-day-old newest bar and says BUY (strategies/ml_swing.py:107, trial-frozen). "
+    "The v1 scan's stale-bar gate (#353) stops it before the order path: tests/test_m3_verification_set.py::test_253_*",
 )
 def test_the_real_ml_swing_strategy_must_not_say_buy_on_a_stale_bar(db_session, monkeypatch):
     stale = last_closed_trading_day(datetime.now(UTC)) - timedelta(days=12)

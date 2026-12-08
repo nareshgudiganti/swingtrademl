@@ -114,6 +114,18 @@ describe('stock details panel', () => {
     expect(html).toContain('About this data')
   })
 
+  it("the Brain line ends the server's sentence once, with no double full stop (#390 browser check)", () => {
+    const brain = {
+      source: 'brain_horizon_decision', provenance: { table: 'brain_horizon_decisions', id: 1 }, session_date: '2026-12-04',
+      horizon_days: 5, state: 'decided', word: 'WATCH', score: 0.78, model, evidence_status: 'unvalidated', outcome: null,
+      actionable: false, label: "The Brain's assessment for this horizon: owner view, not a recommendation.",
+    }
+    const d = { ...detail, horizons: { ...detail.horizons, '5': { ...hd(5, rec(5)), brain_latest: brain } } } as never
+    const line = clean(renderToString(<IntelDetailView detail={d} />)).match(/data-testid="intel-brain"[^>]*>([^<]*)</)![1]!
+    expect(line).toContain('not a recommendation. Experiment, not advice')
+    expect(line).not.toContain('..')
+  })
+
   it('a no_record horizon shows its own note and never borrows another horizon', () => {
     const html = clean(renderToString(<IntelDetailView detail={detail} />))
     expect(html).toContain('Nothing recorded for 15-day.')

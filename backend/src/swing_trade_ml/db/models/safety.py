@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from swing_trade_ml.db.base import Base, TimestampMixin, utcnow
@@ -33,8 +33,8 @@ class SystemState(Base, TimestampMixin):
     __tablename__ = "system_state"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    new_entries_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    exits_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    new_entries_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), default=True)
+    exits_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), default=True)
     halt_reason: Mapped[str | None] = mapped_column(Text)
     halted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     halted_by: Mapped[str | None] = mapped_column(String(128))
@@ -52,7 +52,9 @@ class RiskEvent(Base):
     __tablename__ = "risk_events"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), default=utcnow, index=True
+    )
     mode: Mapped[str] = mapped_column(String(8), index=True)
     strategy_id: Mapped[int | None] = mapped_column(
         ForeignKey("strategies.id", ondelete="SET NULL"), index=True

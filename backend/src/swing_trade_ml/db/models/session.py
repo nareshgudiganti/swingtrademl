@@ -33,11 +33,11 @@ class User(Base, TimestampMixin):
     # check for those, sign-in happens entirely through Google's identity.
     hashed_password: Mapped[str | None] = mapped_column(String(255))
     # "local" | "google" — which flow created/authenticates this account.
-    auth_provider: Mapped[str] = mapped_column(String(16), default="local")
+    auth_provider: Mapped[str] = mapped_column(String(16), server_default="local", default="local")
     # Google's stable per-account identifier, used to find the local row on
     # repeat logins. Email alone isn't a safe join key long-term (Google lets
     # the same email be reused across accounts in edge cases); this is.
-    google_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    google_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)  # unique index, as migrated
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

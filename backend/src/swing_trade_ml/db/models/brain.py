@@ -25,6 +25,9 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy import (
+    text as sql_text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,12 +41,12 @@ class BrainRun(Base):
     kind: Mapped[str] = mapped_column(String(16), index=True)  # nightly | intraday | why
     as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     book: Mapped[str] = mapped_column(String(8))
-    live: Mapped[bool] = mapped_column(default=True)
+    live: Mapped[bool] = mapped_column(server_default=sql_text("true"), default=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
-    ms: Mapped[int] = mapped_column(Integer, default=0)
+    ms: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"), default=0)
     # queued | running | done | failed | superseded (an earlier live nightly run
     # of the same IST day and book, replaced by a newer one; kept for history).
-    status: Mapped[str] = mapped_column(String(16), default="done", index=True)
+    status: Mapped[str] = mapped_column(String(16), server_default="done", default="done", index=True)
     error: Mapped[str | None] = mapped_column(Text)
     # Queued runs (one-app design step 1): who asked and when, when it ended,
     # step progress while running, and the request it was queued with.
@@ -54,11 +57,13 @@ class BrainRun(Base):
     request: Mapped[dict | None] = mapped_column(JSONB)
     banner_mode: Mapped[str | None] = mapped_column(String(16))
     banner_headline: Mapped[str | None] = mapped_column(Text)
-    modules: Mapped[dict] = mapped_column(JSONB, default=dict)  # module id -> mode used
-    trace: Mapped[list] = mapped_column(JSONB, default=list)
+    modules: Mapped[dict] = mapped_column(
+        JSONB, server_default=sql_text("'{}'::jsonb"), default=dict
+    )  # module id -> mode used
+    trace: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
     # {"overall": {score, fresh, issues}, "stale": [symbols]} from the data
     # gateway (M01), so the console can show data health without re-running.
-    quality: Mapped[dict] = mapped_column(JSONB, default=dict)
+    quality: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
     # When the alert service compared this run with the one before (M16).
     # Only such runs are a baseline for the next alert; a manual "Run now"
     # never is, so it cannot swallow the scheduled run's alerts.
@@ -80,11 +85,11 @@ class BrainDecision(Base):
     entry_high: Mapped[float | None] = mapped_column(Float)
     target: Mapped[float | None] = mapped_column(Float)
     stop: Mapped[float | None] = mapped_column(Float)
-    qty: Mapped[int] = mapped_column(Integer, default=0)
-    horizon_days: Mapped[int] = mapped_column(Integer, default=15)
+    qty: Mapped[int] = mapped_column(Integer, server_default=sql_text("0"), default=0)
+    horizon_days: Mapped[int] = mapped_column(Integer, server_default=sql_text("15"), default=15)
     confidence: Mapped[float | None] = mapped_column(Float)
     evidence_text: Mapped[str | None] = mapped_column(Text)
-    reasons: Mapped[list] = mapped_column(JSONB, default=list)
+    reasons: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
     downgraded_from: Mapped[str | None] = mapped_column(String(8))
     downgrade_reason: Mapped[str | None] = mapped_column(Text)
     # The owner's overrule (constitution C8): only ever more cautious than
@@ -244,8 +249,10 @@ class BrainProposal(Base, TimestampMixin):
     kind: Mapped[str] = mapped_column(String(24))  # e.g. buy_level | module_mode
     title: Mapped[str] = mapped_column(Text)
     evidence: Mapped[str] = mapped_column(Text)
-    change: Mapped[dict] = mapped_column(JSONB, default=dict)
-    status: Mapped[str] = mapped_column(String(12), default="open")  # open | accepted | dismissed
+    change: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
+    status: Mapped[str] = mapped_column(
+        String(12), server_default="open", default="open"
+    )  # open | accepted | dismissed
     decided_by: Mapped[str | None] = mapped_column(String(128))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_note: Mapped[str | None] = mapped_column(Text)
@@ -260,9 +267,11 @@ class BrainLearningRun(Base):
     __tablename__ = "brain_learning_runs"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    drift: Mapped[list] = mapped_column(JSONB, default=list)
-    drift_lines: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()"), default=utcnow
+    )
+    drift: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    drift_lines: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
     drift_note: Mapped[str | None] = mapped_column(Text)
 
 
@@ -272,15 +281,19 @@ class BrainDailyCheck(Base):
     the forward trial's state that day. One row per day; a rerun replaces it."""
 
     __tablename__ = "brain_daily_checks"
+    # As migration brain_daily_checks built it: a named unique constraint plus a plain index (#425).
+    __table_args__ = (UniqueConstraint("day", name="uq_brain_daily_checks_day"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    day: Mapped[date] = mapped_column(Date, unique=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()"), default=utcnow
+    )
     status: Mapped[str] = mapped_column(String(8))  # ok | check
-    checks: Mapped[list] = mapped_column(JSONB, default=list)
-    run: Mapped[dict] = mapped_column(JSONB, default=dict)
-    intraday: Mapped[dict] = mapped_column(JSONB, default=dict)
-    trial: Mapped[dict] = mapped_column(JSONB, default=dict)
+    checks: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    run: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
+    intraday: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
+    trial: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
 
 
 class BrainWeeklyHealth(Base):
@@ -291,9 +304,11 @@ class BrainWeeklyHealth(Base):
     __tablename__ = "brain_weekly_health"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()"), default=utcnow
+    )
     status: Mapped[str] = mapped_column(String(8))  # ok | check
-    checks: Mapped[list] = mapped_column(JSONB, default=list)
+    checks: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
 
 
 class BrainModuleSetting(Base, TimestampMixin):
@@ -324,8 +339,10 @@ class FeatureSnapshot(Base):
     close: Mapped[float] = mapped_column(Float)
     atr_14: Mapped[float | None] = mapped_column(Float)
     adv_inr_20: Mapped[float | None] = mapped_column(Float)
-    features: Mapped[dict] = mapped_column(JSONB, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    features: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()"), default=utcnow
+    )
 
 
 class BrainAlert(Base):
@@ -340,8 +357,10 @@ class BrainAlert(Base):
     run_id: Mapped[str | None] = mapped_column(ForeignKey("brain_runs.id", ondelete="SET NULL"))
     kind: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
-    channel: Mapped[str] = mapped_column(String(16), default="telegram")
-    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    channel: Mapped[str] = mapped_column(String(16), server_default="telegram", default="telegram")
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=sql_text("now()"), default=utcnow
+    )
 
 
 class BrainEpisode(Base, TimestampMixin):
@@ -356,8 +375,8 @@ class BrainEpisode(Base, TimestampMixin):
     label: Mapped[str] = mapped_column(String(32))
     start_day: Mapped[date] = mapped_column(Date, index=True)
     end_day: Mapped[date | None] = mapped_column(Date)
-    state_key: Mapped[str] = mapped_column(String(64), default="")
-    stats: Mapped[dict] = mapped_column(JSONB, default=dict)
+    state_key: Mapped[str] = mapped_column(String(64), server_default="", default="")
+    stats: Mapped[dict] = mapped_column(JSONB, server_default=sql_text("'{}'::jsonb"), default=dict)
 
 
 class BrainExperience(Base):
@@ -380,7 +399,7 @@ class BrainExperience(Base):
     days: Mapped[int] = mapped_column(Integer)
     outcome_day: Mapped[date] = mapped_column(Date, index=True)
     path_day: Mapped[date] = mapped_column(Date)
-    path: Mapped[list] = mapped_column(JSONB, default=list)
+    path: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
 
 
 class BrainTrack(Base, TimestampMixin):
@@ -398,6 +417,6 @@ class BrainTrack(Base, TimestampMixin):
     day_n: Mapped[int] = mapped_column(Integer)
     ret: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16))
-    reason: Mapped[str] = mapped_column(Text, default="")
+    reason: Mapped[str] = mapped_column(Text, server_default="", default="")
     stop: Mapped[float | None] = mapped_column(Float)
-    band: Mapped[list] = mapped_column(JSONB, default=list)
+    band: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)

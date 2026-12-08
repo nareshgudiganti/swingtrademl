@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Boolean, Date, DateTime, Integer, String, Text, func
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,12 +28,14 @@ class AlertSettings(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     scope: Mapped[str] = mapped_column(String(64), unique=True, default="owner")
     # Keys of switchable alert types the owner turned off (notifications/alert_policy.py).
-    disabled_kinds: Mapped[list] = mapped_column(JSONB, default=list)
-    quiet_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    quiet_start: Mapped[str] = mapped_column(String(5), default="22:00")  # "HH:MM" IST
-    quiet_end: Mapped[str] = mapped_column(String(5), default="07:00")
-    digest_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    digest_time: Mapped[str] = mapped_column(String(5), default="18:00")
+    disabled_kinds: Mapped[list] = mapped_column(JSONB, server_default=sql_text("'[]'::jsonb"), default=list)
+    quiet_enabled: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"), default=False)
+    quiet_start: Mapped[str] = mapped_column(
+        String(5), server_default="22:00", default="22:00"
+    )  # "HH:MM" IST
+    quiet_end: Mapped[str] = mapped_column(String(5), server_default="07:00", default="07:00")
+    digest_enabled: Mapped[bool] = mapped_column(Boolean, server_default=sql_text("false"), default=False)
+    digest_time: Mapped[str] = mapped_column(String(5), server_default="18:00", default="18:00")
     # IST day the last digest went out, so it is sent once a day.
     last_digest_on: Mapped[date | None] = mapped_column(Date)
     updated_by: Mapped[str | None] = mapped_column(String(128))
@@ -48,7 +51,7 @@ class AlertOutbox(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now(), index=True
     )
-    scope: Mapped[str] = mapped_column(String(64), default="owner")
+    scope: Mapped[str] = mapped_column(String(64), server_default="owner", default="owner")
     kind: Mapped[str] = mapped_column(String(32))
     text: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

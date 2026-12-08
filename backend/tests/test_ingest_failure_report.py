@@ -788,3 +788,65 @@ def test_a_failed_give_up_send_leaves_the_stock_list_for_a_later_tick(world):
 
     world.tick(17, 10)
     assert len(world.sends) == 3
+
+
+# -- #755 review (medium): the list is checked again just before it is sent ---------------------------
+# A backfill after 15:40 (admin button or CLI) adds candles without rewriting the 15:40 report, so the
+# alert must not name a stock that already has its price.
+
+
+def _backfill(world, symbol: str) -> None:
+    inst = world.db.query(Instrument).filter_by(tradingsymbol=symbol, exchange="NSE").one()
+    world.db.add(
+        Candle(
+            instrument_id=inst.id,
+            interval="day",
+            ts=midnight(FRIDAY),
+            open=100,
+            high=102,
+            low=99,
+            close=101,
+            volume=5000,
+        )
+    )
+    world.db.flush()
+
+
+def test_a_stock_backfilled_after_the_report_is_left_out_of_the_alert(world):
+    missing = _session_expired_day(world)
+    _backfill(world, missing[0])  # the owner logged in and ran a backfill at 16:15
+
+    world.tick(17, 0)
+    assert len(world.alerts) == 1
+    alert = world.alerts[0]
+    assert missing[1] in alert and missing[0] not in alert
+    assert "1 stock(s) still have no price" in alert
+
+
+def test_no_alert_when_every_missing_stock_was_backfilled(world):
+    missing = _session_expired_day(world)
+    for s in missing:
+        _backfill(world, s)
+
+    for hh, mm in ((17, 0), (17, 5), (17, 30)):
+        world.tick(hh, mm)
+    assert world.sends == []
+
+
+def test_the_give_up_alert_leaves_out_a_stock_backfilled_after_the_report(world):
+    missing = _no_prices_day(world)
+    _backfill(world, missing[0])
+
+    world.tick(17, 0)
+    assert len(world.alerts) == 1
+    alert = world.alerts[0]
+    assert "No daily scan for 13 Nov" in alert
+    assert missing[1] in alert and missing[0] not in alert
+
+
+def test_a_recheck_that_finds_nothing_missing_says_so(world):
+    for s in _session_expired_day(world):
+        _backfill(world, s)
+    world.tick(17, 0)  # the scan's outcome is known by now
+
+    assert jobs.ingest_alert(now=at(17, 5)) == "nothing_missing"  # not "already_sent": nothing was sent

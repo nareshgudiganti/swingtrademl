@@ -31,4 +31,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Intentionally empty: which users were on Plus is not kept, so moving them back cannot be done from
+    # data. Revert the application code only; the plan change stays (#769 KEPT_ON_PURPOSE).
     pass

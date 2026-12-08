@@ -65,7 +65,7 @@ class Strategy(Base, TimestampMixin):
     # "auto" places real (paper/live) orders as today; "advisory" only ever
     # notifies with a recommendation — see services/execution.py. Never
     # auto-executed regardless of mode once set to advisory.
-    execution_mode: Mapped[str] = mapped_column(String(16), default="auto", index=True)
+    execution_mode: Mapped[str] = mapped_column(String(16), server_default="auto", default="auto", index=True)
 
     # The owner's own book (real holdings, manual paper testing) or a strategy nobody has
     # classified yet. A plan member never sees an owner-private strategy's signals. Safe
@@ -78,7 +78,7 @@ class Strategy(Base, TimestampMixin):
     # Opt-in: add another tranche to an already-open, currently-profitable
     # position instead of rejecting the entry outright. See services/risk.py
     # open_exposure_value().
-    allow_pyramiding: Mapped[bool] = mapped_column(Boolean, default=False)
+    allow_pyramiding: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
 
     # Empty means "every watchlisted instrument"
     symbols: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=True)
@@ -136,7 +136,9 @@ class Signal(Base, TimestampMixin):
     # True when this was a recommendation only (strategy.execution_mode ==
     # "advisory") — distinct from a rejection: nothing blocked it, it just
     # wasn't auto-acted on. was_executed stays False either way.
-    advisory_only: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    advisory_only: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False, index=True
+    )
 
     # Outcome scoring — see ml/predict.py::evaluate_pending_signals. Only
     # signals with both stop_loss and take_profit set are ever scored;
@@ -447,7 +449,7 @@ class PositionScore(Base, TimestampMixin):
     # rather than a fake cliff.
     model_version: Mapped[str | None] = mapped_column(String(64))
     # A "score is falling" message already went out for this day.
-    alerted: Mapped[bool] = mapped_column(Boolean, default=False)
+    alerted: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
 
 
 class StockScore(Base, TimestampMixin):

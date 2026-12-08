@@ -396,6 +396,7 @@ def outcomes_status(picks_total: int, matured_total: int, matured_in_week: int) 
 
 def h05_section(db: Session, start: date, end: date) -> dict[str, Any]:
     """Predictions recorded and outcomes matured this week, by cap group (large, mid, small)."""
+    from swing_trade_ml.core.pick_counting import is_counted_pick
     from swing_trade_ml.db.models.lanes import H05Event, H05GroupDay, H05Run, H05Signal
 
     run = (
@@ -429,7 +430,8 @@ def h05_section(db: Session, start: date, end: date) -> dict[str, Any]:
             .scalars()
             .all()
         )
-        picks = [s for s in sigs if s.selected]
+        # The lane's own report leaves out a repeat of a stock picked within the repeat window: same rule here.
+        picks = [s for s in sigs if is_counted_pick(s.selected, s.repeat_blocked)]
         # Matured = the 5th session has a close to compare. A pick with no label_hit has not matured (or has no data).
         matured_in_week = [
             s for s in picks if s.label_hit is not None and s.label_day5 and start <= s.label_day5 <= end
@@ -453,7 +455,11 @@ def h05_section(db: Session, start: date, end: date) -> dict[str, Any]:
     expected = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     expected = [d for d in expected if is_trading_day(d) and run.start_day <= d <= run.end_day]
     events = (
-        db.execute(select(H05Event).where(H05Event.run_id == run.id, H05Event.signal_day >= start))
+        db.execute(
+            select(H05Event).where(
+                H05Event.run_id == run.id, H05Event.signal_day >= start, H05Event.signal_day <= end
+            )
+        )
         .scalars()
         .all()
     )

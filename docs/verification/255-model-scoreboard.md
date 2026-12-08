@@ -82,3 +82,8 @@ and the Brain's own idea reports read stored decisions, not these scoreboards, a
 Re-run for this note (dev1b): the new file plus `test_horizon_report.py`, `test_lane_shadow_api.py`, `test_lane_review.py`,
 `test_weekly_paper_report.py`, `test_outcome_ledger_reconcile.py`, `test_brain_scoreboard.py`, `test_h05_service.py` and the four
 `test_experiments_*.py` files: **183 passed, 6 xfailed** (the six gaps).
+
+## Status update (8 Dec 2026, IST)
+
+- **e1 is closed.** #474 (`5f78f6fa`) added an `unresolved` count to the lane view, and the lanes screens show it as "with no usable price (unresolved)".
+- The e1 test still asserted `completed + open == picks`, which contradicted its own name and the fix, so it stayed an expected failure. It now asserts 6 = 4 completed + 1 open + 1 unresolved, as a plain test (branch `fix/254-255-report-gaps`).

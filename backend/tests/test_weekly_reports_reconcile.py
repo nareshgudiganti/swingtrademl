@@ -349,12 +349,6 @@ def test_the_weekly_h05_hits_equal_the_lane_reports_counted_picks_when_no_pick_r
     assert (weekly["picks_matured"], weekly["picks_hit_plus_2pct"]) == (lane["n"], round(lane["hit_rate"] * lane["n"])) == (2, 1)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: the weekly report counts every selected pick that matured, repeat-blocked ones included; the lane's own report "
-    "deliberately leaves repeat-blocked picks out of its counted picks, so the same week gives two different hit counts",
-)
 def test_a_repeat_blocked_pick_is_counted_the_same_way_in_the_weekly_report_and_the_lane_report(db_session):
     db = db_session
     run = _h05_run(db)
@@ -367,12 +361,6 @@ def test_a_repeat_blocked_pick_is_counted_the_same_way_in_the_weekly_report_and_
     assert weekly["picks_matured"] == lane["n"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: the weekly report's h05 event list has a lower bound (signal day >= week start) but no upper bound, so a "
-    "report built for an earlier week also lists events from later weeks",
-)
 def test_the_h05_events_listed_for_a_week_are_that_weeks_only(db_session):
     db = db_session
     run = _h05_run(db)

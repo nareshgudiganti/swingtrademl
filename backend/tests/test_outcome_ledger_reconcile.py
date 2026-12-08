@@ -188,8 +188,7 @@ def test_the_ledger_counts_equal_the_h05_report_and_the_weekly_report_where_they
     assert wk["picks_made"] == len(picks) == 7  # the weekly count includes the blocked pick, as the ledger lists it
     days = {t["signal_day"] for t in led["totals"] if t["group"] == "large"}
     assert wk["signal_days_recorded"] == len(days) == 2
-    # the weekly "matured" counts every selected pick whose label is final, blocked or not, whatever its trade did
-    assert wk["picks_matured"] == sum(1 for r in picks if r["label_status"] == "evaluated") == 4
-    # deliberate difference 3: the weekly hit count includes the blocked pick's hit; the ledger's `passed` does not
-    blocked_hits = 1
-    assert wk["picks_hit_plus_2pct"] == sum(1 for r in picks if r["passed"]) + blocked_hits == 3
+    # the weekly "matured" counts the counted picks whose label is final, whatever the trade did: the repeat-blocked
+    # pick is left out, by the same rule as the lane report and the ledger (#254, core/pick_counting.py)
+    assert wk["picks_matured"] == sum(1 for r in counted if r["label_status"] == "evaluated") == ep["n"] == 3
+    assert wk["picks_hit_plus_2pct"] == sum(1 for r in counted if r["passed"]) == 2

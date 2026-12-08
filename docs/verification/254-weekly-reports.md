@@ -63,3 +63,12 @@ commit report.
 
 Real-account (`real_report`) figures and their privacy (#426), the idea report and the brain health checklist (health checks,
 not profit reports), and anything about the sealed trial's evidence. Production data was not read.
+
+## Status update (8 Dec 2026, IST)
+
+- **Gap 1** (empty-week message) was fixed by #474 (`5f78f6fa`).
+- **Gaps 3 and 4 are fixed by the branch `fix/254-255-report-gaps`:**
+  - Gap 3: the weekly h05 section counts picks with the lane's own rule, `core/pick_counting.py:is_counted_pick`, shared by both reports, so a repeat-blocked pick is left out of the weekly matured and hit counts. "Picks made" still counts every selection, like the lane's `selected`.
+  - Gap 4: the event list is bounded by the week's end.
+  - Their expected-failure markers are removed.
+- **Gap 2** (brain slot in the "Bot" figure) is still an expected failure, waiting for the owner's call on reported numbers.

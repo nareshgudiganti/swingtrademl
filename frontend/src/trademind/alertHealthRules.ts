@@ -23,8 +23,11 @@ const EVENT_WORDS: Record<string, string> = {
   system: 'a system notice',
 }
 
+const LOST = 'not delivered (the retry was interrupted by a restart)'
+
 function line(r: AlertHealthRow): string {
   const about = `About ${EVENT_WORDS[r.event ?? ''] ?? 'an alert'}`
+  if (r.retry_lost) return `${about}: ${LOST}.`
   if (r.state === 'permanent') {
     return `${about}: Telegram refused it, so it will keep failing until the bot settings are fixed.`
   }
@@ -68,4 +71,73 @@ export function pruneAcks(acked: Set<string>, rows: AlertHealthRow[]): Set<strin
   if (rows.length === 0) return acked
   const live = new Set(rows.map((r) => r.id))
   return new Set([...acked].filter((id) => live.has(id)))
+}
+
+// ------------------------------------------------------------------ #517: Admin view --
+
+export type Tone = 'green' | 'amber' | 'red' | 'grey'
+
+/** A UTC time written in IST, e.g. "8 Dec, 4:00 pm IST". */
+export function istTime(iso: string): string {
+  const s = new Date(iso).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+  return `${s.replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toLowerCase()}`)} IST`
+}
+
+function ago(iso: string, now: Date): string {
+  const min = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000))
+  if (min < 60) return `${min} ${min === 1 ? 'minute' : 'minutes'} ago`
+  const h = Math.round(min / 60)
+  if (h < 48) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
+  const d = Math.round(h / 24)
+  return `${d} days ago`
+}
+
+/** The last message that got through. Older than a day is amber: alerts may have stopped working quietly. */
+export function lastSuccessText(iso: string | null, now: Date): { text: string; tone: Tone } {
+  if (!iso) return { text: 'Not recorded yet', tone: 'grey' }
+  const hours = (now.getTime() - new Date(iso).getTime()) / 3_600_000
+  return { text: `${istTime(iso)} (${ago(iso, now)})`, tone: hours > 24 ? 'amber' : 'green' }
+}
+
+const ANSWER: Record<number, string> = {
+  400: 'Bad request',
+  401: 'Not authorised',
+  403: 'Blocked by the chat',
+  404: 'Bot not found',
+  429: 'Too many messages',
+}
+
+export type HistoryRow = { id: string; when: string; what: string; outcome: string; answer: string; tone: Tone }
+
+/** Each failure in plain words for Admin: when (IST), what kind of alert, what happened, what Telegram answered. */
+export function historyRows(rows: AlertHealthRow[]): HistoryRow[] {
+  return rows.map((r) => {
+    const what = EVENT_WORDS[r.event ?? ''] ?? 'an alert'
+    const tries = r.attempts ?? 0
+    let outcome: string
+    let tone: Tone = 'red'
+    if (r.retry_lost) outcome = LOST[0]!.toUpperCase() + LOST.slice(1)
+    else if (r.state === 'permanent') outcome = 'Refused by Telegram (will keep failing until the bot settings are fixed)'
+    else if (r.state === 'retrying') {
+      outcome = `Still retrying (${tries} ${tries === 1 ? 'try' : 'tries'} so far)`
+      tone = 'amber'
+    } else outcome = `Gave up after ${tries} ${tries === 1 ? 'try' : 'tries'}`
+    const s = r.status
+    const answer = s == null ? 'No answer (network)' : s >= 500 ? `Telegram busy or down (${s})` : `${ANSWER[s] ?? 'Refused'} (${s})`
+    return {
+      id: r.id,
+      when: r.last_attempt_at ? istTime(r.last_attempt_at) : '—',
+      what: what[0]!.toUpperCase() + what.slice(1),
+      outcome,
+      answer,
+      tone,
+    }
+  })
 }

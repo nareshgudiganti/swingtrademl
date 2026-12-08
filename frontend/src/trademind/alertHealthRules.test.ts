@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AlertHealthRow } from '../api/types'
-import { ACK_KEY, bannerFor, loadAcks, pruneAcks, saveAcks, type AckStore } from './alertHealthRules'
+import { ACK_KEY, bannerFor, historyRows, istTime, lastSuccessText, loadAcks, pruneAcks, saveAcks, type AckStore } from './alertHealthRules'
 
 const row = (id: string, over: Partial<AlertHealthRow> = {}): AlertHealthRow => ({
   id,
@@ -11,6 +11,7 @@ const row = (id: string, over: Partial<AlertHealthRow> = {}): AlertHealthRow => 
   attempts: 3,
   first_failed_at: '2026-12-08T10:00:00+00:00',
   last_attempt_at: '2026-12-08T10:06:00+00:00',
+  retry_lost: false,
   ...over,
 })
 
@@ -106,5 +107,53 @@ describe('acknowledgements in this browser', () => {
     expect(kept.size).toBe(50)
     expect(kept.has('id59')).toBe(true)
     expect(kept.has('id0')).toBe(false)
+  })
+})
+
+describe('#517: a retry lost to a restart', () => {
+  it('says so in plain words in the banner', () => {
+    const b = bannerFor([row('r1', { retry_lost: true, attempts: 1 })], new Set())!
+    expect(b.lines[0]).toBe('About an order: not delivered (the retry was interrupted by a restart).')
+  })
+})
+
+describe('#517: admin view', () => {
+  const NOW = new Date('2026-12-08T11:00:00+00:00')
+
+  it('writes times in IST', () => {
+    expect(istTime('2026-12-08T10:30:00+00:00')).toBe('8 Dec, 4:00 pm IST')
+  })
+
+  it('says when a message last got through, and how long ago', () => {
+    expect(lastSuccessText('2026-12-08T10:30:00+00:00', NOW)).toEqual({
+      text: '8 Dec, 4:00 pm IST (30 minutes ago)',
+      tone: 'green',
+    })
+    expect(lastSuccessText('2026-12-07T09:00:00+00:00', NOW).text).toBe('7 Dec, 2:30 pm IST (26 hours ago)')
+    expect(lastSuccessText('2026-12-07T09:00:00+00:00', NOW).tone).toBe('amber')
+  })
+
+  it('says "not recorded yet" instead of inventing a time', () => {
+    expect(lastSuccessText(null, NOW)).toEqual({ text: 'Not recorded yet', tone: 'grey' })
+  })
+
+  it('turns each failure into plain words: when, what, what happened, what Telegram answered', () => {
+    const rows = historyRows([
+      row('a', { state: 'retrying', attempts: 2, status: 429 }),
+      row('b', { state: 'gave_up', attempts: 3, status: null }),
+      row('c', { state: 'permanent', attempts: 1, status: 401, event: 'error' }),
+      row('d', { state: 'gave_up', attempts: 1, retry_lost: true, event: 'signal', status: null }),
+    ])
+    expect(rows.map((r) => r.outcome)).toEqual([
+      'Still retrying (2 tries so far)',
+      'Gave up after 3 tries',
+      'Refused by Telegram (will keep failing until the bot settings are fixed)',
+      'Not delivered (the retry was interrupted by a restart)',
+    ])
+    expect(rows.map((r) => r.answer)).toEqual(['Too many messages (429)', 'No answer (network)', 'Not authorised (401)', 'No answer (network)'])
+    expect(rows[2]!.what).toBe('A system error')
+    expect(rows[3]!.what).toBe('A new trade idea')
+    expect(rows[0]!.when).toBe('8 Dec, 3:36 pm IST')
+    expect(rows.map((r) => r.tone)).toEqual(['amber', 'red', 'red', 'red'])
   })
 })

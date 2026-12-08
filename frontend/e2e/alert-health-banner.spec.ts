@@ -16,13 +16,14 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   attempts: 3,
   first_failed_at: '2026-12-08T04:30:00+00:00',
   last_attempt_at: '2026-12-08T04:36:00+00:00',
+  retry_lost: false,
   ...over,
 })
 
 type Rows = ReturnType<typeof row>[]
 
 /** Fake backend, new look, and a changeable alert-health answer. Returns the server writes and the reads seen. */
-async function setup(page: Page, rows: { current: Rows }, role: Role = 'owner') {
+async function setup(page: Page, rows: { current: Rows }, role: Role = 'owner', extra: { recent?: Rows; last_success_at?: string | null } = {}) {
   const seen = { writes: [] as string[], healthReads: 0 }
   page.on('request', (r) => {
     if (r.url().includes('/api/v1/') && r.method() !== 'GET') seen.writes.push(`${r.method()} ${r.url()}`)
@@ -33,7 +34,7 @@ async function setup(page: Page, rows: { current: Rows }, role: Role = 'owner') 
     (u) => u.pathname === '/api/v1/admin/alert-health',
     (r) => {
       seen.healthReads += 1
-      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ needs_attention: rows.current }) })
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ needs_attention: rows.current, recent: extra.recent ?? rows.current, last_success_at: extra.last_success_at ?? null }) })
     },
   )
   return seen
@@ -105,5 +106,35 @@ test.describe('urgent-alert banner (#516)', () => {
     expect(ack.height).toBeGreaterThanOrEqual(24)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/alert-banner-phone.png` })
     await context.close()
+  })
+})
+
+test.describe('Telegram card on Admin (#517)', () => {
+  test('shows the last good send in IST and each failure in plain words, read only', async ({ page }) => {
+    const lost = row('r9', { state: 'gave_up', retry_lost: true, attempts: 1, status: null, event: 'signal' })
+    const seen = await setup(page, { current: [lost] }, 'owner', {
+      recent: [row('n1', { state: 'retrying', attempts: 2, status: 429, last_attempt_at: '2026-12-08T05:00:00+00:00' }), lost],
+      last_success_at: '2026-12-08T03:30:00+00:00',
+    })
+    await page.goto('/trademind/admin')
+    const card = page.getByTestId('admin-telegram')
+    await expect(card).toBeVisible()
+    await expect(page.getByTestId('telegram-last-success')).toContainText('8 Dec, 9:00 am IST')
+    const failures = page.getByTestId('telegram-failures').locator('tbody tr')
+    await expect(failures).toHaveCount(2)
+    await expect(failures.first()).toContainText('Still retrying (2 tries so far)')
+    await expect(failures.first()).toContainText('Too many messages (429)')
+    await expect(failures.nth(1)).toContainText('Not delivered (the retry was interrupted by a restart)')
+    // The banner says the same about the lost retry.
+    await expect(page.getByTestId('alert-health-banner')).toContainText('not delivered (the retry was interrupted by a restart)')
+    if (SHOTS) await card.screenshot({ path: `${SHOTS}/admin-telegram-card.png` })
+    expect(seen.writes, 'the Admin card must never write to the server').toEqual([])
+  })
+
+  test('says "Not recorded yet" and "no failures" when there is nothing to show', async ({ page }) => {
+    await setup(page, { current: [] })
+    await page.goto('/trademind/admin')
+    await expect(page.getByTestId('telegram-last-success')).toHaveText('Not recorded yet')
+    await expect(page.getByTestId('admin-telegram')).toContainText('No urgent alert failed in the last 24 hours.')
   })
 })

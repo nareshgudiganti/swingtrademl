@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     event,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -111,7 +112,9 @@ class ExperimentOutcome(Base):
     buy_hold_return: Mapped[float | None] = mapped_column(Float)
     excess_vs_nifty: Mapped[float | None] = mapped_column(Float)
     excess_vs_universe: Mapped[float | None] = mapped_column(Float)
-    data_flags: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    data_flags: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb"), default=dict
+    )
     scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     scorer_version: Mapped[str] = mapped_column(String(32))
 
@@ -129,8 +132,8 @@ class ExperimentJobRun(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))  # running | done | skipped_locked | failed
-    rows_scored: Mapped[int] = mapped_column(Integer, default=0)
-    rows_flagged: Mapped[int] = mapped_column(Integer, default=0)
+    rows_scored: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
+    rows_flagged: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
     error: Mapped[str | None] = mapped_column(Text)
 
 

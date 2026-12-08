@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { usePlan } from '../../lib/plan'
 import { formatDateTime } from '../../lib/format'
+import AlertHealthCard from '../AlertHealthCard'
 import { useMarketSession } from '../live'
 import { istToday, pricesAge } from '../pricesAge'
 import { adminStatusRows, type StatusTone } from '../wave3Rules'
@@ -178,6 +179,7 @@ export default function AdminHome() {
           </p>
         </section>
       </div>
+      <AlertHealthCard />
       <p className="tmn-small tm-dim">Only the owner can see this page. Going live with real money is the owner&apos;s decision only.</p>
     </div>
   )

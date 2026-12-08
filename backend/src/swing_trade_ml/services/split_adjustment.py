@@ -202,35 +202,51 @@ def _known_cutoff(as_of: date) -> datetime:
     return datetime.combine(as_of + timedelta(days=1), time(0, 0), tzinfo=IST)
 
 
-def _events(db: Session, as_of: date) -> list[tuple[str, int | None, date, SplitRatio, str]]:
-    """(symbol, instrument_id, ex_date, ratio, source), one per stock and ex-date.
+def _events(
+    db: Session,
+    as_of: date,
+    *,
+    symbol: str | None = None,
+    since: date | None = None,
+    known_at: datetime | None = None,
+) -> list[tuple[str, int | None, date, SplitRatio, str]]:
+    """(symbol, instrument_id, ex_date, ratio, source), one per stock, ex-date and kind (split / bonus).
 
-    A recorded corporate action with a known ratio wins over the event text."""
-    since, cutoff = as_of - timedelta(days=EVENT_LOOKBACK_DAYS), _known_cutoff(as_of)
-    out: dict[tuple[str, date], tuple[str, int | None, date, SplitRatio, str]] = {}
-    for symbol, day, detail in db.execute(
+    A recorded corporate action with a known ratio wins over the event text of the same kind. A split
+    and a bonus on the same day are two entries. Known by: ``created_at <= known_at`` when a run instant
+    is given (the Brain reader's rule), else anything stored before the end of the as_of day (India
+    time). Defaults: every stock, ex-dates in the last ~400 days."""
+    since = since if since is not None else as_of - timedelta(days=EVENT_LOOKBACK_DAYS)
+    ev_known = (
+        UpcomingEvent.created_at <= known_at if known_at else UpcomingEvent.created_at < _known_cutoff(as_of)
+    )
+    ca_known = (
+        CorporateAction.created_at <= known_at
+        if known_at
+        else CorporateAction.created_at < _known_cutoff(as_of)
+    )
+    ev_where = [UpcomingEvent.kind == "corporate_action", UpcomingEvent.event_date >= since]
+    ca_where = [CorporateAction.kind.in_(("split", "bonus")), CorporateAction.ex_date >= since]
+    if symbol is not None:
+        ev_where.append(UpcomingEvent.symbol == symbol)
+        ca_where.append(CorporateAction.symbol == symbol)
+    out: dict[tuple[str, date, str], tuple[str, int | None, date, SplitRatio, str]] = {}
+    for sym, day, detail in db.execute(
         select(UpcomingEvent.symbol, UpcomingEvent.event_date, UpcomingEvent.detail).where(
-            UpcomingEvent.kind == "corporate_action",
-            UpcomingEvent.event_date >= since,
-            UpcomingEvent.event_date <= as_of,
-            UpcomingEvent.created_at < cutoff,
+            *ev_where, UpcomingEvent.event_date <= as_of, ev_known
         )
     ).all():
         ratio = parse_event_ratio(detail or "")
         if ratio is not None:
-            out[(symbol, day)] = (symbol, None, day, ratio, "upcoming_events")
+            out[(sym, day, ratio.kind)] = (sym, None, day, ratio, "upcoming_events")
     for action in db.execute(
-        select(CorporateAction).where(
-            CorporateAction.kind.in_(("split", "bonus")),
-            CorporateAction.ex_date >= since,
-            CorporateAction.ex_date <= as_of,
-            CorporateAction.created_at < cutoff,
-        )
+        select(CorporateAction).where(*ca_where, CorporateAction.ex_date <= as_of, ca_known)
     ).scalars():
         ratio = ratio_from_action(action.kind, action.ratio_numerator, action.ratio_denominator)
-        existing = out.get((action.symbol, action.ex_date))
+        key = (action.symbol, action.ex_date, action.kind)
+        existing = out.get(key)
         if ratio is not None and (ratio.factor is not None or existing is None or existing[3].factor is None):
-            out[(action.symbol, action.ex_date)] = (
+            out[key] = (
                 action.symbol,
                 action.instrument_id,
                 action.ex_date,

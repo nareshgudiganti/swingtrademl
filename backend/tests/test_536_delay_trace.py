@@ -179,19 +179,80 @@ def test_with_m09_off_the_learning_is_still_skipped_but_grading_happens(
     assert len(graded) == 1
 
 
-def test_a_grading_failure_logs_a_plain_warning_and_never_raises(db_session, monkeypatch, multi_horizon_on):
-    warnings: list = []
-    _run_weekly_job(db_session, monkeypatch, m09_off=False, learning_fails=False)  # set up the job's patches
+def test_a_grading_failure_is_reported_to_the_owner_and_never_raises(
+    db_session, monkeypatch, multi_horizon_on
+):
+    """A broken grader must not go silent: a failed run on Admin > Jobs and a Telegram alert, as any job."""
+    from swing_trade_ml.brain.modules.m09_learn import learn
+
+    @contextmanager
+    def scope():
+        yield db_session
 
     def broken(db, upto):
         raise RuntimeError("bars unreadable")
 
+    noted, sent, warnings = [], [], []
+    monkeypatch.setattr(jobs, "session_scope", scope)
+    monkeypatch.setattr(jobs, "_m09_is_off", lambda db: False)
+    monkeypatch.setattr(learn, "run_learning", lambda db: {"n_scored": 0, "new_proposals": []})
     monkeypatch.setattr(ho, "grade_pending", broken)
+    monkeypatch.setattr(jobs.job_runs, "note_failure", lambda exc: noted.append(exc))
+    monkeypatch.setattr(jobs.notifier, "send_sync", lambda text, level: sent.append((text, level)))
     monkeypatch.setattr(jobs.log, "warning", lambda event, **kw: warnings.append((event, kw)))
+
     jobs.job_brain_learn()  # must not raise
+
+    assert [str(e) for e in noted] == ["bars unreadable"]  # recorded once, as a failed run
+    assert len(sent) == 1 and "brain_learn_horizons" in sent[0][0] and sent[0][1] == "error"
     [(event, kw)] = warnings
-    assert event == "job.brain.learn.horizons_not_graded" and kw["error"] == "bars unreadable"
-    assert "could not be graded" in kw["message"]
+    assert event == "job.brain.learn.horizons_not_graded" and kw["error_kind"] == "RuntimeError"
+    assert "error" not in kw and "could not be graded" in kw["message"]
+
+
+def test_with_real_sessions_a_failed_learning_is_rolled_back_and_the_grading_is_kept(
+    db_engine, monkeypatch, multi_horizon_on
+):
+    """The real session_scope: learning writes a row and raises (rolled back); grading runs in its own session
+    and its row is committed. Only the grading row survives. Cleans up its own committed row."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.brain.modules.m09_learn import learn
+    from swing_trade_ml.db.models.brain import BrainRun
+    from swing_trade_ml.db.session import SessionLocal
+
+    stamp = datetime(2026, 9, 12, 10, 0, tzinfo=IST)
+    ids = ("t536-learning-row", "t536-grading-row")
+
+    def run(run_id):
+        return BrainRun(
+            id=run_id, kind="nightly", as_of=stamp, book="paper", live=False, started_at=stamp, status="done"
+        )
+
+    def learning_writes_then_fails(db):
+        db.add(run(ids[0]))
+        db.flush()
+        raise RuntimeError("15-day learning failed")
+
+    def grading_writes(db, upto):
+        db.add(run(ids[1]))
+        db.flush()
+        return 1
+
+    monkeypatch.setattr(jobs, "_report_error", lambda name, exc: None)
+    monkeypatch.setattr(jobs, "_m09_is_off", lambda db: False)
+    monkeypatch.setattr(learn, "run_learning", learning_writes_then_fails)
+    monkeypatch.setattr(ho, "grade_pending", grading_writes)
+    try:
+        jobs.job_brain_learn()
+        with SessionLocal() as check:
+            kept = set(check.scalars(select(BrainRun.id).where(BrainRun.id.in_(ids))))
+        assert kept == {"t536-grading-row"}
+    finally:
+        with SessionLocal() as cleanup:
+            for row in cleanup.scalars(select(BrainRun).where(BrainRun.id.in_(ids))):
+                cleanup.delete(row)
+            cleanup.commit()
 
 
 def test_grading_does_nothing_while_the_multi_horizon_switch_is_off(db_session, monkeypatch):

@@ -1703,10 +1703,13 @@ def _grade_horizon_records() -> None:
     except Exception as exc:  # noqa: BLE001
         log.warning(
             "job.brain.learn.horizons_not_graded",
-            error=str(exc),
+            error_kind=type(exc).__name__,
             message="Finished 5, 10 and 15-day results could not be graded this week; they stay ungraded "
             "until the next run.",
         )
+        # The owner is told as for any failed job: Admin > Jobs shows a failed run (_report_error records it
+        # through job_runs.note_failure) and a Telegram alert is sent. Never raises.
+        _report_error("brain_learn_horizons", exc)
 
 
 def _ist_today():

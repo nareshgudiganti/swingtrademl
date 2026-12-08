@@ -67,6 +67,6 @@ export function AlertHealthCardView({ data, failed = false, now }: { data: Alert
 }
 
 export default function AlertHealthCard() {
-  const q = useQuery({ queryKey: ['adminAlertHealth'], queryFn: api.adminAlertHealth, retry: false, staleTime: 60_000 })
+  const q = useQuery({ queryKey: ['adminAlertHealth'], queryFn: api.adminAlertHealth, retry: false, staleTime: 60_000, refetchInterval: 5 * 60_000 }) // same as the banner: "x ago" stays fresh
   return <AlertHealthCardView data={q.data} failed={q.isError} now={new Date()} />
 }

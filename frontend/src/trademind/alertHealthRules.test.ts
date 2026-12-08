@@ -130,7 +130,17 @@ describe('#517: admin view', () => {
       tone: 'green',
     })
     expect(lastSuccessText('2026-12-07T09:00:00+00:00', NOW).text).toBe('7 Dec, 2:30 pm IST (26 hours ago)')
-    expect(lastSuccessText('2026-12-07T09:00:00+00:00', NOW).tone).toBe('amber')
+  })
+
+  it('does not false-alarm over a weekend plus a holiday, only after 96 hours of silence (d9 L1)', () => {
+    // Friday 10:05 pm IST to Tuesday 6:10 am IST (Monday a market holiday) is about 80 hours: still fine.
+    expect(lastSuccessText('2026-12-04T16:35:00+00:00', new Date('2026-12-08T00:40:00+00:00')).tone).toBe('green')
+    expect(lastSuccessText('2026-12-04T10:00:00+00:00', new Date('2026-12-08T09:59:00+00:00')).tone).toBe('green')
+    expect(lastSuccessText('2026-12-04T10:00:00+00:00', new Date('2026-12-08T10:01:00+00:00')).tone).toBe('amber')
+  })
+
+  it('says "just now" instead of "0 minutes ago" (d9 L2)', () => {
+    expect(lastSuccessText('2026-12-08T10:59:50+00:00', NOW).text).toBe('8 Dec, 4:29 pm IST (just now)')
   })
 
   it('says "not recorded yet" instead of inventing a time', () => {

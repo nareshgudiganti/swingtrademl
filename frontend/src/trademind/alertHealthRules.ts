@@ -92,6 +92,7 @@ export function istTime(iso: string): string {
 
 function ago(iso: string, now: Date): string {
   const min = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000))
+  if (min < 1) return 'just now'
   if (min < 60) return `${min} ${min === 1 ? 'minute' : 'minutes'} ago`
   const h = Math.round(min / 60)
   if (h < 48) return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
@@ -99,11 +100,20 @@ function ago(iso: string, now: Date): string {
   return `${d} days ago`
 }
 
-/** The last message that got through. Older than a day is amber: alerts may have stopped working quietly. */
+/**
+ * Silence longer than this turns the last-send badge amber. Almost every job that messages Telegram runs Monday to
+ * Friday (workers/scheduler.py); the Saturday and Sunday jobs do not send on their own. So a normal quiet stretch is
+ * Friday's last send (about 10 pm IST) to Monday's first (about 6 am IST), roughly 56 hours, or about 80 hours when
+ * the Monday or Friday is a market holiday. 96 hours covers that with room to spare, so a weekend never false-alarms;
+ * longer silence means alerts may have stopped working quietly.
+ */
+export const QUIET_HOURS = 96
+
+/** The last message that got through, and whether the silence since then is longer than a weekend plus a holiday. */
 export function lastSuccessText(iso: string | null, now: Date): { text: string; tone: Tone } {
   if (!iso) return { text: 'Not recorded yet', tone: 'grey' }
   const hours = (now.getTime() - new Date(iso).getTime()) / 3_600_000
-  return { text: `${istTime(iso)} (${ago(iso, now)})`, tone: hours > 24 ? 'amber' : 'green' }
+  return { text: `${istTime(iso)} (${ago(iso, now)})`, tone: hours > QUIET_HOURS ? 'amber' : 'green' }
 }
 
 const ANSWER: Record<number, string> = {

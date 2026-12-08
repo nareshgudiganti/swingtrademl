@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from swing_trade_ml.api.deps import DbSession, Principal, actor_name, get_principal
+from swing_trade_ml.api.deps import DbSession, Principal, actor_name, get_principal, require_owner
 from swing_trade_ml.brain import score_evidence, service
 from swing_trade_ml.brain.alerts import service as alerts
 from swing_trade_ml.brain.module import Mode
@@ -419,6 +419,24 @@ def weekly_health(db: DbSession) -> dict:
     from swing_trade_ml.services import brain_weekly_health
 
     return brain_weekly_health.latest_result(db)
+
+
+@router.get("/data-quality/{symbol}")
+def data_quality_breakdown(
+    symbol: str,
+    db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],
+    as_of: datetime | None = None,
+) -> dict:
+    """Owner-only, read-only (#771): one stock's data quality split into named components with reasons, beside
+    M01's single score (unchanged). `as_of` replays an earlier moment (a time without a zone is India time)."""
+    from swing_trade_ml.brain.reader import DatedReader
+    from swing_trade_ml.services import data_quality_breakdown as dq
+
+    moment = datetime.now(ZoneInfo("UTC")) if as_of is None else as_of
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    return dq.breakdown_at(DatedReader(db, as_of=moment, live=True), symbol.upper(), moment).as_dict()
 
 
 @router.get("/daily-checks")

@@ -652,10 +652,14 @@ def retry_ingest(now: datetime | None = None) -> str:
         return "error"
 
 
-def _pending_ingest_alert(target: date) -> dict[str, Any] | None:
+def _pending_ingest_alert(db: Session, target: date) -> dict[str, Any] | None:
     """Today's report if the session's one missing-data alert is still owed, else None (nothing is
     missing, or it was already delivered). Callers hold the scan claim from this read until
-    _mark_ingest_alert_sent, so two paths never both send it."""
+    _mark_ingest_alert_sent, so two paths never both send it.
+
+    #755: the list is checked again against the candles just before sending. A stock whose price
+    came in after the report was written (a later retry or a manual backfill) is left out, and if
+    none is still missing there is nothing to send."""
 
     def pending() -> dict[str, Any] | None:
         report = heartbeat.read_last_ingest() or {}
@@ -665,7 +669,11 @@ def _pending_ingest_alert(target: date) -> dict[str, Any] | None:
             or report.get("alert_sent_at")
         ):
             return None
-        return report
+        have = ingest_report.symbols_with_session_candle(db, target)
+        still_missing = [f for f in report["failed"] if f.get("symbol") not in have]
+        if not still_missing:
+            return None
+        return {**report, "failed": still_missing}
 
     return _ingest_report_safely("alert", pending)
 
@@ -706,7 +714,7 @@ def ingest_alert(now: datetime | None = None) -> str:
             scan = heartbeat.read_last_scan() or {}
             if scan.get("target_session") != target.isoformat() or scan.get("status") not in _SCAN_FINISHED:
                 return "waiting_for_scan"  # its give-up alert will carry the list instead
-            report = _pending_ingest_alert(target)
+            report = _pending_ingest_alert(db, target)
             if report is None:
                 return "already_sent"
             log.warning(
@@ -1076,7 +1084,7 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
             # this one carries its list of stocks; if it has, the list is not repeated. The give-up
             # alert is sent either way; the list counts as sent only if Telegram delivered it, else
             # ingest_alert sends it on the next tick (the scan is final by then).
-            missing = _pending_ingest_alert(target)
+            missing = _pending_ingest_alert(db, target)
             if missing:
                 message += "\n\n" + "\n".join(ingest_report.alert_lines(missing))
             if notifier.send_sync(message, "error") and missing:

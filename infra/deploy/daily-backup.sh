@@ -107,6 +107,7 @@ fi
 echo "Free disk after: $(df -h / | awk 'NR==2 {print $4}')"
 
 required=0
+offsite_missing=0
 case "${OFFSITE_BACKUP_REQUIRED:-}" in 1|true|TRUE|True|yes|YES|Yes) required=1 ;; esac
 [ -e "${OFFSITE_REQUIRED_FLAG:-/root/.backup-offsite-required}" ] && required=1
 if [ "$required" = 1 ] && [ "$offsite" = "not set up" ]; then

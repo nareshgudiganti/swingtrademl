@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import computed_field, field_validator, model_validator
+from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # repo root — backend/src/swing_trade_ml/core/config.py -> up 4 levels
@@ -335,7 +335,7 @@ class Settings(BaseSettings):
     # ----------------------------------------------------------------- ml --
     MODEL_ARTIFACT_DIR: str = "./data/models"
     # The ops digest flags the server disk once it is this percent full (or more).
-    OPS_DISK_WARN_PCT: int = 85
+    OPS_DISK_WARN_PCT: int = Field(85, ge=1, le=100)
     # Where a second copy of every trained artifact is kept. Disabled until
     # set, because only the operator knows which path is actually off-server
     # - a mounted volume, a synced folder, an object-storage mount. Three

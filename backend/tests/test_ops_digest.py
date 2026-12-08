@@ -23,10 +23,11 @@ def _healthy_disk(monkeypatch):
     _disk(monkeypatch, 100 * GB, 42 * GB)
 
 
-def _disk(monkeypatch, total, used):
+def _disk(monkeypatch, total, used, free=None):
     from swing_trade_ml.services import server_health
 
-    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (total, used, total - used))
+    free = total - used if free is None else free
+    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (total, used, free))
 
 
 def _key(db, scope):
@@ -256,6 +257,28 @@ def test_disk_84_6_percent_is_ok_and_text_does_not_claim_85(client, db_session, 
     _, d = _disk_part(client)
     assert d["status"] == "ok" and d["used_pct"] == 84.6
     assert "84.6% full" in d["plain"] and "85" not in d["plain"].split("(")[0]
+
+
+def test_disk_used_plus_free_above_total_is_unknown(client, db_session, monkeypatch):
+    _disk(monkeypatch, 100 * GB, 42 * GB, 110 * GB)
+    body, d = _disk_part(client)
+    assert d["status"] == "unknown" and body["all_clear"] is False
+
+
+def test_disk_84_96_percent_shows_85_and_warns(client, db_session, monkeypatch):
+    _disk(monkeypatch, 10000 * GB, 8496 * GB)
+    _, d = _disk_part(client)
+    assert d["used_pct"] == 85.0 and d["status"] == "warn" and "85.0% full" in d["plain"]
+
+
+@pytest.mark.parametrize("value", [0, -5, 101, 1000])
+def test_disk_warn_setting_outside_1_to_100_is_rejected(value):
+    from pydantic import ValidationError
+
+    from swing_trade_ml.core.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(OPS_DISK_WARN_PCT=value)
 
 
 def test_disk_95_percent_warns_in_plain_english(client, db_session, monkeypatch):

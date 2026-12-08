@@ -295,6 +295,13 @@ def test_switch_on_and_off_server_ok_exits_zero(tmp_path, how):
     assert [p.suffix for p in remote.iterdir()] == [".enc"]
 
 
+def test_inherited_offsite_missing_value_cannot_fail_a_good_backup(tmp_path):
+    done, record, _ = run_backup(tmp_path, release_folder=False, offsite=True, extra_env={"offsite_missing": "1"})
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert record is not None and record.startswith("ok ") and "offsite=ok" in record
+
+
 @pytest.mark.parametrize("how", ["env", "flag"])
 def test_switch_on_and_upload_fails_exits_non_zero(tmp_path, how):
     kwargs = {"flag_file": True} if how == "flag" else {"extra_env": {"OFFSITE_BACKUP_REQUIRED": "1"}}

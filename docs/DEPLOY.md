@@ -147,7 +147,7 @@ so any fix that has to change prod behaviour must be a **code** change.
 
 Read-only checks, after every deploy and before saying it went well. Use the same `KEY` and `curl` form
 as step 7 above (`https://swingtrademl.com/api/v1/...`). `DIGEST` below means
-`GET /api/v1/ops/digest` (owner key or ops key). Nothing here changes anything.
+`GET /api/v1/ops/digest` (owner key or ops key). The checks change no settings, trades or data you care about; the app may record routine housekeeping (an expired broker session marked inactive, a key's last-used time).
 
 1. **Commit.** The deploy run (Actions, "Deploy to production") is green and its commit is the `main`
    head you meant to deploy. No endpoint shows the released commit: `GET /health` returns only
@@ -165,7 +165,7 @@ as step 7 above (`https://swingtrademl.com/api/v1/...`). `DIGEST` below means
    owner turned that one on (each job exists only when its switch is on). The multi-horizon switch
    (`BRAIN_MULTI_HORIZON`) has no read-only endpoint: the owner confirms it from the server settings.
 6. **Latest candle is the last trading day.** `DIGEST`: `data_freshness.stale` is `false` and
-   `data_freshness.latest_daily_candle` equals `expected_latest_candle`.
+   `data_freshness.latest_daily_candle` is on or after `expected_latest_candle`.
 7. **Server disk below the warning level** (85% by default, `OPS_DISK_WARN_PCT`) (from #404 disk digest).
    `DIGEST`: the `server_disk` section has status `ok`. `warn` or `unknown`: free space (or find out why it cannot be read) before the next deploy.
 8. **No jobs needing a look.** `DIGEST`: `scheduler.jobs_needing_a_look` is empty and `all_clear` is `true`.

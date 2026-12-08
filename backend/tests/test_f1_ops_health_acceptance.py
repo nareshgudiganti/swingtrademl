@@ -203,7 +203,7 @@ def test_d1_exactly_eight_checks_all_read_only_no_secrets():
     sec = _smoke_section()
     items = re.findall(r"^(\d+)\. \*\*", sec, flags=re.M)
     assert items == [str(i) for i in range(1, 9)]
-    assert "Nothing here changes anything" in sec
+    assert "change no settings, trades or data you care about" in sec
     # Only GET endpoints are named; no write verbs or secret material.
     bad_words = ("POST ", "PUT ", "PATCH ", "DELETE ", "-X ", "--data", "Bearer ", "X-API-Key:")
     for bad in bad_words:

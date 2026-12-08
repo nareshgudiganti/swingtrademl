@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 ORM = ConfigDict(from_attributes=True)
 
@@ -274,6 +274,14 @@ class StrategyOut(BaseModel):
     execution_mode: str
     allow_pyramiding: bool
     created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def effective_stop_loss_pct(self) -> float | None:
+        """The stop the strategy really applies (display only, #476): ml_swing ignores `stop_loss_pct`."""
+        from swing_trade_ml.services.strategy_stops import effective_stop_pct
+
+        return effective_stop_pct(self.strategy_type, self.stop_loss_pct, self.params)
 
 
 class StrategyTypeInfo(BaseModel):

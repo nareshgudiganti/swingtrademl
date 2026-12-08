@@ -254,7 +254,37 @@ blocked). Only the owner runs it.
    the newest folder: a later attempt that failed before stopping the worker also leaves a folder, and its
    `rollback.json` holds the images that are running now. If `rollback.json` is missing, that attempt
    stopped before it tagged anything; use the folder of the release that actually went live.
-2. **Put the previous images back.** These are the commands `rollback()` runs:
+2. **Check the saved images really are the older version.** Each deploy tags the images that are
+   running *at that moment* as `stml-rollback-*:<sha12>`. Deploying the **same** commit again (a re-run,
+   or a forced redeploy, even one that failed at the build) re-tags them with the broken images that were
+   running by then. Both folders' `rollback.json` then point at the broken version, and every check in
+   step 1 still passes. Compare each saved image with what is running:
+
+   ```bash
+   for s in api worker frontend; do
+     echo "$s saved:   $(docker image inspect --format '{{.Id}}' "stml-rollback-$s:<sha12>")"
+     echo "$s running: $(docker inspect --format '{{.Image}}' "stml-$s")"
+   done
+   ```
+
+   If a saved ID **equals** the running one, going "back" would start the same broken version. **Stop
+   here** and take the revert path above (revert pull request, then a new deploy run).
+3. **Make room if the disk is nearly full.** A full disk is the most likely reason the automatic
+   rollback failed (22 Nov), and starting containers on a full disk fails. Check first:
+
+   ```bash
+   df -h /
+   ```
+
+   If it is nearly full, free space only in these two ways:
+   - remove the failed attempt's **cut-short** dump, `rm -f "$REL/database.sql"`. This is what
+     `rollback()` does itself. Only do it when the deploy log shows the attempt failed at or before the
+     dump step; a finished dump from a later failure is kept;
+   - clear the build cache: `docker builder prune -f`.
+
+   Never free space by touching the rollback images, `rollback.json`, `previous-sha` or a `release-*`
+   folder (see "Never" below).
+4. **Put the previous images back.** These are the commands `rollback()` runs:
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.prod.yml stop worker
@@ -266,14 +296,14 @@ blocked). Only the owner runs it.
 
    If the last line doesn't print `true`, run `docker start stml-worker` now: the worker runs the exits,
    the scans and the brain. `--no-build` matters: it starts the saved images and builds nothing.
-3. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
+5. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
    `release.sh` never runs one, and you shouldn't either. The older code runs on the newer schema. If the
    bad release added a migration the older code can't work with, stop and tell the owner; don't improvise
    a downgrade.
-4. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
-   3 (scheduler and worker up), 4 (brain modes) and 8 (no jobs needing a look) must pass. Check 1 doesn't
-   apply, because no deploy run released this version.
-5. **Then the revert, before anyone deploys again.** `main` still holds the bad commit. Until the revert
+6. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
+   3 (scheduler and worker up), 4 (brain modes), 7 (server disk) and 8 (no jobs needing a look) must
+   pass. Check 1 doesn't apply, because no deploy run released this version.
+7. **Then the revert, before anyone deploys again.** `main` still holds the bad commit. Until the revert
    above is merged, the next deploy brings it straight back.
 
 **Never, in a rollback:**
@@ -285,6 +315,8 @@ blocked). Only the owner runs it.
   `docker image prune -a` or `docker rmi -f`. The same goes for deleting under `/var/lib/docker`, or
   removing a `release-*` folder, its `rollback.json` or its `previous-sha`. The rollback images and
   those files are the way back.
+- Remove containers: `docker container prune`, `docker rm` or `docker compose down`. They delete a stopped
+  worker container, and with it the last-resort `docker start stml-worker` (the 22 Nov warning).
 - Deploy again on a disk that just failed the preflight check, or lower `MIN_FREE_GB` to get past it.
 - Force-push `main`, tick "force" for a routine deploy, or change `TRADING_MODE`, `ALLOW_LIVE_TRADING` or
   any risk limit.

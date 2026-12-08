@@ -87,6 +87,9 @@ function RecordLines({ r }: { r: IntelRecord }) {
   )
 }
 
+/** End a label with exactly one full stop: server labels may already carry one. */
+const sentence = (label: string) => (/[.!?]$/.test(label.trim()) ? label.trim() : `${label.trim()}.`)
+
 function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | undefined }) {
   const scores: IntelScore[] = [...(d?.score_history ?? [])].reverse() // oldest first for the line
   const values = scores.map((s) => s.score).filter((v): v is number => v != null)
@@ -117,7 +120,7 @@ function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | und
       )}
       {d?.brain_latest && (
         <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-brain">
-          Brain’s own assessment: {d.brain_latest.label}. {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status })}
+          Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status })}
         </p>
       )}
     </section>

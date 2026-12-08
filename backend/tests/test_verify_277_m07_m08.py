@@ -9,8 +9,8 @@ test_brain_evidence_verification, test_what_would_change, test_brain_public_verd
          and the recorded reason is what the API (owner and non-owner) and the strategy carry on.
 * AC-4 / G-F  LIQUIDITY refusal through the REAL risk gate; CASH shown unreachable by construction.
 * AC-23  M07 refuses a liked stock it cannot check (no price, stale data, not an instrument).
-* One confirmed defect (strict xfail with a passing control): a public stock verdict can be TRADE while the
-  run's banner is NO NEW TRADES.
+* Regression for the one defect this file found (fixed by PR #643): a public stock verdict is never TRADE
+  while the run's banner is NO NEW TRADES.
 """
 
 # ruff: noqa: E501  (long explanatory strings, as in the sibling verification files)
@@ -422,14 +422,9 @@ def test_control_an_owner_pause_with_a_non_capacity_refusal_stays_watch_publicly
     assert ctx.banner.mode is MarketMode.NO_NEW_TRADES and _public_word(ctx) == "WATCH"
 
 
-@pytest.mark.xfail(
-    strict=False,  # fixed by PR #643 (Feature 4 X4): non-strict so merge order does not matter; remove after both merge
-    raises=AssertionError,
-    reason="#277 defect: with an owner pause (banner NO NEW TRADES) and a capacity refusal on record, "
-    "public_verdict.stock_verdict restores TRADE (it only proves the trend when the banner is not NORMAL) "
-    "while the same screen's banner says no new trades. services/public_verdict.py:114-128.",
-)
 def test_a_public_stock_verdict_is_never_trade_while_the_run_banner_is_no_new_trades():
+    """Regression for the #277 defect fixed by PR #643 (Feature 4 X4): with an owner pause (banner NO NEW TRADES)
+    and a capacity refusal on record, the public verdict once restored TRADE."""
     ctx = _owner_halt_with_full_slots()
     assert ctx.banner.mode is MarketMode.NO_NEW_TRADES
     assert ctx.decisions["ABC"].word is IdeaWord.WATCH  # the stored word is right

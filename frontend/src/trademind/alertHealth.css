@@ -1,0 +1,62 @@
+/* #516 banner: urgent Telegram alerts that did not get through (AlertHealthBanner.tsx). New look only. */
+
+.tmn-alerthealth {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  margin: 0.75rem 1.25rem 0;
+  padding: 0.85rem 1rem;
+  background: #fff6f6;
+  border: 1px solid #f5d0d5;
+  border-left: 4px solid var(--tm-red, #d2364c);
+  border-radius: 10px;
+  color: var(--tm-text, #172033);
+}
+
+.tmn-alerthealth-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.tmn-alerthealth-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.tmn-alerthealth-body ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--tm-dim, #5a6478);
+}
+
+.tmn-alerthealth-hint {
+  font-size: 0.85rem;
+  color: var(--tm-dim, #5a6478);
+}
+
+.tmn-alerthealth-hint a {
+  color: var(--tm-blue, #2d6ae3);
+}
+
+@media (max-width: 760px) {
+  .tmn-alerthealth {
+    margin: 0.5rem 0.75rem 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* #517 Admin card: long outcomes wrap inside their badge. */
+.tmn-alerthealth-table .tmw3-badge {
+  white-space: normal;
+  text-align: left;
+}

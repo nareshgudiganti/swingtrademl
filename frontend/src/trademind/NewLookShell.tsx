@@ -10,6 +10,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import './newlook.css'
 import './newlook-tracker.css'
 import { logOut } from './AccountMenu'
+import AlertHealthBanner from './AlertHealthBanner'
 import StockSearch from './beginner/StockSearch'
 import { api } from '../api/client'
 import { classicLookEnabled, useLook } from './look'
@@ -150,6 +151,7 @@ export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }
           </div>
         )}
         <OfflineBanner />
+        <AlertHealthBanner enabled={ownerConsole} />
         <TradeMindRoutes
           ownerConsole={ownerConsole}
           testingOff={broker.data?.paper_tester_enabled === false}

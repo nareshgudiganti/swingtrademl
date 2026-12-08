@@ -96,6 +96,16 @@ def _brain_on(monkeypatch):
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
 
 
+@pytest.fixture(autouse=True)
+def _fixed_disk_reading(monkeypatch):
+    """The ops digest and the daily check print the real disk use. On a runner that is 2.3% full that text
+    would equal the planted "2.3%" and fail the scan for no real reason, so use a fictional healthy disk."""
+    from swing_trade_ml.services import server_health
+
+    gb = 1024**3
+    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (100 * gb, 40 * gb, 60 * gb))
+
+
 @pytest.fixture()
 def obs_client(client, db_session):
     """The Observatory reads through its own read-only session: point it at the test transaction."""

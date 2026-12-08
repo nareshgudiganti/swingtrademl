@@ -22,6 +22,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -48,7 +49,7 @@ class LanePick(Base):
     entry_assumption: Mapped[dict[str, Any]] = mapped_column(JSONB)
     target_pct: Mapped[float] = mapped_column(Float)
     stop_pct: Mapped[float] = mapped_column(Float)
-    flags: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    flags: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"), default=dict)
 
     __table_args__ = (
         UniqueConstraint("model_id", "signal_day", "symbol", name="uq_lane_picks_model_day_symbol"),
@@ -77,6 +78,6 @@ class LaneOutcome(Base):
     baseline_net_return: Mapped[float | None] = mapped_column(Float)
     excess_return: Mapped[float | None] = mapped_column(Float)
     ambiguous: Mapped[bool] = mapped_column(
-        Boolean, default=False
+        Boolean, server_default=text("false"), default=False
     )  # a bar touched both levels: counted as the stop
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

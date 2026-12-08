@@ -39,6 +39,9 @@ Tests: `backend/tests/test_holdings_provider_port.py` (contract tests run agains
    PARTIAL, a failed read, or any unresolved or rejected row removes nothing, and the read is recorded as
    PARTIAL. A snapshot with no rows is EMPTY whatever it says. Clearing a sold-out account therefore needs an
    explicit, owner-approved path, which is NOT built. Decisions only move toward caution.
+   A COMPLETE read whose rows all come to quantity 0 is also treated as EMPTY (it never clears an account);
+   a read with at least one positive row still removes the rows that went to 0. A read older than the newest
+   one already recorded for that source and account is `stale`: nothing is written.
 6. **No double counting; the freshest complete source is the truth for an account.** `account_id` names the
    real account. For each account the whole holdings list comes from the source with the latest COMPLETE read,
    so a stock sold there does not come back from an older source. Other sources fill in only while no source

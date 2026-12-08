@@ -384,3 +384,44 @@ def test_symbol_date_uses_the_indian_calendar_day():
         at = datetime(2026, 6, 30, 19, 0, tzinfo=UTC)
         sync_holdings(None, FakeHoldingsProvider(rows=[ProviderRow(D(1), symbol="SYM")], as_of=at), book)
         assert [h.security_id for h in book.rows()] == [new]
+
+
+def test_a_complete_read_that_is_all_zero_clears_nothing(ids):
+    p = FakeHoldingsProvider(rows=_rows())
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    p.rows = [ProviderRow(D(0), D(5), isin=RELIANCE_ISIN), ProviderRow(D(0), D(5), isin=INFY_ISIN)]
+    res = sync_holdings(None, p, book)
+    assert (res.status, res.removed, len(book.rows())) == (EMPTY, 0, 2)
+
+
+def test_a_partly_zero_read_removes_only_the_sold_row(ids):
+    p = FakeHoldingsProvider(rows=_rows())
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    p.rows = [ProviderRow(D(10), D("2500"), isin=RELIANCE_ISIN), ProviderRow(D(0), D(5), isin=INFY_ISIN)]
+    res = sync_holdings(None, p, book)
+    assert res.removed == 1 and [h.security_id for h in book.rows()] == [ids["rel"]]
+
+
+def test_an_older_read_never_overwrites_a_newer_one(ids):
+    p = FakeHoldingsProvider(rows=_rows(), as_of=_t(8))
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    before = book.rows()
+    p.rows, p.as_of = [ProviderRow(D(99), D(1), isin=RELIANCE_ISIN)], _t(1)  # COMPLETE, but older
+    res = sync_holdings(None, p, book)
+    assert res.status == "stale" and book.rows() == before
+
+
+def test_fill_in_prefers_the_row_seen_most_recently_not_the_one_whose_values_changed_last(ids):
+    book = HoldingsBook()
+    a = FakeHoldingsProvider("a", "one", [ProviderRow(D(5), isin=RELIANCE_ISIN)], status=PARTIAL, as_of=_t(5))
+    b = FakeHoldingsProvider("b", "one", [ProviderRow(D(3), isin=RELIANCE_ISIN)], status=PARTIAL, as_of=_t(2))
+    sync_holdings(None, a, book)
+    sync_holdings(None, b, book)  # b's values changed earlier (as_of 2 Dec) ...
+    b.as_of = _t(7)
+    sync_holdings(None, b, book)  # ... but b was seen again on 7 Dec; a was last seen on 5 Dec
+    assert book.get("b", "one", ids["rel"]).as_of == _t(2)
+    (c,) = consolidate(book)
+    assert (c.quantity, c.sources) == (D(3), ("b",))

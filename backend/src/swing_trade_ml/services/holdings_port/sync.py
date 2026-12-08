@@ -9,6 +9,8 @@ Rules (all lean toward caution):
 * A holding that vanished from the provider is removed ONLY after a COMPLETE snapshot that has rows, and only
   from the same source AND account. A snapshot with no rows is EMPTY whatever it says: it never removes
   anything (clearing a sold-out account needs an explicit, owner-approved path, which is not built).
+* A read older than the newest one recorded for that source and account is `stale`: nothing is written.
+* A COMPLETE read whose rows all come to quantity 0 is treated as EMPTY and removes nothing.
 * `as_of` must be timezone-aware.
 """
 
@@ -35,7 +37,7 @@ from swing_trade_ml.services.identity import resolve
 @dataclass(frozen=True)
 class SyncResult:
     source: str
-    status: str  # complete | partial | empty | failed (the status the read was TREATED as)
+    status: str  # complete | partial | empty | failed | stale (the status the read was TREATED as)
     added: int = 0
     updated: int = 0
     removed: int = 0
@@ -69,6 +71,9 @@ def sync_holdings(db: Any, provider: HoldingsProvider, book: HoldingsBook) -> Sy
         return SyncResult(source=snap.source, status="failed")
     if snap.as_of.tzinfo is None:
         raise ValueError("snapshot as_of must be timezone-aware")
+    seen = book.read_info(snap.source, snap.account_id)
+    if seen is not None and snap.as_of < seen.last_seen:
+        return SyncResult(source=snap.source, status="stale")  # an older read never overwrites a newer one
 
     on_date = snap.as_of.astimezone(IST).date()  # a symbol means the stock it named on the snapshot's day
     resolved: list[tuple[int, ProviderRow]] = []
@@ -92,6 +97,8 @@ def sync_holdings(db: Any, provider: HoldingsProvider, book: HoldingsBook) -> Sy
 
     added = updated = unchanged = 0
     merged = {sid: v for sid, v in _merge(resolved).items() if v[0] > 0}
+    if not merged:
+        status = EMPTY  # nothing held after merging (all zero): never clears an account
     for sid, (qty, avg) in merged.items():
         cur = book.get(snap.source, snap.account_id, sid)
         if cur is None:

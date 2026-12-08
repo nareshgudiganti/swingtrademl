@@ -36,6 +36,24 @@ class RevertIn(BaseModel):
     reason: str
 
 
+class ChangeOut(BaseModel):
+    """One audit row (contract §6). `before` and `after` are objects; `after` is never null."""
+
+    id: int
+    ts: str | None
+    actor: str | None
+    action: str
+    target: str | None
+    before: dict[str, Any] | None
+    after: dict[str, Any]
+
+
+class ChangesOut(BaseModel):
+    """Contract §5.6: newest first."""
+
+    changes: list[ChangeOut]
+
+
 @router.get("/me/capabilities", response_model=dict)
 def my_capabilities(access: PlanAccessDep, db: DbSession) -> dict[str, Any]:
     """Read-only. The frontend hides things with it; the API enforces the same rules on every call anyway."""
@@ -63,11 +81,9 @@ def list_capabilities(db: DbSession) -> dict[str, Any]:
     return service.admin_list(db)
 
 
-@admin.get("/audit", response_model=list)
-def capability_history(
-    db: DbSession, limit: Annotated[int, Query(ge=1, le=200)] = 50
-) -> list[dict[str, Any]]:
-    return service.recent_changes(db, limit)
+@admin.get("/audit", response_model=ChangesOut)
+def capability_history(db: DbSession, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> ChangesOut:
+    return ChangesOut(changes=[ChangeOut(**row) for row in service.recent_changes(db, limit)])
 
 
 @admin.put("/{cap_id}/override", response_model=dict, dependencies=[StepUpAlways])

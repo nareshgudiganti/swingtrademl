@@ -20,6 +20,9 @@ Production was not read. The account figures are the ones the Feature Manager su
    at the minimum position (`risk.py:477-482`: `ceil(min_position / price)`), M07 then halves it in DEFENSIVE
    (`allocator.py:183-185`) and demands the full minimum (`allocator.py:187-201`). Half of the minimum is always
    below the minimum, so **no DEFENSIVE idea can ever pass, at Rs 5 lakh or Rs 5 crore, with an empty book.**
+   This holds only while `FIXED_POSITION_AMOUNT_INR` is below 2 x the minimum position (true at today's Rs 10,000, where the target is lifted
+   to the minimum, `risk.py:477-482`). If the flat amount were set at or above 2 x the minimum (about Rs 79,400 at Rs 9.73L), the order would
+   be big enough to survive the halving and DEFENSIVE ideas could pass, subject to the other limits.
    Simulated: 0 of 71 pass, all 71 refused `DEFENSIVE_SIZE`, amount Rs 20,000 against a Rs 39,703 minimum.
    The binding rule is the **stack** of v1's "size exactly at the floor" and the Brain's "halve it".
 3. **Is production on `fixed_amount`? Probably, but it must be confirmed.** Project memory records that prod `.env`

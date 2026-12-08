@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.services.holdings_port.base import (
     COMPLETE,
     SNAPSHOT_STATUSES,
@@ -60,13 +61,16 @@ def sync_holdings(db: Any, provider: HoldingsProvider, book: HoldingsBook) -> Sy
     if snap.status not in SNAPSHOT_STATUSES:
         return SyncResult(source=snap.source, status="failed")
 
+    on_date = snap.as_of.astimezone(IST).date()  # a symbol means the stock it named on the snapshot's day
     resolved: list[tuple[int, ProviderRow]] = []
     unresolved: list[ProviderRow] = []
     for row in snap.rows:
         if row.quantity < 0:
             unresolved.append(row)
             continue
-        sid = resolve(db, symbol=row.symbol, isin=row.isin, token=row.token, exchange=row.exchange)
+        sid = resolve(
+            db, symbol=row.symbol, isin=row.isin, token=row.token, exchange=row.exchange, on_date=on_date
+        )
         (resolved.append((sid, row)) if sid is not None else unresolved.append(row))
 
     added = updated = unchanged = 0

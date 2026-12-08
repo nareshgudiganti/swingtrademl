@@ -231,3 +231,23 @@ def test_consolidation_is_stable_across_repeated_syncs(ids):
         for p in (a, b):
             sync_holdings(None, p, book)
     assert [c.quantity for c in consolidate(book)] == [D(14)]
+
+
+def test_a_symbol_means_the_stock_it_named_on_the_snapshot_date():
+    """A renamed stock: the OLD symbol in an old snapshot is the same security; today it is nobody."""
+    store = InMemoryStore()
+    sid = store.add_security(RELIANCE_ISIN, "Renamed Co")
+    store.add_symbol(sid, "OLDNAME", date(2000, 1, 1), date(2026, 6, 30))
+    store.add_symbol(sid, "NEWNAME", date(2026, 7, 1))
+    other = store.add_security(INFY_ISIN, "Other Co")
+    store.add_symbol(other, "OLDNAME", date(2026, 7, 1))  # a different stock took the old symbol later
+    with identity.use_store(store):
+        old_day = datetime(2026, 3, 2, 10, 0, tzinfo=UTC)
+        book = HoldingsBook()
+        sync_holdings(
+            None, FakeHoldingsProvider(rows=[ProviderRow(D(1), symbol="OLDNAME")], as_of=old_day), book
+        )
+        assert [h.security_id for h in book.rows()] == [sid]
+        later = HoldingsBook()
+        sync_holdings(None, FakeHoldingsProvider(rows=[ProviderRow(D(1), symbol="OLDNAME")]), later)
+        assert [h.security_id for h in later.rows()] == [other]

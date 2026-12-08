@@ -7,6 +7,11 @@ predictions, #357 session expiry). Where the code already does it, the test pass
 gated), the test is a strict expected failure naming the gap issue: it fails today and turns red the day the gap is
 fixed, so the marker must be removed on purpose. No scenario is skipped.
 
+Markers refreshed 8 Dec 2026 on main 5117b6ff: #353 was fixed by PR #601 (the v1 scan and the watchlist prediction skip
+a stale or missing bar; the jobs call `watchlist_prediction.predict_watchlist_fresh` and `engine.run_strategy`), and
+#357 by PR #755 (each failed symbol is collected with its reason; a session expiry gets one "Log in to Kite" alert after
+the retry deadline). TS1, TS2, TS6 and TS8 now test those live paths and pass. #354 (TS3) and #355 (TS5) are still open.
+
 Kite is never called: the broker is stubbed, model artifacts are stubbed, candles are fixtures. Needs the test database;
 every write rolls back.
 """
@@ -39,6 +44,10 @@ _TOKEN = iter(range(356_000_000, 356_100_000))
 
 GAP = {"strict": True, "raises": AssertionError}
 
+# The freshness gate (#353) reads the clock; a fixed time after the session's bar is final (Wed 2 Dec 2026, 16:00 IST)
+# keeps these tests from changing answer between 15:30 and 15:40 IST.
+SCAN_NOW = datetime(2026, 12, 2, 16, 0, tzinfo=IST).astimezone(UTC)
+
 
 # ------------------------------------------------------------------------------------------------ fixtures / helpers
 
@@ -65,7 +74,9 @@ def _days_ending(last: date, n: int) -> list[date]:
 
 
 def _bar_ts(day: date) -> datetime:
-    return datetime.combine(day, time(0, 0), tzinfo=IST).astimezone(UTC)  # a daily bar is stamped IST midnight
+    return datetime.combine(day, time(0, 0), tzinfo=IST).astimezone(
+        UTC
+    )  # a daily bar is stamped IST midnight
 
 
 def _history(db, inst: Instrument, last_day: date, n: int = 300, close: float = 100.0) -> None:
@@ -140,21 +151,27 @@ def _no_live_kite(monkeypatch):
 # ===================================================== TS1  one stock has no candle for today's session (#353 / #246)
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="gap #353 (TS1): predict_instrument scores featured.iloc[[-1]] whatever its date, so a stock whose newest bar is the previous session is scored as if it were today's",
-)
 def test_ts1_prediction_skips_a_stock_with_no_candle_for_the_current_session(db_session, stub_model_world):
-    current, previous = _sessions()
+    """Fixed by #353 (PR #601). The job and the API score through `predict_watchlist_fresh`; the older
+    `predict.predict_watchlist` (trial-frozen, no live caller) is not the path tested here."""
+    from swing_trade_ml.services import watchlist_prediction
+
+    current, previous = _sessions(SCAN_NOW)
     fresh = _stock(db_session, "TS1FRESH")
     stale = _stock(db_session, "TS1STALE")
     _history(db_session, fresh, current)
     _history(db_session, stale, previous)  # today's bar never arrived for this one
     _model(db_session)
 
-    results = predict.predict_watchlist(db_session, persist=True)
+    skipped: list[str] = []
+    results = watchlist_prediction.predict_watchlist_fresh(
+        db_session, persist=True, skipped=skipped, now=SCAN_NOW
+    )
+    assert [s.split(":")[0] for s in skipped] == ["TS1STALE"]  # the reason is recorded
 
-    assert {r.symbol for r in results} == {"TS1FRESH"}, "the stale stock was scored as if its old bar were today's"
+    assert {r.symbol for r in results} == {"TS1FRESH"}, (
+        "the stale stock was scored as if its old bar were today's"
+    )
     stored = {
         s
         for (s,) in db_session.execute(
@@ -175,17 +192,15 @@ def test_ts1_control_a_stock_with_the_current_bar_is_scored(db_session, stub_mod
     assert results[0].ts == _bar_ts(current)
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="gap #353 (TS1, scan side): MLSwingStrategy.evaluate decides on the newest stored bar whatever its date; a BUY on a previous-session bar is possible",
-)
 def test_ts1_the_scan_gives_no_signal_for_a_previous_session_bar(db_session, monkeypatch):
-    from swing_trade_ml.core.enums import SignalType
+    """Fixed by #353 (PR #601): the scan engine skips a stale newest bar before the strategy is asked. The real
+    MLSwingStrategy on its own would still say BUY (strategies/ml_swing.py, trial-frozen; pinned as a strict xfail in
+    test_no_trade_missing_risk.py), so this runs it behind `engine.run_strategy`, the path the 15:45 scan uses."""
     from swing_trade_ml.db.models.trading import Strategy
-    from swing_trade_ml.ml.dataset import load_candles
+    from swing_trade_ml.services import engine
     from swing_trade_ml.strategies import ml_swing
 
-    _, previous = _sessions()
+    _, previous = _sessions(SCAN_NOW)
     stale = _stock(db_session, "TS1SCAN")
     _history(db_session, stale, previous)
     _model(db_session)
@@ -209,33 +224,46 @@ def test_ts1_the_scan_gives_no_signal_for_a_previous_session_bar(db_session, mon
 
     monkeypatch.setattr(ml_swing, "build_features", fake_features)
 
-    strategy = ml_swing.MLSwingStrategy(
-        Strategy(name="ts1", strategy_type="ml_swing", mode="paper", params={})
+    row = Strategy(name="ts1", strategy_type="ml_swing", mode="paper", params={})
+    real = ml_swing.MLSwingStrategy(row)
+    asked, handed = [], []
+    original = real.evaluate
+    monkeypatch.setattr(
+        real, "evaluate", lambda df, inst, db: asked.append(inst.tradingsymbol) or original(df, inst, db)
     )
-    decision = strategy.evaluate(load_candles(db_session, stale.id, "day", limit=310), stale, db_session)
-    assert decision is None or decision.signal != SignalType.BUY, (
+    monkeypatch.setattr(engine, "get_strategy", lambda s: real)
+    monkeypatch.setattr(engine, "eligible_instruments", lambda d, s: [stale])
+    monkeypatch.setattr(engine, "process_decision", lambda d, s, i, dec, **kw: handed.append(dec) or None)
+    monkeypatch.setattr(engine, "_buy_slot_budget", lambda d, s, m: 5)
+    monkeypatch.setattr(engine, "_held_instrument_ids", lambda d, s: set())
+    monkeypatch.setattr(engine, "is_advisory", lambda s: True)
+
+    result = engine.run_strategy(db_session, row, now=SCAN_NOW)
+    assert asked == [] and handed == [], (
         "a BUY was produced from the previous session's bar while today's bar is missing"
     )
+    assert result.buys == 0 and len(result.skipped) == 1
 
 
 # ============================================================ TS2  job_daily_ingest overruns past 15:42 / 15:45 (#353)
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="gap #353 (TS2): predict_watchlist/job_signal_scan have no link to the ingest result; a slow ingest leaves old bars that are scored anyway",
-)
-def test_ts2_an_ingest_that_overruns_leaves_no_previous_session_score(db_session, stub_model_world, monkeypatch):
+def test_ts2_an_ingest_that_overruns_leaves_no_previous_session_score(
+    db_session, stub_model_world, monkeypatch
+):
+    """Fixed by #353 (PR #601): the 15:42 prediction (`predict_watchlist_fresh`) skips a stock whose session bar
+    has not arrived, whatever the ingest did."""
+    from swing_trade_ml.services import watchlist_prediction
     from swing_trade_ml.workers import jobs
 
-    current, previous = _sessions()
+    current, previous = _sessions(SCAN_NOW)
     done = _stock(db_session, "TS2DONE")
     slow = _stock(db_session, "TS2SLOW")
     _history(db_session, done, previous)
     _history(db_session, slow, previous)
     _model(db_session)
 
-    def overrunning_backfill(db, interval="day", days=None, incremental=True):
+    def overrunning_backfill(db, interval="day", days=None, incremental=True, **kw):
         # the slot ends with only the first symbol topped up; the second is still downloading
         _history_one = Candle(
             instrument_id=done.id,
@@ -262,12 +290,19 @@ def test_ts2_an_ingest_that_overruns_leaves_no_previous_session_score(db_session
     import swing_trade_ml.services.watchlist_snapshots as snapshots
 
     monkeypatch.setattr(snapshots, "record_watchlist_snapshot", lambda db: None)
-    monkeypatch.setattr(db_session, "commit", db_session.flush)  # the job commits; the test transaction must survive
+    monkeypatch.setattr(
+        db_session, "commit", db_session.flush
+    )  # the job commits; the test transaction must survive
 
     jobs.job_daily_ingest()
-    results = predict.predict_watchlist(db_session, persist=True)  # 15:42 slot fires regardless
+    results = watchlist_prediction.predict_watchlist_fresh(
+        db_session, persist=True, now=SCAN_NOW
+    )  # 15:42 fires regardless
 
-    assert "TS2SLOW" not in {r.symbol for r in results}, "the overrunning stock was scored from the previous session's bar"
+    assert "TS2SLOW" not in {r.symbol for r in results}, (
+        "the overrunning stock was scored from the previous session's bar"
+    )
+    assert "TS2DONE" in {r.symbol for r in results}  # the stock that did get its bar is still scored
 
 
 # ====================================================================== TS3  v1 paper BUY decided at 15:45 IST (#354)
@@ -330,7 +365,9 @@ def test_ts4_a_quote_from_an_earlier_session_is_never_a_paper_fill_price(db_sess
 
     result = PaperBroker().place_order(_buy("TS4OLDQ"), db_session)
 
-    assert result.status == OrderStatus.REJECTED and result.filled_quantity == 0 and result.average_price is None
+    assert (
+        result.status == OrderStatus.REJECTED and result.filled_quantity == 0 and result.average_price is None
+    )
     assert "no paper fill was made" in result.message
 
 
@@ -366,14 +403,18 @@ def _result(inst: Instrument, ts: datetime, probability: float, price: float) ->
     **GAP,
     reason="gap #355 (TS5): _upsert_prediction is ON CONFLICT DO UPDATE and overwrites probability, class, price and features of the stored row",
 )
-def test_ts5_re_scoring_a_stored_prediction_with_a_different_value_leaves_the_stored_row_unchanged(db_session):
+def test_ts5_re_scoring_a_stored_prediction_with_a_different_value_leaves_the_stored_row_unchanged(
+    db_session,
+):
     inst = _stock(db_session, "TS5KEEP")
     model = _model(db_session, "ts5")
     ts = _bar_ts(date(2026, 12, 1))
 
     predict._upsert_prediction(db_session, model, _result(inst, ts, 0.80, 100.0))
     db_session.flush()
-    predict._upsert_prediction(db_session, model, _result(inst, ts, 0.20, 90.0))  # the re-run, a different value
+    predict._upsert_prediction(
+        db_session, model, _result(inst, ts, 0.20, 90.0)
+    )  # the re-run, a different value
     db_session.flush()
 
     rows = db_session.execute(select(Prediction).where(Prediction.instrument_id == inst.id)).scalars().all()
@@ -391,7 +432,12 @@ def test_ts5_control_the_same_value_twice_stays_one_row(db_session):
     for _ in range(2):
         predict._upsert_prediction(db_session, model, _result(inst, ts, 0.80, 100.0))
         db_session.flush()
-    assert db_session.scalar(select(func.count()).select_from(Prediction).where(Prediction.instrument_id == inst.id)) == 1
+    assert (
+        db_session.scalar(
+            select(func.count()).select_from(Prediction).where(Prediction.instrument_id == inst.id)
+        )
+        == 1
+    )
 
 
 # ================================================== TS6  backfill_watchlist with Kite errors for some symbols (mocked)
@@ -425,62 +471,60 @@ def test_ts6_other_symbols_still_ingest_and_a_failing_symbol_stores_no_partial_b
     assert counts == {"ok1": 1, "bad": 0, "ok2": 1}
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="ingestion orchestration (TS6): a symbol whose every Kite call failed is returned as 0 bars, the same as 'nothing new'; failures are logged but not counted or reported in the result",
-)
 def test_ts6_failures_are_counted_and_reported_apart_from_no_new_bars(db_session, monkeypatch):
+    """Fixed by #357 (PR #755): the caller passes `failures` and gets each failed symbol with its reason; the
+    returned bar counts are unchanged for existing callers. The daily ingest report is built from this."""
+    from kiteconnect import exceptions as kex
+
     _stock(db_session, "TS6OKB")
     bad = _stock(db_session, "TS6BADB")
-    _kite_with_failures(monkeypatch, {bad.instrument_token}, RuntimeError("Kite 500"))
+    quiet = _stock(db_session, "TS6NONEW")
+    _kite_with_failures(monkeypatch, {bad.instrument_token}, kex.GeneralException("Kite 500"))
+    real_historical = kite_broker.get_historical_data
+    monkeypatch.setattr(
+        kite_broker,
+        "get_historical_data",
+        lambda token, *a, **k: [] if token == quiet.instrument_token else real_historical(token, *a, **k),
+    )
 
-    results = ingestion.backfill_watchlist(db_session, interval="day", days=5, incremental=False)
+    failures: dict[str, str] = {}
+    results = ingestion.backfill_watchlist(
+        db_session, interval="day", days=5, incremental=False, failures=failures
+    )
 
-    # Required: the caller can tell "failed" from "0 new bars" (any shape: a failures key, a marker value, an exception summary).
-    assert results.get("TS6BADB") != 0 or any("fail" in str(k).lower() for k in results), (
-        f"a failed symbol is indistinguishable from 'no new bars': {results}"
+    assert results == {"TS6OKB": 1, "TS6BADB": 0, "TS6NONEW": 0}
+    assert failures == {"TS6BADB": "provider_error"}, (
+        f"a failed symbol is indistinguishable from 'no new bars': {results}, {failures}"
     )
 
 
 # ================================================= TS8  Kite session expires in the middle of job_daily_ingest (mocked)
 
 
-@pytest.mark.xfail(
-    **GAP,
-    reason="gap #357 / #353 (TS8): a mid-run session expiry is swallowed per window (log only): symbols are not recorded as session_expired and no single admin alert is raised",
-)
 def test_ts8_a_session_that_expires_mid_ingest_is_recorded_and_alerted_once(db_session, monkeypatch):
-    from swing_trade_ml.workers import jobs
+    """Fixed by #357 (PR #755), with #353 (PR #601) for "no stale bar scored". The first symbol downloads, then the
+    Kite token dies. The failed symbols are recorded as session_expired, the scan is Partial (their old bars are not
+    scored), and one "Log in to Kite" alert names them once the retry deadline passes (17:00 IST), not per window."""
+    from kiteconnect import exceptions as kex
 
-    for i in range(3):
-        _stock(db_session, f"TS8SYM{i}")
-    calls = {"n": 0}
+    from test_ingest_failure_report import World
 
-    def expiring(token, start, end, interval, db):
-        calls["n"] += 1
-        if calls["n"] > 1:  # the first symbol succeeds, then the token dies
-            raise PermissionError("TokenException: session expired")
-        return _bars_for_today()
+    world = World(monkeypatch, db_session)
+    symbols = world.stocks(3, prefix="TS8S")
+    for s in symbols[1:]:
+        world.errors[s] = kex.TokenException("Token is invalid or has expired.")
 
-    monkeypatch.setattr(kite_broker, "get_historical_data", expiring)
-
-    @contextmanager
-    def scope():
-        yield db_session
-
-    alerts: list[tuple[str, str]] = []
-    monkeypatch.setattr(jobs, "session_scope", scope)
-    monkeypatch.setattr(jobs, "_report_error", lambda context, exc: alerts.append((context, str(exc))))
-    monkeypatch.setattr(ingestion, "backfill_index", lambda db, interval="day", days=None: 0)
-    monkeypatch.setattr(ingestion, "backfill_context_indices", lambda db, interval="day", days=None: {})
-    import swing_trade_ml.services.watchlist_snapshots as snapshots
-
-    monkeypatch.setattr(snapshots, "record_watchlist_snapshot", lambda db: None)
-    monkeypatch.setattr(db_session, "commit", db_session.flush)
-
-    jobs.job_daily_ingest()
-
-    assert len(alerts) == 1 and "session" in alerts[0][1].lower(), f"expected one session-expired admin alert, got {alerts}"
+    world.ingest()
+    assert world.failed() == dict.fromkeys(symbols[1:], "session_expired")
+    assert world.scan() == "partial"
+    for hh, mm in ((15, 50), (16, 30), (16, 55)):
+        world.tick(hh, mm)
+    assert world.alerts == []  # nothing per window or per retry
+    world.tick(17, 0)
+    world.tick(17, 5)
+    assert len(world.alerts) == 1, world.alerts
+    assert "Log in to Kite" in world.alerts[0] and all(s in world.alerts[0] for s in symbols[1:])
+    assert symbols[0] not in world.alerts[0]
 
 
 def test_ts8_control_the_ingest_never_stores_a_bar_for_a_symbol_whose_call_failed(db_session, monkeypatch):
@@ -494,14 +538,19 @@ def test_ts8_control_the_ingest_never_stores_a_bar_for_a_symbol_whose_call_faile
 
     monkeypatch.setattr(kite_broker, "get_historical_data", fake)
     ingestion.backfill_watchlist(db_session, interval="day", days=5, incremental=False)
-    n = lambda i: db_session.scalar(select(func.count()).select_from(Candle).where(Candle.instrument_id == i.id))  # noqa: E731
+
+    def n(i):
+        return db_session.scalar(select(func.count()).select_from(Candle).where(Candle.instrument_id == i.id))
+
     assert (n(ok), n(dead)) == (1, 0)
 
 
 # ========================================== TS7  end-to-end: candles -> predict -> scan -> paper fill -> mark -> summary
 
 
-def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(db_session, stub_model_world, monkeypatch):
+def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(
+    db_session, stub_model_world, monkeypatch
+):
     """One test for the chain: candle fixtures, `predict_watchlist`, `run_all_active`, the paper fill, `mark_to_market`,
     the daily summary job. Fixed bars and a fixed score; the broker is logged out, the model is a stub, Telegram is stubbed.
     It pins today's behaviour (including the same-close fill that #354 will change), so a change anywhere in the chain
@@ -521,16 +570,26 @@ def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(db_session, 
             select(Candle.close).where(Candle.instrument_id == inst.id).order_by(Candle.ts.desc()).limit(1)
         )
     )
-    _put_quote(db_session, inst, last_close, datetime.now(UTC))  # the live price, fresh by the app's own limit
-    db_session.add(Strategy(name="ts7_ml_swing", strategy_type="ml_swing", mode="paper", params={}, is_active=True))
+    _put_quote(
+        db_session, inst, last_close, datetime.now(UTC)
+    )  # the live price, fresh by the app's own limit
+    db_session.add(
+        Strategy(name="ts7_ml_swing", strategy_type="ml_swing", mode="paper", params={}, is_active=True)
+    )
     db_session.flush()
 
     # --- the scan scores with the same stubs the watchlist prediction used
     monkeypatch.setattr(ml_swing, "_get_bundle", predict._get_bundle)
-    monkeypatch.setattr(ml_swing, "build_features", lambda d, *a, **k: predict.build_features(d).assign(nifty_trend_regime=1.0))
+    monkeypatch.setattr(
+        ml_swing,
+        "build_features",
+        lambda d, *a, **k: predict.build_features(d).assign(nifty_trend_regime=1.0),
+    )
     for loader in ("load_index_candles", "load_sector_candles", "load_vix_candles", "load_market_breadth"):
         monkeypatch.setattr(ml_swing, loader, lambda *a, **k: pd.DataFrame())
-    monkeypatch.setattr(db_session, "commit", db_session.flush)  # the scan commits; the test transaction must survive
+    monkeypatch.setattr(
+        db_session, "commit", db_session.flush
+    )  # the scan commits; the test transaction must survive
 
     # 1. watchlist prediction stores one row for the current bar
     scored = predict.predict_watchlist(db_session, persist=True)
@@ -545,7 +604,9 @@ def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(db_session, 
     signal = db_session.execute(select(Signal).where(Signal.instrument_id == inst.id)).scalars().one()
     assert signal.was_executed is True
     position = db_session.execute(select(Position).where(Position.instrument_id == inst.id)).scalar_one()
-    assert position.status == PositionStatus.OPEN and position.entry_price == pytest.approx(last_close, rel=0.01)
+    assert position.status == PositionStatus.OPEN and position.entry_price == pytest.approx(
+        last_close, rel=0.01
+    )
 
     # 4. the price moves up 3%: mark_to_market carries it into the position
     quote = db_session.execute(select(Quote).where(Quote.instrument_id == inst.id)).scalar_one()
@@ -554,7 +615,9 @@ def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(db_session, 
     assert portfolio.mark_to_market(db_session) == 1
     db_session.refresh(position)
     assert position.current_price == pytest.approx(quote.last_price)
-    assert position.unrealized_pnl == pytest.approx((quote.last_price - position.entry_price) * position.quantity)
+    assert position.unrealized_pnl == pytest.approx(
+        (quote.last_price - position.entry_price) * position.quantity
+    )
 
     # 5. the daily summary job marks, snapshots and sends one digest carrying the open position's state
     sent: list[tuple] = []

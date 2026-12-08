@@ -8,7 +8,7 @@ import SymbolPicker from '../components/SymbolPicker'
 import TierBadge from '../components/TierBadge'
 import { formatDate, formatPercent } from '../lib/format'
 import { TIERS, tierFor } from '../lib/tiers'
-import { riskLabelFor, type RiskLabel } from '../lib/strategyRisk'
+import { riskLabelForStrategy, type RiskLabel } from '../lib/strategyRisk'
 
 const RISK_BADGE_CLASS: Record<RiskLabel, string> = {
   Conservative: 'badge-buy',
@@ -54,7 +54,7 @@ function StrategyCard({
   toggling: boolean
 }) {
   const tier = tierFor(strategy.name)
-  const risk = riskLabelFor({ ...strategy.params, stop_loss_pct: strategy.stop_loss_pct ?? strategy.params.stop_loss_pct })
+  const risk = riskLabelForStrategy(strategy)
   const w90 = performance?.windows.last_90d
   const wAll = performance?.windows.all_time
   const hasEnoughData = (wAll?.trades ?? 0) >= MIN_TRADES_FOR_RECOMMENDATION

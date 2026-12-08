@@ -578,6 +578,9 @@ export interface Strategy {
   max_positions: number | null
   capital_allocation: number | null
   stop_loss_pct: number | null
+  /** The stop the strategy really applies (ml_swing: the settled -4% from settings); null when it is set
+   * per decision. Display only (#476). */
+  effective_stop_loss_pct: number | null
   take_profit_pct: number | null
   max_daily_buys: number | null
   execution_mode: 'auto' | 'advisory'

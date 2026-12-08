@@ -1001,6 +1001,18 @@ def cmd_brain(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_backfill_watchlist_ids(args: argparse.Namespace) -> int:
+    """Link personal watchlist rows that have no stock ID (#476). Idempotent; never overwrites."""
+    from swing_trade_ml.db.session import session_scope
+    from swing_trade_ml.services.watchlist_identity import backfill_watchlist_security_ids
+
+    with session_scope() as db:
+        counts = backfill_watchlist_security_ids(db)
+    resolved, unresolved = counts["resolved"], counts["unresolved"]
+    print(f"Watchlist stock IDs: {resolved} resolved, {unresolved} unresolved (left empty)")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="swingtrade", description="Swing Trade ML operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1077,6 +1089,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, default=None)
     p.add_argument("--full", action="store_true", help="Re-fetch everything, not just the gap")
     p.set_defaults(func=cmd_backfill)
+
+    p = sub.add_parser("backfill-watchlist-ids", help="Link personal watchlist rows to their stock ID")
+    p.set_defaults(func=cmd_backfill_watchlist_ids)
 
     p = sub.add_parser("train", help="Train a model")
     p.add_argument("--name", default="swing_classifier")

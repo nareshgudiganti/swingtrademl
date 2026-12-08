@@ -30,11 +30,13 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem, UserWatchlistSale
-from swing_trade_ml.services import favourite_state, score_history
+from swing_trade_ml.services import favourite_state, score_history, watchlist_identity
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import apply as groww_apply
 from swing_trade_ml.services.groww import recommendation as groww_recommendation
 from swing_trade_ml.services.groww import security as groww_security
+from swing_trade_ml.services.identity import writer as identity_writer
+from swing_trade_ml.services.identity.writer import IdentityConflictError
 
 router = APIRouter(prefix="/me/watchlist", tags=["my-watchlist"])
 log = structlog.get_logger(__name__)
@@ -172,6 +174,17 @@ def _is_share(inst: Instrument) -> bool:
     return inst.instrument_type in (None, "EQ")
 
 
+def _security_of(db: DbSession, inst: Instrument) -> int | None:
+    """The stock id of an instrument, through the identity writer (as score history and the ledger do).
+    An identity conflict leaves it unknown: the list is display only, so it must not stop an add."""
+    try:
+        with db.begin_nested():  # a conflict must not leave half-written identity rows behind
+            return identity_writer.ensure_for_instrument(db, inst)
+    except IdentityConflictError as exc:
+        log.warning("my_watchlist.identity_conflict", symbol=inst.tradingsymbol, error=str(exc))
+        return None
+
+
 def _mine(db: DbSession, me: User, symbol: str) -> UserWatchlistItem | None:
     return db.execute(
         select(UserWatchlistItem).where(
@@ -190,9 +203,9 @@ def my_watchlist(db: DbSession, me: Me) -> WatchlistOut:
             .order_by(UserWatchlistItem.removed_at.is_not(None), UserWatchlistItem.added_at.desc())
         ).scalars()
     )
-    names = _names(db, [r.symbol for r in rows])
+    names = watchlist_identity.names_for(db, rows)  # by stock id, so a symbol change keeps the company (#476)
     states = _states(db, rows)
-    items = [_out(r, names.get(r.symbol), states.get(r.symbol)) for r in rows]
+    items = [_out(r, names.get(r.id), states.get(r.symbol)) for r in rows]
     return WatchlistOut(items=items, limit=MAX_ITEMS)
 
 
@@ -234,6 +247,14 @@ def add_stock(body: WatchlistAdd, db: DbSession, me: Me) -> WatchlistItemOut:
     item = _mine(db, me, symbol)
     if item is not None and item.removed_at is None:
         return _out(item, inst.name, _states(db, [item]).get(symbol))  # already on the list: nothing to do
+    security_id = _security_of(db, inst)
+    if security_id is not None:
+        same = watchlist_identity.active_row_for_security(db, me.id, security_id, other_than=symbol)
+        if same is not None:  # one company, one entry, even after its symbol changed (#476)
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"This company is already on your list as {same.symbol} (its symbol changed to {symbol}).",
+            )
     count = db.execute(
         select(func.count())
         .select_from(UserWatchlistItem)
@@ -245,7 +266,9 @@ def add_stock(body: WatchlistAdd, db: DbSession, me: Me) -> WatchlistItemOut:
         )
     note = body.note.strip() if body.note and body.note.strip() else None
     if item is None:
-        item = UserWatchlistItem(user_id=me.id, symbol=symbol, added_at=utcnow(), note=note)
+        item = UserWatchlistItem(
+            user_id=me.id, symbol=symbol, added_at=utcnow(), note=note, security_id=security_id
+        )
         try:
             with db.begin_nested():  # a savepoint: losing a race must not poison the rest of the request
                 db.add(item)
@@ -259,10 +282,12 @@ def add_stock(body: WatchlistAdd, db: DbSession, me: Me) -> WatchlistItemOut:
                 return _out(item, inst.name, _states(db, [item]).get(symbol))
             item.removed_at = None
             item.note = note
+            item.security_id = item.security_id or security_id
     else:
         item.removed_at = None
         item.added_at = utcnow()
         item.note = note
+        item.security_id = item.security_id or security_id
     db.commit()
     db.refresh(item)
     return _out(item, inst.name, _states(db, [item]).get(symbol))
@@ -278,7 +303,7 @@ def remove_stock(symbol: str, db: DbSession, me: Me) -> WatchlistItemOut:
     item.removed_at = utcnow()
     db.commit()
     db.refresh(item)
-    return _out(item, _names(db, [sym]).get(sym))
+    return _out(item, watchlist_identity.names_for(db, [item]).get(item.id))
 
 
 @router.patch("/{symbol}", response_model=WatchlistItemOut)
@@ -305,7 +330,7 @@ def update_stock(symbol: str, body: WatchlistPatch, db: DbSession, me: Me) -> Wa
         item.note = body.note.strip() if body.note and body.note.strip() else None
     db.commit()
     db.refresh(item)
-    return _out(item, _names(db, [sym]).get(sym))
+    return _out(item, watchlist_identity.names_for(db, [item]).get(item.id))
 
 
 def _iso(value: datetime | None) -> str | None:

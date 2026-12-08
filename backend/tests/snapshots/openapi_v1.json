@@ -179,13 +179,7 @@
     "responses": {
      "200": {
       "application/json": {
-       "additionalProperties": {
-        "items": {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        "type": "array"
-       },
+       "additionalProperties": true,
        "type": "object"
       }
      },

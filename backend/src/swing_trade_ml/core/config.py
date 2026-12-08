@@ -229,6 +229,10 @@ class Settings(BaseSettings):
     SCAN_RETRY_EVERY_MINUTES: int = 5
     SCAN_RETRY_DEADLINE_HOUR: int = 17
     SCAN_RETRY_DEADLINE_MINUTE: int = 0
+    # #357: during that retry window, also re-download the stocks today's price report lists as missing.
+    # Off until the owner decides: the new prices can let a scan that is waiting for them (and its paper
+    # trades) run later the same day. The report, its reasons, the one alert and Admin > Jobs work either way.
+    INGEST_RETRY_DOWNLOAD_ENABLED: bool = False
     ENABLE_SCHEDULER: bool = True
     # The TradeMind brain (brain/ package) runs beside version 1 and only
     # records decisions. Off by default so production is unchanged until the

@@ -25,6 +25,55 @@ export type AdminJobs = {
   jobs: JobRow[]
 }
 
+/** One stock still missing the session's price, with the reason and the next step in plain English. */
+export type IngestMissing = {
+  symbol: string
+  reason: string
+  reason_text: string
+  next_step: string
+}
+
+/** GET /admin/jobs/ingest: the last price-download report (#357). `available: false` = nothing recorded yet. */
+export type IngestStatus = {
+  available: boolean
+  target_session: string | null
+  last_run_at: string | null
+  trigger: string | null
+  attempts: number | null
+  eligible_count: number | null
+  fetched: number | null
+  current: number | null
+  missing_count: number
+  missing: IngestMissing[]
+  last_full_success_at: string | null
+  alert_sent_at: string | null
+  all_in: boolean
+  /** The session the app expects now; `is_current` is false for an older day's record. */
+  current_session: string
+  is_current: boolean
+}
+
+export type IngestReason = { reason: string; reason_text: string; next_step: string; count: number }
+
+/** One entry per distinct reason, in first-seen order, so each next step is shown once. */
+export function nextSteps(missing: IngestMissing[]): IngestReason[] {
+  const out = new Map<string, IngestReason>()
+  for (const m of missing) {
+    const seen = out.get(m.reason)
+    if (seen) seen.count += 1
+    else out.set(m.reason, { reason: m.reason, reason_text: m.reason_text, next_step: m.next_step, count: 1 })
+  }
+  return [...out.values()]
+}
+
+/** The price card's one-line answer. */
+export function ingestHeadline(s: IngestStatus): string {
+  if (!s.available) return 'No price download recorded yet.'
+  const n = s.eligible_count ?? 0
+  if (s.all_in) return `All ${n} stocks have today's price (checked ${formatIST(s.last_run_at)})`
+  return `${s.missing_count} of ${n} stocks are missing today's price`
+}
+
 export type Tone = 'green' | 'amber' | 'red' | 'blue' | 'violet'
 
 const IST_FORMAT = new Intl.DateTimeFormat('en-IN', {

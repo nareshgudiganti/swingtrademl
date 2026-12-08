@@ -4,11 +4,95 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
-import { countFailed, formatDuration, formatIST, formatNext, jobState } from '../jobs'
+import {
+  countFailed,
+  formatDuration,
+  formatIST,
+  formatNext,
+  ingestHeadline,
+  jobState,
+  nextSteps,
+  type IngestStatus,
+} from '../jobs'
 import { Card, PageHead, Tag } from '../ui'
+
+const upperFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/** "Today's prices": did every stock get the session's price, and if not, which ones, why, and what to do. */
+export function IngestCard({ data }: { data: IngestStatus }) {
+  const headline = ingestHeadline(data)
+  if (!data.available) {
+    return (
+      <Card title="Today's prices">
+        <p className="tm-dim" style={{ margin: 0 }} data-testid="ingest-headline">
+          {headline}
+        </p>
+      </Card>
+    )
+  }
+  const steps = nextSteps(data.missing)
+  if (!data.is_current) {
+    // An older day's record: never present it as today's.
+    return (
+      <Card title="Today's prices" sub={`Trading day ${data.current_session}`}>
+        <p style={{ margin: 0 }} data-testid="ingest-headline">
+          <Tag tone="amber">Not yet</Tag> No price download recorded yet for this trading day. The last one was for{' '}
+          {data.target_session}.
+        </p>
+      </Card>
+    )
+  }
+  return (
+    <Card title="Today's prices" sub={data.target_session ? `Trading day ${data.target_session}` : undefined}>
+      <p style={{ marginTop: 0 }} data-testid="ingest-headline">
+        <Tag tone={data.all_in ? 'green' : 'red'}>{data.all_in ? 'All in' : 'Missing'}</Tag> {headline}
+      </p>
+      {!data.all_in && (
+        <>
+          <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Table, scroll sideways to see more">
+            <table className="tm-table" data-testid="ingest-missing">
+              <thead>
+                <tr>
+                  <th>Stock</th>
+                  <th>Why</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.missing.map((m) => (
+                  <tr key={m.symbol} data-symbol={m.symbol}>
+                    <td className="tm-strong">{m.symbol}</td>
+                    <td className="tm-wrap">{upperFirst(m.reason_text)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div data-testid="ingest-next-steps">
+            <p className="tm-strong" style={{ marginBottom: 4 }}>
+              What to do
+            </p>
+            <ul style={{ marginTop: 0 }}>
+              {steps.map((s) => (
+                <li key={s.reason} data-reason={s.reason}>
+                  {upperFirst(s.reason_text)} ({s.count} {s.count === 1 ? 'stock' : 'stocks'}): {s.next_step}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="tm-dim" style={{ marginBottom: 0 }}>
+            Last time every price was in: {formatIST(data.last_full_success_at)}.{' '}
+            {data.alert_sent_at ? `Alert sent ${formatIST(data.alert_sent_at)}.` : 'No alert sent yet.'}{' '}
+            Last checked {formatIST(data.last_run_at)}.
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
 
 export default function Jobs() {
   const q = useQuery({ queryKey: ['admin-jobs'], queryFn: api.adminJobs, refetchInterval: 30_000 })
+  const ingest = useQuery({ queryKey: ['admin-jobs-ingest'], queryFn: api.adminIngest, refetchInterval: 30_000 })
   const data = q.data
   const now = data ? Date.parse(data.generated_at) : Date.now()
   const failed = data ? countFailed(data.jobs) : 0
@@ -22,6 +106,9 @@ export default function Jobs() {
 
       {q.isLoading && <p className="tm-dim">Loading…</p>}
       {q.isError && <p className="tm-neg">Could not load the job list. Try again shortly.</p>}
+
+      {ingest.data && <IngestCard data={ingest.data} />}
+      {ingest.isError && <p className="tm-neg">Could not load today's price check. Try again shortly.</p>}
 
       {data && (
         <>

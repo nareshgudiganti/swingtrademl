@@ -390,7 +390,7 @@ def test_groww_backfill_asks_for_the_nse_listing_only(db_session, monkeypatch):
     db_session.add(bse)
     db_session.flush()
     seen: list[list[int]] = []
-    def capture(db, insts, *args):
+    def capture(db, insts, *args, **kwargs):  # kwargs: the #357 failures= collector
         seen.append([i.id for i in insts])
         return {}
 

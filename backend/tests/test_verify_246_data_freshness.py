@@ -166,7 +166,8 @@ def test_a4_the_daily_ingest_job_reports_a_failure_and_does_not_hide_it(monkeypa
     from swing_trade_ml.workers import jobs
 
     reported = []
-    monkeypatch.setattr(jobs, "_report_error", lambda context, exc: reported.append((context, str(exc))))
+    # #357: price-download failures are reported by kind and reason only (a Kite message can quote credentials).
+    monkeypatch.setattr(jobs, "_report_error_kind", lambda context, exc: reported.append((context, str(exc))))
 
     class Boom:
         def __enter__(self):

@@ -20,9 +20,10 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Candle, CandleArrival, CandleCorrection, Instrument, Quote
+from swing_trade_ml.db.models.trading import Position
 from swing_trade_ml.services.feature_snapshots import invalidate_snapshots_for_candle_corrections
 from swing_trade_ml.services.identity import same_company
-from swing_trade_ml.db.models.trading import Position
+from swing_trade_ml.services.ingest_report import classify_error
 
 log = get_logger(__name__)
 
@@ -332,7 +333,12 @@ def backfill_context_indices(
         try:
             results[symbol] = backfill_context_index(db, symbol, interval, days)
         except Exception as exc:  # noqa: BLE001
-            log.error("ingestion.context_index.failed", symbol=symbol, error=str(exc))
+            log.error(
+                "ingestion.context_index.failed",
+                symbol=symbol,
+                error_kind=type(exc).__name__,
+                reason=classify_error(exc),
+            )
             results[symbol] = 0
 
     log.info(
@@ -441,11 +447,16 @@ def backfill_instrument(
     interval: str = "day",
     days: int | None = None,
     incremental: bool = True,
+    *,
+    failures: dict[str, str] | None = None,
 ) -> int:
     """Fetch history for one instrument, chunked to respect Kite's span limits.
 
     With `incremental`, only the gap since the newest stored bar is requested —
     a daily top-up costs one small call instead of re-downloading five years.
+
+    `failures`, if given, collects symbol -> reason (services/ingest_report.REASONS) for a window
+    that failed; the last failure wins. The return value is unchanged.
     """
     days = days or settings.HISTORICAL_BACKFILL_DAYS
     to_date = datetime.now(IST)
@@ -481,8 +492,12 @@ def backfill_instrument(
                 "ingestion.backfill.window_failed",
                 symbol=instrument.tradingsymbol,
                 start=cursor.date().isoformat(),
-                error=str(exc),
+                # Never the message: a Kite error can quote the api_key or access token.
+                error_kind=type(exc).__name__,
+                reason=classify_error(exc),
             )
+            if failures is not None:
+                failures[instrument.tradingsymbol] = classify_error(exc)
             cursor = window_end
             continue
 
@@ -500,7 +515,12 @@ def backfill_instrument(
 
 
 def backfill_watchlist(
-    db: Session, interval: str = "day", days: int | None = None, incremental: bool = True
+    db: Session,
+    interval: str = "day",
+    days: int | None = None,
+    incremental: bool = True,
+    *,
+    failures: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Backfill every watchlisted instrument. Long-running — call as a job."""
     instruments = list(
@@ -512,12 +532,13 @@ def backfill_watchlist(
         log.warning("ingestion.backfill.no_watchlist")
         return {}
 
-    return _backfill_many(db, instruments, interval, days, incremental)
+    return _backfill_many(db, instruments, interval, days, incremental, failures=failures)
 
 
 def backfill_symbols(
     db: Session, symbols: list[str], interval: str = "day",
     days: int | None = None, incremental: bool = True, exchange: str | None = None,
+    *, failures: dict[str, str] | None = None,
 ) -> dict[str, int]:
     """Backfill an explicit symbol list, independent of the watchlist flag —
     the daily top-up for a strategy that deliberately keeps its own
@@ -534,19 +555,30 @@ def backfill_symbols(
         log.warning("ingestion.backfill.no_symbols_matched", symbols=wanted)
         return {}
 
-    return _backfill_many(db, instruments, interval, days, incremental)
+    return _backfill_many(db, instruments, interval, days, incremental, failures=failures)
 
 
 def _backfill_many(
     db: Session, instruments: list[Instrument], interval: str,
     days: int | None, incremental: bool,
+    *, failures: dict[str, str] | None = None,
 ) -> dict[str, int]:
     results: dict[str, int] = {}
     for inst in instruments:
         try:
-            results[inst.tradingsymbol] = backfill_instrument(db, inst, interval, days, incremental)
+            results[inst.tradingsymbol] = backfill_instrument(
+                db, inst, interval, days, incremental, failures=failures
+            )
         except Exception as exc:  # noqa: BLE001
-            log.error("ingestion.backfill.failed", symbol=inst.tradingsymbol, error=str(exc))
+            reason = classify_error(exc)
+            log.error(
+                "ingestion.backfill.failed",
+                symbol=inst.tradingsymbol,
+                error_kind=type(exc).__name__,
+                reason=reason,
+            )
+            if failures is not None:
+                failures[inst.tradingsymbol] = reason
             results[inst.tradingsymbol] = 0
 
     log.info("ingestion.backfill.batch_done", instruments=len(results), bars=sum(results.values()))

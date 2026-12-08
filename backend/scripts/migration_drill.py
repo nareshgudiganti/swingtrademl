@@ -288,11 +288,18 @@ def main(argv: list[str] | None = None) -> int:
 
     url = os.environ.get("DATABASE_URL", "")
     sys.path.insert(0, str(BACKEND / "src"))
-    from swing_trade_ml.core.db_guard import assert_local_test_database
+    from swing_trade_ml.core.db_guard import assert_local_test_database, assert_no_connection_overrides
 
     try:
+        # PGHOSTADDR / PGPORT / PGSERVICE can send a local-looking URL elsewhere, and the drill runs downgrades.
+        assert_no_connection_overrides(os.environ)
         assert_local_test_database(url)
-    except RuntimeError as exc:
+        # alembic/env.py connects through settings.DATABASE_URL: it must be the URL just checked.
+        from swing_trade_ml.core.config import settings
+
+        if url != settings.DATABASE_URL:
+            raise RuntimeError("the application settings point at a different database than DATABASE_URL")
+    except RuntimeError as exc:  # the messages never contain the URL
         print(f"Refusing to run: {exc}", file=sys.stderr)
         return 2
 

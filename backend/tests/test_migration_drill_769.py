@@ -134,3 +134,42 @@ def test_every_real_migration_with_a_do_nothing_downgrade_is_documented_as_kept_
     flagged = drill.static_scan(_script())
     assert [m["revision"] for m in flagged if not m["kept_on_purpose"]] == []
     assert {m["revision"] for m in flagged} == set(drill.KEPT_ON_PURPOSE)
+
+
+def test_it_refuses_while_an_environment_variable_could_reroute_the_connection(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5433/swing_trade_ml_drill_test")
+    monkeypatch.setenv("PGHOSTADDR", "203.0.113.7")
+    called = []
+    monkeypatch.setattr(drill, "run", lambda *a, **k: called.append(a))
+    assert drill.main(["--newest", "1"]) == 2
+    assert called == []
+    err = capsys.readouterr().err
+    assert "PGHOSTADDR" in err and "203.0.113.7" not in err and "p@" not in err
+
+
+def test_it_refuses_when_the_settings_point_at_another_database(monkeypatch, capsys):
+    from swing_trade_ml.core.config import settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5433/swing_trade_ml_drill_test")
+    monkeypatch.setattr(
+        settings, "DATABASE_URL", "postgresql+psycopg://u:p@localhost:5433/swing_trade_ml_other_test"
+    )
+    for name in ("PGHOSTADDR", "PGHOST", "PGPORT", "PGSERVICE", "PGSERVICEFILE", "PGDATABASE"):
+        monkeypatch.delenv(name, raising=False)
+    called = []
+    monkeypatch.setattr(drill, "run", lambda *a, **k: called.append(a))
+    assert drill.main(["--newest", "1"]) == 2
+    assert called == []
+    assert "different database" in capsys.readouterr().err
+
+
+def test_it_refuses_a_database_that_already_has_tables_before_changing_anything(db_engine):
+    """The suite's own test database has every table (create_all), so the drill must stop before any upgrade."""
+    from sqlalchemy import inspect
+
+    url = db_engine.url.render_as_string(hide_password=False)
+    before = set(inspect(db_engine).get_table_names())
+    assert before, "the test database should already have tables"
+    with pytest.raises(SystemExit, match="already has"):
+        drill.run(url, 1)
+    assert set(inspect(db_engine).get_table_names()) == before  # nothing created or dropped

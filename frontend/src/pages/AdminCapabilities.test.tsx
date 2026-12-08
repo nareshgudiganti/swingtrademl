@@ -227,6 +227,23 @@ describe('the change history (#335)', () => {
     expect(changeText(CHANGES[1]!, LIST)).toBe('Open sign-up switched off for everyone. Why: too many sign-ups')
   })
 
+  it("reads the backend's final shapes: state null for back-to-normal, and allowed null plus the inherited source for a removed grant", () => {
+    const backToNormal: CapabilityChange = {
+      ...CHANGES[1]!,
+      id: 9184,
+      before: { state: 'off', reason: 'too many sign-ups' },
+      after: { state: null, reason: 'weekend over' },
+    }
+    expect(changeText(backToNormal, LIST)).toBe('Open sign-up back to the normal setting for everyone. Why: weekend over')
+    const removedGrant: CapabilityChange = {
+      ...CHANGES[0]!,
+      id: 9185,
+      before: { allowed: true, source: 'plan_map' },
+      after: { allowed: null, source: 'legacy_plan', reason: 'trial over' },
+    }
+    expect(changeText(removedGrant, LIST)).toBe('Free: Suggested quantity and ₹ amount back to the normal setting. Why: trial over')
+  })
+
   it('names an undo and an unknown capability without breaking', () => {
     const undo: CapabilityChange = {
       id: 9190,

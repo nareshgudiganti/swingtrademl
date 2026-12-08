@@ -22,6 +22,7 @@ from swing_trade_ml.brain.lanes import h05_protocol as P
 from swing_trade_ml.brain.lanes import h05_rules as R
 from swing_trade_ml.brain.lanes import h05_verdict as V
 from swing_trade_ml.core.market_session import last_closed_trading_day
+from swing_trade_ml.core.pick_counting import is_counted_pick
 from swing_trade_ml.db.models.lanes import H05Event, H05GroupDay, H05Run, H05Signal
 
 NO_VERDICT = (
@@ -100,7 +101,7 @@ def group_series(rows: list[dict]) -> dict:
     need = P.RUN_VALUES["min_evidence_per_group"]["min_eligible_per_day"]
     per_day = Counter(r["signal_day"] for r in scored)
     scored = [r for r in scored if per_day[r["signal_day"]] >= need]
-    counted = [r for r in scored if r["selected"] and not r["repeat_blocked"]]
+    counted = [r for r in scored if is_counted_pick(r["selected"], r["repeat_blocked"])]
     pool_label = _by_day([r for r in scored if r["label_status"] == "evaluated"], lambda r: r["label_hit"])
     pick_label = _by_day([r for r in counted if r["label_status"] == "evaluated"], lambda r: r["label_hit"])
     done_pool = [r for r in scored if r["trade_status"] in RESOLVED and r["net_return"] is not None]
@@ -121,7 +122,7 @@ def group_series(rows: list[dict]) -> dict:
 
 def _membership(scored: list[dict], flag: bool) -> dict:
     sub = [r for r in scored if bool(r["trained_on_symbol"]) is flag]
-    picks = [r for r in sub if r["selected"] and not r["repeat_blocked"]]
+    picks = [r for r in sub if is_counted_pick(r["selected"], r["repeat_blocked"])]
     return {
         "stocks_day_rows": len(sub),
         "distinct_stocks": len({r["symbol"] for r in sub}),
@@ -168,7 +169,7 @@ def _gap_between_scores(scored: list[dict]) -> dict:
 def summarise_group(rows: list[dict]) -> dict:
     """`rows`: one dict per stock per signal day for ONE group of ONE run."""
     scored = [r for r in rows if r["status"] == "scored"]
-    counted = [r for r in scored if r["selected"] and not r["repeat_blocked"]]
+    counted = [r for r in scored if is_counted_pick(r["selected"], r["repeat_blocked"])]
     every_selection = [r for r in scored if r["selected"]]
     series = group_series(rows)
     rand = R.random_k_distribution(list(series["pool_trade"].values()))

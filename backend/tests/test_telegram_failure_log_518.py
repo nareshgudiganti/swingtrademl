@@ -231,3 +231,13 @@ def test_a_lock_that_cannot_be_inspected_still_gives_up_after_the_wait(monkeypat
     t.start()
     t.join(3)
     assert not t.is_alive(), "record() kept spinning past the lock wait"
+
+
+def test_showing_a_lost_retry_does_not_rewrite_the_stored_entry():
+    now = datetime.now(UTC)
+    _record_at(now - failure_log.RETRY_STALE_AFTER - timedelta(minutes=1), failure_log.RETRYING)
+    assert failure_log.needing_attention(now)[0]["retry_lost"] is True
+
+    (stored,) = json.loads(failure_log._path().read_text())
+    assert stored["state"] == failure_log.RETRYING
+    assert "retry_lost" not in stored

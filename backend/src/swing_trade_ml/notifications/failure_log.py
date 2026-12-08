@@ -68,7 +68,9 @@ def _file_lock() -> Iterator[None]:
 
     The lock file holds its owner's token, and only that owner deletes it, so a holder that paused past
     the stale limit cannot delete the lock of the process that took over. A stale lock is renamed aside
-    before it is deleted, so of two processes taking it over only one succeeds."""
+    before it is deleted, so of two processes taking it over usually only one succeeds. (A taker that
+    checked just before another created a fresh lock can still move it aside; the result is the same
+    rare lost update the LOCK_WAIT_SECONDS fallback already accepts, never a lost alert.)"""
     lock = _lock_path()
     token = f"{os.getpid()}-{uuid.uuid4().hex}"
     held = False
@@ -105,7 +107,9 @@ def _file_lock() -> Iterator[None]:
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    """Write beside the target, then swap it in, so a reader sees the old file or the new one."""
+    """Write beside the target, then swap it in, so a reader sees the old file or the new one.
+    On Linux (production) a reader holding the old file keeps it. On Windows (local development) the
+    swap fails while another process has the file open, and that one update is dropped silently."""
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

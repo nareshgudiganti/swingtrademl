@@ -86,13 +86,14 @@ def test_each_accounts_reads_of_the_shared_stock_hold_only_their_own_row(client,
     _, a, _, b = pair
     _stock(db_session, "ISO390R", 939_002)
     _both_add(client, a, b, "ISO390R")
-    client.patch(
-        f"{URL}/ISO390R", json={"note": "alice-note-390", "buy_price": 111.11, "quantity": 3}, headers=a
-    )
-    client.patch(
-        f"{URL}/ISO390R", json={"note": "bob-note-390", "buy_price": 222.22, "quantity": 9}, headers=b
-    )
+    for headers, body in (
+        (a, {"note": "alice-note-390", "buy_price": 111.11, "quantity": 3}),
+        (b, {"note": "bob-note-390", "buy_price": 222.22, "quantity": 9}),
+    ):
+        assert client.patch(f"{URL}/ISO390R", json=body, headers=headers).status_code == 200
     assert client.post(f"{URL}/ISO390R/sold", json={"sell_price": 333.33}, headers=a).status_code == 200
+    # Alice's own data is really there, so "B never sees it" below is not true only because it was never saved.
+    assert "alice-note-390" in client.get(URL, headers=a).text
 
     mine = {"a": ("alice-note-390", "111.11", "333.33"), "b": ("bob-note-390", "222.22")}
     for me, other in (("a", "b"), ("b", "a")):
@@ -117,11 +118,14 @@ def test_b_changing_removing_and_selling_the_shared_stock_touches_only_bs_row(cl
     alice, a, bob, b = pair
     _stock(db_session, "ISO390W", 939_003)
     _both_add(client, a, b, "ISO390W")
-    client.patch(f"{URL}/ISO390W", json={"note": "keep", "buy_price": 50, "quantity": 2}, headers=a)
+    patched = client.patch(f"{URL}/ISO390W", json={"note": "keep", "buy_price": 50, "quantity": 2}, headers=a)
+    assert patched.status_code == 200
 
     assert client.patch(f"{URL}/ISO390W", json={"note": "bob", "buy_price": 1}, headers=b).status_code == 200
     assert client.post(f"{URL}/ISO390W/sold", json={"sell_price": 2}, headers=b).status_code == 200
-    client.delete(f"{URL}/ISO390W", headers=b)
+    # Selling already takes the stock off B's list, so B adds it again before removing it: both really run.
+    assert client.post(URL, json={"symbol": "ISO390W"}, headers=b).status_code == 201
+    assert client.delete(f"{URL}/ISO390W", headers=b).status_code == 200
 
     rows = _rows(db_session, "ISO390W")
     assert (
@@ -138,6 +142,38 @@ def test_b_changing_removing_and_selling_the_shared_stock_touches_only_bs_row(cl
     assert rows[bob.id].removed_at is not None
     sales = db_session.scalars(select(UserWatchlistSale).where(UserWatchlistSale.symbol == "ISO390W")).all()
     assert [s.user_id for s in sales] == [bob.id]
+
+
+def test_a_sale_by_one_member_never_changes_the_other_members_tracker_advice(client, db_session, pair):
+    """Review F1: the tracker's "half already sold" comes from the caller's own sales only.
+
+    Both bought on the same day, so a sale by A and B's holding share the same (symbol, buy day). B is up
+    about 5% (past the "take half off" line) with 2 shares, so B's advice is "sell half". If A's sale leaked
+    into B's read, B would be told half was already sold and the advice would drop to "hold".
+    """
+    _alice, a, bob, b = pair
+    from test_favourite_state import _bars
+
+    inst = _stock(db_session, "ISO390T", 939_009)
+    _bars(db_session, inst, 5, bar_freshness.expected_session(datetime.now(UTC)))  # every close is 100.0
+    _both_add(client, a, b, "ISO390T")
+    for headers in (a, b):  # bought at 95: up 5.3% on the 100.0 close
+        body = {"buy_price": 95, "quantity": 2}
+        assert client.patch(f"{URL}/ISO390T", json=body, headers=headers).status_code == 200
+    _rows(db_session, "ISO390T")[bob.id].held_state = "held"
+    db_session.flush()
+
+    def advice(headers):
+        items = client.get(f"{URL}/tracker", headers=headers).json()["items"]
+        return next(i["action"] for i in items if i["symbol"] == "ISO390T")
+
+    before = advice(b)
+    assert before is not None and before["kind"] == "sell_half" and before["shares"] == 1, before
+
+    assert client.post(f"{URL}/ISO390T/sold", json={"sell_price": 100, "quantity": 1}, headers=a).status_code == 200
+    assert len(client.get(f"{URL}/sold", headers=a).json()["items"]) == 1  # A's sale really was recorded
+
+    assert advice(b) == before  # B's own advice is untouched by A's sale
 
 
 # --------------------------------------------------------------------- 4. identity checks are per account
@@ -191,7 +227,8 @@ def test_the_stocks_score_history_is_the_same_for_both_and_carries_no_personal_d
         model_version="v7",
     )
     _both_add(client, a, b, "ISO390S")
-    client.patch(f"{URL}/ISO390S", json={"note": "alice-private", "buy_price": 77.7}, headers=a)
+    patched = client.patch(f"{URL}/ISO390S", json={"note": "alice-private", "buy_price": 77.7}, headers=a)
+    assert patched.status_code == 200
 
     blocks = {
         who: (
@@ -215,8 +252,11 @@ def test_the_owners_stock_intelligence_carries_no_ones_personal_rows(client, db_
     _, owner = make_user(db_session, "i390-owner", role="owner")
     _stock(db_session, "ISO390I", 939_006)
     _both_add(client, a, b, "ISO390I")
-    client.patch(f"{URL}/ISO390I", json={"note": "alice-intel-note", "buy_price": 44.4}, headers=a)
-    client.patch(f"{URL}/ISO390I", json={"note": "bob-intel-note", "buy_price": 55.5}, headers=b)
+    for headers, body in (
+        (a, {"note": "alice-intel-note", "buy_price": 44.4}),
+        (b, {"note": "bob-intel-note", "buy_price": 55.5}),
+    ):
+        assert client.patch(f"{URL}/ISO390I", json=body, headers=headers).status_code == 200
     sid = security_for_symbol(db_session, "ISO390I")
 
     resp = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=owner)

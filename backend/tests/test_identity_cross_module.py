@@ -41,6 +41,8 @@ KEYED_MODULES = {
     "services/groww/importer.py",  # report-imported fills carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/security.py",  # the one Groww -> security_id function and the backfill (#715 G1); test_groww_security_id.py
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
+    "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
+    "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",

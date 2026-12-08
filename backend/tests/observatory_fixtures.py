@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import delete, event, text
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core.db_guard import assert_local_test_database
 from swing_trade_ml.core.market_session import is_trading_day
 from swing_trade_ml.db.models.brain import BrainAlert, BrainDecision, BrainRun, BrainTrack, FeatureSnapshot
 from swing_trade_ml.db.models.brain_golive import BrainStageChange
@@ -26,7 +27,6 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.session import engine
 
 IST = ZoneInfo("Asia/Kolkata")
-TEST_DATABASE = "swing_trade_ml_test"
 _RUN_TAG = uuid.uuid4().hex[:8]
 RUN_PREFIX = f"obs-{_RUN_TAG}-"  # unique per test session; cleanup touches only this prefix
 SYM_PREFIX = f"OX{_RUN_TAG[:6].upper()}"  # distinct symbols per session
@@ -34,14 +34,22 @@ TOKEN_BASE = 9_000_000_000 + int(_RUN_TAG[:6], 16) * 1000  # distinct instrument
 N_SYMBOLS, N_HOLDINGS, N_INTRADAY = 49, 3, 28
 
 
-def assert_dedicated_test_database(url=None) -> None:
-    """Refuse to commit anything unless this is the dedicated local or CI test database."""
-    url = url or engine.url
-    if url.database != TEST_DATABASE or url.host not in ("localhost", "127.0.0.1"):
-        pytest.fail(f"refusing to commit fixture rows to database '{url.database}' on '{url.host}'")
+def _connected_database() -> str | None:
     with engine.connect() as c:
-        if c.execute(text("SELECT current_database()")).scalar() != TEST_DATABASE:
-            pytest.fail(f"connected database is not {TEST_DATABASE}")
+        return c.execute(text("SELECT current_database()")).scalar()
+
+
+def assert_dedicated_test_database(url=None) -> None:
+    """Refuse to commit anything unless this is a local test database: the same rule conftest pins for the
+    whole suite (core.db_guard: PostgreSQL on localhost, name ending in _test), so each developer lane's own
+    swing_trade_ml_<lane>_test works. The live connection must then be that same database."""
+    url = url or engine.url
+    try:
+        assert_local_test_database(url.render_as_string(hide_password=True))
+    except RuntimeError:
+        pytest.fail(f"refusing to commit fixture rows to database '{url.database}' on '{url.host}'")
+    if _connected_database() != url.database:
+        pytest.fail(f"connected database is not {url.database}")
 
 
 def make_run(

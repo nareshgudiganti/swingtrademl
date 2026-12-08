@@ -2554,3 +2554,21 @@ export interface StockScoreRecipes {
     }[]
   }[]
 }
+
+/** GET /admin/alert-health (#516): an urgent Telegram alert that did not get through. Owner only, read only.
+ *  Never carries the message, the token, the chat id or the server's free-text reason. */
+export interface AlertHealthRow {
+  id: string
+  /** 'gave_up' = retries used up; 'permanent' = Telegram refused it for a reason retrying cannot fix. */
+  state: 'gave_up' | 'permanent' | string
+  /** The kind of alert: signal, order, fill, error, daily_summary or system. */
+  event: string | null
+  status: number | null
+  attempts: number | null
+  first_failed_at: string | null
+  last_attempt_at: string | null
+}
+
+export interface AlertHealth {
+  needs_attention: AlertHealthRow[]
+}

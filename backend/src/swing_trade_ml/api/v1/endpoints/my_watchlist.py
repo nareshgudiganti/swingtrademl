@@ -176,11 +176,12 @@ def _is_share(inst: Instrument) -> bool:
 
 def _security_of(db: DbSession, inst: Instrument) -> int | None:
     """The stock id of an instrument, through the identity writer (as score history and the ledger do).
-    An identity conflict leaves it unknown: the list is display only, so it must not stop an add."""
+    Any identity failure leaves it unknown: the list is display only, so it must never stop an add.
+    The savepoint undoes rows the writer wrote before failing (set_symbol closes rows, then may raise)."""
     try:
-        with db.begin_nested():  # a conflict must not leave half-written identity rows behind
+        with db.begin_nested():
             return identity_writer.ensure_for_instrument(db, inst)
-    except IdentityConflictError as exc:
+    except (IdentityConflictError, ValueError) as exc:
         log.warning("my_watchlist.identity_conflict", symbol=inst.tradingsymbol, error=str(exc))
         return None
 

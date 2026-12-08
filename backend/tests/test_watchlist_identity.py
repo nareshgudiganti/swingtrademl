@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime
 from itertools import count
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.security import create_access_token
@@ -113,6 +113,31 @@ def test_an_identity_conflict_still_adds_the_stock_without_an_id(client, db_sess
     assert row.security_id is None
 
 
+@pytest.mark.parametrize(
+    "error", [IdentityConflictError("left for review"), ValueError("not a valid symbol")]
+)
+def test_an_identity_write_that_fails_halfway_leaves_nothing_behind_and_still_adds(
+    client, db_session, monkeypatch, error
+):
+    """The writer can write and then raise (set_symbol closes the open symbol rows, then finds a conflict).
+    The savepoint must undo the half-written rows, and the add must still succeed, without an ID."""
+    _stock(db_session, "WLIDHALF", "Half Id Limited")
+    user, h = _as(db_session, "wlid-half")
+    real_create = writer.create_security
+
+    def write_then_fail(db, instrument):
+        real_create(db, name="Half Written Limited")
+        db.flush()
+        raise error
+
+    monkeypatch.setattr(writer, "ensure_for_instrument", write_then_fail)
+    assert client.post(URL, json={"symbol": "WLIDHALF"}, headers=h).status_code == 201
+    row = db_session.scalar(select(UserWatchlistItem).where(UserWatchlistItem.user_id == user.id))
+    assert row is not None and row.security_id is None
+    half = select(func.count()).select_from(Security).where(Security.name == "Half Written Limited")
+    assert db_session.scalar(half) == 0
+
+
 # ------------------------------------------------------------------------------- reading the list
 
 
@@ -129,14 +154,32 @@ def test_an_old_row_without_an_id_finds_its_company_through_the_rename(client, d
     assert [(i["symbol"], i["name"]) for i in items] == [("WLIDLEG", "Legacy Id Limited")]
 
 
+def _statements_for_names(db, user, n) -> int:
+    for i in range(n):
+        inst = _stock(db, f"WLIDQ{user.id}X{i}", f"Query {i} Limited")
+        _row(db, user, inst.tradingsymbol, security_id=writer.ensure_for_instrument(db, inst))
+    rows = list(db.scalars(select(UserWatchlistItem).where(UserWatchlistItem.user_id == user.id)))
+    seen: list[str] = []
+
+    def count_statement(conn, cursor, statement, *args):
+        seen.append(statement)
+
+    bind = db.connection()
+    event.listen(bind, "before_cursor_execute", count_statement)
+    try:
+        names = watchlist_identity.names_for(db, rows)
+    finally:
+        event.remove(bind, "before_cursor_execute", count_statement)
+    assert sorted(names.values()) == [f"Query {i} Limited" for i in range(n)]
+    return len(seen)
+
+
 def test_the_list_reads_names_in_a_fixed_number_of_queries(db_session):
-    user, _ = _as(db_session, "wlid-many")
-    for n in range(6):
-        inst = _stock(db_session, f"WLIDQ{n}", f"Query {n} Limited")
-        _row(db_session, user, f"WLIDQ{n}", security_id=writer.ensure_for_instrument(db_session, inst))
-    rows = list(db_session.scalars(select(UserWatchlistItem).where(UserWatchlistItem.user_id == user.id)))
-    names = watchlist_identity.names_for(db_session, rows)
-    assert sorted(names.values()) == [f"Query {n} Limited" for n in range(6)]
+    small, _ = _as(db_session, "wlid-few")
+    large, _ = _as(db_session, "wlid-many")
+    few, many = _statements_for_names(db_session, small, 2), _statements_for_names(db_session, large, 8)
+    assert few == many  # the statement count does not grow with the list
+    assert many <= 4
 
 
 # ------------------------------------------------------------------------------- backfill

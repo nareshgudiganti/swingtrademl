@@ -72,7 +72,11 @@ class MLModel(Base, TimestampMixin):
     # the horizon; "barrier" models ask whether the target was reached BEFORE
     # the stop. Scoring a barrier model with the endpoint rule would silently
     # mark losing trades correct, so the evaluator branches on this.
-    label_kind: Mapped[str] = mapped_column(String(16), default="barrier", index=True)
+    # The database default (raw SQL inserts) is "endpoint"; app inserts write "barrier". Mirrored as
+    # migrated, not changed: flagged for the owner on #423.
+    label_kind: Mapped[str] = mapped_column(
+        String(16), server_default="endpoint", default="barrier", index=True
+    )
     # What the model is FOR: "fold" (evaluation only, a history-test fold), "final" (frozen after a passed
     # history test; the only kind a shadow lane may score) or "prod" (a verified production model). Null = not
     # marked; lanes treat it as not eligible. Recording a role never changes status, loading or scoring.
@@ -131,7 +135,11 @@ class Prediction(Base):
     # Which question this row was scored against. Rows written before the
     # barrier label existed stay "endpoint" forever; the calibration report
     # filters on it rather than mixing two eras into one average.
-    label_kind: Mapped[str] = mapped_column(String(16), default="barrier", index=True)
+    # The database default (raw SQL inserts) is "endpoint"; app inserts write "barrier". Mirrored as
+    # migrated, not changed: flagged for the owner on #423.
+    label_kind: Mapped[str] = mapped_column(
+        String(16), server_default="endpoint", default="barrier", index=True
+    )
 
     # Backfilled after the prediction horizon passes
     actual_return: Mapped[float | None] = mapped_column(Float)

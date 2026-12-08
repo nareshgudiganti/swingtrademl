@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import DateTime, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from swing_trade_ml.db.base import Base, utcnow
@@ -25,10 +25,14 @@ class ModelResearchSlot(Base):
     horizon_days: Mapped[int] = mapped_column(Integer)
     cap_tier: Mapped[str] = mapped_column(String(12))  # large | midcap | smallcap
     # Descriptive labels only. They do not mean "validated" and start nothing.
-    research_status: Mapped[str] = mapped_column(String(16), default="not_started")
+    research_status: Mapped[str] = mapped_column(
+        String(16), server_default="not_started", default="not_started"
+    )
     priority: Mapped[int | None] = mapped_column(Integer)  # 1 = first; duplicates allowed; null = unranked
     note: Mapped[str | None] = mapped_column(Text)
     # Bumped by every change. A change must name the version it saw, so two owners cannot overwrite each other.
-    version: Mapped[int] = mapped_column(Integer, default=1)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"), default=1)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), default=utcnow
+    )
     updated_by: Mapped[str | None] = mapped_column(String(128))

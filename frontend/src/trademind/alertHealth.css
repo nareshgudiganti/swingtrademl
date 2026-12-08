@@ -54,3 +54,9 @@
     flex-wrap: wrap;
   }
 }
+
+/* #517 Admin card: long outcomes wrap inside their badge. */
+.tmn-alerthealth-table .tmw3-badge {
+  white-space: normal;
+  text-align: left;
+}

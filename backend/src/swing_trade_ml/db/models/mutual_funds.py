@@ -20,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -42,7 +43,7 @@ class MutualFund(Base, TimestampMixin):
     # "Fund of Funds Scheme (Domestic) - Fund of Funds Scheme (Domestic)" is
     # 65 chars, confirmed against a live NAVAll.txt pull. 128 leaves headroom.
     category: Mapped[str | None] = mapped_column(String(128))
-    is_tracked: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    is_tracked: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False, index=True)
 
     navs: Mapped[list["MutualFundNav"]] = relationship(back_populates="scheme")
     holdings: Mapped[list["MutualFundHolding"]] = relationship(back_populates="scheme")
@@ -82,7 +83,7 @@ class MutualFundHolding(Base, TimestampMixin):
     # from a Consolidated Account Statement import — see
     # services/finance/cas_import.py). CAS-sourced lots are replaced
     # wholesale on every re-import; manual ones are left alone.
-    source: Mapped[str] = mapped_column(String(16), default="manual")
+    source: Mapped[str] = mapped_column(String(16), server_default="manual", default="manual")
     folio_number: Mapped[str | None] = mapped_column(String(32))
 
     scheme: Mapped[MutualFund] = relationship(back_populates="holdings")

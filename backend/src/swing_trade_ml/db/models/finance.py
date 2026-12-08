@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,8 +45,10 @@ class FinanceIngestedFile(Base, TimestampMixin):
     file_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     file_name: Mapped[str] = mapped_column(String(255))
     source_type: Mapped[str] = mapped_column(String(16), index=True)
-    status: Mapped[str] = mapped_column(String(16), default=FinanceIngestStatus.SUCCESS)
-    transaction_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(
+        String(16), server_default="SUCCESS", default=FinanceIngestStatus.SUCCESS
+    )
+    transaction_count: Mapped[int] = mapped_column(Integer, server_default=text("0"), default=0)
     message: Mapped[str | None] = mapped_column(Text)
     # Soft delete: reversible via the /restore endpoint. Only the separate
     # "delete permanently" action (typed-filename-confirmed) actually removes
@@ -86,14 +89,20 @@ class FinanceTransaction(Base, TimestampMixin):
     source: Mapped[str | None] = mapped_column(String(32))
     raw_text: Mapped[str | None] = mapped_column(Text)
 
-    category: Mapped[str] = mapped_column(String(64), default="Uncategorised", index=True)
-    is_manual_override: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    category: Mapped[str] = mapped_column(
+        String(64), server_default="Uncategorised", default="Uncategorised", index=True
+    )
+    is_manual_override: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False, index=True
+    )
 
     # A PhonePe-sourced row demoted because a bank statement covering the
     # same month is also present — the same real payment would otherwise be
     # counted twice. Stays visible in the transaction list; excluded from
     # every total. See services/finance/ingestion.py::reconcile_source_priority.
-    is_reference_only: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    is_reference_only: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False, index=True
+    )
 
     # Soft delete, set together with the parent FinanceIngestedFile's — see
     # that model's docstring.
@@ -119,7 +128,7 @@ class FinanceLoan(Base, TimestampMixin):
     annual_rate: Mapped[float] = mapped_column(Float)
     tenure_months: Mapped[int] = mapped_column(Integer)
     emi: Mapped[float] = mapped_column(Float)
-    extra_payment: Mapped[float] = mapped_column(Float, default=0.0)
+    extra_payment: Mapped[float] = mapped_column(Float, server_default=text("0"), default=0.0)
     start_date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     def __repr__(self) -> str:  # pragma: no cover
@@ -143,7 +152,7 @@ class FinanceRecurringBill(Base, TimestampMixin):
     # record_bill_payment) but isn't forced into a bucket that doesn't fit.
     category: Mapped[str | None] = mapped_column(String(64), nullable=True)
     default_amount: Mapped[float] = mapped_column(Float)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), default=True, index=True)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<FinanceRecurringBill {self.name!r} default={self.default_amount}>"
@@ -190,7 +199,7 @@ class FinanceDailyCategory(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(64), unique=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"), default=True, index=True)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<FinanceDailyCategory {self.name!r}>"
@@ -207,7 +216,7 @@ class FinanceCustomRule(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     keyword: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     category: Mapped[str] = mapped_column(String(64))
-    priority: Mapped[int] = mapped_column(Integer, default=90)
+    priority: Mapped[int] = mapped_column(Integer, server_default=text("90"), default=90)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<FinanceCustomRule {self.keyword!r} -> {self.category!r}>"

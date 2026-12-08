@@ -12,6 +12,11 @@
 #                       with the code of UPGRADE_REF (a branch, tag or commit on GitHub; default: the
 #                       commit /root/app is on, i.e. what is deployed). Run it before deploying a migration.
 #                       API_CONTAINER (default stml-api): its image supplies Python and the libraries.
+#                       DRILL_FALLBACK_TOLERANCE_PCT (default 10): only for a backup WITHOUT a database.counts
+#                       file (see below); how far below the live row count a table may be (live keeps growing).
+# Row totals: daily-backup.sh writes database.counts (table and row count, taken just before the dump) next to the
+# dump. The drill then needs restored >= that count for every checked table (tolerance 0). Older copies and deploy
+# copies have no such file; for those the drill falls back to today's live count with the tolerance above.
 # Exit code 0 = restored, counts agree (and the upgrade worked); 1 = the drill failed (read the summary).
 set -euo pipefail
 
@@ -42,6 +47,8 @@ if [ -z "$dump" ] || [ ! -s "$dump" ]; then
   exit 1
 fi
 echo "Backup:  $dump ($(du -h "$dump" | cut -f1), made $(date -r "$dump" '+%Y-%m-%d %H:%M'))"
+counts_file="$(dirname "$dump")/database.counts"
+fallback_tol=${DRILL_FALLBACK_TOLERANCE_PCT:-10}
 plain_copy=""
 if [ "${dump%.gz}" != "$dump" ]; then
   # The steps below read the dump several times; unpack once into a temporary file.
@@ -139,6 +146,8 @@ count() { # container table -> row count, or "missing"
 }
 
 failed=0
+if [ -s "$counts_file" ]; then echo "Source row counts: $counts_file (taken just before the dump; no shortfall allowed)"
+else echo "Source row counts: no database.counts next to the backup; comparing with live, up to ${fallback_tol}% below allowed"; fi
 printf '\n%-22s %12s %12s  %s\n' TABLE BACKUP LIVE CHECK
 for t in $TABLES; do
   restored=$(count "$DRILL" "$t"); live=$(count "$LIVE_CONTAINER" "$t")
@@ -148,8 +157,15 @@ for t in $TABLES; do
     verdict="MISSING IN BACKUP"; failed=1
   elif [ "$live" != missing ] && [ "$live" -gt 0 ] && [ "$restored" -eq 0 ]; then
     verdict="EMPTY IN BACKUP"; failed=1
-  elif [ "$live" != missing ] && [ "$restored" -gt "$live" ]; then
-    verdict="note: live has fewer rows (rows deleted since the backup)"
+  else
+    want=$(awk -v t="$t" '$1 == t { print $2; exit }' "$counts_file" 2>/dev/null || true)
+    if [ -n "$want" ] && [ "$want" -ge 0 ] 2>/dev/null; then
+      if [ "$restored" -lt "$want" ]; then verdict="SHORT: backup has $restored of the $want rows counted before the dump"; failed=1; fi
+    elif [ "$live" != missing ] && [ $((restored * 100)) -lt $((live * (100 - fallback_tol))) ]; then
+      verdict="SHORT: backup has $restored of the $live rows live now (more than ${fallback_tol}% below)"; failed=1
+    elif [ "$live" != missing ] && [ "$restored" -gt "$live" ]; then
+      verdict="note: live has fewer rows (rows deleted since the backup)"
+    fi
   fi
   printf '%-22s %12s %12s  %s\n' "$t" "$restored" "$live" "$verdict"
 done

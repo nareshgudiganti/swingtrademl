@@ -64,35 +64,44 @@ def _success_path() -> Path:
 @contextmanager
 def _file_lock() -> Iterator[None]:
     """Take turns with the other process. Never raises and never blocks the alert path for long:
-    without the lock after LOCK_WAIT_SECONDS, it goes ahead (a rare lost update beats a lost alert)."""
+    without the lock after LOCK_WAIT_SECONDS, it goes ahead (a rare lost update beats a lost alert).
+
+    The lock file holds its owner's token, and only that owner deletes it, so a holder that paused past
+    the stale limit cannot delete the lock of the process that took over. A stale lock is renamed aside
+    before it is deleted, so of two processes taking it over only one succeeds."""
     lock = _lock_path()
+    token = f"{os.getpid()}-{uuid.uuid4().hex}"
     held = False
     deadline = time.monotonic() + LOCK_WAIT_SECONDS
-    try:
+    with suppress(OSError):
         lock.parent.mkdir(parents=True, exist_ok=True)
-        while True:
-            try:
-                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                held = True
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - lock.stat().st_mtime > LOCK_STALE_AFTER_SECONDS:
-                        lock.unlink(missing_ok=True)  # left by a crashed process
-                        continue
-                except OSError:
-                    continue  # freed between the two calls: try again
-                if time.monotonic() >= deadline:
-                    break
-                time.sleep(0.05)
-    except OSError:
-        pass
+    while time.monotonic() < deadline:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            with suppress(OSError):
+                if time.time() - lock.stat().st_mtime > LOCK_STALE_AFTER_SECONDS:
+                    aside = lock.with_name(f"{lock.name}.{uuid.uuid4().hex[:8]}.stale")
+                    os.rename(lock, aside)  # only one taker wins; the loser's rename fails
+                    aside.unlink(missing_ok=True)
+                    continue
+            time.sleep(0.05)
+            continue
+        except OSError:
+            break
+        try:
+            os.write(fd, token.encode())
+        finally:
+            os.close(fd)
+        held = True
+        break
     try:
         yield
     finally:
         if held:
             with suppress(OSError):
-                lock.unlink(missing_ok=True)
+                if lock.read_text() == token:
+                    lock.unlink()
 
 
 def _write_atomic(path: Path, text: str) -> None:
@@ -101,6 +110,8 @@ def _write_atomic(path: Path, text: str) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(text)
+        with open(tmp, "rb+") as fh:  # on disk before the swap, so a power cut cannot empty the record
+            os.fsync(fh.fileno())
         os.replace(tmp, path)
     except OSError:
         with suppress(OSError):

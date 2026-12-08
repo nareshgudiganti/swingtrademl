@@ -185,3 +185,49 @@ def test_the_success_file_holds_only_a_time(monkeypatch):
     raw = failure_log._success_path().read_text()
     assert set(json.loads(raw)) == {"at"}
     assert "SECRET" not in raw
+
+
+# 5. Review of PR #761 (DEV-03): the lock belongs to whoever holds it --------------------------------
+
+
+def test_a_slow_holder_never_deletes_the_lock_of_the_process_that_took_over():
+    taken = threading.Event()
+    release = threading.Event()
+
+    def newcomer():
+        with failure_log._file_lock():
+            taken.set()
+            release.wait(5)
+
+    lock = failure_log._lock_path()
+    with failure_log._file_lock():  # the slow holder
+        old = time.time() - failure_log.LOCK_STALE_AFTER_SECONDS - 5
+        os.utime(lock, (old, old))  # it paused past the stale limit
+        t = threading.Thread(target=newcomer)
+        t.start()
+        assert taken.wait(5)  # the newcomer took the stale lock over
+    try:
+        assert lock.exists(), "the slow holder deleted the newcomer's lock"
+    finally:
+        release.set()
+        t.join(5)
+    assert not lock.exists()
+
+
+def test_a_lock_that_cannot_be_inspected_still_gives_up_after_the_wait(monkeypatch):
+    monkeypatch.setattr(failure_log, "LOCK_WAIT_SECONDS", 0.3)
+    lock = failure_log._lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text("busy")
+    real_stat = Path.stat
+
+    def stat_fails_for_the_lock(self, *a, **k):
+        if self.name == lock.name:
+            raise OSError("cannot read")
+        return real_stat(self, *a, **k)
+
+    monkeypatch.setattr(Path, "stat", stat_fails_for_the_lock)
+    t = threading.Thread(target=_record, daemon=True)
+    t.start()
+    t.join(3)
+    assert not t.is_alive(), "record() kept spinning past the lock wait"

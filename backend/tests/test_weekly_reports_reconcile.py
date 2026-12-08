@@ -268,7 +268,7 @@ def test_the_h05_section_counts_equal_the_stored_rows_and_the_expected_sessions_
     db.flush()
     out = w.h05_section(db, START, END)
     mid = out["groups"]["mid"]
-    assert mid["signal_days_recorded"] == len(days) == 4 and mid["stocks_scored"] == 32 and mid["picks_made"] == 20
+    assert mid["signal_days_recorded"] == len(days) == 4 and mid["stocks_scored"] == 32 and mid["selections_including_repeats"] == 20
     assert mid["picks_matured"] == 2 and mid["picks_hit_plus_2pct"] == 1  # the pick with no stored result is not a zero
     assert out["sessions_expected_this_week"] == 5  # Tue-Fri and Mon 2 Nov; Sat 31 Oct and Sun 1 Nov are not sessions
     assert out["sessions_recorded_this_week"] == 4 and out["sessions_not_recorded"] == ["2026-11-02"]

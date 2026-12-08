@@ -185,7 +185,7 @@ def test_the_ledger_counts_equal_the_h05_report_and_the_weekly_report_where_they
 
     start, end = date(2026, 10, 12), date(2026, 10, 25)
     wk = weekly_paper_report.h05_section(db_session, start, end)["groups"]["large"]
-    assert wk["picks_made"] == len(picks) == 7  # the weekly count includes the blocked pick, as the ledger lists it
+    assert wk["selections_including_repeats"] == len(picks) == 7  # the weekly count includes the blocked pick, as the ledger lists it
     days = {t["signal_day"] for t in led["totals"] if t["group"] == "large"}
     assert wk["signal_days_recorded"] == len(days) == 2
     # the weekly "matured" counts the counted picks whose label is final, whatever the trade did: the repeat-blocked

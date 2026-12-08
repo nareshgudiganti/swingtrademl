@@ -442,7 +442,9 @@ def h05_section(db: Session, start: date, end: date) -> dict[str, Any]:
         groups[g] = {
             "signal_days_recorded": len(week_days),
             "stocks_scored": sum(d.scored_n for d in week_days),
-            "picks_made": sum(d.selected_n for d in week_days),
+            # Every selection, repeats included (the lane report's `selected`); matured and hits below count picks
+            # by the shared rule, so this label says it includes repeats.
+            "selections_including_repeats": sum(d.selected_n for d in week_days),
             "picks_matured": len(matured_in_week),
             "picks_hit_plus_2pct": sum(1 for s in matured_in_week if s.label_hit == 1),
             "every_stock_matured_so_far": len(matured_all),

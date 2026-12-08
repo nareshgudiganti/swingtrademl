@@ -162,6 +162,7 @@ class TelegramNotifier:
                 # fails the same way every time.
                 transient = code == 429 or code >= 500
                 return SendResult(False, code, permanent=not transient, reason=f"HTTP {code}")
+            failure_log.mark_success()
             return SendResult(True, 200)
         except Exception as exc:  # noqa: BLE001 — never let notification failure propagate
             # Class name only: an httpx error message can carry the request URL, which holds the token.

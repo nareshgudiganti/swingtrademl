@@ -181,3 +181,43 @@ def test_a_retry_lost_to_a_restart_is_flagged_in_both_lists(client, db_session, 
     # Reading never rewrites the stored record: it still says retrying.
     stored = json.loads((record_dir / ".telegram_failures.json").read_text())
     assert stored[0]["state"] == failure_log.RETRYING
+
+
+# ------------------------------------------------------------------ typed response (#517 follow-up)
+
+
+def _schema(client, name: str) -> dict:
+    return client.app.openapi()["components"]["schemas"][name]
+
+
+def test_the_api_schema_describes_the_answer_field_by_field(client):
+    """The OpenAPI document names the answer's shape, so a field change shows in the API snapshot (#767)."""
+    ok = client.app.openapi()["paths"][URL]["get"]["responses"]["200"]
+    op = ok["content"]["application/json"]["schema"]
+    assert op == {"$ref": "#/components/schemas/AlertHealthOut"}
+    out = _schema(client, "AlertHealthOut")
+    assert set(out["properties"]) == {"needs_attention", "recent", "last_success_at"}
+    for key in ("needs_attention", "recent"):
+        assert out["properties"][key]["items"] == {"$ref": "#/components/schemas/AlertHealthRow"}
+    assert set(_schema(client, "AlertHealthRow")["properties"]) == ROW_FIELDS
+
+
+def test_a_real_answer_validates_against_the_model(client, db_session, record_dir):
+    from swing_trade_ml.api.v1.endpoints.alert_health import AlertHealthOut
+
+    entries = [_entry("a1", failure_log.GAVE_UP), _entry("s1", failure_log.RETRYING, minutes_ago=20)]
+    _write(record_dir, entries)
+    failure_log.mark_success(datetime(2026, 12, 8, 10, 30, tzinfo=UTC))
+    body = client.get(URL, headers=_as(db_session, "owner")).json()
+    model = AlertHealthOut.model_validate(body)
+    assert model.model_dump(mode="json") == body  # nothing added, dropped or reshaped by the model
+
+
+def test_a_record_with_missing_fields_still_answers_with_nulls(client, db_session, record_dir):
+    """Unchanged behaviour: an odd entry in the record file reads as nulls, never as a server error."""
+    _write(record_dir, [{"id": "odd", "state": failure_log.GAVE_UP, "last_attempt_at": _ago(5)}])
+    r = client.get(URL, headers=_as(db_session, "owner"))
+    assert r.status_code == 200
+    row = r.json()["needs_attention"][0]
+    assert row["event"] is None and row["status"] is None and row["attempts"] is None
+    assert row["retry_lost"] is False

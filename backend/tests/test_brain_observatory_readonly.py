@@ -63,6 +63,16 @@ def test_fixture_refuses_a_non_test_database():
         )
 
 
+@pytest.mark.parametrize(
+    "query",
+    ["host=db.example.com", "dbname=swing_trade_ml", "service=prod", "hostaddr=10.0.0.5"],
+)
+def test_fixture_refuses_url_query_parameters_that_can_reroute(query):
+    # A local _test name with a query that could send the connection elsewhere is refused.
+    with pytest.raises(pytest.fail.Exception):
+        fx.assert_dedicated_test_database(make_url(f"postgresql+psycopg://u:p@localhost:5433/x_test?{query}"))
+
+
 def test_fixture_accepts_each_lanes_own_local_test_database(monkeypatch):
     # Each developer lane runs on its own swing_trade_ml_<lane>_test; the guard is the name and the host,
     # then the live connection must be that same database.

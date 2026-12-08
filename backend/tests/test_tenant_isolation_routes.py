@@ -347,3 +347,17 @@ def test_every_pinned_owner_read_still_exists_outside_the_owner_areas():
     missing = [p for m, p in PINNED_READS if (m, p) not in ROUTES]
     assert missing == [], f"pinned owner-only reads no longer served (renamed?): {missing}"
     assert not [p for _, p in PINNED_READS if _in_owner_area(p)], "a pinned read is already in an owner area"
+
+
+def test_every_guarded_owner_read_outside_the_areas_is_pinned_by_name():
+    # A new owner- or real-account-guarded read outside the owner areas must be added to PINNED_OWNER_READS,
+    # so the by-name sweep keeps checking it even if its guard is later removed.
+    unpinned = sorted(
+        p
+        for (m, p), (_, names) in ROUTES.items()
+        if m == "GET"
+        and names & (OWNER_GUARDS | REAL_ACCOUNT_GUARDS)
+        and not _in_owner_area(p)
+        and p not in PINNED_OWNER_READS
+    )
+    assert unpinned == [], f"add these owner-only reads to PINNED_OWNER_READS: {unpinned}"

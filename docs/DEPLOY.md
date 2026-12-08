@@ -219,6 +219,76 @@ gh workflow run deploy.yml --ref main # the owner, after the revert is merged
 Do not force-push `main`. It would skip the tested path and can silently drop
 whatever else landed since.
 
+### Emergency: put the previous images back by hand
+
+The revert above is the normal way back. Use this by-hand path only when waiting for a revert pull
+request and a full test run would do more harm than skipping them:
+
+- **The automatic rollback failed.** A failed deploy normally undoes itself: `release.sh`'s `rollback()`
+  starts the previous images and says so in the deploy log ("restoring previous application images").
+  Use this path when that log shows one of its `WARNING`/`ERROR` lines, or the site or worker is still
+  down afterwards.
+- **The deploy succeeded but production is badly broken.** For example, smoke check 2 (paper mode)
+  fails, or the worker keeps crashing.
+
+It runs the same commands as `rollback()`, on the droplet, from the console (SSH from a dev machine is
+blocked). Only the owner runs it.
+
+1. **Find the release to undo.** Each release that got past the disk check has a folder
+   `/root/backups/release-<time>-<sha12>`. `<sha12>` is the release being deployed, and the folder holds
+   `previous-sha` (the commit that was running before) and `rollback.json` (the images to go back to).
+
+   ```bash
+   cd /root/app
+   ls -1dt /root/backups/release-* | head -3        # newest first
+   REL=/root/backups/release-<time>-<sha12>          # the folder of the BAD release
+   cat "$REL/previous-sha"; cat "$REL/rollback.json"
+   ```
+
+   Check before going on:
+   - the folder name ends in the bad release's first 12 characters;
+   - `previous-sha` is the last good commit;
+   - `rollback.json` names `stml-rollback-api`, `-worker` and `-frontend`, all tagged `:<sha12>`.
+
+   The tag carries the **bad** release's sha, but it holds the **previous** (good) images. Don't just take
+   the newest folder: a later attempt that failed before stopping the worker also leaves a folder, and its
+   `rollback.json` holds the images that are running now. If `rollback.json` is missing, that attempt
+   stopped before it tagged anything; use the folder of the release that actually went live.
+2. **Put the previous images back.** These are the commands `rollback()` runs:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml stop worker
+   git checkout --detach "$(cat "$REL/previous-sha")"
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f "$REL/rollback.json" \
+     up -d --no-build api worker frontend
+   docker inspect -f '{{.State.Running}}' stml-worker   # must print true
+   ```
+
+   If the last line doesn't print `true`, run `docker start stml-worker` now: the worker runs the exits,
+   the scans and the brain. `--no-build` matters: it starts the saved images and builds nothing.
+3. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
+   `release.sh` never runs one, and you shouldn't either. The older code runs on the newer schema. If the
+   bad release added a migration the older code can't work with, stop and tell the owner; don't improvise
+   a downgrade.
+4. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
+   3 (scheduler and worker up), 4 (brain modes) and 8 (no jobs needing a look) must pass. Check 1 doesn't
+   apply, because no deploy run released this version.
+5. **Then the revert, before anyone deploys again.** `main` still holds the bad commit. Until the revert
+   above is merged, the next deploy brings it straight back.
+
+**Never, in a rollback:**
+
+- Re-run an old successful deploy run. It deploys that run's own commit and drops everything merged
+  since.
+- Restore `database.sql`. A rollback is images only; a restore is a separate, planned job (below).
+- Prune or remove images or volumes: `docker system prune`, `docker volume prune`,
+  `docker image prune -a` or `docker rmi -f`. The same goes for deleting under `/var/lib/docker`, or
+  removing a `release-*` folder, its `rollback.json` or its `previous-sha`. The rollback images and
+  those files are the way back.
+- Deploy again on a disk that just failed the preflight check, or lower `MIN_FREE_GB` to get past it.
+- Force-push `main`, tick "force" for a routine deploy, or change `TRADING_MODE`, `ALLOW_LIVE_TRADING` or
+  any risk limit.
+
 ## Database backups and restoring
 
 Every deploy that gets as far as stopping the worker saves `pg_dumpall` output to

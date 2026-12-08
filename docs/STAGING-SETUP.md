@@ -145,7 +145,7 @@ bash infra/staging/gen-secrets.sh         # writes the three random ones, prints
 | `RAZORPAY_KEY_ID` | Razorpay dashboard in **Test Mode** (starts `rzp_test_`) | OWNER | `set-secret.sh` |
 | `RAZORPAY_KEY_SECRET` | same page | OWNER | `set-secret.sh` |
 | `RAZORPAY_WEBHOOK_SECRET` | you choose it when creating the test webhook (section 8) | OWNER | `set-secret.sh` |
-| plan id (`RAZORPAY_PLAN_ID`) | the test plan's id; **confirm the exact setting name in `docs/BILLING-SANDBOX.md` on branch `change/billing-razorpay-sandbox`** | OWNER | `set-secret.sh` (not secret, but kept with the rest) |
+| plan id (`RAZORPAY_PLAN_ID_PRO_MONTHLY`) | the test plan's id | OWNER | `set-secret.sh` (not secret, but kept with the rest) |
 | owner / admin password | you choose, at least 12 characters | OWNER | typed into a hidden prompt when seeding (section 11); stored only as a hash in the staging database |
 | test-account password | you choose | OWNER | same hidden prompt |
 | basic-auth password | **not used**: access is an IP allowlist (section 9) | - | - |

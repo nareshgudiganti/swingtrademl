@@ -116,7 +116,8 @@ def test_malformed_identifier_is_not_guessed(ids):
 def test_negative_quantity_is_not_stored(ids):
     p = FakeHoldingsProvider(rows=[ProviderRow(D(-1), isin=RELIANCE_ISIN)])
     book = HoldingsBook()
-    assert len(sync_holdings(None, p, book).unresolved) == 1 and not book.rows()
+    res = sync_holdings(None, p, book)
+    assert len(res.rejected) == 1 and not res.unresolved and not book.rows()
 
 
 def test_changed_quantity_updates_in_place(ids):
@@ -126,7 +127,7 @@ def test_changed_quantity_updates_in_place(ids):
     p.rows[0] = ProviderRow(D(12), D("2500"), isin=RELIANCE_ISIN)
     res = sync_holdings(None, p, book)
     assert (res.updated, res.unchanged) == (1, 1)
-    assert book.get("fake", ids["rel"]).quantity == D(12)
+    assert book.get("fake", "acct-1", ids["rel"]).quantity == D(12)
 
 
 def test_sold_holding_removed_only_on_complete_snapshot(ids):
@@ -251,3 +252,135 @@ def test_a_symbol_means_the_stock_it_named_on_the_snapshot_date():
         later = HoldingsBook()
         sync_holdings(None, FakeHoldingsProvider(rows=[ProviderRow(D(1), symbol="OLDNAME")]), later)
         assert [h.security_id for h in later.rows()] == [other]
+
+
+# ------------------------------------------------------------------ review fixes (#778)
+
+
+def _t(day: int, hour: int = 10) -> datetime:
+    return datetime(2026, 12, day, hour, 0, tzinfo=UTC)
+
+
+def test_two_accounts_sharing_a_source_name_do_not_touch_each_other(ids):
+    book = HoldingsBook()
+    a = FakeHoldingsProvider("groww", "acctA", [ProviderRow(D(5), D(1), isin=RELIANCE_ISIN)])
+    b = FakeHoldingsProvider("groww", "acctB", [ProviderRow(D(7), D(1), isin=INFY_ISIN)])
+    sync_holdings(None, a, book)
+    res = sync_holdings(None, b, book)
+    assert res.removed == 0
+    assert [(h.account_id, h.security_id) for h in book.rows()] == [
+        ("acctA", ids["rel"]),
+        ("acctB", ids["inf"]),
+    ]
+    same = FakeHoldingsProvider("groww", "acctB", [ProviderRow(D(9), D(1), isin=RELIANCE_ISIN)])
+    sync_holdings(None, same, book)  # same security, other account: its own row, A's row untouched
+    assert book.get("groww", "acctA", ids["rel"]).quantity == D(5)
+    assert book.get("groww", "acctB", ids["rel"]).quantity == D(9)
+
+
+def test_a_reread_updates_last_seen_not_as_of_and_is_not_an_update(ids):
+    p = FakeHoldingsProvider(rows=_rows(), as_of=_t(1))
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    p.as_of = _t(8)
+    res = sync_holdings(None, p, book)
+    assert (res.updated, res.unchanged) == (0, 2)
+    h = book.get("fake", "acct-1", ids["rel"])
+    assert (h.as_of, h.last_seen) == (_t(1), _t(8))
+
+
+def test_freshness_is_when_a_source_was_last_seen_not_when_the_values_changed(ids):
+    book = HoldingsBook()
+    kite = FakeHoldingsProvider("kite", "one", [ProviderRow(D(5), D(1), isin=RELIANCE_ISIN)], as_of=_t(1))
+    groww = FakeHoldingsProvider("groww", "one", [ProviderRow(D(4), D(1), isin=RELIANCE_ISIN)], as_of=_t(2))
+    sync_holdings(None, kite, book)
+    sync_holdings(None, groww, book)
+    kite.as_of = _t(8)  # kite re-read today, unchanged
+    sync_holdings(None, kite, book)
+    (c,) = consolidate(book)
+    assert (c.quantity, c.sources) == (D(5), ("kite",))
+
+
+def test_a_stock_sold_in_the_freshest_complete_source_does_not_come_back_from_an_older_one(ids):
+    both = [ProviderRow(D(5), D(1), isin=RELIANCE_ISIN), ProviderRow(D(3), D(1), isin=INFY_ISIN)]
+    book = HoldingsBook()
+    kite = FakeHoldingsProvider("kite", "one", list(both), as_of=_t(1))
+    groww = FakeHoldingsProvider("groww", "one", list(both), as_of=_t(1))
+    sync_holdings(None, kite, book)
+    sync_holdings(None, groww, book)
+    kite.rows, kite.as_of = both[:1], _t(8)
+    sync_holdings(None, kite, book)
+    assert [(c.security_id, c.quantity, c.sources) for c in consolidate(book)] == [
+        (ids["rel"], D(5), ("kite",))
+    ]
+
+
+def test_sources_fill_in_for_each_other_only_while_no_complete_read_exists(ids):
+    book = HoldingsBook()
+    a = FakeHoldingsProvider("a", "one", [ProviderRow(D(5), isin=RELIANCE_ISIN)], status=PARTIAL, as_of=_t(1))
+    b = FakeHoldingsProvider("b", "one", [ProviderRow(D(3), isin=INFY_ISIN)], status=PARTIAL, as_of=_t(2))
+    sync_holdings(None, a, book)
+    sync_holdings(None, b, book)
+    assert {c.security_id for c in consolidate(book)} == {ids["rel"], ids["inf"]}
+    b.status = COMPLETE
+    sync_holdings(None, b, book)
+    assert {c.security_id for c in consolidate(book)} == {ids["inf"]}
+
+
+def test_average_price_ignores_unpriced_rows_and_row_order(ids):
+    unpriced = ProviderRow(D(10), None, isin=RELIANCE_ISIN)
+    p100 = ProviderRow(D(10), D(100), isin=RELIANCE_ISIN)
+    p200 = ProviderRow(D(10), D(200), isin=RELIANCE_ISIN)
+    results = set()
+    for order in ([p100, unpriced, p200], [p200, p100, unpriced], [unpriced, p200, p100]):
+        book = HoldingsBook()
+        provider = FakeHoldingsProvider(rows=order)
+        sync_holdings(None, provider, book)
+        results.add((book.rows()[0].quantity, book.rows()[0].average_price))
+        provider.rows = list(reversed(order))
+        assert sync_holdings(None, provider, book).unchanged == 1  # a reordered re-read is not a change
+    assert results == {(D(30), D(150))}
+
+
+def test_a_snapshot_with_no_rows_never_removes_even_if_it_says_complete(ids):
+    p = FakeHoldingsProvider(rows=_rows())
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    p.rows = []
+    res = sync_holdings(None, p, book)
+    assert (res.status, res.removed, len(book.rows())) == (EMPTY, 0, 2)
+
+
+def test_zero_quantity_is_not_stored(ids):
+    book = HoldingsBook()
+    sync_holdings(None, FakeHoldingsProvider(rows=[ProviderRow(D(0), D(5), isin=RELIANCE_ISIN)]), book)
+    assert book.rows() == []
+
+
+def test_rejected_row_makes_a_complete_read_partial(ids):
+    p = FakeHoldingsProvider(rows=_rows())
+    book = HoldingsBook()
+    sync_holdings(None, p, book)
+    p.rows = [_rows()[0], ProviderRow(D(-1), isin=INFY_ISIN)]
+    res = sync_holdings(None, p, book)
+    assert (res.status, res.removed, len(res.rejected)) == (PARTIAL, 0, 1)
+
+
+def test_naive_as_of_is_refused(ids):
+    p = FakeHoldingsProvider(rows=_rows(), as_of=datetime(2026, 12, 8, 10, 0))
+    with pytest.raises(ValueError):
+        sync_holdings(None, p, HoldingsBook())
+
+
+def test_symbol_date_uses_the_indian_calendar_day():
+    """19:00 UTC on 30 June is already 1 July in India: the symbol belongs to the NEW holder."""
+    store = InMemoryStore()
+    old = store.add_security(RELIANCE_ISIN, "Old holder")
+    store.add_symbol(old, "SYM", date(2000, 1, 1), date(2026, 6, 30))
+    new = store.add_security(INFY_ISIN, "New holder")
+    store.add_symbol(new, "SYM", date(2026, 7, 1))
+    with identity.use_store(store):
+        book = HoldingsBook()
+        at = datetime(2026, 6, 30, 19, 0, tzinfo=UTC)
+        sync_holdings(None, FakeHoldingsProvider(rows=[ProviderRow(D(1), symbol="SYM")], as_of=at), book)
+        assert [h.security_id for h in book.rows()] == [new]

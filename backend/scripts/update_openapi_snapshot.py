@@ -143,15 +143,46 @@ def _io_schemas(snap: dict) -> tuple[set, set]:
     return _reachable(sent, snap["schemas"]), _reachable(got, snap["schemas"])
 
 
+def _kinds(node: dict) -> set[str]:
+    """What a node may be: its type, or $ref name, or all the anyOf/oneOf options. {"*"} = unconstrained."""
+    found: set[str] = set()
+    if "$ref" in node:
+        found.add("ref:" + node["$ref"])
+    if isinstance(node.get("type"), str):
+        found.add(node["type"])
+    for key in ("anyOf", "oneOf"):
+        for option in node.get(key, []):
+            found |= _kinds(option) if isinstance(option, dict) else {"*"}
+    return found or {"*"}
+
+
+def _covers(wide: set[str], narrow: set[str]) -> bool:
+    return "*" in wide or narrow <= wide
+
+
+def _compare_kinds(where: str, old: dict, new: dict, sent: bool, received: bool, out: list) -> None:
+    """Requests may widen (accept more), responses may narrow (promise less variety); the opposite breaks."""
+    ko, kn = _kinds(old), _kinds(new)
+    if ko == kn:
+        return
+    if sent and not received:
+        ok = _covers(kn, ko)
+    elif received and not sent:
+        ok = _covers(ko, kn)
+    else:  # used both ways: it must stay the same
+        ok = False
+    if not ok:
+        out.append(f"{where}: type changed from {sorted(ko)} to {sorted(kn)}")
+
+
 def _compare_schema(where: str, old, new, sent: bool, received: bool, out: list) -> None:
     """Append plain-English breaking changes between two normalised schema nodes."""
     if isinstance(old, dict) and isinstance(new, dict):
-        if "$ref" in old or "$ref" in new:
-            if old.get("$ref") != new.get("$ref"):
-                was, now = old.get("$ref") or "an inline type", new.get("$ref") or "an inline type"
-                out.append(f"{where}: now refers to {now} instead of {was}")
-            return
-        for key in ("type", "format", "const"):
+        _compare_kinds(where, old, new, sent, received, out)
+        composite = any(k in n for n in (old, new) for k in ("$ref", "anyOf", "oneOf"))
+        if composite:
+            return  # which options exist was judged above; referenced schemas are compared by name
+        for key in ("format", "const"):
             if old.get(key) != new.get(key) and key in old:
                 out.append(f"{where}: {key} changed from {old[key]!r} to {new.get(key)!r}")
         if "enum" in old:
@@ -175,11 +206,6 @@ def _compare_schema(where: str, old, new, sent: bool, received: bool, out: list)
                     out.append(f"{where}: field '{name}' is no longer always present")
         if "items" in old:
             _compare_schema(f"{where}[]", old["items"], new.get("items", {}), sent, received, out)
-        for key in ("anyOf", "oneOf", "allOf"):
-            if key in old and old[key] != new.get(key):
-                olds, news = old[key], new.get(key, [])
-                if len(news) < len(olds) or any(o not in news for o in olds):
-                    out.append(f"{where}: {key} options changed")
     elif old != new:
         out.append(f"{where}: changed")
 

@@ -170,3 +170,38 @@ def test_additive_changes_pass(committed):
         "required": ["x"],
     }
     assert tool.breaking_changes(committed, new) == []
+
+
+def _mini(request_prop: dict, response_prop: dict) -> dict:
+    op = {
+        "parameters": {},
+        "request": {"required": True, "content": {"application/json": {"$ref": "Req"}}},
+        "responses": {"200": {"application/json": {"$ref": "Res"}}},
+    }
+    return {
+        "paths": {"/api/v1/x": {"post": op}},
+        "schemas": {
+            "Req": {"type": "object", "properties": {"f": request_prop}},
+            "Res": {"type": "object", "properties": {"f": response_prop}, "required": ["f"]},
+        },
+    }
+
+
+STR = {"type": "string"}
+STR_OR_NULL = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+
+
+def test_direction_aware_safe_changes_pass():
+    """A request field becoming optional-nullable, and a response field becoming always a string, are safe."""
+    old = _mini(STR, STR_OR_NULL)
+    new = _mini(STR_OR_NULL, STR)
+    assert tool.breaking_changes(old, new) == []
+
+
+def test_direction_aware_unsafe_opposites_fail():
+    """A request field that stops accepting null, and a response field that may now be null, break clients."""
+    old = _mini(STR_OR_NULL, STR)
+    new = _mini(STR, STR_OR_NULL)
+    breaks = tool.breaking_changes(old, new)
+    assert any("schema Res.f" in b and "type changed" in b for b in breaks)
+    assert any("schema Req.f" in b and "type changed" in b for b in breaks)

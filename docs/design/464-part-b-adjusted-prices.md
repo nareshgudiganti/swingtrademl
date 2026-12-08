@@ -26,8 +26,11 @@ split 40 days earlier is bought on a distorted score. The Brain's data-quality c
   - it adjusts only when the stored price drop matches the recorded ratio. A wrong or missing ratio leaves
     prices as they are;
   - it handles splits and bonuses only, never dividends;
-  - it never looks past the run date: no later prices, and no corporate-action record entered after that day
-    (India time);
+  - it never looks past the run: no later prices, and no corporate-action record entered after the run's
+    own time (`known_at`, the Brain reader's rule). A caller that only has a date gets the end of that day,
+    India time;
+  - a split and a bonus on the same day are combined into one factor, and only adjusted when both ratios
+    are recorded;
   - it writes nothing. It sits next to the v1 tables, as CLAUDE.md principle 8 requires.
 
 ## Decisions for you
@@ -39,7 +42,7 @@ Developers never run that tool. The decisions are independent: you can approve s
 |---|---|---|---|
 | **D1** | **Brain quality check: stop excusing split days that still carry the raw drop** | A stock whose stored prices still show the split drop gets a lower data-quality score and a plain note ("prices not adjusted for the 2-for-1 split on …"). The Brain gives it fewer or no ideas until the history is clean. | **Approve.** It only moves toward caution. |
 | **D2** | **Brain reader: excuse only splits and bonuses, not dividends** | Today any recorded corporate action, dividends included, excuses a big one-day move. After the fix, a 20%+ move on a dividend day is flagged like any other jump. | **Approve.** Small; only moves toward caution. |
-| **D3** | **Brain reader: do not read corporate-action records entered after the run date (look-ahead)** | **This breaks a core rule today: no run may see the future.** The list of "excused" days is read with no date limit, so a replay of an old day can use a record typed in later. The nearby event read already has the limit; this one was missed. After the fix, replays see only what was known on the day. Live daily runs barely change. | **Approve.** It removes a look-ahead leak. |
+| **D3** | **Brain reader: do not read corporate-action records entered after the run time (look-ahead)** | **This breaks a core rule today: no run may see the future.** The list of "excused" days is read with no date limit, so a replay of an old day can use a record typed in later. The nearby event read already has the limit; this one was missed. After the fix, a replay sees only what was known at the moment that run happened. Live daily runs barely change. | **Approve.** It removes a look-ahead leak. |
 | **D4** | **v1 scoring, cautious option: no BUY while an unadjusted split is inside the stock's 252-day input window** | A recently split stock is skipped by v1 (HOLD with a plain reason) for up to a year, unless its stored history gets restated. Fewer v1 candidates; no model change. | **Approve.** Decisions only move toward caution. |
 | **D5** | **v1 scoring, full option: feed adjusted prices to the model** | Every affected stock's score changes. The models learned on raw prices, so feeding adjusted ones is a train/serve change. | **Hold.** Do it together with a retrain, as its own approved change. |
 
@@ -59,8 +62,12 @@ Developers never run that tool. The decisions are independent: you can approve s
 
 **D3: `brain/reader.py`, `action_days` (same lines)**
 - **Today:** there is no `created_at` bound. `event_rows` beside it has `UpcomingEvent.created_at <= self.as_of`.
-- **After:** the same bound is added, using the end of the as_of day in India time. The helper's
-  `_known_cutoff` already does this and is tested, including a record entered at 22:30 IST on the day itself.
+- **After:** exactly the same bound as `event_rows`: `created_at <= self.as_of`. The reader's `as_of` is the
+  run's own moment (a date and time), not a whole day, so a replay of the 16:05 IST run does not see a
+  record entered at 22:30 IST that evening. One reader, one rule.
+- **The helper already follows it:** `load_adjusted_bars(..., known_at=<run time>)` uses
+  `created_at <= known_at`, tested both ways: entered at the run instant (known) and at 22:30 that evening
+  (not known).
 - **Separate decision because:** it is a look-ahead fix, independent of D1 and D2.
 
 **D4: `strategies/ml_swing.py` and `ml/predict.py`**
@@ -85,30 +92,47 @@ pass, the test suite goes red until the mark is removed, so a fix cannot land si
 The fixes also need these test changes:
 - **D2:** `test_the_brain_excuse_list_holds_every_recorded_corporate_action_not_only_splits_and_bonuses`
   (line ~182) records today's behaviour, and changes to the new rule.
-- **D3:** needs a new test: a record entered after as_of must not excuse a move.
+- **D3:** needs a new test: a record entered after the run time (even later the same day) must not excuse a move.
 - Every D-change also runs the `review-risk` skill (D4 touches buy decisions) and an independent review.
 
 ## Evidence for the helper (this branch)
 
-- **`backend/tests/test_adjusted_prices.py`: 15 tests**, fictional symbols `ZZADJ*` and invented prices.
-  - Written first. They failed (module missing), then passed.
+- **`backend/tests/test_adjusted_prices.py`: 21 tests**, fictional symbols `ZZADJ*` and invented prices.
+  - Written first. They failed (module missing), then passed. The 6 tests added after review #756 also failed
+    first, then passed.
   - **They cover:**
     - an unadjusted split (prices / 2, volume x 2, bars from the ex-date unchanged);
     - history that is already adjusted, a mismatched ratio, and an unrecorded ratio (all left unchanged);
     - a bonus;
     - two splits compounding;
+    - a split and a bonus on the same day, combined (and left unchanged if one ratio is missing);
     - nothing after as_of used or returned, and the input not modified;
-    - from the database: India day not UTC day, a record entered after as_of ignored, a record entered late
-      on the as_of day itself known, the event-text fallback, dividends never adjusting, and no writes.
+    - from the database:
+      - India day, not UTC day;
+      - a record entered after the run time is ignored, even later the same evening;
+      - a record entered at the run instant is known;
+      - date-only callers count the whole day;
+      - the active NSE listing is read, not a same-symbol BSE row or an inactive listing;
+      - the event-text fallback;
+      - dividends never adjust;
+      - no writes.
 - **Mutation check.** Each of these planted bugs makes tests fail:
-  - removing the `created_at` bound (1 test);
-  - using the UTC day (5);
-  - adjusting regardless of the detector (2);
-  - cutting off at the start of the as_of day instead of its end (1).
-- **Related tests: 124 passed, 2 xfailed.** That is the helper, `test_split_adjustment.py`,
+  - removing the `created_at` bound;
+  - using the UTC day;
+  - adjusting regardless of the detector;
+  - cutting off at the start of the as_of day instead of its end;
+  - `<` instead of `<=` for the run time;
+  - ignoring the run time;
+  - dropping the NSE filter;
+  - not combining a same-day split and bonus.
+- **Reuse, not a copy:** the event read and the "known by" cutoff are Part A's own (`split_adjustment._events`,
+  `_known_cutoff`). `_events` gained optional `symbol`, `since` and `known_at` arguments; their defaults keep
+  the admin page as it was. One change shows on the admin page: a split and a bonus on the same day are now
+  two lines, where one used to overwrite the other.
+- **Related tests: 135 passed, 2 xfailed.** That is the helper, `test_split_adjustment.py`,
   `test_corporate_actions_inputs.py`, `test_split_check.py`, `test_corporate_action_accounting.py`,
-  `test_trial_freeze.py` and `test_lane_freeze.py`. The 2 xfails are the two #464 tests above, still failing
-  as expected. **No frozen file changed.**
+  `test_admin_console_every_route.py`, `test_trial_freeze.py` and `test_lane_freeze.py`. The 2 xfails are the
+  two #464 tests above, still failing as expected. **No frozen file changed.**
 
 ## Risks
 

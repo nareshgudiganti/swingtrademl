@@ -12,32 +12,27 @@ as stored, so a wrong ratio can never rescale good prices. Splits and bonuses on
 other kinds never change prices.
 
 Point-in-time: no candle after ``as_of``, no ex-date after it, and no event row stored after the
-end of the ``as_of`` day (India time) is used. Candle days are India days. It writes nothing, and
-nothing in the scoring or trading path calls it: wiring it in needs the owner's freeze approval
-(docs/design/464-part-b-adjusted-prices.md).
+run instant ``known_at`` (for date-only callers: after the end of the ``as_of`` day, India time).
+Candle days are India days. It writes nothing, and nothing in the scoring or trading path calls it:
+wiring it in needs the owner's freeze approval (docs/design/464-part-b-adjusted-prices.md).
 """
 
 from __future__ import annotations
 
+import math
+from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
+from fractions import Fraction
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
-from swing_trade_ml.db.models.corporate_actions import CorporateAction
-from swing_trade_ml.db.models.feeds import UpcomingEvent
 from swing_trade_ml.db.models.market import Candle, Instrument
-from swing_trade_ml.services.split_adjustment import (
-    UNADJUSTED,
-    SplitRatio,
-    StepFinding,
-    assess_event,
-    parse_event_ratio,
-    ratio_from_action,
-)
+from swing_trade_ml.services import split_adjustment
+from swing_trade_ml.services.split_adjustment import UNADJUSTED, SplitRatio, StepFinding, assess_event
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,52 +93,55 @@ def adjust_bars(
 # --------------------------------------------------------------------------- database read (no writes)
 
 
-def _known_cutoff(as_of: date) -> datetime:
-    """Rows stored after the end of the as_of day (India time) were not known on that day."""
-    return datetime.combine(as_of + timedelta(days=1), time(0, 0), tzinfo=IST)
+def _events_by_day(
+    db: Session, symbol: str, as_of: date, known_at: datetime | None
+) -> list[tuple[date, SplitRatio]]:
+    """This stock's split/bonus events known by then (Part A's reader, whole history), one per ex-date.
 
-
-def _events(db: Session, symbol: str, as_of: date) -> list[tuple[date, SplitRatio]]:
-    """One split/bonus per ex-date for this stock, as known by as_of. A recorded ratio beats event text."""
-    cutoff = _known_cutoff(as_of)
-    out: dict[date, SplitRatio] = {}
-    for day, detail in db.execute(
-        select(UpcomingEvent.event_date, UpcomingEvent.detail).where(
-            UpcomingEvent.symbol == symbol,
-            UpcomingEvent.kind == "corporate_action",
-            UpcomingEvent.event_date <= as_of,
-            UpcomingEvent.created_at < cutoff,
+    A split and a bonus on the same day leave one stored step, their product: they are combined, and when
+    either ratio is not recorded the combined factor is unknown, so the day is never adjusted."""
+    by_day: dict[date, list[SplitRatio]] = defaultdict(list)
+    for _, _, ex_date, ratio, _ in split_adjustment._events(
+        db, as_of, symbol=symbol, since=date.min, known_at=known_at
+    ):
+        by_day[ex_date].append(ratio)
+    out = []
+    for day, ratios in sorted(by_day.items()):
+        if len(ratios) == 1:
+            out.append((day, ratios[0]))
+            continue
+        factors = [r.factor for r in ratios]
+        factor = None if any(f is None for f in factors) else math.prod(factors, start=Fraction(1))
+        out.append(
+            (day, SplitRatio("+".join(r.kind for r in ratios), factor, " and ".join(r.label for r in ratios)))
         )
-    ).all():
-        ratio = parse_event_ratio(detail or "")
-        if ratio is not None:
-            out[day] = ratio
-    for action in db.execute(
-        select(CorporateAction).where(
-            CorporateAction.symbol == symbol,
-            CorporateAction.kind.in_(("split", "bonus")),
-            CorporateAction.ex_date <= as_of,
-            CorporateAction.created_at < cutoff,
-        )
-    ).scalars():
-        ratio = ratio_from_action(action.kind, action.ratio_numerator, action.ratio_denominator)
-        existing = out.get(action.ex_date)
-        if ratio is not None and (ratio.factor is not None or existing is None or existing.factor is None):
-            out[action.ex_date] = ratio
-    return sorted(out.items())
+    return out
 
 
-def load_adjusted_bars(db: Session, symbol: str, as_of: date) -> AdjustedHistory:
-    """The stock's stored daily candles up to as_of, adjusted for the splits and bonuses known by then."""
+def load_adjusted_bars(
+    db: Session, symbol: str, as_of: date, known_at: datetime | None = None
+) -> AdjustedHistory:
+    """The stock's stored daily candles up to as_of, adjusted for the splits and bonuses known by then.
+
+    ``known_at`` is the run instant (the Brain reader's ``as_of``): only records entered at or before
+    it count, as in ``DatedReader.event_rows``. Without it (date-only callers) the whole as_of day
+    counts, India time."""
     instrument_id = db.execute(
-        select(Instrument.id).where(Instrument.tradingsymbol == symbol).order_by(Instrument.id).limit(1)
+        select(Instrument.id).where(
+            Instrument.tradingsymbol == symbol,
+            Instrument.exchange == "NSE",
+            Instrument.is_active.is_(True),
+        )
     ).scalar_one_or_none()
     if instrument_id is None:
         return AdjustedHistory((), (), ())
-    end = datetime.combine(as_of + timedelta(days=1), time(0, 0), tzinfo=IST)
     rows = db.execute(
         select(Candle.ts, Candle.open, Candle.high, Candle.low, Candle.close, Candle.volume)
-        .where(Candle.instrument_id == instrument_id, Candle.interval == "day", Candle.ts < end)
+        .where(
+            Candle.instrument_id == instrument_id,
+            Candle.interval == "day",
+            Candle.ts < split_adjustment._known_cutoff(as_of),
+        )
         .order_by(Candle.ts)
     ).all()
     bars = [
@@ -151,4 +149,4 @@ def load_adjusted_bars(db: Session, symbol: str, as_of: date) -> AdjustedHistory
         for ts, o, h, lo, c, v in rows
         if c is not None
     ]
-    return adjust_bars(bars, _events(db, symbol, as_of), as_of, symbol)
+    return adjust_bars(bars, _events_by_day(db, symbol, as_of, known_at), as_of, symbol)

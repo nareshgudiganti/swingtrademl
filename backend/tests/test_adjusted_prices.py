@@ -128,9 +128,15 @@ def _ts(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=IST).astimezone(UTC)
 
 
-def _stock(db, symbol: str, token: int, bars: list[ap.Bar]) -> Instrument:
+def _stock(
+    db, symbol: str, token: int, bars: list[ap.Bar], exchange: str = "NSE", active: bool = True
+) -> Instrument:
     inst = Instrument(
-        instrument_token=token, tradingsymbol=symbol, exchange="NSE", instrument_type="EQ", is_active=True
+        instrument_token=token,
+        tradingsymbol=symbol,
+        exchange=exchange,
+        instrument_type="EQ",
+        is_active=active,
     )
     db.add(inst)
     db.flush()
@@ -196,13 +202,67 @@ def test_an_action_stored_after_the_as_of_date_is_not_known_yet(db_session):
     assert out.bars == tuple(bars) and out.applied == ()
 
 
-def test_an_action_stored_late_on_the_as_of_day_itself_is_known(db_session):
-    """The cutoff is the end of the as_of day in India time, not UTC midnight."""
+RUN_TIME = datetime(2026, 12, 1, 10, 35, tzinfo=UTC)  # 16:05 IST on AS_OF, like the nightly Brain run
+EVENING = datetime(2026, 12, 1, 17, 0, tzinfo=UTC)  # 22:30 IST on AS_OF, after that run
+
+
+def test_with_a_run_time_a_record_entered_later_that_evening_is_not_known(db_session):
+    """The Brain reader's as_of is the run instant: a replay of a 16:05 run must not see a 22:30 entry (review #756 #1)."""
     bars = _bars(AS_OF, 30, step_at=20)
     inst = _stock(db_session, "ZZADJC", 990_003, bars)
-    late_same_day = datetime(2026, 12, 1, 17, 0, tzinfo=UTC)  # 22:30 IST on AS_OF
-    _action(db_session, inst, "split", bars[20].day, 10, 5, created=late_same_day)
-    assert len(ap.load_adjusted_bars(db_session, "ZZADJC", AS_OF).applied) == 1
+    _action(db_session, inst, "split", bars[20].day, 10, 5, created=EVENING)
+    out = ap.load_adjusted_bars(db_session, "ZZADJC", AS_OF, known_at=RUN_TIME)
+    assert out.bars == tuple(bars) and out.applied == ()
+
+
+def test_with_a_run_time_a_record_entered_up_to_that_instant_is_known(db_session):
+    """Same rule as DatedReader.event_rows: created_at <= as_of (the instant itself counts)."""
+    bars = _bars(AS_OF, 30, step_at=20)
+    inst = _stock(db_session, "ZZADJH", 990_008, bars)
+    _action(db_session, inst, "split", bars[20].day, 10, 5, created=RUN_TIME)
+    assert len(ap.load_adjusted_bars(db_session, "ZZADJH", AS_OF, known_at=RUN_TIME).applied) == 1
+
+
+def test_without_a_run_time_date_only_callers_count_the_whole_as_of_day_in_india_time(db_session):
+    bars = _bars(AS_OF, 30, step_at=20)
+    inst = _stock(db_session, "ZZADJI", 990_009, bars)
+    _action(db_session, inst, "split", bars[20].day, 10, 5, created=EVENING)
+    assert len(ap.load_adjusted_bars(db_session, "ZZADJI", AS_OF).applied) == 1
+
+
+def test_the_nse_listing_is_read_not_a_same_symbol_bse_row(db_session):
+    """Instruments are unique per (exchange, symbol): read the row Part A reads (review #756 #2)."""
+    _stock(db_session, "ZZADJJ", 990_010, _bars(AS_OF, 30, price=999.0), exchange="BSE")  # lower id
+    bars = _bars(AS_OF, 30, step_at=20)
+    inst = _stock(db_session, "ZZADJJ", 990_012, bars)
+    _action(db_session, inst, "split", bars[20].day, 10, 5)
+    out = ap.load_adjusted_bars(db_session, "ZZADJJ", AS_OF)
+    assert out.bars[0].close == pytest.approx(50.0) and len(out.applied) == 1
+
+
+def test_an_inactive_listing_is_not_read(db_session):
+    _stock(db_session, "ZZADJM", 990_011, _bars(AS_OF, 30), active=False)
+    assert ap.load_adjusted_bars(db_session, "ZZADJM", AS_OF) == ap.AdjustedHistory((), (), ())
+
+
+def test_a_split_and_a_bonus_on_the_same_day_are_both_counted(db_session):
+    """Both rows are legal (unique per kind and day); the stored step is their product (review #756 #4)."""
+    bars = _bars(AS_OF, 30, step_at=20, factor=3.0)  # 2-for-1 split and a 1:2 bonus: 2 x 1.5 = 3
+    inst = _stock(db_session, "ZZADJK", 990_013, bars)
+    _action(db_session, inst, "split", bars[20].day, 10, 5)
+    _action(db_session, inst, "bonus", bars[20].day, 1, 2)
+    out = ap.load_adjusted_bars(db_session, "ZZADJK", AS_OF)
+    assert out.bars[0].close == pytest.approx(100.0 / 3) and out.bars[0].volume == pytest.approx(3000.0)
+    assert len(out.applied) == 1 and out.applied[0].ratio.factor == Fraction(3)
+
+
+def test_a_same_day_pair_with_one_ratio_unrecorded_is_left_as_stored(db_session):
+    bars = _bars(AS_OF, 30, step_at=20, factor=3.0)
+    inst = _stock(db_session, "ZZADJL", 990_014, bars)
+    _action(db_session, inst, "split", bars[20].day, 10, 5)
+    _action(db_session, inst, "bonus", bars[20].day, None, None)
+    out = ap.load_adjusted_bars(db_session, "ZZADJL", AS_OF)
+    assert out.bars == tuple(bars) and out.applied == ()
 
 
 def test_an_event_text_ratio_is_used_when_no_action_row_exists(db_session):

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import BigInteger, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from swing_trade_ml.db.base import Base, TimestampMixin, utcnow
@@ -23,7 +23,9 @@ class BrainStageChange(Base):
     previous_stage: Mapped[str] = mapped_column(String(12))
     changed_by: Mapped[str] = mapped_column(String(128))
     reason: Mapped[str] = mapped_column(Text)
-    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), default=utcnow, index=True
+    )
 
 
 class BrainApproval(Base, TimestampMixin):

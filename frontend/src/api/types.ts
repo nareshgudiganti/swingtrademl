@@ -2567,8 +2567,14 @@ export interface AlertHealthRow {
   attempts: number | null
   first_failed_at: string | null
   last_attempt_at: string | null
+  /** A retry that a worker restart cut short (#518): reported as gave_up. */
+  retry_lost: boolean
 }
 
 export interface AlertHealth {
   needs_attention: AlertHealthRow[]
+  /** #517: every urgent failure of the last 24 hours, newest first (still-retrying ones too). */
+  recent: AlertHealthRow[]
+  /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
+  last_success_at: string | null
 }

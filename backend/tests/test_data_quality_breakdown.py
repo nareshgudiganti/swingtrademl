@@ -13,7 +13,9 @@ from swing_trade_ml.brain.modules.m01_quality.quality import IST, PENALTY, asses
 from swing_trade_ml.brain.reader import DatedReader
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.holidays import is_trading_holiday
+from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.market import Candle, Instrument
+from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import data_quality_breakdown as dq
 
 FRI = date(2026, 9, 25)
@@ -47,6 +49,14 @@ def _bars(last: date = MON, n: int = 250, edits: dict | None = None) -> pd.DataF
     for (i, col), value in (edits or {}).items():
         df.loc[len(df) + i if i < 0 else i, col] = value
     return df
+
+
+def _assert_same_messages(b: dq.QualityBreakdown, q, bars: pd.DataFrame) -> None:
+    """Rule by rule, the components say exactly what M01 says (same sentences; no clamping involved)."""
+    said = sorted(d for c in b.components for d in c.details)
+    if bars.empty:  # one 'no data' sentence, repeated under each component
+        said = sorted(set(said))
+    assert said == sorted(q.issues)
 
 
 def _by_name(b: dq.QualityBreakdown) -> dict[str, dq.Component]:
@@ -212,6 +222,7 @@ def test_components_add_up_to_exactly_m01s_score(name):
     # and every problem M01 reports is explained by some component
     q = assess_bars("ABC", bars, expected, actions)
     assert bool(q.issues) == any(not c.ok for c in b.components)
+    _assert_same_messages(b, q, bars)
 
 
 def test_m01_penalty_table_is_pinned():
@@ -302,3 +313,83 @@ def test_owner_can_read_the_breakdown_and_it_matches_the_service(client, db_sess
 def test_the_breakdown_is_not_open_without_credentials(client, monkeypatch):
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
     assert client.get("/api/v1/brain/data-quality/ANY").status_code in (401, 403)
+
+
+# ------------------------------------------------------------------ boundaries: each rule right at its edge
+
+_ALL_DAYS = _days_ending(MON, 400)
+
+
+def _with_gap(missing: int, a_back: int, n: int = 250) -> pd.DataFrame:
+    """`n` bars with `missing` trading days absent right after the bar `a_back` from the end."""
+    full = _ALL_DAYS[-(n + missing) :]
+    k = n + 1 - a_back
+    days = full[:k] + full[k + missing :]
+    assert len(days) == n
+    return pd.DataFrame(
+        {"day": days, "open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1000.0}
+    )
+
+
+def _step_up(back: int, factor: float = 1.3) -> pd.DataFrame:
+    """Price steps up once, on the bar `back` from the end, and stays there (one move, no move back)."""
+    px = 100.0 * factor
+    edits = {}
+    for i in range(-back, 0):
+        edits.update({(i, "open"): px, (i, "high"): px + 1, (i, "low"): px - 1, (i, "close"): px})
+    return _bars(edits=edits)
+
+
+# name -> (bars, the components that must be flagged). One side of each edge flags, the other side does not.
+BOUNDARIES = {
+    "gap of 3 days is fine": (_with_gap(2, 60), set()),
+    "gap of 4 days is flagged": (_with_gap(3, 60), {dq.COMPLETENESS}),
+    "gap of 4 days, just outside the 60-bar window": (_with_gap(3, 61), set()),
+    "spike of 19% is fine": (_step_up(10, 1.19), set()),
+    "spike of 21% is flagged": (_step_up(10, 1.21), {dq.CA_INTEGRITY}),
+    "spike 20 bars back is flagged": (_step_up(20), {dq.CA_INTEGRITY}),
+    "spike 21 bars back is not looked at": (_step_up(21), set()),
+    "zero volume 5 bars back is flagged": (_bars(edits={(-5, "volume"): 0.0}), {dq.PLAUSIBILITY}),
+    "zero volume 6 bars back is not looked at": (_bars(edits={(-6, "volume"): 0.0}), set()),
+    "impossible bar 20 bars back is flagged": (_bars(edits={(-20, "high"): 90.0}), {dq.CONSISTENCY}),
+    "impossible bar 21 bars back is not looked at": (_bars(edits={(-21, "high"): 90.0}), set()),
+    "219 bars of history is short": (_bars(n=219), {dq.COMPLETENESS}),
+    "220 bars of history is enough": (_bars(n=220), set()),
+}
+
+
+@pytest.mark.parametrize("name", sorted(BOUNDARIES))
+def test_each_rule_flags_exactly_at_its_edge_and_matches_m01_message_for_message(name):
+    bars, flagged = BOUNDARIES[name]
+    q = assess_bars("ABC", bars, MON, set())
+    b = dq.breakdown_for_bars("ABC", bars, MON, set())
+    assert {c.name for c in b.components if not c.ok} == flagged
+    assert bool(q.issues) == bool(flagged)  # M01 itself sees the same edge
+    assert (b.score, b.fresh) == (q.score, q.fresh)
+    assert round(1.0 - b.total_penalty, 4) == b.score
+    _assert_same_messages(b, q, bars)
+
+
+def test_a_jump_of_exactly_twenty_percent_cannot_be_built_in_floating_point():
+    """close 120 after 100 is 0.19999999999999996, and no pair of prices gives exactly 0.2 (1.2 is not exact),
+    so '>' versus '>=' on the spike limit cannot be told apart by data. Just under and over are pinned."""
+    assert 120.0 / 100.0 - 1 < 0.20
+    assert _by_name(_breakdown(_step_up(10, 1.2)))[dq.CA_INTEGRITY].ok
+    assert not _by_name(_breakdown(_step_up(10, 1.2000001)))[dq.CA_INTEGRITY].ok
+
+
+# ------------------------------------------------------------------ who may read it
+
+
+def _as(db, username: str, role: str) -> dict[str, str]:
+    user = User(username=username, hashed_password="x", is_active=True, role=role, plan="free")
+    db.add(user)
+    db.flush()
+    return {"Authorization": f"Bearer {create_access_token(user.username, {'uid': user.id, 'tv': 0})}"}
+
+
+@pytest.mark.parametrize("role", ["member", "tester"])
+def test_members_and_testers_are_refused(client, db_session, monkeypatch, role):
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    r = client.get("/api/v1/brain/data-quality/ANY", headers=_as(db_session, f"dq-{role}", role))
+    assert r.status_code == 403

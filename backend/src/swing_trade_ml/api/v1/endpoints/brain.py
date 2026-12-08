@@ -428,15 +428,16 @@ def data_quality_breakdown(
     _owner: Annotated[Principal, Depends(require_owner)],
     as_of: datetime | None = None,
 ) -> dict:
-    """Owner-only, read-only (#771): one stock's data quality split into named components with reasons, beside
-    M01's single score (unchanged). `as_of` replays an earlier moment (a time without a zone is India time)."""
+    """Owner-only, read-only (#771): one stock's data quality split into named components with reasons,
+    beside M01's single score (unchanged). `as_of` replays an earlier moment (no zone means India time)."""
     from swing_trade_ml.brain.reader import DatedReader
     from swing_trade_ml.services import data_quality_breakdown as dq
 
     moment = datetime.now(ZoneInfo("UTC")) if as_of is None else as_of
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-    return dq.breakdown_at(DatedReader(db, as_of=moment, live=True), symbol.upper(), moment).as_dict()
+    reader = DatedReader(db, as_of=moment, live=as_of is None)
+    return dq.breakdown_at(reader, symbol.upper(), moment).as_dict()
 
 
 @router.get("/daily-checks")

@@ -13,7 +13,20 @@ from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import ops_digest, service_keys, trial_seal
 
 URL = "/api/v1/ops/digest"
+GB = 1024**3
 LEGACY = {"X-API-Key": "test-api-key"}
+
+
+@pytest.fixture(autouse=True)
+def _healthy_disk(monkeypatch):
+    """Pin a fictional healthy disk so no test depends on the machine running it."""
+    _disk(monkeypatch, 100 * GB, 42 * GB)
+
+
+def _disk(monkeypatch, total, used):
+    from swing_trade_ml.services import server_health
+
+    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (total, used, total - used))
 
 
 def _key(db, scope):
@@ -207,3 +220,97 @@ def test_digest_is_read_only_no_rows_written(client, db_session):
     n = db_session.execute(select(func.count(BrainRun.id))).scalar_one()
     client.get(URL, headers=LEGACY)
     assert db_session.execute(select(func.count(BrainRun.id))).scalar_one() == n
+
+
+# ---- server disk ------------------------------------------------------------------------
+
+
+def _disk_part(client):
+    body = client.get(URL, headers=LEGACY).json()
+    return body, body["server_disk"]
+
+
+def test_disk_ok_has_no_attention_line(client, db_session, monkeypatch):
+    _disk(monkeypatch, int(95.5 * GB), int(55.4 * GB))
+    body, d = _disk_part(client)
+    assert d["status"] == "ok" and d["warn_at_pct"] == 85
+    assert d["used_pct"] == 58.0 and d["total_gb"] == 95.5 and d["free_gb"] == 40.1
+    assert d["plain"] == "Server disk 58% full (40.1 GB free)."
+    assert not any("disk" in line.lower() for line in body["needs_attention"])
+
+
+def test_disk_exactly_at_threshold_warns(client, db_session, monkeypatch):
+    _disk(monkeypatch, 100 * GB, 85 * GB)
+    body, d = _disk_part(client)
+    assert d["status"] == "warn" and d["used_pct"] == 85.0
+    assert body["all_clear"] is False
+
+
+def test_disk_just_below_threshold_is_ok(client, db_session, monkeypatch):
+    _disk(monkeypatch, 100 * GB, 84 * GB)
+    assert _disk_part(client)[1]["status"] == "ok"
+
+
+def test_disk_95_percent_warns_in_plain_english(client, db_session, monkeypatch):
+    _disk(monkeypatch, 74 * GB, int(70.3 * GB))
+    body, d = _disk_part(client)
+    assert d["status"] == "warn" and d["free_gb"] == 3.7
+    line = "Server disk 95% full (3.7 GB free). Free space before the next deploy."
+    assert line in body["needs_attention"] and body["all_clear"] is False
+
+
+def test_disk_custom_threshold(client, db_session, monkeypatch):
+    from swing_trade_ml.core.config import settings
+
+    monkeypatch.setattr(settings, "OPS_DISK_WARN_PCT", 90)
+    _disk(monkeypatch, 100 * GB, 87 * GB)
+    _body, d = _disk_part(client)
+    assert d["status"] == "ok" and d["warn_at_pct"] == 90
+    _disk(monkeypatch, 100 * GB, 90 * GB)
+    assert _disk_part(client)[1]["status"] == "warn"
+
+
+def _assert_unknown(client):
+    body, d = _disk_part(client)
+    assert d["status"] == "unknown"
+    assert d["used_pct"] is None and d["free_gb"] is None and d["total_gb"] is None
+    assert d["warn_at_pct"] == 85
+    line = "Server disk use is unknown (it could not be read). Check free space before the next deploy."
+    assert line in body["needs_attention"] and body["all_clear"] is False
+    return body
+
+
+def test_disk_read_error_is_unknown_and_leaks_nothing(client, db_session, monkeypatch):
+    from swing_trade_ml.services import server_health
+
+    def boom(*a, **k):
+        raise OSError("/secret/path exploded")
+
+    monkeypatch.setattr(server_health, "disk_usage_reading", boom)
+    body = _assert_unknown(client)
+    assert "/secret/path" not in json.dumps(body) and "exploded" not in json.dumps(body)
+
+
+def test_disk_any_exception_is_unknown(client, db_session, monkeypatch):
+    from swing_trade_ml.services import server_health
+
+    def boom(*a, **k):
+        raise RuntimeError("weird")
+
+    monkeypatch.setattr(server_health, "disk_usage_reading", boom)
+    _assert_unknown(client)
+
+
+@pytest.mark.parametrize("total,used", [(0, 0), (None, None), (100 * GB, -1), (100 * GB, 101 * GB)])
+def test_disk_nonsense_values_are_unknown(client, db_session, monkeypatch, total, used):
+    from swing_trade_ml.services import server_health
+
+    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (total, used, 0))
+    _assert_unknown(client)
+
+
+def test_broken_disk_section_does_not_hide_the_others(client, db_session, monkeypatch):
+    monkeypatch.setattr(ops_digest, "_classify_disk", lambda *a: 1 / 0)
+    body = client.get(URL, headers=LEGACY).json()
+    assert body["server_disk"]["status"] == "unknown" and "drawdown_pct" in body["risk"]
+    assert body["all_clear"] is False

@@ -48,10 +48,16 @@ def disk_path() -> str:
     return str(p if p.exists() else Path(p.resolve().anchor or "/"))
 
 
+def disk_usage_reading(usage=None, path: str | None = None) -> tuple[int, int, int]:
+    """(total, used, free) bytes for the model_data volume; `usage` is passed through (tests)."""
+    if usage is not None:
+        return usage
+    return tuple(shutil.disk_usage(path or disk_path()))
+
+
 def check_disk(usage=None, path: str | None = None) -> dict:
     """WARN above 80% used, BAD (fail) above 90%: Postgres stops when the disk is full."""
-    path = path or disk_path()
-    total, used, free = usage if usage is not None else shutil.disk_usage(path)
+    total, used, free = disk_usage_reading(usage, path)
     share = used / total if total else 1.0
     detail = f"{share:.0%} used ({_gb(free)} free of {_gb(total)})."
     name = "Server disk"

@@ -334,6 +334,8 @@ class Settings(BaseSettings):
 
     # ----------------------------------------------------------------- ml --
     MODEL_ARTIFACT_DIR: str = "./data/models"
+    # The ops digest flags the server disk once it is this percent full (or more).
+    OPS_DISK_WARN_PCT: int = 85
     # Where a second copy of every trained artifact is kept. Disabled until
     # set, because only the operator knows which path is actually off-server
     # - a mounted volume, a synced folder, an object-storage mount. Three

@@ -1,4 +1,3 @@
-# ruff: noqa: E501 (long plain-English test text)
 """#768 (target architecture §8 scenario 13): Redis is DOWN for the whole app at once.
 
 Earlier tests break one Redis user at a time with a hand-made stand-in (test_rate_limit, test_admin_jobs,
@@ -146,15 +145,10 @@ def test_the_digest_records_that_job_runs_could_not_be_read(db_session, redis_do
     assert jobs["run_records_available"] is False and jobs["job_count"] == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="DEFECT (#768): with Redis down the digest's needs_attention never says the job run records could not be read; "
-    "a missing status counts as OK (services/ops_digest.py:39 OK_JOB_STATUSES includes None; _jobs_section line 244; "
-    "build_digest lines 352-358), so the scheduler reads as healthy",
-)
 def test_the_digest_says_in_plain_words_that_job_runs_could_not_be_read(
     db_session, redis_down, worker_with_jobs
 ):
     digest = ops_digest.build_digest(db_session)
     lines = " ".join(digest["needs_attention"]).lower()
     assert "job" in lines and ("record" in lines or "redis" in lines), digest["needs_attention"]
+    assert digest["all_clear"] is False  # job results are unknown, so the digest is not all clear

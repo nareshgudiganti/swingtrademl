@@ -8,8 +8,8 @@ grading. Findings pinned here:
    while the 15-day record from the same run stays ungraded (each record has its own window).
 2. The schedule is the cause: the only scheduled grading of per-horizon records runs inside the 15-day
    experiment's weekly learning job (Saturday 10:00 IST), so a finished 5-day result waits up to five days.
-3. Defect (strict xfail): that job returns before grading when M09 (the 15-day experiment's learning) is
-   switched off, or when the 15-day learning fails, so 5-day results then wait indefinitely.
+3. Defect, fixed (#536): that job used to return before grading when M09 (the 15-day experiment's learning)
+   was off, or skip grading when the 15-day learning failed. Grading now runs in its own try either way.
 
 Fictional symbols (TRC*) only; no production data.
 """
@@ -90,9 +90,12 @@ def test_the_only_scheduled_grading_of_horizon_records_is_the_weekly_15_day_lear
                     "grade_pending",
                 }:
                     callers.add((path.relative_to(SRC).as_posix(), fn.name))
-    assert callers == {("workers/jobs.py", "job_brain_learn"), ("cli.py", "_grade_horizons")}
+    assert callers == {("workers/jobs.py", "_grade_horizon_records"), ("cli.py", "_grade_horizons")}
     func, trigger = _brain_jobs()["brain_learn"]
     assert func is jobs.job_brain_learn
+    assert "_grade_horizon_records()" in Path(jobs.__file__).read_text(
+        encoding="utf-8"
+    )  # called by the weekly job
     assert str(trigger) == str(CronTrigger(day_of_week="sat", hour=10, minute=0, timezone=IST))
 
 
@@ -109,7 +112,15 @@ def test_a_5_day_result_known_on_tuesday_is_first_graded_on_saturday():
 # ------------------------------------------------------------------------------- 3. the defect
 
 
-def _run_weekly_job(db, monkeypatch, *, m09_off: bool, learning_fails: bool) -> list:
+def _run_weekly_job(
+    db,
+    monkeypatch,
+    *,
+    m09_off: bool,
+    learning_fails: bool,
+    errors: list | None = None,
+    learned: list | None = None,
+) -> list:
     from swing_trade_ml.brain.modules.m09_learn import learn
 
     @contextmanager
@@ -117,13 +128,17 @@ def _run_weekly_job(db, monkeypatch, *, m09_off: bool, learning_fails: bool) -> 
         yield db
 
     def run_learning(db):
+        if learned is not None:
+            learned.append(True)
         if learning_fails:
             raise RuntimeError("15-day learning failed")
         return {"n_scored": 0, "new_proposals": []}
 
     graded: list = []
     monkeypatch.setattr(jobs, "session_scope", scope)
-    monkeypatch.setattr(jobs, "_report_error", lambda name, exc: None)
+    monkeypatch.setattr(
+        jobs, "_report_error", lambda name, exc: (errors if errors is not None else []).append(name)
+    )
     monkeypatch.setattr(jobs, "_m09_is_off", lambda db: m09_off)
     monkeypatch.setattr(learn, "run_learning", run_learning)
     monkeypatch.setattr(ho, "grade_pending", lambda db, upto: graded.append(upto) or 0)
@@ -137,13 +152,6 @@ def test_with_the_15_day_learning_on_and_working_the_weekly_job_grades_the_horiz
     assert len(_run_weekly_job(db_session, monkeypatch, m09_off=False, learning_fails=False)) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="DEFECT (#536): job_brain_learn returns before grading the per-horizon records when M09 (the "
-    "15-day experiment's learning) is off, and skips them when the 15-day learning raises, so finished "
-    "5-day results are never graded until both work again. Not fixed here (report only).",
-)
 @pytest.mark.parametrize(
     ("m09_off", "learning_fails"), [(True, False), (False, True)], ids=["m09-off", "learning-fails"]
 )
@@ -151,3 +159,41 @@ def test_5_day_results_are_graded_whatever_the_15_day_learning_does(
     db_session, monkeypatch, multi_horizon_on, m09_off, learning_fails
 ):
     assert len(_run_weekly_job(db_session, monkeypatch, m09_off=m09_off, learning_fails=learning_fails)) == 1
+
+
+def test_when_the_15_day_learning_raises_its_failure_is_still_reported_and_grading_still_happens(
+    db_session, monkeypatch, multi_horizon_on
+):
+    errors: list = []
+    graded = _run_weekly_job(db_session, monkeypatch, m09_off=False, learning_fails=True, errors=errors)
+    assert errors == ["brain_learn"]  # the learning failure is reported as before
+    assert len(graded) == 1
+
+
+def test_with_m09_off_the_learning_is_still_skipped_but_grading_happens(
+    db_session, monkeypatch, multi_horizon_on
+):
+    learned: list = []
+    graded = _run_weekly_job(db_session, monkeypatch, m09_off=True, learning_fails=False, learned=learned)
+    assert learned == []  # the owner's switch still stops the 15-day learning
+    assert len(graded) == 1
+
+
+def test_a_grading_failure_logs_a_plain_warning_and_never_raises(db_session, monkeypatch, multi_horizon_on):
+    warnings: list = []
+    _run_weekly_job(db_session, monkeypatch, m09_off=False, learning_fails=False)  # set up the job's patches
+
+    def broken(db, upto):
+        raise RuntimeError("bars unreadable")
+
+    monkeypatch.setattr(ho, "grade_pending", broken)
+    monkeypatch.setattr(jobs.log, "warning", lambda event, **kw: warnings.append((event, kw)))
+    jobs.job_brain_learn()  # must not raise
+    [(event, kw)] = warnings
+    assert event == "job.brain.learn.horizons_not_graded" and kw["error"] == "bars unreadable"
+    assert "could not be graded" in kw["message"]
+
+
+def test_grading_does_nothing_while_the_multi_horizon_switch_is_off(db_session, monkeypatch):
+    monkeypatch.setattr(settings, "BRAIN_MULTI_HORIZON", False)
+    assert _run_weekly_job(db_session, monkeypatch, m09_off=True, learning_fails=False) == []

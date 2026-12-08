@@ -1670,27 +1670,43 @@ def job_brain_learn() -> None:
     """Weekly: score every idea whose outcome is now known, build the
     learning report, and record any proposal the evidence supports — never
     raised, like every other brain job (advisory, must not disturb v1).
-    Skipped while the owner has switched M09 off."""
+    The learning is skipped while the owner has switched M09 off; the
+    per-horizon records are graded afterwards either way (#536)."""
     from swing_trade_ml.brain.modules.m09_learn.learn import run_learning
 
     try:
         with session_scope() as db:
             if _m09_is_off(db):
                 log.info("job.brain.learn.skipped", reason="M09 is off")
-                return
-            report = run_learning(db)
-            db.commit()
-            n_new = len(report["new_proposals"])
-            log.info("job.brain.learn.done", n_scored=report["n_scored"], new_proposals=n_new)
-            # #697 L3: after the experiment's own learning is committed. None while the switch is off.
-            from swing_trade_ml.brain import horizon_outcomes
+            else:
+                report = run_learning(db)
+                db.commit()
+                n_new = len(report["new_proposals"])
+                log.info("job.brain.learn.done", n_scored=report["n_scored"], new_proposals=n_new)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("brain_learn", exc)
+    _grade_horizon_records()
 
+
+def _grade_horizon_records() -> None:
+    """#697 L3: grade the finished per-horizon (5/10/15-day) records. #536: in its own session and its own
+    try, so a 5-day result is graded whether M09 is off or the 15-day learning failed. Records outcomes
+    only; changes no decision. None (nothing done) while BRAIN_MULTI_HORIZON is off."""
+    from swing_trade_ml.brain import horizon_outcomes
+
+    try:
+        with session_scope() as db:
             graded = horizon_outcomes.grade_if_enabled(db, datetime.now(IST))
             if graded is not None:
                 db.commit()
                 log.info("job.brain.learn.horizons_graded", graded=graded)
     except Exception as exc:  # noqa: BLE001
-        _report_error("brain_learn", exc)
+        log.warning(
+            "job.brain.learn.horizons_not_graded",
+            error=str(exc),
+            message="Finished 5, 10 and 15-day results could not be graded this week; they stay ungraded "
+            "until the next run.",
+        )
 
 
 def _ist_today():

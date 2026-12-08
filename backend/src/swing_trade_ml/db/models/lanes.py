@@ -19,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -35,14 +36,18 @@ class H05Run(Base):
     run_no: Mapped[int] = mapped_column(SmallInteger, unique=True)
     protocol_code: Mapped[str] = mapped_column(String(64))
     protocol_hash: Mapped[str] = mapped_column(String(64))
-    status: Mapped[str] = mapped_column(String(12), default="active")  # active | closed
+    status: Mapped[str] = mapped_column(
+        String(12), server_default="active", default="active"
+    )  # active | closed
     start_day: Mapped[date] = mapped_column(Date)
     end_day: Mapped[date] = mapped_column(Date)
     models: Mapped[dict[str, Any]] = mapped_column(JSONB)
     universe: Mapped[dict[str, Any]] = mapped_column(JSONB)
     universe_hash: Mapped[str] = mapped_column(String(64))
     parity: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), default=utcnow
+    )
 
 
 class H05GroupDay(Base):
@@ -92,21 +97,21 @@ class H05Signal(Base):
     score: Mapped[float | None] = mapped_column(Float)  # PRIMARY: the inputs the saved model was trained on
     score_production_path: Mapped[float | None] = mapped_column(Float)  # diagnostic only, never selects
     group_rank: Mapped[int | None] = mapped_column(Integer)
-    selected: Mapped[bool] = mapped_column(Boolean, default=False)
-    repeat_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    selected: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    repeat_blocked: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
     signal_close: Mapped[float | None] = mapped_column(Float)
     avg_volume_20: Mapped[float | None] = mapped_column(Float)
     flags: Mapped[list[str] | None] = mapped_column(JSONB)
 
     # endpoint label outcome: did the close five sessions later reach +2%?
-    label_status: Mapped[str] = mapped_column(String(14), default="pending")
+    label_status: Mapped[str] = mapped_column(String(14), server_default="pending", default="pending")
     label_day5: Mapped[date | None] = mapped_column(Date)
     label_close5: Mapped[float | None] = mapped_column(Float)
     label_hit: Mapped[int | None] = mapped_column(SmallInteger)
     label_note: Mapped[str | None] = mapped_column(Text)
 
     # fixed-rule shadow trade outcome
-    trade_status: Mapped[str] = mapped_column(String(10), default="pending")
+    trade_status: Mapped[str] = mapped_column(String(10), server_default="pending", default="pending")
     trade_note: Mapped[str | None] = mapped_column(Text)
     entry_day: Mapped[date | None] = mapped_column(Date)
     entry_open: Mapped[float | None] = mapped_column(Float)
@@ -139,7 +144,9 @@ class H05Event(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("h05_runs.id", ondelete="RESTRICT"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), default=utcnow
+    )
     signal_day: Mapped[date | None] = mapped_column(Date)
     kind: Mapped[str] = mapped_column(String(32))
     detail: Mapped[str] = mapped_column(Text)

@@ -146,9 +146,30 @@ def test_the_digest_records_that_job_runs_could_not_be_read(db_session, redis_do
 
 
 def test_the_digest_says_in_plain_words_that_job_runs_could_not_be_read(
-    db_session, redis_down, worker_with_jobs
+    db_session, redis_down, worker_with_jobs, monkeypatch
 ):
-    digest = ops_digest.build_digest(db_session)
-    lines = " ".join(digest["needs_attention"]).lower()
-    assert "job" in lines and ("record" in lines or "redis" in lines), digest["needs_attention"]
+    from datetime import datetime
+
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.db.models.market import Candle, Instrument
+    from swing_trade_ml.services import server_health
+
+    # Everything else healthy, so the unreadable job records are the ONLY reason the digest is not all clear:
+    # the expected daily candle is in (Tue 8 Dec 2026 -> Mon 7 Dec, IST midnight) and the disk is fine.
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=IST)
+    inst = Instrument(instrument_token=768_001, tradingsymbol="DRILL768", exchange="NSE", segment="NSE")
+    db_session.add(inst)
+    db_session.flush()
+    db_session.add(
+        Candle(instrument_id=inst.id, interval="day", ts=datetime(2026, 12, 7, tzinfo=IST),
+               open=100, high=101, low=99, close=100, volume=1000)
+    )  # fmt: skip
+    db_session.flush()
+    gb = 1024**3
+    monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (100 * gb, 40 * gb, 60 * gb))
+
+    digest = ops_digest.build_digest(db_session, now=now)
+    assert len(digest["needs_attention"]) == 1, digest["needs_attention"]
+    line = digest["needs_attention"][0].lower()
+    assert "job" in line and ("record" in line or "redis" in line), line
     assert digest["all_clear"] is False  # job results are unknown, so the digest is not all clear

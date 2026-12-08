@@ -5,7 +5,7 @@ import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
 import { useIsOwner } from '../lib/plan'
 import AdminModules from './AdminModules'
-import AdminCapabilities from './AdminCapabilities'
+import AdminCapabilities, { firstDetail } from './AdminCapabilities'
 import AdminCandles from './AdminCandles'
 import AdminSplitSteps from './AdminSplitSteps'
 import AdminModels from './AdminModels'
@@ -57,7 +57,8 @@ async function adminCall<T>(path: string, init: RequestInit = {}, stepUp = ''): 
     let code: string | null = null
     try {
       const body = await response.json()
-      if (typeof body.detail === 'string') message = body.detail
+      const listed = firstDetail(body.detail)
+      if (listed) message = listed
       else if (body.detail?.message) {
         message = body.detail.message
         code = body.detail.code ?? null

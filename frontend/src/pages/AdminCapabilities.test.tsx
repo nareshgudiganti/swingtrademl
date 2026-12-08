@@ -8,6 +8,8 @@ import {
   CapabilityListView,
   changeText,
   clearPlanGrant,
+  firstDetail,
+  planChoices,
   planCellText,
   refusalText,
   submitOverride,
@@ -183,6 +185,40 @@ describe('changes go to the server with a reason and the two-step code (#335)', 
     expect(refusalText({ status: 403 })).toMatch(/two-step code/)
     expect(refusalText({ status: 500 })).toBe('Not changed. Something went wrong. Try again in a moment.')
   })
+
+  it('a validation refusal shows the first message the server gave, never the bare status line (#789 L1)', () => {
+    const list = [{ loc: ['body', 'reason'], msg: 'String should have at least 3 characters', type: 'string_too_short' }]
+    expect(firstDetail(list)).toBe('String should have at least 3 characters')
+    expect(firstDetail([{ msg: 'Value error, state must be off or inherit' }])).toBe('state must be off or inherit')
+    expect(firstDetail('plain text')).toBe('plain text')
+    expect(firstDetail({ message: 'x' })).toBeNull()
+    expect(firstDetail([])).toBeNull()
+    expect(refusalText({ status: 422, message: 'Unprocessable Entity' })).toBe(
+      'Not changed. The server did not accept this change. Check the reason and try again.',
+    )
+    expect(refusalText({ status: 422 })).toBe('Not changed. The server did not accept this change. Check the reason and try again.')
+  })
+
+  it('the admin call reads a list-shaped detail through the same helper', () => {
+    expect(adminSource).toContain('const listed = firstDetail(body.detail)')
+  })
+})
+
+describe('the choices offered for one plan (#789 N2)', () => {
+  it('offers give and take, plus back to normal only for a grant set here', () => {
+    expect(planChoices(sizing, 'free')).toEqual(['give', 'take'])
+    expect(planChoices(sizing, 'pro')).toEqual(['give', 'take', 'clear'])
+  })
+
+  it('does not offer "gets it" while the server or a switch-off keeps the capability off', () => {
+    expect(planChoices({ ...sizing, deployment: { allowed: false, source: 'env' } }, 'free')).toEqual(['take'])
+    const off = { ...sizing, override: { state: 'off' as const, reason: 'x', by: 'owner', at: '2026-12-09T10:00:00+05:30' } }
+    expect(planChoices(off, 'pro')).toEqual(['take', 'clear'])
+  })
+
+  it('offers nothing for a protected capability', () => {
+    expect(planChoices({ ...sizing, protected: true }, 'free')).toEqual([])
+  })
 })
 
 describe('the change history (#335)', () => {
@@ -221,6 +257,12 @@ describe('the screen (#335)', () => {
     expect(html).not.toContain('Switch off')
   })
 
+  it('says what the owner can do with a switch without overclaiming (#789 N1)', () => {
+    const html = view(LIST)
+    expect(html).toContain('You can switch it off for everyone or put it back to the normal setting.')
+    expect(html).not.toContain('never on')
+  })
+
   it('an everyone-switch offers only "Switch off", never a way to turn it on', () => {
     const html = view({ ...LIST, capabilities: [signup] })
     expect(html).toContain('Switch off')
@@ -244,7 +286,7 @@ describe('the screen (#335)', () => {
   })
 
   it('is a tab on the admin screen that uses the two-step call', () => {
-    expect(adminSource).toContain("import AdminCapabilities from './AdminCapabilities'")
+    expect(adminSource).toContain("import AdminCapabilities, { firstDetail } from './AdminCapabilities'")
     expect(adminSource).toContain("tab === 'access' && <AdminCapabilities call={moduleCall} onExpired={expired} />")
   })
 })

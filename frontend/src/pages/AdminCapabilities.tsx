@@ -68,12 +68,27 @@ export function switchStateText(row: CapabilityRow): string {
   return `${row.deployment.allowed ? 'On' : 'Off'} for everyone (${where})`
 }
 
+/** The first message in a server refusal: a plain string, or the first item of a validation list (FastAPI's 422),
+ * without its "Value error, " prefix. Null when there is none. Used by the admin call (AdminUsers.tsx). */
+export function firstDetail(detail: unknown): string | null {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msg = (detail[0] as { msg?: unknown })?.msg
+    if (typeof msg === 'string' && msg) return msg.replace(/^Value error, /, '')
+  }
+  return null
+}
+
 /** Plain-English message for a refused change. Exported so the tests can pin each wording. */
 export function refusalText(error: Failure): string {
   if (error.status === 409) return `Not changed. ${PROTECTED}`
   if (error.status === 403) return 'Not changed. Only the named owner, signed in with the two-step code, can change who can use what.'
   if (error.status === 404) return 'Not changed. That setting or plan no longer exists. Reload the page.'
-  if (error.status === 422) return `Not changed. ${error.message ?? 'The change was not accepted.'}`
+  if (error.status === 422) {
+    // A bare status line (no message from the server) is no help to the owner.
+    const said = error.message && error.message !== 'Unprocessable Entity' ? error.message : null
+    return `Not changed. ${said ?? 'The server did not accept this change. Check the reason and try again.'}`
+  }
   return 'Not changed. Something went wrong. Try again in a moment.'
 }
 
@@ -224,17 +239,27 @@ function finish(ctx: Ctx, close: Done) {
   }
 }
 
+/** What the owner may do with one plan's grant. "Gets it" is hidden while the server or a switch-off keeps the
+ * capability off: the answer would stay No, so offering it would mislead. */
+export function planChoices(row: CapabilityRow, plan: string): ('give' | 'take' | 'clear')[] {
+  if (row.protected || row.kind !== 'plan') return []
+  const out: ('give' | 'take' | 'clear')[] = []
+  if (row.deployment.allowed && !offByYou(row)) out.push('give')
+  out.push('take')
+  if (row.plans?.[plan]?.source === 'plan_map') out.push('clear')
+  return out
+}
+
 function PlanCell({ row, plan, ctx }: { row: CapabilityRow; plan: string; ctx: Ctx }) {
   const [open, setOpen] = useState(false)
-  const cell = row.plans?.[plan]
-  const editable = !row.protected
+  const choices = planChoices(row, plan)
   const done = finish(ctx, () => setOpen(false))
   return (
     <div>
       <dt style={{ fontWeight: 600 }}>{planName(plan)}</dt>
       <dd style={{ margin: 0 }}>
         {planCellText(row, plan)}{' '}
-        {editable && !open && (
+        {choices.length > 0 && !open && (
           <button className="btn-link" onClick={() => setOpen(true)}>
             Change
           </button>
@@ -243,13 +268,13 @@ function PlanCell({ row, plan, ctx }: { row: CapabilityRow; plan: string; ctx: C
           <ReasonForm
             question={`Why change this for ${planName(plan)}?`}
             onCancel={() => setOpen(false)}
-            actions={[
-              { label: `${planName(plan)} gets it`, run: async (why) => done(await submitPlanGrant(ctx.call, row, plan, true, why)) },
-              { label: `${planName(plan)} doesn't`, run: async (why) => done(await submitPlanGrant(ctx.call, row, plan, false, why)) },
-              ...(cell?.source === 'plan_map'
-                ? [{ label: 'Back to the normal setting', run: async (why: string) => done(await clearPlanGrant(ctx.call, row, plan, why)) }]
-                : []),
-            ]}
+            actions={choices.map((c) =>
+              c === 'give'
+                ? { label: `${planName(plan)} gets it`, run: async (why: string) => done(await submitPlanGrant(ctx.call, row, plan, true, why)) }
+                : c === 'take'
+                  ? { label: `${planName(plan)} doesn't`, run: async (why: string) => done(await submitPlanGrant(ctx.call, row, plan, false, why)) }
+                  : { label: 'Back to the normal setting', run: async (why: string) => done(await clearPlanGrant(ctx.call, row, plan, why)) },
+            )}
           />
         )}
       </dd>
@@ -368,7 +393,7 @@ export function CapabilityListView({
         ))}
       </ul>
       <h3>For everyone</h3>
-      <p>These are one switch for the whole app. From here you can only switch one off, never on.</p>
+      <p>These are one switch for the whole app. You can switch it off for everyone or put it back to the normal setting.</p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {switchRows.map((row) => (
           <CapabilityItem key={row.id} row={row} ctx={ctx} />

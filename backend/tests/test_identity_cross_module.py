@@ -33,16 +33,20 @@ IDENTITY_PACKAGE = "services/identity/"
 
 # Modules that key by stock today. A new one must be added HERE, with a behavioural check below: that is the review hook.
 KEYED_MODULES = {
-    "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows show security_id + unresolved flag (#715 G1); test_groww_security_id.py
+    "cli.py",  # `backfill-watchlist-ids` runs the personal list ID backfill (#476); test_watchlist_identity.py
+    "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows (#715 G1, test_groww_security_id.py); personal list rows (#476, test_watchlist_identity.py)
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/importer.py",  # report-imported fills carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/security.py",  # the one Groww -> security_id function and the backfill (#715 G1); test_groww_security_id.py
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
+    "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
+    "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
+    "services/watchlist_identity.py",  # personal list rows by security id, names, duplicate check, backfill (#476); test_watchlist_identity.py
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
@@ -64,7 +68,12 @@ KEYED_MODULES = {
 # an identity conflict); it never builds a stock row itself.
 # groww/apply records the Groww mapping as an alias (writer.add_alias) only when the owner confirms a match, and only for a
 # security that already exists; it creates nothing (#715 G1).
-WRITER_USERS = {"services/score_history.py", "services/horizon_nightly.py", "services/groww/apply.py"}
+WRITER_USERS = {
+    "services/score_history.py",
+    "services/horizon_nightly.py",
+    "services/groww/apply.py",
+    "api/v1/endpoints/my_watchlist.py",  # a stock added to a personal list gets its id (#476); test_watchlist_identity.py
+}
 # Only these may read the identity tables directly instead of through the read API. KNOWN: the simulation source lists
 # every security id to read horizon records for them; it should ask the read API instead.
 DIRECT_TABLE_READERS = {"db/models/__init__.py", "simulation/source.py"}

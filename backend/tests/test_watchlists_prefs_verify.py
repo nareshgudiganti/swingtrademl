@@ -165,13 +165,8 @@ def test_the_identity_layer_follows_a_symbol_change_to_one_stock(db_session):
     assert resolve(db_session, symbol="WLNEWNAME", on_date=date(2026, 12, 3)) == security
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: a personal list row is keyed by the symbol text (user_watchlist_items.symbol), not by the stock id, so after a "
-    "symbol change the entry no longer finds its company name or prices",
-)
 def test_a_list_entry_still_shows_its_company_after_the_symbol_changes(client, db_session):
+    """Fixed by #476: the row stores the stock id, so the company is found after a symbol change."""
     inst, _security = _renamed_stock(db_session)
     inst.tradingsymbol = "WLOLDNAME"  # before the change: the entry resolves
     db_session.flush()
@@ -183,13 +178,8 @@ def test_a_list_entry_still_shows_its_company_after_the_symbol_changes(client, d
     assert client.get(URL, headers=h).json()["items"][0]["name"] == "Rename Test Limited"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: because the list is keyed by symbol text, adding the new symbol after a change puts the same company on the list "
-    "twice (the unique rule is per person and symbol, not per stock)",
-)
 def test_adding_the_new_symbol_of_a_stock_already_on_the_list_is_refused_as_a_duplicate(client, db_session):
+    """Fixed by #476: one active entry per stock, checked by stock id."""
     inst = _stock(db_session, "WLDUPOLD", "Dup Rename Limited")
     _, h = _as(db_session, "wl-rename-dup")
     assert client.post(URL, json={"symbol": "WLDUPOLD"}, headers=h).status_code == 201
@@ -236,16 +226,23 @@ def test_only_the_sma_crossover_benchmark_reads_a_strategys_stored_stop_and_targ
     assert "self.config.stop_loss_pct or settings.DEFAULT_STOP_LOSS_PCT" in sma
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="GAP: for ml_swing (the production strategy) Strategy.stop_loss_pct is stored and shown (the Strategies screen labels a "
-    "strategy Conservative or Aggressive from it) but the entry stop comes from settings.ML_STOP_RETURN_PCT, so the label can "
-    "describe a setting that does nothing",
-)
-def test_the_ml_swing_entry_stop_uses_the_strategys_stored_stop_percent():
+def test_the_strategies_label_reads_the_stop_ml_swing_really_uses():
+    """Fixed by #476 (display only): ml_swing keeps its settled stop from settings and ignores the stored column, so the
+    Strategies screen labels from `effective_stop_loss_pct`, which follows the strategy's real rule."""
+    from datetime import UTC, datetime
+
+    from swing_trade_ml.schemas import StrategyOut
+
     text = (SRC / "strategies" / "ml_swing.py").read_text(encoding="utf-8")
-    assert re.search(r"config\.stop_loss_pct|strategy\.stop_loss_pct", text), "ml_swing takes its stop from settings only"
+    assert "settings.ML_STOP_RETURN_PCT" in text and not re.search(r"config\.stop_loss_pct|strategy\.stop_loss_pct", text)
+    out = StrategyOut(
+        id=1, name="ml", description=None, strategy_type="ml_swing", params={}, symbols=[], is_active=True, mode="paper",
+        max_positions=None, capital_allocation=None, stop_loss_pct=0.09, take_profit_pct=None, max_daily_buys=None,
+        execution_mode="auto", allow_pyramiding=False, created_at=datetime(2026, 12, 8, tzinfo=UTC),
+    )
+    assert out.effective_stop_loss_pct == 0.04
+    page = (SRC.parents[2] / "frontend" / "src" / "pages" / "Strategies.tsx").read_text(encoding="utf-8")
+    assert "riskLabelForStrategy(strategy)" in page
 
 
 def test_entry_levels_come_from_the_settled_rules_not_from_a_strategys_stored_percent():

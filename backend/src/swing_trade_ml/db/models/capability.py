@@ -20,7 +20,7 @@ class CapabilityOverride(Base):
     narrow, so "off" is the only state stored."""
 
     __tablename__ = "capability_overrides"
-    __table_args__ = (CheckConstraint("state = 'off'", name="ck_capability_overrides_state"),)
+    __table_args__ = (CheckConstraint("state = 'off'", name="state"),)
 
     capability_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     state: Mapped[str] = mapped_column(String(8))

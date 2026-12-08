@@ -34,7 +34,7 @@ def upgrade() -> None:
         sa.Column("capability_id", sa.String(64), primary_key=True),
         sa.Column("state", sa.String(8), nullable=False),
         *_who_and_when(),
-        sa.CheckConstraint("state = 'off'", name="ck_capability_overrides_state"),
+        sa.CheckConstraint("state = 'off'", name="state"),
     )
     op.create_table(
         "plan_capabilities",

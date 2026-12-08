@@ -520,7 +520,7 @@ def test_385_the_plan_line_says_the_score_is_the_5_day_models_and_the_plan_is_th
     plan = next(r for r in d.reasons if r.startswith("Plan: buy around"))
     assert "up to 15 trading days" not in plan, plan
     assert "5-day model" in plan and "15 trading days" in plan and "not the chance" in plan, plan
-    assert d.horizon_days == 15  # label only: the stamped horizon is unchanged (see the A6 xfail in test_verify_238)
+    assert d.horizon_days == 15  # label only: the stamped horizon is unchanged (owner decision A6, pinned in test_verify_238)
 
 
 def test_341_a_plan_from_a_15_day_score_keeps_its_plain_plan_line():

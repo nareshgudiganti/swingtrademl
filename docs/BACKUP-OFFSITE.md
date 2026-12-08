@@ -77,6 +77,20 @@ The drill also accepts the server's own `database.sql.gz` copies directly.
 - Not set up yet: no message; the log says "not set up".
 - `/root/backups/daily-last.txt` on the droplet always shows the last result.
 
+## Requiring the off-server copy (switch, off by default)
+
+Today, if rclone or the passphrase is missing, the nightly backup says "not set up" and still counts as a
+success, so you get no message. This switch makes that a failure, so the same Telegram message arrives.
+
+- **Turn on** (only after rclone and the passphrase are set up and one off-server copy has worked, step 5 above):
+  on the droplet run `touch /root/.backup-offsite-required`. (Alternatively set `OFFSITE_BACKUP_REQUIRED` (accepted: `1`, `true` or `yes`) in
+  the environment of the script; the file needs no change to the workflow.)
+- **What you then get:** if the off-server copy is missing or fails, the nightly job fails and you get the
+  usual Telegram message with a link to the run. The log line reads "OFF-SERVER COPY REQUIRED BUT NOT SET UP"
+  and `daily-last.txt` shows `failed ... offsite=not set up`. The copy kept on the server is still made.
+- **Turn off:** `rm /root/.backup-offsite-required`. Nothing else changes; behaviour goes back to today's.
+- Without the file (and without the variable) nothing changes from today.
+
 ## Model files and the full restore drill
 
 Before this section the Drive held only the database dump. Model files lived on the server (volume

@@ -230,7 +230,8 @@ def _decision_out(
         public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline, rank=rank
     )
     out["stock_verdict"] = public["word"]
-    out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the scrubbed fields shown
+    # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
+    out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
     return out
 
 

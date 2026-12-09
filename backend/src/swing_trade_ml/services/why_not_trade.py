@@ -116,11 +116,12 @@ def classify_reason(line: str) -> dict[str, Any] | None:
     return _item(kind, spec.text, line if spec.show_detail else None)
 
 
-def why_not_trade(d: Mapping[str, Any]) -> list[dict[str, Any]]:
+def why_not_trade(d: Mapping[str, Any], *, reason_private: bool = False) -> list[dict[str, Any]]:
     """Why this idea is not a TRADE, from its stored fields only: [] for a TRADE, for a holding word,
     and when the brain stored nothing that says why. `d` has word, reasons, downgraded_from,
     downgrade_reason, overruled_word and overrule_reason (the fields the decision shows, scrubbed
-    for a customer)."""
+    for a customer). `reason_private` is true for a customer: the owner's reason for an overrule is never
+    shown to them, so the line says it is private instead of "No reason was given"."""
     word = d.get("overruled_word") or d.get("word")
     if word not in EXPLAINED_WORDS:
         return []
@@ -142,7 +143,9 @@ def why_not_trade(d: Mapping[str, Any]) -> list[dict[str, Any]]:
             _item(
                 "owner_overrule",
                 f"The owner changed this decision to {d['overruled_word']}.",
-                f"Reason given: {given}" if given else "No reason was given.",
+                "The reason is private."
+                if reason_private
+                else (f"Reason given: {given}" if given else "No reason was given."),
             )
         )
     for line in reasons:

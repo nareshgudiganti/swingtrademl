@@ -134,7 +134,7 @@ def _side(
     side["brain_word"] = public["word"]
     side["word"] = d.overruled_word or public["word"]
     side["overrule_reason"] = None
-    side["why_not"] = why_not_trade.why_not_trade(side)
+    side["why_not"] = why_not_trade.why_not_trade(side, reason_private=True)
     return side
 
 

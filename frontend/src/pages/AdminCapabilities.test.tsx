@@ -186,6 +186,17 @@ describe('changes go to the server with a reason and the two-step code (#335)', 
     expect(refusalText({ status: 500 })).toBe('Not changed. Something went wrong. Try again in a moment.')
   })
 
+  it('a switch the server owns is not offered, is refused before asking, and a server 409 reads as plain words (#800 L1)', async () => {
+    const serverOwned: CapabilityRow = { ...signup, id: 'app.customer_screens', label: 'Customer screens', override_supported: false }
+    const { call, sent } = fakeCall()
+    const r = await submitOverride(call, serverOwned, 'off', 'a good reason')
+    expect(r).toEqual({ ok: false, message: expect.stringMatching(/set on the server, not here/) })
+    expect(sent).toEqual([])
+    const refused = refusalText({ status: 409, message: '“Customer screens” is set on the server, not in Admin.' })
+    expect(refused).toMatch(/set on the server, not here/)
+    expect(refused).not.toMatch(/protected/i)
+  })
+
   it('a validation refusal shows the first message the server gave, never the bare status line (#789 L1)', () => {
     const list = [{ loc: ['body', 'reason'], msg: 'String should have at least 3 characters', type: 'string_too_short' }]
     expect(firstDetail(list)).toBe('String should have at least 3 characters')

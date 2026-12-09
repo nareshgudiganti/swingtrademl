@@ -19,6 +19,8 @@ export type CapabilityRow = {
   module: string | null
   kind: 'plan' | 'switch'
   protected: boolean
+  /** False for a switch the server alone decides (app.customer_screens): an Admin 'off' would do nothing. Missing = true. */
+  override_supported?: boolean
   default: boolean
   env_var: string | null
   deployment: { allowed: boolean; source: Source }
@@ -34,13 +36,15 @@ export type CapabilityChange = {
   action: 'capability.override' | 'capability.plan_map' | 'capability.revert' | string
   target: string
   before: Record<string, unknown> | null
-  after: Record<string, unknown> | null
+  /** Never null (contract section 6): inherit is {state: null, reason}, a deleted grant is {allowed: null, source, reason}. */
+  after: Record<string, unknown>
 }
 type Failure = { status?: number; code?: string | null; message?: string }
 type Result = { ok: true } | { ok: false; message: string; expired?: boolean }
 
 const PROTECTED =
   "Protected: changed only in code, with a test and the owner's sign-off. It can't be changed from this screen."
+const SERVER_OWNED = "This one is set on the server, not here. It can't be changed from this screen."
 const NEED_REASON = 'Say why first (a few words is enough).'
 const SOURCE_WORDS: Record<string, string> = {
   default: 'normal setting',
@@ -81,7 +85,7 @@ export function firstDetail(detail: unknown): string | null {
 
 /** Plain-English message for a refused change. Exported so the tests can pin each wording. */
 export function refusalText(error: Failure): string {
-  if (error.status === 409) return `Not changed. ${PROTECTED}`
+  if (error.status === 409) return `Not changed. ${/set on the server/i.test(error.message ?? '') ? SERVER_OWNED : PROTECTED}`
   if (error.status === 403) return 'Not changed. Only the named owner, signed in with the two-step code, can change who can use what.'
   if (error.status === 404) return 'Not changed. That setting or plan no longer exists. Reload the page.'
   if (error.status === 422) {
@@ -115,7 +119,7 @@ const base = (id: string) => `/admin/capabilities/${encodeURIComponent(id)}`
 
 /** Switch a capability off for everyone ("off"), or remove that and go back to the normal setting ("inherit"). */
 export async function submitOverride(call: AdminCall, row: CapabilityRow, state: 'off' | 'inherit', reason: string): Promise<Result> {
-  const refused = precheck(row, reason)
+  const refused = precheck(row, reason) ?? (row.override_supported === false ? { ok: false as const, message: SERVER_OWNED } : null)
   if (refused) return refused
   return send(call, `${base(row.id)}/override`, { method: 'PUT', body: JSON.stringify({ state, reason: reason.trim() }) })
 }
@@ -285,6 +289,7 @@ function PlanCell({ row, plan, ctx }: { row: CapabilityRow; plan: string; ctx: C
 function OverrideControl({ row, ctx }: { row: CapabilityRow; ctx: Ctx }) {
   const [open, setOpen] = useState(false)
   if (row.protected) return null
+  if (row.override_supported === false) return null
   const off = offByYou(row)
   // Switching off only narrows. Nothing on this screen can turn on what the server keeps off.
   if (!off && !row.deployment.allowed) return null
@@ -320,6 +325,7 @@ function CapabilityItem({ row, ctx }: { row: CapabilityRow; ctx: Ctx }) {
         </div>
       </div>
       {row.protected && <p style={{ margin: '6px 0 0' }}>{PROTECTED}</p>}
+      {!row.protected && row.override_supported === false && <p style={{ margin: '6px 0 0' }}>{SERVER_OWNED}</p>}
       {row.kind === 'plan' && (
         <dl style={{ display: 'flex', gap: 24, flexWrap: 'wrap', margin: '8px 0 0' }}>
           {ctx.plans.map((p) => (

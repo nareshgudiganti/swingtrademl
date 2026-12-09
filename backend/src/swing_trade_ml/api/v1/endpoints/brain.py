@@ -232,18 +232,13 @@ def _decision_out(
     return out
 
 
-# brain/constitution.py writes "Owner paused new buys: <what the owner typed>." as the headline.
-OWNER_PAUSE_MARK = "Owner paused new buys"
-PUBLIC_PAUSE_LINE = "New buys are paused."
-
-
 def _banner_out(run: BrainRun, owner: bool) -> dict:
     """The market banner as one viewer may read it. The stored run is untouched. While the owner's kill switch
     is on the headline carries the owner's own typed reason; only the owner sees that text, everyone else is
     told the plain fact (the same idea as `public_verdict`). Any other headline is returned as stored."""
     headline = run.banner_headline
-    if not owner and headline and OWNER_PAUSE_MARK in headline:
-        headline = PUBLIC_PAUSE_LINE
+    if not owner and public_verdict.is_owner_pause(headline):
+        headline = public_verdict.PUBLIC_PAUSE_LINE
     return {"mode": run.banner_mode, "headline": headline}
 
 

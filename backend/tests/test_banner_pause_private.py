@@ -101,3 +101,29 @@ def test_every_other_headline_is_unchanged_for_everyone(client, db_session, who,
     )
     for banner in _banners(client, run_id, headers, lists=who != "member"):
         assert banner == {"mode": mode, "headline": headline}
+
+
+# --- the ideas the pause capped carry the same typed text as their downgrade reason -------------------------
+
+
+def _paused_idea(db, run_id: str):
+    from swing_trade_ml.db.models.brain import BrainDecision
+
+    d = BrainDecision(
+        run_id=run_id, symbol="PAUSEFX", kind="idea", word="WATCH", reasons=[TYPED, "The trend is up."],
+        downgraded_from="TRADE", downgrade_reason=TYPED, qty=0, horizon_days=15,
+    )  # fmt: skip
+    db.add(d)
+    db.flush()
+    return d
+
+
+def test_the_ideas_a_pause_capped_never_carry_the_owners_typed_text_to_a_member(client, db_session):
+    run_id = _run(db_session, "bp-ideas", "NO_NEW_TRADES", TYPED)
+    _paused_idea(db_session, run_id)
+    member = _as(db_session, "bp-ideas-member", "member")
+    body = client.get(f"/api/v1/brain/runs/{run_id}", headers=member)
+    assert body.status_code == 200
+    assert "ring Sam" not in body.text
+    owner = client.get(f"/api/v1/brain/runs/{run_id}", headers=OWNER)
+    assert "ring Sam" in owner.text  # the owner still reads it

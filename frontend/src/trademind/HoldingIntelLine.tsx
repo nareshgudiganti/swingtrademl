@@ -81,8 +81,8 @@ function lineFor(h: IntelHorizon, row: StockIntelligenceRow) {
   const r: IntelRecord | null | undefined = d?.latest
   if (!d || d.status === 'no_record' || !r) return { h, text: 'No record yet' }
   const parts = [
-    r.session_date,
-    r.actionable && r.decision && !r.decision_hidden ? r.decision : null,
+    r.stale ? null : r.session_date, // a stale record's badge already carries its date: show it once
+    r.actionable && !r.stale && r.decision && !r.decision_hidden ? r.decision : null,
     EVIDENCE_TEXT[r.evidence_status] ?? null,
     recordBadge(r),
   ].filter(Boolean)

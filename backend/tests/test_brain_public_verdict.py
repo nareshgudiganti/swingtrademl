@@ -9,6 +9,7 @@ untouched."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -22,6 +23,7 @@ from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import public_verdict as pv
+from swing_trade_ml.services import why_not_trade
 from swing_trade_ml.services.plans import set_plans_enabled
 from test_what_would_change import (
     POLICY,
@@ -312,6 +314,58 @@ def test_non_owner_sees_the_stock_verdict_and_nothing_of_the_account(client, db_
     assert ideas["ROOMCO"]["what_would_change"] == []
 
 
+def test_a_customers_why_not_has_no_overrule_reason_and_no_account_amounts(client, db_session, seeded):
+    """#242: `why_not` is built from the scrubbed fields, never from the stored row. A decision the owner
+    overruled (with a private reason that names an amount) and that the risk check lowered must show a
+    customer neither."""
+    secret = "my private reason: sizing is too tight at ₹5,000"
+    db_session.add(
+        BrainDecision(
+            run_id=seeded,
+            symbol="OVERCO",
+            kind="idea",
+            word="WATCH",
+            confidence=0.7,
+            score_source="model",
+            qty=0,
+            reasons=[ROOM, "On the exchange's watch list (ASM), so the brain stays away."],
+            downgraded_from="TRADE",
+            downgrade_reason=ROOM,
+            overruled_word="WAIT",
+            overrule_reason=secret,
+            overruled_by="owner",
+        )
+    )
+    db_session.flush()
+
+    mine = _by_symbol(client.get(f"/api/v1/brain/runs/{seeded}", headers=_member(db_session)).json())[
+        "OVERCO"
+    ]
+    shown = json.dumps(mine["why_not"], ensure_ascii=False)
+    assert mine["why_not"], "an overruled idea still gets its reasons"
+    assert "private reason" not in shown and "sizing" not in shown and "₹" not in shown
+    assert "minimum position" not in shown and "market-conditions limit" not in shown
+    assert mine["why_not"][0]["kind"] == "owner_overrule"
+    assert mine["why_not"][0]["detail"] == "The reason is private."
+    # exactly what the scrubbed fields say, nothing read from the stored row
+    fields = {
+        k: mine[k]
+        for k in (
+            "word",
+            "reasons",
+            "downgraded_from",
+            "downgrade_reason",
+            "overruled_word",
+            "overrule_reason",
+        )
+    }
+    assert fields["overrule_reason"] is None
+    assert mine["why_not"] == why_not_trade.why_not_trade(fields, reason_private=True)
+    # ...and the owner still sees what they wrote
+    theirs = _by_symbol(client.get(f"/api/v1/brain/runs/{seeded}", headers=HEADERS).json())["OVERCO"]
+    assert secret in json.dumps(theirs["why_not"], ensure_ascii=False)
+
+
 def test_owner_keeps_both_answers_and_the_stored_rows_are_untouched(client, db_session, seeded):
     before = [
         (d.symbol, d.word, list(d.reasons), d.downgraded_from, d.qty)
@@ -331,6 +385,78 @@ def test_owner_keeps_both_answers_and_the_stored_rows_are_untouched(client, db_s
         for d in db_session.query(BrainDecision).filter_by(run_id=seeded).order_by(BrainDecision.symbol)
     ]
     assert after == before
+
+
+def test_a_customers_why_not_in_what_changed_has_no_overrule_reason_and_no_amounts(
+    client, db_session, seeded
+):
+    """#242: the same privacy rule on /brain/changes ("What changed since yesterday"), on both days' sides."""
+    secret = "my private reason: sizing is too tight at ₹5,000"
+    day2 = datetime(2031, 5, 6, 10, 0, tzinfo=UTC)
+    db_session.add(
+        BrainRun(
+            id="pubv-next2",
+            kind="nightly",
+            as_of=day2,
+            book="pubv",
+            live=True,
+            status="done",
+            started_at=day2,
+            banner_mode="NORMAL",
+        )
+    )
+    db_session.flush()
+    for run_id in (seeded, "pubv-next2"):
+        db_session.add(
+            BrainDecision(
+                run_id=run_id,
+                symbol="OVERCO",
+                kind="idea",
+                word="WATCH",
+                confidence=0.7,
+                score_source="model",
+                reasons=[ROOM, "On the exchange's watch list (ASM), so the brain stays away."],
+                downgraded_from="TRADE",
+                downgrade_reason=ROOM,
+                overruled_word="WAIT",
+                overrule_reason=secret,
+                overruled_by="owner",
+            )
+        )
+    db_session.flush()
+
+    from swing_trade_ml.services import brain_changes
+
+    body = brain_changes.changes(db_session, run_id="pubv-next2", owner=False)
+    row = next(r for r in body["ideas"] if r["symbol"] == "OVERCO")
+    for side_name in ("now", "before"):
+        side = row[side_name]
+        shown = json.dumps(side["why_not"], ensure_ascii=False)
+        assert "private reason" not in shown and "sizing" not in shown and "₹" not in shown
+        assert "minimum position" not in shown and "market-conditions limit" not in shown
+        assert side["why_not"][0]["kind"] == "owner_overrule"
+        assert side["why_not"][0]["detail"] == "The reason is private."
+        fields = {
+            k: side[k]
+            for k in (
+                "word",
+                "reasons",
+                "downgraded_from",
+                "downgrade_reason",
+                "overruled_word",
+                "overrule_reason",
+            )
+        }
+        assert fields["overrule_reason"] is None
+        assert side["why_not"] == why_not_trade.why_not_trade(fields, reason_private=True)
+    # the same answer over HTTP, as a member
+    http = client.get("/api/v1/brain/changes?run_id=pubv-next2", headers=_member(db_session, "pubv-chg"))
+    assert http.status_code == 200
+    assert "private reason" not in http.text and "₹5,000" not in http.text
+    # ...and the owner still sees what they wrote
+    owner = brain_changes.changes(db_session, run_id="pubv-next2", owner=True)
+    mine = next(r for r in owner["ideas"] if r["symbol"] == "OVERCO")["now"]
+    assert secret in json.dumps(mine["why_not"], ensure_ascii=False)
 
 
 def test_the_changes_endpoint_is_public_too(db_session, seeded):

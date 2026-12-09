@@ -58,6 +58,10 @@ export interface IntelRecord {
   evidence_reason: string | null
   actionable: boolean
   label: string
+  /** Sessions between this record's session and the last closed session (0 = the newest session). Absent from an older server. */
+  age_sessions?: number
+  /** True once more sessions have passed than the record's own horizon: its window is over. A stale record is never a recommendation. */
+  stale?: boolean
   lifecycle?: IntelLifecycle | null
   [key: string]: unknown
 }
@@ -90,10 +94,6 @@ export interface IntelBrainAssessment {
   outcome: Record<string, unknown> | null
   actionable: false
   label: string
-  /** Sessions between this record's session and the last closed session (0 = the newest session). Absent from an older server. */
-  age_sessions?: number
-  /** True once more sessions have passed than the record's own horizon: its window is over. A stale record is never a recommendation. */
-  stale?: boolean
   [key: string]: unknown
 }
 

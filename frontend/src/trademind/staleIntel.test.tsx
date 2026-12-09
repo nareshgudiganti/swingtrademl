@@ -60,6 +60,16 @@ describe('the Portfolio line on a stale record', () => {
     expect(out).not.toContain('TRADE')
   })
 
+  it('shows the date once for a stale record, in the badge', () => {
+    const out = html(<HoldingIntelLine symbol="KEI" securityId={7} intel={intel(row(rec(5, { stale: true })))} />)
+    expect(out).toContain('20 Oct · old result')
+    expect(out).not.toContain('2026-10-20')
+  })
+
+  it('a live record still shows its session date', () => {
+    expect(html(<HoldingIntelLine symbol="KEI" securityId={7} intel={intel(row(rec(5)))} />)).toContain('2026-10-20')
+  })
+
   it('a live record keeps its decision word and badge', () => {
     const out = html(<HoldingIntelLine symbol="KEI" securityId={7} intel={intel(row(rec(5)))} />)
     expect(out).toContain('TRADE')

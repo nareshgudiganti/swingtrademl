@@ -47,3 +47,19 @@ def test_the_percentile_helper():
     assert tool.pct([], 0.5) != tool.pct([], 0.5)  # nan
     assert tool.pct(list(range(101)), 0.95) == 95
     assert tool.pct([5.0], 0.99) == 5.0
+
+
+def test_the_http_client_ignores_proxy_settings_so_the_test_token_stays_on_localhost(monkeypatch):
+    """The script sends a synthetic bearer token; a proxy from the environment must never carry it."""
+    import httpx
+
+    for var in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(var, "http://203.0.113.9:3128")
+    for var in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(var, "")
+    # Sanity: a default client really would route through that proxy.
+    assert httpx.AsyncClient(base_url="http://127.0.0.1:8013")._mounts
+
+    client = tool.make_client("http://127.0.0.1:8013", users=5)
+    assert client._mounts == {}, "a proxy mount was picked up from the environment"
+    assert client._trust_env is False

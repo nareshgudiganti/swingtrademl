@@ -417,9 +417,16 @@ def docker_stats() -> str:
         return "n/a"
 
 
-async def run(base_url: str, users: int, duration: float, ramp: float, server_pid: int | None) -> int:
+def make_client(base: str, users: int):
+    """The one HTTP client of this script. trust_env=False: it sends a synthetic bearer token, so a proxy
+    from HTTP_PROXY / ALL_PROXY must never sit between it and localhost."""
     import httpx
 
+    limits = httpx.Limits(max_connections=users + 10, max_keepalive_connections=users + 10)
+    return httpx.AsyncClient(base_url=base, timeout=30.0, limits=limits, trust_env=False)
+
+
+async def run(base_url: str, users: int, duration: float, ramp: float, server_pid: int | None) -> int:
     base = assert_local_url(base_url)
     pin_environment()
     from sqlalchemy import select
@@ -444,8 +451,7 @@ async def run(base_url: str, users: int, duration: float, ramp: float, server_pi
     rows = sorted(rows, key=lambda r: ({"owner": 0, "member": 1, "tester": 2}[r.role], r.username))[:users]
     tokens = {r.username: create_access_token(r.username, {"uid": r.id, "tv": 0}) for r in rows}
 
-    limits = httpx.Limits(max_connections=users + 10, max_keepalive_connections=users + 10)
-    async with httpx.AsyncClient(base_url=base, timeout=30.0, limits=limits) as client:
+    async with make_client(base, users) as client:
         owner = rows[0]
         st = await client.get("/api/v1/status", headers={"Authorization": f"Bearer {tokens[owner.username]}"})
         body = st.json() if st.status_code == 200 else {}

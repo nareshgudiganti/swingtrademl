@@ -232,7 +232,22 @@ def _decision_out(
     return out
 
 
-def _run_summary(db, run: BrainRun) -> dict:
+# brain/constitution.py writes "Owner paused new buys: <what the owner typed>." as the headline.
+OWNER_PAUSE_MARK = "Owner paused new buys"
+PUBLIC_PAUSE_LINE = "New buys are paused."
+
+
+def _banner_out(run: BrainRun, owner: bool) -> dict:
+    """The market banner as one viewer may read it. The stored run is untouched. While the owner's kill switch
+    is on the headline carries the owner's own typed reason; only the owner sees that text, everyone else is
+    told the plain fact (the same idea as `public_verdict`). Any other headline is returned as stored."""
+    headline = run.banner_headline
+    if not owner and headline and OWNER_PAUSE_MARK in headline:
+        headline = PUBLIC_PAUSE_LINE
+    return {"mode": run.banner_mode, "headline": headline}
+
+
+def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
     decisions = service.decisions_for(db, run.id)
     return {
         "run_id": run.id,
@@ -244,7 +259,7 @@ def _run_summary(db, run: BrainRun) -> dict:
         "status": run.status,
         "error": run.error,
         "progress": run.progress,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "counts": dict(Counter(d.word for d in decisions)),
     }
 
@@ -288,7 +303,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "progress": run.progress,
         "requested_at": run.requested_at,
         "finished_at": run.finished_at,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
         "decisions": decisions_out,
@@ -386,9 +401,12 @@ def latest(
 
 @router.get("/runs")
 def list_runs(
-    db: DbSession, kind: str | None = Query(None), limit: int = Query(20, ge=1, le=100)
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+    kind: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
 ) -> list[dict]:
-    return [_run_summary(db, r) for r in service.list_runs(db, kind, limit)]
+    return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
 
 
 @router.get("/runs/{run_id}")
@@ -635,7 +653,7 @@ def why(
     )
     return {
         "run_id": run_id,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "decision": (
             _decision_out(decision, _score_evidence(db, run), run=run, owner=owner, db=db)
             if decision

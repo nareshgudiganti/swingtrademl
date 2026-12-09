@@ -8,7 +8,7 @@ import { finalWord, ideasFrom, useLatestRun } from '../live'
 import { isBuyIdea, isExperimentTrade } from '../recommendation'
 import { CapFlag, useSymbolCaps } from '../cap'
 import { BrainGate, Card, Icon, GlowArea, Seg, StockLogo, inr } from '../ui'
-import { noTradeReason } from '../emptyReasons'
+import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import LiveIdeaCard from '../beginner/LiveIdeaCard'
 import { usePlan } from '../../lib/plan'
 import { candlePoints } from '../chartSessions'
@@ -49,6 +49,7 @@ function OpportunitiesBody() {
 
   // Why there are no TRADE ideas today, from the run's own banner (null when there are some).
   const noTrade = noTradeReason(run.banner, ideas.length, count('TRADE'), ideas.filter(isExperimentTrade).length)
+  const blocked = blockedByLimitsLine(ideas, count('TRADE'))
   const emptyText =
     ideas.length === 0 || (filter === 'TRADE' && noTrade) ? noTrade : 'No stocks match these filters.'
 
@@ -86,6 +87,11 @@ function OpportunitiesBody() {
           </span>
         </div>
 
+        {blocked && (
+          <p className="tm-note" data-testid="blocked-by-limits" style={{ marginTop: 0 }}>
+            <b>{blocked}</b>
+          </p>
+        )}
         {noTrade && ideas.length > 0 && (
           <p className="tm-note" data-testid="no-trade-reason" style={{ marginTop: 0 }}>
             {noTrade}

@@ -429,7 +429,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
     """
     from swing_trade_ml.core.market_session import next_trading_day
     from swing_trade_ml.db.models.brain import BrainDecision
-    from swing_trade_ml.services import recommendation_status
+    from swing_trade_ml.services import public_verdict, recommendation_status
     from swing_trade_ml.strategies.brain import effective_word, why
 
     symbol = symbol.upper()
@@ -483,10 +483,33 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
         status = recommendation_status.classify_in_run(dec, run)
         research = status.status == recommendation_status.RESEARCH_EXPERIMENT
         shown_word = f"{word} ({recommendation_status.RESEARCH_SHORT.lower()})" if research else word
+        # A non-owner reads the reasons without the owner's typed text or the account's own room (the same
+        # `public_verdict` rule the idea screens use), and never the owner's overrule reason.
+        shown = (
+            {
+                "reasons": list(dec.reasons or []),
+                "downgraded_from": dec.downgraded_from,
+                "downgrade_reason": dec.downgrade_reason,
+            }
+            if owner
+            else public_verdict.public_fields(
+                kind=dec.kind,
+                word=dec.word,
+                downgraded_from=dec.downgraded_from,
+                downgrade_reason=dec.downgrade_reason,
+                reasons=dec.reasons,
+                overruled_word=dec.overruled_word,
+                banner_mode=run.banner_mode,
+            )
+        )
         if dec.overruled_word:
-            said = f"{shown_word} — {why(dec)} (the brain itself said {dec.word})"
+            said = (
+                f"{shown_word} — {why(dec)} (the brain itself said {dec.word})"
+                if owner
+                else f"{shown_word} — made more careful by the owner (the brain itself said {dec.word})"
+            )
         else:
-            said = f"{shown_word}: " + ("; ".join(dec.reasons or []) or "no reasons recorded")
+            said = f"{shown_word}: " + ("; ".join(shown["reasons"]) or "no reasons recorded")
         out["q2_brain"] = {
             "answer": said,
             "available": True,
@@ -498,7 +521,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "symbol": dec.symbol,
                 "kind": dec.kind,
                 "word": dec.word,
-                "reasons": list(dec.reasons or []),
+                "reasons": list(shown["reasons"]),
                 "entry_low": dec.entry_low,
                 "entry_high": dec.entry_high,
                 "target": dec.target,
@@ -509,12 +532,12 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "confidence": dec.confidence,
                 "honest_score": None,
                 "evidence_text": dec.evidence_text,
-                "downgraded_from": dec.downgraded_from,
-                "downgrade_reason": dec.downgrade_reason,
+                "downgraded_from": shown["downgraded_from"],
+                "downgrade_reason": shown["downgrade_reason"],
                 "overruled_word": dec.overruled_word,
-                "overrule_reason": dec.overrule_reason,
-                "overruled_by": dec.overruled_by,
-                "overruled_at": dec.overruled_at,
+                "overrule_reason": dec.overrule_reason if owner else None,
+                "overruled_by": dec.overruled_by if owner else None,
+                "overruled_at": dec.overruled_at if owner else None,
             },
         }
         if dec.kind != "idea" or word != "TRADE":

@@ -326,7 +326,7 @@ def _line(reason: str, rank: ModelRank | None, banner_mode: str | None, banner_h
         return "data_not_reliable", "The stock's price data would need to be complete and up to date."
     if r == BAD_PLAN:
         return "bad_plan", "The trade plan would need usable prices (buy range, stop and target)."
-    if r.startswith("Owner paused new buys"):
+    if r.startswith(("Owner paused new buys", "New buys are paused")):  # the second is what a non-owner reads
         return "owner_paused", "The owner would need to switch new buys back on."
     if r.startswith("Market data is not reliable today"):
         return "market_data_not_reliable", "Market-wide data would need to be up to date."

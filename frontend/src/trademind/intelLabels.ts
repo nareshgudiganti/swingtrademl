@@ -27,8 +27,15 @@ export const LIFECYCLE_TEXT: Record<LifecycleState, string> = {
   missing_evidence: 'No model answer',
 }
 
-/** One short line under a record: never says "buy" for anything that is not actionable. */
-export function recordBadge(r: Pick<IntelRecord, 'actionable' | 'research_only' | 'evidence_status'>): string {
+const shortDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+
+/** One short line under a record: never says "buy" for anything that is not actionable, and never for a stale record
+ *  (its window is over): that shows its date and "old result" instead. */
+export function recordBadge(
+  r: Pick<IntelRecord, 'actionable' | 'research_only' | 'evidence_status'> & Partial<Pick<IntelRecord, 'stale' | 'session_date'>>,
+): string {
+  if (r.stale) return r.session_date ? `${shortDate(r.session_date)} · old result` : 'Old result'
   if (r.actionable) return 'Recommendation'
   if (r.research_only) return 'Research only, not advice'
   return r.evidence_status === 'available' ? 'Not advice' : 'Experiment, not advice'

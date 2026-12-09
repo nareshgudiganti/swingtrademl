@@ -125,6 +125,7 @@ def admin_entry(db: Session, cap: caps.Capability, offs: dict | None = None) -> 
         "module": cap.module,
         "kind": cap.kind,
         "protected": cap.protected,
+        "override_supported": cap.override_supported,
         "default": cap.default,
         "env_var": cap.env_var,
         "deployment": {"allowed": caps.deployment_allows(cap), "source": "env" if cap.env_var else "default"},
@@ -162,6 +163,11 @@ def _editable(cap: caps.Capability) -> None:
         raise CapabilityError(409, f"“{cap.label}” is protected: it changes only in the server settings, never in Admin.")
 
 
+def _overridable(cap: caps.Capability) -> None:
+    if not cap.override_supported:
+        raise CapabilityError(409, f"“{cap.label}” is set on the server, not in Admin.")
+
+
 def _reason(reason: str | None) -> str:
     text = (reason or "").strip()
     if not 3 <= len(text) <= 200:
@@ -178,6 +184,7 @@ def set_override(db: Session, cap_id: str, state: str, reason: str | None, *, ac
     _editable(cap)
     if state not in ("off", "inherit"):
         raise CapabilityError(422, "The override state is 'off' or 'inherit'.")
+    _overridable(cap)
     why = _reason(reason)
     row = db.get(CapabilityOverride, cap_id)
     before = _override_state(row)
@@ -277,6 +284,7 @@ def revert(db: Session, audit_id: int, reason: str | None, *, actor: User | None
         _apply_grant(db, cap_id, plan_key, (row.before or {}).get("allowed"), why, actor_label)
         after_now = _grant_state(db, cap_id, plan_key)
     else:
+        _overridable(cap)
         before_now = _override_state(db.get(CapabilityOverride, cap_id))
         _apply_override(db, cap_id, (row.before or {}).get("state"), (row.before or {}).get("reason"), actor_label)
         after_now = _override_state(db.get(CapabilityOverride, cap_id))

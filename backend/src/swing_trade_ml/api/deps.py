@@ -281,7 +281,10 @@ async def require_auth(
     # The capability this route belongs to, from the registry (core/capabilities.py, #335).
     brain_gate = caps.brain_route_gate(request.method, path)
     rule = caps.route_table().get((request.method, path))
-    cap_id = brain_gate if brain_gate not in (None, "owner") else (rule[0] if rule else None)
+    # A rule that is limited to a view (e.g. ?book=bot) applies to that view only: another view of the same path
+    # (?book=tester) belongs to no capability and is not switched off with it.
+    rule_applies = rule is not None and all(request.query_params.get(k) == v for k, v in rule[1].items())
+    cap_id = brain_gate if brain_gate not in (None, "owner") else (rule[0] if rule_applies else None)
     # Switched off for everyone (deployment layer or an admin override): owner and service keys too.
     if cap_id is not None and cap_id in access.blocked:
         raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCHED_OFF)

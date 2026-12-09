@@ -58,6 +58,7 @@ class Capability:
     default: bool = True
     env_var: str | None = None
     protected: bool = False
+    override_supported: bool = True  # False: the guard reads the deployment layer only, so an Admin 'off' does nothing
     plans: dict[str, bool] | None = None  # plan capabilities: default grant per plan
     legacy_feature: str | None = None
     routes: tuple[Route, ...] = ()
@@ -141,6 +142,7 @@ REGISTRY: tuple[Capability, ...] = (
         kind="switch",
         default=False,
         env_var="ALLOW_CUSTOMER_SCREENS",
+        override_supported=False,
     ),
     Capability(
         id="models.promotion",

@@ -313,3 +313,48 @@ def test_the_history_limit_is_kept_between_1_and_200(client, db_session):
     assert len(_history(client, owner, limit=2)) == 2
     assert client.get(f"{ADMIN}/audit", headers=owner, params={"limit": 0}).status_code == 422
     assert client.get(f"{ADMIN}/audit", headers=owner, params={"limit": 201}).status_code == 422
+
+
+# ---- review fixes on #800: a view-limited rule switches off only that view; unsupported overrides are refused -----
+
+
+def _put_off(client, owner, cap_id):
+    r = client.put(
+        f"{ADMIN}/{cap_id}/override", json={"state": "off", "reason": "pausing for a test"}, headers=owner
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_switching_off_bot_trades_blocks_the_bot_view_but_not_the_testers_own_book(client, db_session):
+    owner = _owner_mfa(client, db_session)
+    assert client.get(f"{API}/portfolio/trades", params={"book": "tester"}, headers=owner).status_code == 200
+    _put_off(client, owner, "results.bot_trades")
+    assert client.get(f"{API}/portfolio/trades", params={"book": "bot"}, headers=owner).status_code == 403
+    assert client.get(f"{API}/portfolio/trades", params={"book": "tester"}, headers=owner).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/portfolio/summary", "/portfolio/positions/detailed"])
+def test_switching_off_bot_positions_blocks_the_bot_view_but_not_the_testers_own_book(
+    client, db_session, path
+):
+    owner = _owner_mfa(client, db_session)
+    _put_off(client, owner, "results.bot_positions")
+    assert client.get(f"{API}{path}", params={"book": "bot"}, headers=owner).status_code == 403
+    assert client.get(f"{API}{path}", params={"book": "tester"}, headers=owner).status_code == 200
+
+
+def test_an_override_on_a_switch_the_server_owns_is_refused_and_nothing_is_saved_or_audited(
+    client, db_session
+):
+    owner = _owner_mfa(client, db_session)
+    r = client.put(
+        f"{ADMIN}/app.customer_screens/override", json={"state": "off", "reason": "no effect"}, headers=owner
+    )
+    assert r.status_code == 409 and "set on the server, not in Admin" in r.json()["detail"]
+    assert db_session.get(CapabilityOverride, "app.customer_screens") is None
+    assert _actions(db_session, "capability.override") == []
+    listed = {c["id"]: c for c in client.get(ADMIN, headers=owner).json()["capabilities"]}
+    assert listed["app.customer_screens"]["override_supported"] is False
+    assert listed["account.open_signup"]["override_supported"] is True
+    # account.open_signup keeps working as before
+    _put_off(client, owner, "account.open_signup")

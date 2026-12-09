@@ -50,7 +50,7 @@ Switch capabilities (migrated from `core/release_switches.py`):
 | id | env_var | default | protected | Admin can |
 |---|---|---|---|---|
 | `account.open_signup` | `ALLOW_SIGNUP` | off | no | switch it off (only narrow) |
-| `app.customer_screens` | `ALLOW_CUSTOMER_SCREENS` | off | no | switch it off (only narrow) |
+| `app.customer_screens` | `ALLOW_CUSTOMER_SCREENS` | off | no | nothing: **override not supported**, set on the server only (its guard reads the deployment layer, so an Admin 'off' would do nothing). `PUT .../override` answers 409 "is set on the server, not in Admin"; the list entry has `"override_supported": false` |
 | `models.promotion` | `ALLOW_MODEL_PROMOTION` | off | **yes** | nothing (read-only) |
 | `orders.real_holdings` | `ALLOW_REAL_HOLDINGS_ORDERS` | off | **yes** | nothing (read-only) |
 
@@ -125,6 +125,7 @@ capability). Each has `{"detail": "<plain English>"}`.
       "module": null,
       "kind": "plan",
       "protected": false,
+      "override_supported": true,
       "default": true,
       "env_var": null,
       "deployment": {"allowed": true, "source": "default"},
@@ -152,7 +153,7 @@ Request:
 ```
 - `state` is `"off"` or `"inherit"` (removes the row). `reason` is required, 3–200 characters.
 
-Response: the capability's list entry (as in 5.1), updated. Errors: 409 protected.
+Response: the capability's list entry (as in 5.1), updated. Errors: 409 protected, or 409 when `override_supported` is false (`app.customer_screens`).
 
 ### 5.3 `PUT /admin/capabilities/{id}/plans/{plan}` (set a plan grant)
 

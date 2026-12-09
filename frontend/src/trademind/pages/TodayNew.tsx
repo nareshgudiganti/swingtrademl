@@ -27,6 +27,7 @@ import { ideaCounts } from '../today/TodayIdeas'
 import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { BrainGate, inr, Tag } from '../ui'
+import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 
 /** The new Today shows the top 3 ideas (owner brief: short, answer first); Discover lists every one. */
@@ -82,7 +83,7 @@ function Answer({ owner }: { owner: boolean }) {
           <Tag tone={tone}>{mode ? MARKET_LABEL[mode] : 'Unknown'}</Tag>
         </div>
         <p className="tm-dim">{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
-        {run.banner.headline && <p className="tm-dim tmn-small">{run.banner.headline}</p>}
+        {bannerReason(run.banner) && <p className="tm-dim tmn-small" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
         <p className="tmn-small tm-faint">From the brain's run on {formatDateTime(run.started_at)}</p>
       </section>
 

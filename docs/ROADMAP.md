@@ -24,6 +24,22 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789), load test (#796), journeys (#794), isolation tests (#795) merged or in merge |
 
+### Milestone completion (9 Dec 2026, 20:15 IST)
+
+"Complete" = implemented, integrated, tested and reachable in the app. Merged but not deployed counts as integrated, not
+complete. Production runs `b6596f2b`; nothing below is deployed unless stated.
+
+| Milestone | Required functionality | Completed | Remaining | Integration | Test evidence | Genuine blockers | Agent |
+|---|---|---|---|---|---|---|---|
+| M0 Foundation | nightly green; single alembic head; router protection | single head; router-protection tests (#760, #763, #797) | first green nightly on main | #803 merged; nightly triggered 9 Dec | per-PR CI | none | qa-f1 (watch) |
+| M1 Stabilization | E1–E9 | E4, E5; engineering for E2/E3/E8 (#766, #783, #801, #790, #782) | E1 deploy, E2 regression on the deployed commit, E3 fact sheet, E6 prod security check, E7 split prices, E8 off-server copy, E9 docs | merged, not deployed | per-PR CI; restore-drill tests (#801) | **owner:** free disk → deploy; E6/E7/E8 decisions or sign-offs | dev-f1-fixes (release.sh counts); qa-f1 (E2); Feature Manager (E9) |
+| M2 Stock intelligence | one `security_id` in every view; profile; provenance | identity S1–S6, watchlist IDs (#780), portfolio line by ID (#798), views agree (#802), isolation (#795) | stale-record flag + Reports link; #536 provenance remainder | merged, not deployed | #795/#798/#802 tests; S4 suite | owner: #390 visual spec, Phase 1b migrations (deferred) | dev-openapi |
+| M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774) | one "why not" source (#805, in fix); switches on; sizing so ideas can pass | #805 open | 244 backend + 171 frontend (#805) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
+| M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804, merged); banner reason (#807, CI fix); alerts UI (#757, #762) | #807 merge; #808 positions batch; #337 load fix; consistent blocked wording (t70); classic stock line (C1); position state from stored stop (C4) | #804 merged; others open | 18 + 15 new frontend tests; load test before/after (#337) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
+| M5 Paper simulation | a verdict per horizon vs baselines after costs | simulation deployed; h05 lane runs; grading fix (#788) | forward paper run; 5D verdict | forward off | h05 daily runs | time (5D verdict ~late Jan 2027); owner: PAPER_FORWARD switch | — (time-gated) |
+| M6 Research expansion | provider decision before new data | — | everything | — | — | owner: provider and terms | — |
+| M7 Hardening | entitlement matrix, tenant isolation, load and journey tests | journeys (#794), load test (#796), isolation (#795), route guards | capability registry #800 → #789 (CI fix; Codex audit); OpenAPI snapshot #775 | #800/#789/#775 open | 207 capability tests; 27 admin-tab tests | Codex audit of #800 (owner starts a Codex session) | sizing-analysis, dev-openapi |
+
 ### M1 exit criteria
 
 | # | Criterion | Status | Owner of the next step |

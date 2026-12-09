@@ -162,6 +162,17 @@ def trend_lookup(db: Any, run: Any, symbol: str) -> Callable[[], str | None] | N
 PUBLIC_RISK_LINE = NOT_APPROVED
 
 
+#: The owner's kill switch writes "Owner paused new buys: <what the owner typed>." (brain/constitution.py) as
+#: the banner headline and as the reason of every idea it capped. The typed text is the owner's: a non-owner
+#: reads only the plain fact.
+OWNER_PAUSE_MARK = "Owner paused new buys"
+PUBLIC_PAUSE_LINE = "New buys are paused."
+
+
+def is_owner_pause(reason: Any) -> bool:
+    return isinstance(reason, str) and OWNER_PAUSE_MARK in reason
+
+
 def _is_risk_line(reason: Any) -> bool:
     return isinstance(reason, str) and reason.strip().startswith(RISK_PREFIX)
 
@@ -171,7 +182,10 @@ def scrub_reasons(reasons: Iterable[str]) -> list[str]:
     PUBLIC_RISK_LINE (once)."""
     out: list[str] = []
     for r in reasons:
-        if _is_risk_line(r):
+        if is_owner_pause(r):
+            if PUBLIC_PAUSE_LINE not in out:
+                out.append(PUBLIC_PAUSE_LINE)
+        elif _is_risk_line(r):
             if not is_capacity_reason(r) and PUBLIC_RISK_LINE not in out:
                 out.append(PUBLIC_RISK_LINE)
         else:
@@ -206,6 +220,8 @@ def public_fields(
     capacity_only = is_capacity_reason(downgrade_reason or "")
     if capacity_only:
         shown_from, shown_reason = None, None
+    elif is_owner_pause(downgrade_reason):
+        shown_from, shown_reason = downgraded_from, PUBLIC_PAUSE_LINE
     elif _is_risk_line(downgrade_reason):
         shown_from, shown_reason = downgraded_from, PUBLIC_RISK_LINE
     else:

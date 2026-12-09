@@ -36,7 +36,7 @@ class _Kind:
 
 
 _KINDS: dict[str, _Kind] = {
-    "risk_no_room": _Kind("Not a BUY today. Click this step for the full reasons.", False),
+    "risk_no_room": _Kind("Not a BUY today: the safety limits blocked it.", False),
     "risk_not_approved": _Kind("The brain did not approve a new buy today.", False),
     "below_buy_level": _Kind(
         "Its score was not high enough. The brain only buys stocks that rank above its buy level.", False

@@ -315,8 +315,9 @@ def test_non_owner_sees_the_stock_verdict_and_nothing_of_the_account(client, db_
 
 
 def test_a_customers_why_not_has_no_overrule_reason_and_no_account_amounts(client, db_session, seeded):
-    """#242: `why_not` is built from the scrubbed fields, never from the stored row. A decision the owner overruled
-    (with a private reason that names an amount) and that the risk check lowered must show a customer neither."""
+    """#242: `why_not` is built from the scrubbed fields, never from the stored row. A decision the owner
+    overruled (with a private reason that names an amount) and that the risk check lowered must show a
+    customer neither."""
     secret = "my private reason: sizing is too tight at ₹5,000"
     db_session.add(
         BrainDecision(

@@ -11910,6 +11910,22 @@
        "type": "integer"
       }
      },
+     "query:security_id": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "query:session": {
       "required": false,
       "schema": {
@@ -17660,7 +17676,7 @@
   "Body_import_apply_api_v1_groww_import_apply_post": {
    "properties": {
     "file": {
-     "contentMediaType": "application/octet-stream",
+     "format": "binary",
      "type": "string"
     },
     "token": {
@@ -17676,7 +17692,7 @@
   "Body_import_cas_api_v1_mutual_funds_import_cas_post": {
    "properties": {
     "file": {
-     "contentMediaType": "application/octet-stream",
+     "format": "binary",
      "type": "string"
     },
     "password": {
@@ -17698,7 +17714,7 @@
   "Body_import_preview_api_v1_groww_import_preview_post": {
    "properties": {
     "file": {
-     "contentMediaType": "application/octet-stream",
+     "format": "binary",
      "type": "string"
     }
    },
@@ -17710,7 +17726,7 @@
   "Body_import_tradebook_api_v1_real_report_import_tradebook_post": {
    "properties": {
     "file": {
-     "contentMediaType": "application/octet-stream",
+     "format": "binary",
      "type": "string"
     }
    },
@@ -17722,7 +17738,7 @@
   "Body_upload_statement_api_v1_finance_statements_post": {
    "properties": {
     "file": {
-     "contentMediaType": "application/octet-stream",
+     "format": "binary",
      "type": "string"
     },
     "password": {

@@ -23,6 +23,7 @@ _spec.loader.exec_module(tool)
 HOW_TO_UPDATE = (
     "If this change is deliberate, regenerate the snapshot and commit it with the PR, explaining the break:\n"
     "    cd backend && PYTHONPATH=src python scripts/update_openapi_snapshot.py\n"
+    "Generate it with the versions in backend/constraints.txt (CI uses them).\n"
     "Note: renaming a route handler function renames FastAPI's generated Body_* request schema, which shows "
     "up here as a removed schema."
 )
@@ -325,3 +326,22 @@ def test_a_response_changing_from_one_model_to_another_is_still_reported():
     old = _with_model(_map_snapshot(STR, {"$ref": "Model"}))
     new = _with_model(_with_model(_map_snapshot(STR, {"$ref": "Other"})), "Other")
     assert tool.breaking_changes(old, new)
+
+
+def test_a_file_upload_is_one_spelling_whatever_the_fastapi_version():
+    older = {"type": "string", "contentMediaType": "application/octet-stream"}
+    newer = {"type": "string", "contentMediaType": "application/octet-stream", "format": "binary"}
+    assert tool._schema(older) == tool._schema(newer) == {"type": "string", "format": "binary"}
+
+
+def test_the_pins_are_read_from_constraints_text():
+    text = "fastapi==0.165.1\npydantic==2.14.4  # core\nuvicorn==0.1\n# starlette==9\nstarlette==1.10.0\n"
+    assert tool.pinned_versions(text) == {"fastapi": "0.165.1", "pydantic": "2.14.4", "starlette": "1.10.0"}
+
+
+def test_a_wrong_version_is_named_in_plain_words(monkeypatch):
+    monkeypatch.setattr(
+        tool, "installed_versions", lambda: {"fastapi": "0.1.0", "pydantic": "9.9.9", "starlette": "9.9.9"}
+    )
+    monkeypatch.setattr(tool, "pinned_versions", lambda _text: {"fastapi": "0.165.1", "pydantic": "9.9.9"})
+    assert tool.version_mismatches() == ["fastapi: installed 0.1.0, constraints.txt pins 0.165.1"]

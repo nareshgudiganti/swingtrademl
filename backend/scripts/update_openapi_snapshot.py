@@ -7,6 +7,16 @@ fails when the live API removes or changes something from it. If the break is de
 announced change), run this script and commit the new snapshot in the same PR, saying why in the PR text.
 Additive changes (new routes, new optional fields) never need it; run it anyway to keep the file current.
 
+GENERATE IT WITH THE PINNED VERSIONS. The schema text depends on the FastAPI and Pydantic versions; CI uses
+`backend/constraints.txt`. So regenerate in an environment built the same way:
+
+    cd backend && pip install --constraint constraints.txt -e ".[dev]"
+
+The script reads the FastAPI and Pydantic pins from constraints.txt and refuses to write the snapshot when the
+installed versions differ (`--allow-other-versions` overrides, for a throwaway look only). One known spelling
+difference (a file upload as `contentMediaType` or `format: binary`) is normalised away, so the file does not
+change for that alone; every other difference is a real one and is compared exactly.
+
 This module also holds the normaliser and the comparison, which the test imports.
 """
 
@@ -64,6 +74,11 @@ def _schema(node):
             out[key] = sorted((_schema(s) for s in value), key=lambda s: json.dumps(s, sort_keys=True))
         else:
             out[key] = _schema(value)
+    # One file upload, two spellings by FastAPI version: older say contentMediaType, newer both that and
+    # format "binary". They are the same thing to a client, so the snapshot keeps one spelling.
+    if out.get("contentMediaType") == "application/octet-stream" and out.get("type") == "string":
+        del out["contentMediaType"]
+        out["format"] = "binary"
     return out
 
 
@@ -343,7 +358,46 @@ def dump(snap: dict) -> str:
     return json.dumps(snap, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 
+PINNED = ("fastapi", "pydantic", "starlette")
+
+
+def pinned_versions(text: str) -> dict[str, str]:
+    """name -> version for the packages the schema text depends on, from the lines of a constraints file."""
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        name, sep, version = line.split("#", 1)[0].strip().partition("==")
+        if sep and name.strip().lower() in PINNED:
+            found[name.strip().lower()] = version.strip()
+    return found
+
+
+def installed_versions() -> dict[str, str]:
+    from importlib.metadata import version
+
+    return {name: version(name) for name in PINNED}
+
+
+def version_mismatches() -> list[str]:
+    """Plain sentences for every pinned package whose installed version is not the constraints.txt one."""
+    want = pinned_versions((BACKEND / "constraints.txt").read_text(encoding="utf-8"))
+    have = installed_versions()
+    return [
+        f"{n}: installed {have[n]}, constraints.txt pins {v}" for n, v in sorted(want.items()) if have[n] != v
+    ]
+
+
 def main() -> int:
+    if "--allow-other-versions" not in sys.argv:
+        wrong = version_mismatches()
+        if wrong:
+            print(
+                "Refusing to write the snapshot: this environment is not the pinned one ("
+                + "; ".join(wrong)
+                + ").\n"
+                'Build it with: cd backend && pip install --constraint constraints.txt -e ".[dev]"',
+                file=sys.stderr,
+            )
+            return 2
     snap = normalize(copy.deepcopy(build_live_spec()))
     SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
     SNAPSHOT.write_text(dump(snap), encoding="utf-8", newline="\n")

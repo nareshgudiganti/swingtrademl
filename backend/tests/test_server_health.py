@@ -29,6 +29,10 @@ def test_disk_thresholds(used, ok, level):
     assert (c["ok"], c["level"]) == (ok, level) and f"{used}% used" in c["detail"]
 
 
+def test_disk_usage_reading_passes_a_given_usage_through():
+    assert sh.disk_usage_reading(usage=(10, 4, 6), path="/") == (10, 4, 6)
+
+
 def test_disk_reads_the_real_disk_here():
     c = sh.check_disk()
     assert c["name"] == "Server disk" and "used" in c["detail"]

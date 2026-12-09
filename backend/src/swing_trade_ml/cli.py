@@ -1001,6 +1001,43 @@ def cmd_brain(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_backfill_watchlist_ids(args: argparse.Namespace) -> int:
+    """Link personal watchlist rows that have no stock ID (#476). Idempotent; never overwrites."""
+    from swing_trade_ml.db.session import session_scope
+    from swing_trade_ml.services.watchlist_identity import backfill_watchlist_security_ids
+
+    with session_scope() as db:
+        counts = backfill_watchlist_security_ids(db)
+    resolved, unresolved = counts["resolved"], counts["unresolved"]
+    print(f"Watchlist stock IDs: {resolved} resolved, {unresolved} unresolved (left empty)")
+    return 0
+
+
+def cmd_eligibility(args: argparse.Namespace) -> int:
+    """Which stocks the brain may consider for a new idea, and why the others may not (#770). Read-only."""
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from swing_trade_ml.db.session import session_scope
+    from swing_trade_ml.services.universe_eligibility import REASON_TEXT, universe_eligibility
+
+    ist = ZoneInfo("Asia/Kolkata")
+    if args.date:
+        day = date.fromisoformat(args.date)
+        as_of, live = datetime(day.year, day.month, day.day, 18, 30, tzinfo=ist), False  # after the day's bar
+    else:
+        as_of, live = datetime.now(ist), True
+    with session_scope() as db:
+        result = universe_eligibility(db, as_of, live=live)
+    when = "now (live)" if live else f"{as_of:%d %b %Y} 18:30 IST (replay)"
+    print(f"Eligibility {when}: {len(result.eligible)} eligible, {len(result.refused)} not eligible")
+    for stock in result.refused:
+        print(f"  {stock.symbol:<16} {'; '.join(REASON_TEXT[r] for r in stock.reasons)}")
+        for detail in stock.details:
+            print(f"  {'':<16}   {detail}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="swingtrade", description="Swing Trade ML operations")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1077,6 +1114,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, default=None)
     p.add_argument("--full", action="store_true", help="Re-fetch everything, not just the gap")
     p.set_defaults(func=cmd_backfill)
+
+    p = sub.add_parser("eligibility", help="Which stocks the brain may consider today, and why not (read-only)")
+    p.add_argument("--date", default=None, help="Replay this IST day (YYYY-MM-DD); default: live, now")
+    p.set_defaults(func=cmd_eligibility)
+
+    p = sub.add_parser("backfill-watchlist-ids", help="Link personal watchlist rows to their stock ID")
+    p.set_defaults(func=cmd_backfill_watchlist_ids)
 
     p = sub.add_parser("train", help="Train a model")
     p.add_argument("--name", default="swing_classifier")

@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 
 from swing_trade_ml.api.deps import require_owner
 from swing_trade_ml.notifications import failure_log
@@ -22,14 +23,50 @@ admin = APIRouter(prefix="/admin/alert-health", tags=["admin"], dependencies=[De
 
 #: The only fields a row may carry. Anything else in the record stays on the server.
 FIELDS = ("id", "state", "event", "status", "attempts", "first_failed_at", "last_attempt_at")
+_INT_FIELDS = {"status", "attempts"}
+
+
+class AlertHealthRow(BaseModel):
+    """One failed urgent alert, as the banner and the Admin card show it (frontend `AlertHealthRow`).
+
+    Every field but `retry_lost` may be null: a missing value, or one of the wrong type in a damaged record
+    file, reads as null (`_row`), so the answer never fails and the banner still shows the failure."""
+
+    id: str | None
+    state: str | None
+    event: str | None
+    status: int | None
+    attempts: int | None
+    first_failed_at: str | None
+    last_attempt_at: str | None
+    retry_lost: bool
+
+
+class AlertHealthOut(BaseModel):
+    """The whole answer (frontend `AlertHealth`), typed so the API schema and its snapshot show each field."""
+
+    needs_attention: list[AlertHealthRow]
+    recent: list[AlertHealthRow]
+    last_success_at: str | None
+
+
+def _typed(key: str, value: Any) -> Any:
+    """The value if it has the type the answer promises, else None. A damaged record must not fail the
+    response validation: a 500 would hide the urgent banner."""
+    if key in _INT_FIELDS:
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return value if isinstance(value, str) else None
 
 
 def _row(entry: dict[str, Any]) -> dict[str, Any]:
     # retry_lost (#518): a retry that a worker restart cut short, reported as gave up by needing_attention().
-    return {**{k: entry.get(k) for k in FIELDS}, "retry_lost": bool(entry.get("retry_lost", False))}
+    return {
+        **{k: _typed(k, entry.get(k)) for k in FIELDS},
+        "retry_lost": bool(entry.get("retry_lost", False)),
+    }
 
 
-@admin.get("")
+@admin.get("", response_model=AlertHealthOut)
 def alert_health() -> dict[str, Any]:
     attention = [_row(e) for e in failure_log.needing_attention()]
     # The history shows each entry once, with the same verdict as the banner (a lost retry reads as gave up).

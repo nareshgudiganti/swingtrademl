@@ -8,11 +8,14 @@ What it never contains, on purpose:
   see services/trial_seal.py). Only counts, words, prices the idea was made at, and states;
 - the real Zerodha account (`real_trading` strategy) or any owner-private strategy;
 - credentials, tokens, account numbers or settings values.
+The server_disk section reads how full the server disk is (the model_data volume, shared with
+Postgres) and warns at OPS_DISK_WARN_PCT; a disk it cannot read is "unknown", never "fine".
 Every section is built on its own: if one fails, that section says so and the rest still answer.
 """
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -323,6 +326,49 @@ def _risk_section(db: Session) -> dict[str, Any]:
     }
 
 
+def _classify_disk(reading, warn_at: int) -> dict[str, Any]:
+    total, used, free = reading
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (total, used, free)):
+        raise ValueError("non-finite disk reading")
+    if (
+        not total
+        or total <= 0
+        or used is None
+        or used < 0
+        or used > total
+        or free is None
+        or free < 0
+        or used + free > total
+    ):
+        raise ValueError("implausible disk reading")
+    pct = round(used / total * 100, 1)
+    free_gb = round(free / 1024**3, 1)
+    shown = {"used_pct": pct, "free_gb": free_gb, "total_gb": round(total / 1024**3, 1)}
+    phrase = f"Server disk {pct:.1f}% full ({free_gb:.1f} GB free)."
+    status = "warn" if pct >= warn_at else "ok"
+    plain = f"{phrase} Free space before the next deploy." if status == "warn" else phrase
+    return {"status": status, **shown, "warn_at_pct": warn_at, "plain": plain}
+
+
+def _disk_section() -> dict[str, Any]:
+    """How full the server disk is. A reading that fails or makes no sense is "unknown", never fine."""
+    from swing_trade_ml.services import server_health
+
+    warn_at = int(settings.OPS_DISK_WARN_PCT)
+    try:
+        return _classify_disk(server_health.disk_usage_reading(), warn_at)
+    except Exception as exc:  # noqa: BLE001 - no error text or path may reach the digest
+        log.warning("ops_digest.disk_unreadable", error_kind=type(exc).__name__)
+        return {
+            "status": "unknown",
+            "used_pct": None,
+            "free_gb": None,
+            "total_gb": None,
+            "warn_at_pct": warn_at,
+            "plain": "Server disk use is unknown (it could not be read).",
+        }
+
+
 def _safe(name: str, fn, *args) -> dict[str, Any]:
     try:
         return fn(*args)
@@ -341,6 +387,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     fresh = _safe("data_freshness", _freshness_section, db, now_ist)
     risk_ = _safe("risk", _risk_section, db)
     telegram = _safe("telegram", _telegram_section)
+    disk = _disk_section()
 
     attention: list[str] = []
     for section in (brain, jobs, fresh, risk_, telegram):
@@ -354,6 +401,13 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     if "error" not in jobs:
         if not jobs["worker_alive"]:
             attention.append("The background worker is not running.")
+        if not jobs["run_records_available"]:
+            # #781: without the records every job's status is None, which OK_JOB_STATUSES must keep
+            # treating as fine (a job that has not run yet since the worker started), so say it here.
+            attention.append(
+                "The scheduled-job records could not be read (Redis is unreachable), "
+                "so job results are unknown."
+            )
         for j in jobs["jobs_needing_a_look"]:
             attention.append(f"Scheduled job {j['id']} last ended as {j['last_status']}.")
     if fresh.get("stale"):
@@ -361,6 +415,10 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     if risk_.get("new_entries_halted"):
         attention.append("The drawdown limit is reached: new entries are halted.")
     attention.extend(_telegram_attention(telegram))
+    if disk["status"] == "warn":
+        attention.append(disk["plain"])
+    elif disk["status"] == "unknown":
+        attention.append(f"{disk['plain']} Check free space before the next deploy.")
 
     return {
         "generated_at": _iso_ist(now),
@@ -379,4 +437,5 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
         "data_freshness": fresh,
         "risk": risk_,
         "telegram": telegram,
+        "server_disk": disk,
     }

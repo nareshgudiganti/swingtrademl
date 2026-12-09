@@ -14,7 +14,7 @@
 # Writes /root/backups/daily-last.txt: "<ok|failed> <UTC time> local=<file> offsite=<ok|not set up|failed>"
 # (+ " cleanup=failed" when old copies could not be listed, or " stopped=exit-N" after an unexpected stop).
 # Writing it is best effort: if it cannot be written, a WARNING goes to stderr and the exit code is unchanged.
-# Exit 0 = the local copy is good and the off-server copy is ok or not set up yet; non-zero = something failed.
+# Exit 0 = the local copy is good and the off-server copy is ok or not set up yet (unless OFFSITE_BACKUP_REQUIRED or the flag file is set, see docs/BACKUP-OFFSITE.md); non-zero = something failed.
 # Reads the live database only (pg_dumpall). Never touches trading.
 set -euo pipefail
 
@@ -49,6 +49,16 @@ note() {
 trap 'rc=$?; [ "$recorded" = 1 ] || write_record "failed $(date -u +%Y-%m-%dT%H:%M:%SZ) local=$file offsite=unknown stopped=exit-$rc"; exit "$rc"' EXIT
 
 echo "Free disk before: $(df -h / | awk 'NR==2 {print $4}')"
+# Row counts just BEFORE the dump, kept beside it for restore-drill.sh (a restored table must hold at least this
+# many rows). Each count is bounded by `timeout` (default 60 s, COUNT_TIMEOUT) rather than a server-side
+# statement_timeout, because it also covers a docker exec that hangs. Best effort: if counting fails there is no file, the drill falls back, and the backup is unaffected.
+counts_tmp="$dir/database.counts.tmp"
+: >"$counts_tmp" 2>/dev/null || true
+for t in instruments candles positions trades orders signals brain_runs brain_decisions ml_models users portfolio_snapshots; do
+  n=$(timeout "${COUNT_TIMEOUT:-60}" docker exec "$LIVE_CONTAINER" psql -U "$DB_USER" -d "${DB_NAME:-swing_trade_ml}" -tAc "select count(*) from $t" 2>/dev/null | tr -d ' ' || true)
+  case "$n" in ''|*[!0-9]*) ;; *) echo "$t $n" >>"$counts_tmp" 2>/dev/null || true ;; esac
+done
+if [ -s "$counts_tmp" ]; then mv "$counts_tmp" "$dir/database.counts" || true; else rm -f "$counts_tmp"; fi
 if ! docker exec "$LIVE_CONTAINER" pg_dumpall -U "$DB_USER" | gzip -6 >"$file" \
     || ! gzip -t "$file" || [ "$(stat -c %s "$file")" -lt 1000000 ]; then
   echo "DAILY BACKUP FAILED: the database copy could not be made or is damaged/too small." >&2
@@ -106,6 +116,14 @@ else
 fi
 echo "Free disk after: $(df -h / | awk 'NR==2 {print $4}')"
 
-if [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
+required=0
+offsite_missing=0
+case "${OFFSITE_BACKUP_REQUIRED:-}" in 1|true|TRUE|True|yes|YES|Yes) required=1 ;; esac
+[ -e "${OFFSITE_REQUIRED_FLAG:-/root/.backup-offsite-required}" ] && required=1
+if [ "$required" = 1 ] && [ "$offsite" = "not set up" ]; then
+  offsite_missing=1
+  echo "OFF-SERVER COPY REQUIRED BUT NOT SET UP: rclone remote '${REMOTE%%:*}' or $PASSPHRASE_FILE is missing. The local copy is fine; see docs/BACKUP-OFFSITE.md." >&2
+fi
+if [ "${offsite_missing:-0}" = 1 ] || [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
 note ok "$offsite"
 echo "DAILY BACKUP OK (off-server: $offsite)"

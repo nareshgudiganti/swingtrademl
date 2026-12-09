@@ -143,6 +143,34 @@ so any fix that has to change prod behaviour must be a **code** change.
 8. **Clean up.** `git worktree remove <tmp-dir> --force && git worktree prune`.
    Leave the main checkout as you found it.
 
+## Post-deploy smoke list
+
+Read-only checks, after every deploy and before saying it went well. Use the same `KEY` and `curl` form
+as step 7 above (`https://swingtrademl.com/api/v1/...`). `DIGEST` below means
+`GET /api/v1/ops/digest` (owner key or ops key). The checks change no settings, trades or data you care about; the app may record routine housekeeping (an expired broker session marked inactive, a key's last-used time).
+
+1. **Commit.** The deploy run (Actions, "Deploy to production") is green and its commit is the `main`
+   head you meant to deploy. No endpoint shows the released commit: `GET /health` returns only
+   `status`, `app`, `environment` and `version` (the package version, not a commit), and `/status` does not
+   expose it either. Good: run green, commit matches, `/health` says `"status":"ok"`.
+2. **Paper mode.** `GET /status`: `trading_mode` is `paper` and `live_trading_enabled` is `false`
+   (`GET /ready` shows the same two fields). Anything else: stop and tell the owner.
+3. **Scheduler and worker up.** `GET /status`: `scheduler_running` is `true`; `DIGEST`:
+   `scheduler.worker_alive` is `true`. Right after a deploy the worker can take a minute to report.
+4. **Brain module modes.** `GET /brain/modules` (list `modules`, field `mode`): M08 and M10 are `on`; the
+   others are as expected (as of 8 Dec M05, M06 and M12 are `shadow`). A module that moved on its own
+   is a finding.
+5. **Release switches off.** `GET /status`, list `scheduled_jobs` (field `id`): none of
+   `horizon10_nightly`, `horizon15_nightly`, `scan_rank_final` or `paper_forward_daily` appears, unless the
+   owner turned that one on (each job exists only when its switch is on). The multi-horizon switch
+   (`BRAIN_MULTI_HORIZON`) has no read-only endpoint: the owner confirms it from the server settings.
+6. **Latest candle is the last trading day.** `DIGEST`: `data_freshness.stale` is `false` and
+   `data_freshness.latest_daily_candle` is on or after `expected_latest_candle`.
+7. **Server disk below the warning level** (85% by default, `OPS_DISK_WARN_PCT`) (from #404 disk digest).
+   `DIGEST`: the `server_disk` section has status `ok`. `warn` or `unknown`: free space (or find out why it cannot be read) before the next deploy.
+8. **No jobs needing a look.** `DIGEST`: `scheduler.jobs_needing_a_look` is empty and `all_clear` is `true`.
+   If `all_clear` is `false`, `needs_attention` says why in plain words.
+
 ## Timing
 
 The scan that trades runs at **15:45 IST, Mon–Fri**. A deploy restarts the worker,
@@ -190,6 +218,108 @@ gh workflow run deploy.yml --ref main # the owner, after the revert is merged
 
 Do not force-push `main`. It would skip the tested path and can silently drop
 whatever else landed since.
+
+### Emergency: put the previous images back by hand
+
+The revert above is the normal way back. Use this by-hand path only when waiting for a revert pull
+request and a full test run would do more harm than skipping them:
+
+- **The automatic rollback failed.** A failed deploy normally undoes itself: `release.sh`'s `rollback()`
+  starts the previous images and says so in the deploy log ("restoring previous application images").
+  Use this path when that log shows one of its `WARNING`/`ERROR` lines, or the site or worker is still
+  down afterwards.
+- **The deploy succeeded but production is badly broken.** For example, smoke check 2 (paper mode)
+  fails, or the worker keeps crashing.
+
+It runs the same commands as `rollback()`, on the droplet, from the console (SSH from a dev machine is
+blocked). Only the owner runs it.
+
+1. **Find the release to undo.** Each release that got past the disk check has a folder
+   `/root/backups/release-<time>-<sha12>`. `<sha12>` is the release being deployed, and the folder holds
+   `previous-sha` (the commit that was running before) and `rollback.json` (the images to go back to).
+
+   ```bash
+   cd /root/app
+   ls -1dt /root/backups/release-* | head -3        # newest first
+   REL=/root/backups/release-<time>-<sha12>          # the folder of the BAD release
+   cat "$REL/previous-sha"; cat "$REL/rollback.json"
+   ```
+
+   Check before going on:
+   - the folder name ends in the bad release's first 12 characters;
+   - `previous-sha` is the last good commit;
+   - `rollback.json` names `stml-rollback-api`, `-worker` and `-frontend`, all tagged `:<sha12>`.
+
+   The tag carries the **bad** release's sha, but it holds the **previous** (good) images. Don't just take
+   the newest folder: a later attempt that failed before stopping the worker also leaves a folder, and its
+   `rollback.json` holds the images that are running now. If `rollback.json` is missing, that attempt
+   stopped before it tagged anything; use the folder of the release that actually went live.
+2. **Check the saved images really are the older version.** Each deploy tags the images that are
+   running *at that moment* as `stml-rollback-*:<sha12>`. Deploying the **same** commit again (a re-run,
+   or a forced redeploy, even one that failed at the build) re-tags them with the broken images that were
+   running by then. Both folders' `rollback.json` then point at the broken version, and every check in
+   step 1 still passes. Compare each saved image with what is running:
+
+   ```bash
+   for s in api worker frontend; do
+     echo "$s saved:   $(docker image inspect --format '{{.Id}}' "stml-rollback-$s:<sha12>")"
+     echo "$s running: $(docker inspect --format '{{.Image}}' "stml-$s")"
+   done
+   ```
+
+   If a saved ID **equals** the running one, going "back" would start the same broken version. **Stop
+   here** and take the revert path above (revert pull request, then a new deploy run).
+3. **Make room if the disk is nearly full.** A full disk is the most likely reason the automatic
+   rollback failed (22 Nov), and starting containers on a full disk fails. Check first:
+
+   ```bash
+   df -h /
+   ```
+
+   If it is nearly full, free space only in these two ways:
+   - remove the failed attempt's **cut-short** dump, `rm -f "$REL/database.sql"`. This is what
+     `rollback()` does itself. Only do it when the deploy log shows the attempt failed at or before the
+     dump step; a finished dump from a later failure is kept;
+   - clear the build cache: `docker builder prune -f`.
+
+   Never free space by touching the rollback images, `rollback.json`, `previous-sha` or a `release-*`
+   folder (see "Never" below).
+4. **Put the previous images back.** These are the commands `rollback()` runs:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml stop worker
+   git checkout --detach "$(cat "$REL/previous-sha")"
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f "$REL/rollback.json" \
+     up -d --no-build api worker frontend
+   docker inspect -f '{{.State.Running}}' stml-worker   # must print true
+   ```
+
+   If the last line doesn't print `true`, run `docker start stml-worker` now: the worker runs the exits,
+   the scans and the brain. `--no-build` matters: it starts the saved images and builds nothing.
+5. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
+   `release.sh` never runs one, and you shouldn't either. The older code runs on the newer schema. If the
+   bad release added a migration the older code can't work with, stop and tell the owner; don't improvise
+   a downgrade.
+6. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
+   3 (scheduler and worker up), 4 (brain modes), 7 (server disk) and 8 (no jobs needing a look) must
+   pass. Check 1 doesn't apply, because no deploy run released this version.
+7. **Then the revert, before anyone deploys again.** `main` still holds the bad commit. Until the revert
+   above is merged, the next deploy brings it straight back.
+
+**Never, in a rollback:**
+
+- Re-run an old successful deploy run. It deploys that run's own commit and drops everything merged
+  since.
+- Restore `database.sql`. A rollback is images only; a restore is a separate, planned job (below).
+- Prune or remove images or volumes: `docker system prune`, `docker volume prune`,
+  `docker image prune -a` or `docker rmi -f`. The same goes for deleting under `/var/lib/docker`, or
+  removing a `release-*` folder, its `rollback.json` or its `previous-sha`. The rollback images and
+  those files are the way back.
+- Remove containers: `docker container prune`, `docker rm` or `docker compose down`. They delete a stopped
+  worker container, and with it the last-resort `docker start stml-worker` (the 22 Nov warning).
+- Deploy again on a disk that just failed the preflight check, or lower `MIN_FREE_GB` to get past it.
+- Force-push `main`, tick "force" for a routine deploy, or change `TRADING_MODE`, `ALLOW_LIVE_TRADING` or
+  any risk limit.
 
 ## Database backups and restoring
 

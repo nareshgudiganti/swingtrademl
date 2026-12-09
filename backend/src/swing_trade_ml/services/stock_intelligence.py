@@ -310,7 +310,12 @@ def detail(
     hs = _horizons(horizons, include_research)
     start, end = _window(now, since, until, days)
     as_of = last_closed_trading_day(now)
-    refs = intelligence_reads.refs_for(db, [security_id], as_of)
+    # The stock is NAMED as of the day the symbol was resolved (today, IST: the resolve route reads `now` the same
+    # way), so a page opened by the new symbol on the day of a rename is headed with that symbol. A stock with no
+    # symbol valid today (just delisted) keeps the name it had on the last closed session.
+    refs = intelligence_reads.refs_for(db, [security_id], now.astimezone(IST).date())
+    if security_id in refs and refs[security_id].symbol is None:
+        refs = {**refs, **intelligence_reads.refs_for(db, [security_id], as_of)}
     if security_id not in refs:
         return None
     product_only = not include_research
@@ -415,6 +420,7 @@ def collection(
     limit: int = 50,
     offset: int = 0,
     symbols: list[str] | None = None,
+    security_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Many stocks, the LATEST answer per horizon only, filterable and paged. The number of SQL statements does not
     depend on the number of stocks (tests/test_s4_stock_intelligence.py counts them)."""
@@ -433,20 +439,41 @@ def collection(
     product_only = not include_research
 
     unresolved: list[str] = []
-    if symbols is not None:
+    unknown_ids: list[int] = []
+    if symbols is not None or security_ids is not None:
         # #390 S6: a screen asks for exactly its own stocks (held, tracked, listed): one statement, no paging guess.
-        if len(symbols) > MAX_PAGE:
-            raise IntelligenceError(f"at most {MAX_PAGE} symbols")
-        found, unresolved = intelligence_reads.ids_for_symbols(db, symbols, as_of)
-        ids = sorted(set(found.values()))
+        # #INT-02: a screen that already knows a stock's permanent id asks by id, so a renamed stock never depends
+        # on which symbol it carried on which day. Symbols and ids may be given together (their union).
+        if len(symbols or []) > MAX_PAGE or len(security_ids or []) > MAX_PAGE:
+            raise IntelligenceError(f"at most {MAX_PAGE} symbols or security ids")
+        wanted: set[int] = set()
+        if symbols is not None:
+            found, unresolved = intelligence_reads.ids_for_symbols(db, symbols, as_of)
+            wanted |= set(found.values())
+        if security_ids is not None:
+            known = intelligence_reads.refs_for(db, security_ids, as_of)
+            wanted |= set(known)
+            unknown_ids = sorted(set(security_ids) - set(known))
+        ids = sorted(wanted)
         capped = False
     else:
         ids = horizon_records.securities_with_records(
             db, hs, since=since, until=until, product_only=product_only, cap=MAX_UNIVERSE
         )
         capped = len(ids) >= MAX_UNIVERSE
+    # One look-back rule with the detail: a screen that asks for its own stocks (symbols or ids) is shown each stock's
+    # NEWEST record of any age, exactly as the stock page does. An old record is shown with its own session_date;
+    # there is no stale flag yet (a follow-up adds one before any model is validated). (A listing with no named
+    # stocks only lists stocks that have a record in the window, so its newest record is the same one.) One
+    # statement: DISTINCT ON (security, horizon), never a scan of every record.
+    named = symbols is not None or security_ids is not None
     newest = horizon_records.latest_per_horizon(
-        db, ids, hs, since=since, until=until, product_only=product_only
+        db,
+        ids,
+        hs,
+        since=None if named and session is None else since,
+        until=until,
+        product_only=product_only,
     )
     lives = research_lifecycle.lifecycles_for_rows(db, list(newest.values()), as_of)
     if state is not None:
@@ -496,6 +523,7 @@ def collection(
         "next_offset": offset + limit if offset + limit < total else None,
         "universe_capped": capped,
         "unresolved_symbols": unresolved,
+        "unresolved_security_ids": unknown_ids,
         "stocks": stocks,
         "limitations": LIMITATIONS,
         "audience": "owner" if include_research else "member",

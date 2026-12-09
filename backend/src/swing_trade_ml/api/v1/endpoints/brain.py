@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from swing_trade_ml.api.deps import DbSession, Principal, actor_name, get_principal
+from swing_trade_ml.api.deps import DbSession, Principal, actor_name, get_principal, require_owner
 from swing_trade_ml.brain import score_evidence, service
 from swing_trade_ml.brain.alerts import service as alerts
 from swing_trade_ml.brain.module import Mode
@@ -257,6 +257,20 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
     evidence = _score_evidence(db, run, decisions)
     ranks = model_ranks(decisions)
     no_score = _no_score_reasons(db, run, decisions)
+    # The permanent stock id of each decision's symbol on the run's own day (INT-02): one statement, additive.
+    from swing_trade_ml.services.identity import intelligence_reads
+
+    run_day = run.as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
+    stock_ids, _ = intelligence_reads.ids_for_symbols(db, {d.symbol for d in decisions}, run_day)
+    decisions_out = [
+        {
+            **_decision_out(
+                d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
+            ),
+            "security_id": stock_ids.get(d.symbol.upper()),
+        }
+        for d in decisions
+    ]
     return {
         "quality": run.quality,
         "sectors": (run.context or {}).get("sectors", []),
@@ -277,10 +291,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
-        "decisions": [
-            _decision_out(d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score)
-            for d in decisions
-        ],
+        "decisions": decisions_out,
     }
 
 
@@ -419,6 +430,25 @@ def weekly_health(db: DbSession) -> dict:
     from swing_trade_ml.services import brain_weekly_health
 
     return brain_weekly_health.latest_result(db)
+
+
+@router.get("/data-quality/{symbol}")
+def data_quality_breakdown(
+    symbol: str,
+    db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],
+    as_of: datetime | None = None,
+) -> dict:
+    """Owner-only, read-only (#771): one stock's data quality split into named components with reasons,
+    beside M01's single score (unchanged). `as_of` replays an earlier moment (no zone means India time)."""
+    from swing_trade_ml.brain.reader import DatedReader
+    from swing_trade_ml.services import data_quality_breakdown as dq
+
+    moment = datetime.now(ZoneInfo("UTC")) if as_of is None else as_of
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    reader = DatedReader(db, as_of=moment, live=as_of is None)
+    return dq.breakdown_at(reader, symbol.upper(), moment).as_dict()
 
 
 @router.get("/daily-checks")

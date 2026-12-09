@@ -129,6 +129,20 @@ def set_symbol(
         .on_conflict_do_nothing(constraint="uq_security_symbols_exchange_symbol_from")
     )
     db.flush()
+    # The unique key has no security id, so "nothing inserted" means that row exists: harmless when it is this
+    # security's own (a concurrent writer of the same fact), a conflict when it belongs to another security
+    # (the rows closed above are then undone by the caller's rollback).
+    holder = db.scalar(
+        select(SecuritySymbol.security_id).where(
+            SecuritySymbol.exchange == exchange,
+            SecuritySymbol.symbol == clean,
+            SecuritySymbol.valid_from == valid_from,
+        )
+    )
+    if holder != security_id:
+        raise IdentityConflictError(
+            f"{exchange}:{clean} from {valid_from} already belongs to security {holder}"
+        )
 
 
 def mark_delisted(db: Session, security_id: int, on_date: date, *, exchange: str = "NSE") -> None:

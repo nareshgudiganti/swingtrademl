@@ -251,9 +251,8 @@ Configured in `.env`, enforced in `services/risk.py` on every entry:
 | Control | Default | Why |
 |---|---|---|
 | `RISK_PER_TRADE_PCT` | 1% | Position size is derived from the distance to the stop, so every trade risks the same amount regardless of stop width. Highest-leverage control in the system. |
-| `MAX_POSITION_PCT` | 10% | Caps single-name concentration when a tight stop would otherwise justify a huge position. |
-| Open positions and sector limits | account-size ladder | Limits come from the account-size ladder in `services/limits.py` (they scale with account size), not from a fixed setting. |
-| `MAX_PORTFOLIO_DRAWDOWN_PCT` | 20% | Circuit breaker — halts *new entries*; existing positions still exit normally so capital is never trapped. |
+| Single-stock cap, open positions and sector limits | account-size ladder | Limits come from the account-size ladder in `services/limits.py` (they scale with account size), not from a fixed setting. The single-stock cap stops a tight stop from justifying a huge position. The old `MAX_POSITION_PCT` and `MAX_OPEN_POSITIONS` settings are no longer read. |
+| `MAX_PORTFOLIO_DRAWDOWN_PCT` | 15% | Circuit breaker — halts *new entries*; existing positions still exit normally so capital is never trapped. |
 | `DEFAULT_STOP_LOSS_PCT` | 5% | Fallback when a strategy supplies no stop; prevents unbounded sizing. |
 
 Paper fills are pessimistic by design: adverse slippage, brokerage, and

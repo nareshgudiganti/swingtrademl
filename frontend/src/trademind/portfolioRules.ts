@@ -53,6 +53,11 @@ export type HeldRow = {
   change: number | null
 }
 
+/** The permanent stock id of a held row: the position's own link first, else the brain decision's. Null when neither knows it. */
+export function heldSecurityId(r: Pick<HeldRow, 'position' | 'decision'>): number | null {
+  return r.position?.security_id ?? r.decision?.security_id ?? null
+}
+
 /** The held stocks: the bot's positions when the server gives them, else the brain's holdings alone. */
 export function heldRows(positions: DetailedPosition[] | undefined, run: BrainRun | undefined): HeldRow[] {
   const holdings = run ? holdingsFrom(run) : []

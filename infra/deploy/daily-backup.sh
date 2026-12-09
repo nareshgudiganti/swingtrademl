@@ -53,8 +53,12 @@ echo "Free disk before: $(df -h / | awk 'NR==2 {print $4}')"
 # bounded by `timeout`, and a failure never touches the backup).
 counts_lib="$(dirname "${BASH_SOURCE[0]}")/row-counts.sh"
 if [ -r "$counts_lib" ]; then
-  . "$counts_lib"
-  write_row_counts "$LIVE_CONTAINER" "$DB_USER" "${DB_NAME:-swing_trade_ml}" "$dir/database.counts" || true
+  # A broken helper (a syntax error) must never stop the backup: if it cannot be loaded, say so and go on.
+  if . "$counts_lib"; then
+    write_row_counts "$LIVE_CONTAINER" "$DB_USER" "${DB_NAME:-swing_trade_ml}" "$dir/database.counts" || true
+  else
+    echo "WARNING: row counts unavailable ($counts_lib could not be loaded); the backup has no counts file." >&2
+  fi
 else
   echo "WARNING: $counts_lib not found; no row counts are kept with this dump." >&2
 fi

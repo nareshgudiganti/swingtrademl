@@ -198,14 +198,17 @@ def run_release(
     df_mode: str = "fail",
     backup_root: str = "",
     head: str = "",
-    counts_lib: bool = True,
+    counts_lib: bool | str = True,
     **extra: str,
 ) -> SimpleNamespace:
     app, backups = tmp / "app", tmp / "backups"
     (app / "infra" / "deploy").mkdir(parents=True)
     (app / "infra" / "deploy" / "verify.py").write_text("print('stub')\n", encoding="utf-8")
     shutil.copyfile(PREFLIGHT, app / "infra" / "deploy" / "preflight.sh")
-    if counts_lib:
+    if counts_lib == "broken":  # a helper that does not even parse
+        broken = app / "infra" / "deploy" / "row-counts.sh"
+        broken.write_text("write_row_counts() { if then fi (((", encoding="utf-8")
+    elif counts_lib:
         shutil.copyfile(ROW_COUNTS, app / "infra" / "deploy" / "row-counts.sh")
     backups.mkdir()
     script = tmp / "release.sh"
@@ -308,7 +311,12 @@ def test_a_deploy_writes_the_row_counts_beside_the_dump_before_it_stops_the_work
 
 @pytest.mark.parametrize(
     "how",
-    [{"fail": "counts"}, {"STUB_COUNT_HANG": "1", "COUNT_TIMEOUT": "1"}, {"counts_lib": False}],
+    [
+        {"fail": "counts"},
+        {"STUB_COUNT_HANG": "1", "COUNT_TIMEOUT": "1"},
+        {"counts_lib": False},
+        {"counts_lib": "broken"},
+    ],
 )
 def test_counts_that_fail_hang_or_are_missing_never_stop_the_deploy(tmp_path, how):
     r = run_release(tmp_path, **how)

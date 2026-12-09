@@ -95,8 +95,12 @@ PY
 # Row counts for the restore drill (infra/deploy/row-counts.sh): best effort, bounded by `timeout`, never fatal. Taken
 # before the worker stops, so rows written after the count can only make the dump larger, never smaller.
 if [ -r "$APP_DIR/infra/deploy/row-counts.sh" ]; then
-  . "$APP_DIR/infra/deploy/row-counts.sh"
-  COUNT_TIMEOUT=${COUNT_TIMEOUT:-20} write_row_counts stml-postgres swingtrade swing_trade_ml "$backup_dir/database.counts" || true
+  # A broken helper (a syntax error) must never stop a deploy: if it cannot be loaded, say so and go on.
+  if . "$APP_DIR/infra/deploy/row-counts.sh"; then
+    COUNT_TIMEOUT=${COUNT_TIMEOUT:-20} write_row_counts stml-postgres swingtrade swing_trade_ml "$backup_dir/database.counts" || true
+  else
+    echo "WARNING: row counts unavailable (infra/deploy/row-counts.sh could not be loaded); the dump has no counts file." >&2
+  fi
 else
   echo "WARNING: infra/deploy/row-counts.sh not found; no row counts are kept with this dump." >&2
 fi

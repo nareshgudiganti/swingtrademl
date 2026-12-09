@@ -10,6 +10,7 @@ import { decisionScore, rankText, scorePoints, scoreRank, SCORE_HINT } from './s
 import { scoreVsPlan } from './scoreVsPlan'
 import { isExperiment, predictionHorizon } from './recommendation'
 import { buyLevel, wordSayFor } from './stockParts'
+import { bannerReason } from './bannerReason'
 import { MARKET_PLAIN } from './vocab'
 import { noScoreText } from './noScoreReason'
 import { inr } from './ui'
@@ -92,7 +93,7 @@ export function CaseAnalysis({
   const changes = (d.what_would_change ?? []).filter((c) => c.text.trim() !== '')
   const worst = Math.max(...f.scenarios.map((s) => Math.abs(s.pct)), 1)
   const risks: string[] = []
-  if (mode && MARKET_PLAIN[mode] && mode !== 'NORMAL') risks.push(MARKET_PLAIN[mode]!)
+  if (mode && MARKET_PLAIN[mode] && mode !== 'NORMAL') risks.push(`${MARKET_PLAIN[mode]!} Why: ${bannerReason(run.banner)}`)
   if (events[0]) risks.push(events[0].plain)
   if (d.stop != null && f.entry != null) {
     risks.push(`If the price falls to ₹${inr(d.stop)} the plan is to sell: about ₹${inr(f.entry - d.stop)} lost per share.`)

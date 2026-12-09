@@ -13,6 +13,7 @@ On Windows there is no /proc/meminfo and the memory check is skipped.
 
 from __future__ import annotations
 
+import math
 import shutil
 from datetime import date, timedelta
 from pathlib import Path
@@ -55,10 +56,27 @@ def disk_usage_reading(usage=None, path: str | None = None) -> tuple[int, int, i
     return tuple(shutil.disk_usage(path or disk_path()))
 
 
+def reading_is_plausible(reading) -> bool:
+    """True only for (total, used, free) that are finite numbers in range: total above 0, used between 0
+    and total, free not negative, and used plus free not more than total. Anything else (NaN, infinity,
+    a broken reading) is never "fine": the callers report it as unreadable."""
+    try:
+        total, used, free = reading
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (total, used, free)):
+            return False
+    except (TypeError, ValueError):
+        return False
+    return total > 0 and 0 <= used <= total and free >= 0 and used + free <= total
+
+
 def check_disk(usage=None, path: str | None = None) -> dict:
-    """WARN above 80% used, BAD (fail) above 90%: Postgres stops when the disk is full."""
-    total, used, free = disk_usage_reading(usage, path)
-    share = used / total if total else 1.0
+    """WARN above 80% used, BAD (fail) above 90%: Postgres stops when the disk is full. A reading that
+    makes no sense (NaN, infinity, out of range) is a WARN that says so, never OK (caution rule)."""
+    reading = disk_usage_reading(usage, path)
+    if not reading_is_plausible(reading):
+        return _check("Server disk", False, "Server disk use could not be read; check it by hand.", "warn")
+    total, used, free = reading
+    share = used / total
     detail = f"{share:.0%} used ({_gb(free)} free of {_gb(total)})."
     name = "Server disk"
     if share > DISK_BAD_USED:

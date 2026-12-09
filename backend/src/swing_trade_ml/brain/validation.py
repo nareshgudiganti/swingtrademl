@@ -28,6 +28,7 @@ from swing_trade_ml.brain import service
 from swing_trade_ml.brain.module import REGISTRY
 from swing_trade_ml.brain.replay_week import ReplayDayResult, format_counts
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services.what_would_change import what_would_change
 
 SCHEMA_VERSION = 1
 
@@ -253,6 +254,8 @@ class WhyIntegrity:
     stored_word: str | None
     why_word: str | None
     problems: list[str]
+    #: False when the two answers cannot be compared fairly (see `lowered_by_run_wide_limit`).
+    comparable: bool = True
 
 
 def compare_why_to_stored(
@@ -322,6 +325,33 @@ def check_why_integrity(
     return compare_why_to_stored(symbol, why, stored, run.id if run else None)
 
 
+#: Risk-gate refusals that depend on the OTHER ideas of the run: the allocator hands out slots, cash, sector
+#: room and the careful-market quota strongest first (m07_risk/allocator.py), so a stock lowered for one of
+#: these only lost to a stronger idea. A WHY run decides one stock alone, so it would legitimately say TRADE.
+#: Keys are those of what_would_change._risk_line.
+RUN_WIDE_LIMIT_KEYS = frozenset(
+    {
+        "slots_taken_by_stronger",
+        "one_per_sector_run",
+        "defensive_limit",
+        "defensive_half_size",
+        "room_after_stronger",
+        "deployable_room",
+        "cash_reserve",
+        "cash",
+        "sector_cap",
+        "min_position",
+    }
+)
+
+
+def lowered_by_run_wide_limit(decision: BrainDecision) -> bool:
+    """True when the nightly lowered this idea because stronger ideas of the same run took the room: a
+    one-stock WHY cannot reproduce that, so the two answers are not comparable (not a disagreement)."""
+    keys = {item["key"] for item in what_would_change(decision)}
+    return bool(keys & RUN_WIDE_LIMIT_KEYS)
+
+
 #: How many stocks the daily check compares each day: small and fixed, so the check stays cheap and
 #: reads the same way every day.
 WHY_SAMPLE = 5
@@ -364,10 +394,18 @@ def stored_why_integrity(
         for d in service.decisions_for(db, why_run.id):
             if d.kind == "idea" and d.symbol in stored and d.symbol not in newest:
                 newest[d.symbol] = (why_run, d)
-    chosen = sorted(newest, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())[:n]
+    not_comparable = sorted(s for s in newest if lowered_by_run_wide_limit(stored[s]))
+    comparable = [s for s in newest if s not in not_comparable]
+    chosen = sorted(comparable, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())[:n]
     results = []
     for symbol in sorted(chosen):
         why_run, decision = newest[symbol]
         why = {"decision": {"word": decision.word}, "trace": why_run.trace}
         results.append(compare_why_to_stored(symbol, why, stored[symbol], run.id))
+    for symbol in not_comparable:  # listed, never judged
+        results.append(
+            WhyIntegrity(
+                symbol, True, run.id, stored[symbol].word, newest[symbol][1].word, [], comparable=False
+            )
+        )
     return run, results

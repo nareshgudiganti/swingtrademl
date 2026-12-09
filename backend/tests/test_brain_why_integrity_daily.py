@@ -8,9 +8,13 @@ disagreement, not new data.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import validation
+from swing_trade_ml.brain.modules.m07_risk.allocator import Candidate
+from swing_trade_ml.brain.modules.m08_decide.engine import decide_idea
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.services import brain_daily_check as daily
 
@@ -146,5 +150,84 @@ def test_a_failing_check_never_hides_the_other_rows(db_session, tmp_path, monkey
     monkeypatch.setattr(validation, "stored_why_integrity", boom)
     result = daily.compute(db_session, NOW, backup_dir=str(tmp_path))
     row = next(c for c in result["checks"] if c["name"] == NAME)
-    assert row["ok"] is False and "Could not check" in row["detail"]
+    assert row["ok"] is False and row["level"] == "warn" and "Could not check" in row["detail"]
     assert any(c["name"] == "Modules ran" for c in result["checks"])
+
+
+# --- a stock lowered because stronger ideas of the run took the room is not comparable -------------------
+
+
+def _two_candidates_one_slot(db):
+    """The real allocator and rules: AAA (stronger) gets the one free slot, BBB is lowered for lack of it."""
+    from test_what_would_change import POLICY, _account, _allocated, _facts
+
+    verdicts = _allocated(
+        [Candidate("AAA", 100.0, 0.9, None), Candidate("BBB", 100.0, 0.5, None)], _account(free_slots=1)
+    )
+    _run(db, "iw-nightly", "nightly", NIGHTLY_AT)
+    for symbol in ("AAA", "BBB"):
+        d = decide_idea(_facts(verdict=replace(verdicts[symbol], symbol=symbol)), POLICY)
+        db.add(
+            BrainDecision(
+                run_id="iw-nightly",
+                symbol=symbol,
+                kind="idea",
+                word=d.word.value,
+                reasons=list(d.reasons),
+                downgraded_from=d.downgraded_from.value if d.downgraded_from else None,
+                downgrade_reason=d.downgrade_reason,
+            )
+        )
+    db.flush()
+    return verdicts
+
+
+def test_a_stock_that_lost_the_only_slot_to_a_stronger_idea_is_not_a_mismatch(db_session, tmp_path):
+    verdicts = _two_candidates_one_slot(db_session)
+    assert verdicts["AAA"].allowed and not verdicts["BBB"].allowed  # the premise: one slot, two candidates
+    stored = {d.symbol: d for d in db_session.query(BrainDecision).filter_by(run_id="iw-nightly")}
+    assert stored["AAA"].word == "TRADE" and stored["BBB"].word == "WATCH"
+    # asked alone, the brain has a free slot for BBB: its WHY says TRADE. That is not a fault.
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["ok"] is True and row["level"] == "info"
+    assert "BBB" in row["detail"] and "stronger ideas" in row["detail"]
+    full = daily.compute(db_session, NOW, backup_dir=str(tmp_path))
+    assert "BBB" not in (daily.message_if_problem(full) or "")
+
+
+def test_the_stock_that_got_the_slot_is_still_compared_and_the_skipped_one_is_named(db_session, tmp_path):
+    _two_candidates_one_slot(db_session)
+    _why(db_session, "AAA", "TRADE")
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["ok"] is True and row["level"] == "ok"
+    assert "agrees" in row["detail"] and "AAA" in row["detail"] and "Not compared: BBB" in row["detail"]
+    _why(db_session, "AAA", "WAIT", minutes_after=50)  # a real disagreement on the compared stock still warns
+    bad = _row(db_session, tmp_path)
+    assert bad["level"] == "warn" and "AAA" in bad["detail"]
+
+
+def test_an_independent_refusal_is_still_compared(db_session, tmp_path):
+    """The watch list does not depend on other ideas: a WHY that disagrees with it is a real mismatch."""
+    from test_what_would_change import POLICY, _facts
+
+    d = decide_idea(
+        _facts(stock=c.StockState(symbol="ABC", trend="up", restrictions=("ASM (Stage 1)",))), POLICY
+    )
+    _run(db_session, "iw-nightly", "nightly", NIGHTLY_AT)
+    db_session.add(
+        BrainDecision(
+            run_id="iw-nightly",
+            symbol="CCC",
+            kind="idea",
+            word=d.word.value,
+            reasons=list(d.reasons),
+            downgraded_from=d.downgraded_from.value if d.downgraded_from else None,
+            downgrade_reason=d.downgrade_reason,
+        )
+    )
+    db_session.flush()
+    _why(db_session, "CCC", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["level"] == "warn" and "CCC" in row["detail"]

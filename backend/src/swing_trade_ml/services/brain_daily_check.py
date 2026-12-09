@@ -290,23 +290,44 @@ WHY_CHECK = "WHY answers match the nightly"
 def check_why_answers(db: Session) -> dict:
     """INT-06: do the stored WHY answers of today agree with the nightly run? Read only
     (brain/validation.py): it reads stored "why" runs, asks the brain nothing and stores nothing. A
-    disagreement is a warning that names the stock; having nothing to compare is only information."""
+    disagreement is a warning that names the stock; having nothing to compare is only information.
+
+    A stock the nightly lowered because stronger ideas of the same run took the slots, cash or sector
+    room is left out: a WHY run decides one stock alone, so it would say TRADE without any fault. Those
+    are counted in the text but never judged. This row never fails the day on its own error (a warning)."""
     from swing_trade_ml.brain import validation
     from swing_trade_ml.services import brain_weekly_health as weekly
 
-    run, results = validation.stored_why_integrity(db)
+    try:
+        run, results = validation.stored_why_integrity(db)
+    except Exception as exc:  # noqa: BLE001 - this row must not hide the others or fail the day
+        return weekly._check(WHY_CHECK, False, f"Could not check ({exc.__class__.__name__}).", "warn")
     if run is None or not run.live:
         return weekly._check(WHY_CHECK, True, "No live nightly run to compare WHY answers with.", "info")
-    if not results:
+    compared = [r for r in results if r.comparable]
+    skipped = [r.symbol for r in results if not r.comparable]
+    skipped_note = (
+        f" Not compared: {', '.join(skipped)} (the nightly lowered them: stronger ideas took the room)."
+        if skipped
+        else ""
+    )
+    if not compared:
         detail = "No WHY answers were asked for since the nightly run, so there is nothing to compare."
+        if skipped:
+            detail = (
+                "The only WHY answers since the nightly run are for stocks it lowered for lack of room."
+                + skipped_note
+            )
         return weekly._check(WHY_CHECK, True, detail, "info")
-    bad = [r for r in results if not r.ok]
+    bad = [r for r in compared if not r.ok]
     if bad:
         shown = " ".join(f"{r.symbol}: {'; '.join(r.problems)}." for r in bad)
-        detail = f"WHY disagrees with the nightly run. {shown} ({len(results)} stock(s) compared.)"
+        detail = (
+            f"WHY disagrees with the nightly run. {shown} ({len(compared)} stock(s) compared.){skipped_note}"
+        )
         return weekly._check(WHY_CHECK, False, detail, "warn")
-    names = ", ".join(r.symbol for r in results)
-    return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.")
+    names = ", ".join(r.symbol for r in compared)
+    return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.{skipped_note}")
 
 
 def _live_models(db: Session) -> list:

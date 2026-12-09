@@ -289,3 +289,23 @@ def test_a_paused_idea_is_never_shown_to_a_customer_as_other():
     )  # fmt: skip
     assert [i["kind"] for i in items] == ["buys_paused"]
     assert public_verdict.PUBLIC_PAUSE_LINE in {i["text"] for i in items} and "broker" not in str(items)
+
+
+def test_a_members_risk_blocked_idea_is_never_a_risk_no_room_idea():
+    """The "blocked by safety limits" line counts why_not kind `risk_no_room`. A member never reads the risk
+    check's own words (they can quote the account's room): public_verdict turns them into the number-free
+    line, which is `risk_not_approved`, so a member-shaped run with every idea risk-blocked counts none."""
+    from swing_trade_ml.services import public_verdict
+
+    for why in (
+        "Bank sector is already near its limit (Rs 3,12,000 of room).",
+        "Not enough free room for a position of the minimum size.",
+    ):
+        stored = f"Good idea, but the risk check said no: {why}"
+        fields = public_verdict.public_fields(
+            kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=stored, reasons=[stored]
+        )
+        shown = {k: fields[k] for k in ("word", "reasons", "downgraded_from", "downgrade_reason")}
+        items = wnt.why_not_trade(shown, reason_private=True)
+        assert [i["kind"] for i in items] == ["risk_not_approved"], why
+        assert "risk_no_room" not in {i["kind"] for i in items} and "Rs" not in str(items)

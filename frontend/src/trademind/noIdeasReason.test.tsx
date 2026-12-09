@@ -127,3 +127,29 @@ describe('counted by the server\'s why_not kind, not by matching text', () => {
     expect(blockedByLimits([d])).toBeNull()
   })
 })
+
+describe('a member never gets the blocked-by-safety-limits line', () => {
+  // The decision exactly as the API sends it to a member: the risk check's own words are replaced by one number-free
+  // line, and the server's `why_not` says `risk_not_approved` (never `risk_no_room`).
+  const PUBLIC = 'The risk gate did not approve this trade.'
+  const asMember = (symbol: string) =>
+    dec(symbol, 'WATCH', {
+      downgraded_from: 'TRADE',
+      downgrade_reason: PUBLIC,
+      reasons: [PUBLIC],
+      why_not: [{ kind: 'risk_not_approved', text: 'The brain did not approve a new buy today.', detail: null }],
+    } as Partial<BrainDecision>)
+  const memberRun = runOf([asMember('AAA'), asMember('BBB'), asMember('CCC'), dec('DDD', 'WAIT')])
+
+  it('counts nothing, so no line', () => {
+    expect(blockedByLimits(memberRun.decisions)).toBeNull()
+    expect(blockedByLimitsLine(memberRun.decisions, 0)).toBeNull()
+  })
+  it('the same holds with an older server (no why_not): the number-free line is not a risk-check line', () => {
+    const old = memberRun.decisions.map((d) => ({ ...d, why_not: undefined }) as BrainDecision)
+    expect(blockedByLimitsLine(old, 0)).toBeNull()
+  })
+  it.each(['classic', 'new', 'opportunities'] as const)('%s shows no blocked line for a member-shaped run', (page) => {
+    expect(render(memberRun, page)).not.toContain('blocked-by-limits')
+  })
+})

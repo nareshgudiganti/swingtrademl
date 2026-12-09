@@ -15,7 +15,6 @@ Every section is built on its own: if one fails, that section says so and the re
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -327,20 +326,11 @@ def _risk_section(db: Session) -> dict[str, Any]:
 
 
 def _classify_disk(reading, warn_at: int) -> dict[str, Any]:
-    total, used, free = reading
-    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (total, used, free)):
-        raise ValueError("non-finite disk reading")
-    if (
-        not total
-        or total <= 0
-        or used is None
-        or used < 0
-        or used > total
-        or free is None
-        or free < 0
-        or used + free > total
-    ):
+    from swing_trade_ml.services import server_health
+
+    if not server_health.reading_is_plausible(reading):  # one rule for the digest and the daily check
         raise ValueError("implausible disk reading")
+    total, used, free = reading
     pct = round(used / total * 100, 1)
     free_gb = round(free / 1024**3, 1)
     shown = {"used_pct": pct, "free_gb": free_gb, "total_gb": round(total / 1024**3, 1)}

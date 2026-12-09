@@ -12,6 +12,7 @@ import { currentDrawdownPct } from '../live-system'
 import { marketSituation, useLatestRun } from '../live'
 import { TermIf, Term } from '../term'
 import { BrainArt, Icon, Tag } from '../ui'
+import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { drawdownLine, killSwitchLine, stageLine, type SafetyLine } from './statusRules'
 
@@ -52,9 +53,9 @@ export function StatusStrip({ owner }: { owner: boolean }) {
                 {mode && <Tag tone={MARKET_TONE[mode] ?? 'blue'}>{MARKET_PLAIN[mode]}</Tag>}
               </div>
             </div>
-            {run.banner.headline && (
-              <p className="tm-dim" style={{ fontSize: '0.78rem', margin: '0.9rem 0 0', maxWidth: 420 }} data-feature="banner-headline">
-                {run.banner.headline}
+            {bannerReason(run.banner) && (
+              <p className="tm-dim" style={{ fontSize: '0.78rem', margin: '0.9rem 0 0', maxWidth: 420 }} data-feature="banner-headline" data-testid="banner-reason">
+                {bannerReason(run.banner)}
               </p>
             )}
             {situation && situation.label !== 'unlabelled' && (

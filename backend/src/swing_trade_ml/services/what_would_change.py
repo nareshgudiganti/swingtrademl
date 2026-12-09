@@ -340,6 +340,15 @@ def _line(reason: str, rank: ModelRank | None, banner_mode: str | None, banner_h
     return None
 
 
+def reason_key(reason: str) -> str | None:
+    """The stable key of the rule that wrote one stored reason line, or None for an informational
+    line or one no known rule wrote. One recogniser for the "what would change" lines and the
+    "why not TRADE" reasons (services/why_not_trade.py), so the two can never disagree about which
+    rule a line came from."""
+    found = _line(reason, None, None, None)
+    return None if found is None else found[0]
+
+
 def what_would_change(
     decision: Any,
     *,
@@ -377,5 +386,6 @@ __all__ = [
     "ModelRank",
     "is_below_buy_level",
     "model_ranks",
+    "reason_key",
     "what_would_change",
 ]

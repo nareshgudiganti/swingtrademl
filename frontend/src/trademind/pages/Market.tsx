@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
+import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { Term, TermIf } from '../term'
 import { BrainGate, Card, NotConnected, Tag, inr } from '../ui'
@@ -65,7 +66,7 @@ function MarketBody() {
               )}
             </div>
           </div>
-          {run.banner.headline && <p className="tm-note">{run.banner.headline}</p>}
+          {bannerReason(run.banner) && <p className="tm-note" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
           {situation && situation.label !== 'unlabelled' ? (
             <p className="tm-note">
               Situation: {situation.label}

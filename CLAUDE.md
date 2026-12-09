@@ -12,8 +12,8 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
 
 - **Production** (swingtrademl.com, DigitalOcean droplet) runs the last manual "Deploy to production" run
   from `main`. A merge or push does not deploy (PR #439). `main` is protected and takes pull requests
-  only. Each deploy needs the owner's approval; merges follow **Merging** below (finished work goes into
-  `dev-integration` without a PR; the owner approves each batch to `main`). Git tag `v1` = `64fcb05` is a **frozen
+  only. Each deploy needs the owner's approval; merges follow **Merging** below (each change by its own PR to
+  `main`). Git tag `v1` = `64fcb05` is a **frozen
   rollback reference only** — prod does not run from that tag.
 - **Version 1 (v1)**: the swing-trading app stack (FastAPI + Postgres/TimescaleDB + Redis +
   APScheduler, React/Vite frontend). Still the core runtime; brain modules plug into it.
@@ -135,7 +135,7 @@ items for new code; never claim they exist.
   safety checks) and every production deploy need the owner.
 - Gate-passing PRs get the label `codex-integration-queue`: Codex merges first; after one hour the Claude Feature
   Manager merges (squash). No stacked PRs; update branches by merging `main` in, never force-push.
-- A failure that also happens on `main` or `dev-integration` gets ONE fix there, in its own PR. Never patch it
+- A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it
   inside feature branches. Rerun a suspected flaky test on the same commit before calling it a product defect.
 - Never disable or weaken a check to get a PR through.
 
@@ -161,7 +161,7 @@ the Feature Manager after one hour). A merge never deploys: production deploys c
 owner's approval.
 
 **The owner's explicit approval is required, by name,** for any PR that touches trading decisions, sizing, stops,
-limits or orders; removes, skips or weakens a safety, risk, money or data test; changes `.github/`, `.claude/`
+limits, orders or the Brain; removes, skips or weakens a safety, risk, money or data test; changes `.github/`, `.claude/`
 settings or hooks, migrations, dependencies, `tests/trial_freeze.json` or a signed or frozen document; or activates a
 model. `review-risk` still applies to sizing/stop/limit/order changes. Approvals are recorded in `docs/ROADMAP.md`
 ("Owner decisions log") and on the PR. Never merge another session's claimed work.

@@ -57,9 +57,8 @@ never deploys and never touches production.
    Critical/Major fixes. Codex writes findings with file and line to the PR or
    `docs/ai/REVIEW.md`.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks, owner-gate where it
-   applies) + no Critical/Major open + the owner's explicit approval for a
-   migration, a trading-sensitive change (orders, sizing, stops, limits,
-   drawdown) or model activation.
+   applies) + no Critical/Major open + the owner's explicit approval for every
+   PR on the `CLAUDE.md` "Merging" list or flagged by owner-gate.
 4. Gate-passing PRs carry the label `codex-integration-queue`. **Codex merges
    them first** (squash). If a PR waits more than one hour, the Claude Feature
    Manager merges it. `integration-blocked` marks a PR waiting on a fix.

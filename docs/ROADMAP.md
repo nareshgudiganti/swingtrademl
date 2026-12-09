@@ -28,7 +28,7 @@ no secrets, addresses, credentials, backup locations or security details go here
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open: production is behind main; deploy blocked by server disk space | owner: free disk, then deploy |
+| E1 | Production runs current main | open: production is behind main; deploy waiting on an owner production step | owner: production preparation, then deploy |
 | E2 | One green full regression on the deployed commit | open, after E1 | QA (one run on the release candidate) |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
@@ -52,8 +52,10 @@ no secrets, addresses, credentials, backup locations or security details go here
 The goal is the application and its milestones. PRs, CI and reviews support it.
 
 1. **Merge gate (all three):** required CI green (`ci-gate`, gitleaks, and owner-gate where it applies); ONE review with
-   no Critical or Major finding open; for a migration, a trading-sensitive change (orders, sizing, stops, limits,
-   drawdown) or model activation, the owner's explicit approval. Nothing else blocks.
+   no Critical or Major finding open; and the owner's explicit approval for every PR on the `CLAUDE.md` "Merging" list
+   (trading decisions, sizing, stops, limits, orders or the Brain; weakened safety, risk, money or data tests;
+   `.github/`, `.claude/` settings or hooks; migrations; dependencies; frozen files; model activation) or flagged by
+   owner-gate.
 2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
    the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
    recorded as a follow-up and never blocking.
@@ -81,7 +83,7 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 
 - **Deployed:** production runs `b6596f2b` (6 Dec). Everything merged after that is on `main` only. Production health
   (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
-  deploy is blocked by server disk space (owner step).
+  deploy is waiting on an owner production step.
 - **Merged since production (main):** 9 Dec: #794, #796, #798, #801, #802, #803 (Feature Manager fallback merges, each
   with its review and CI on the PR). 8 Dec: #756–#797 range (see each PR's handoff comment for review result, head SHA
   and exact test counts).

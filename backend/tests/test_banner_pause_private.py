@@ -27,6 +27,17 @@ def _brain_on(monkeypatch):
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
 
 
+@pytest.fixture(autouse=True)
+def _read_only_db_is_the_test_session(db_session):
+    """The plain stock brief reads through the read-only session: point it at the test transaction."""
+    from swing_trade_ml.main import app
+    from swing_trade_ml.services.brain_observatory.db import get_readonly_db
+
+    app.dependency_overrides[get_readonly_db] = lambda: db_session
+    yield
+    app.dependency_overrides.pop(get_readonly_db, None)
+
+
 def _as(db, username: str, role: str) -> dict[str, str]:
     user = User(username=username, hashed_password="x", is_active=True, role=role, plan="pro")
     db.add(user)
@@ -138,3 +149,66 @@ def test_the_ideas_a_pause_capped_never_carry_the_owners_typed_text_to_a_member_
     assert (
         owner_idea["downgrade_reason"] == TYPED and TYPED in owner_idea["reasons"]
     )  # the owner still reads it
+
+
+# --- the plain stock brief and "what would change" for a paused idea ------------------------------------
+
+OVERRULE = "secret overrule note: sell before my tax date"
+
+
+def _brief_idea(db):
+    from swing_trade_ml.db.models.brain import BrainDecision
+    from swing_trade_ml.db.models.market import Instrument
+
+    db.add(Instrument(instrument_token=889_777, tradingsymbol="BPBRIEF", name="Brief Co", exchange="NSE"))
+    run_id = _run(db, "bp-brief", "NO_NEW_TRADES", TYPED)
+    db.add(
+        BrainDecision(
+            run_id=run_id, symbol="BPBRIEF", kind="idea", word="WATCH", reasons=[TYPED, "The trend is up."],
+            downgraded_from="TRADE", downgrade_reason=TYPED, qty=0, horizon_days=15,
+            overruled_word="AVOID", overrule_reason=OVERRULE, overruled_by="owner",
+        )
+    )  # fmt: skip
+    db.flush()
+
+
+@pytest.mark.parametrize("role", ["member", "tester"])
+def test_the_plain_stock_brief_hides_the_typed_text_and_the_overrule_note_from_a_non_owner(
+    client, db_session, role
+):
+    _brief_idea(db_session)
+    viewer = _as(db_session, f"bp-brief-{role}", role)
+    r = client.get("/api/v1/beginner/stock/BPBRIEF", headers=viewer)
+    if r.status_code == 403:  # a member's plan may not open the brief at all: then nothing is sent
+        return
+    assert r.status_code == 200
+    assert "ring Sam" not in r.text and "secret overrule" not in r.text and "tax date" not in r.text
+    q2 = r.json()["q2_brain"]
+    dec = q2["decision"]
+    assert "New buys are paused." in dec["reasons"] and dec["downgrade_reason"] == "New buys are paused."
+    assert dec["overrule_reason"] is None and dec["overruled_by"] is None and dec["overruled_at"] is None
+    assert "ring Sam" not in q2["answer"] and "secret overrule" not in q2["answer"]
+
+
+def test_the_plain_stock_brief_is_unchanged_for_the_owner(client, db_session):
+    _brief_idea(db_session)
+    r = client.get("/api/v1/beginner/stock/BPBRIEF", headers=OWNER)
+    assert r.status_code == 200
+    dec = r.json()["q2_brain"]["decision"]
+    assert TYPED in dec["reasons"] and dec["downgrade_reason"] == TYPED and dec["overrule_reason"] == OVERRULE
+
+
+def test_what_would_change_for_a_paused_idea_is_owner_paused_for_a_customer_too():
+    from swing_trade_ml.services import public_verdict
+
+    fields = public_verdict.public_fields(
+        kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=TYPED,
+        reasons=[TYPED, "The trend is up."], banner_mode="NO_NEW_TRADES",
+    )  # fmt: skip
+    assert fields["reasons"][0] == "New buys are paused."
+    lines = public_verdict.public_what_would_change(
+        fields, kind="idea", banner_mode="NO_NEW_TRADES", banner_headline="New buys are paused."
+    )
+    assert [line["key"] for line in lines] == ["owner_paused"]
+    assert lines[0]["text"] == "The owner would need to switch new buys back on."
+    assert "ring Sam" not in str(lines)

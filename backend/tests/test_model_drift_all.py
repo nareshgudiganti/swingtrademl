@@ -166,10 +166,74 @@ def test_an_old_report_is_not_treated_as_news(db_session, monkeypatch, reports):
     assert row["ok"] is True and row["level"] == "info" and "not this week" in row["detail"].lower()
 
 
-def test_a_damaged_report_file_is_information_never_a_crash(reports):
+def test_a_damaged_newest_report_says_so_and_is_a_warning_not_no_report_yet(reports):
     (reports / "model-drift-2026-W41.json").write_text("{not json", encoding="utf-8")
     row = md.check_model_drift(NOW)
+    assert row["ok"] is False and row["level"] == "warn"
+    assert "could not be read" in row["detail"] and "model-drift-2026-W41.json" in row["detail"]
+    assert "no model drift report yet" not in row["detail"].lower()
+
+
+def test_a_report_with_missing_fields_is_also_unreadable(reports):
+    (reports / "model-drift-2026-W41.json").write_text('{"week": "2026-W41"}', encoding="utf-8")
+    row = md.check_model_drift(NOW)
+    assert row["level"] == "warn" and "could not be read" in row["detail"]
+
+
+def test_a_check_that_errors_for_every_model_is_a_warning_never_ok(db_session, monkeypatch, reports):
+    _model(db_session, "mdr_a")
+    _model(db_session, "mdr_b")
+
+    def boom(db, model_name="swing_classifier", recent_days=20):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(drift_mod, "drift_report", boom)
+    md.run_weekly(db_session, reports, SUNDAY)
+    row = md.check_model_drift(NOW)
+    assert row["ok"] is False and row["level"] == "warn"
+    assert "mdr_a" in row["detail"] and "mdr_b" in row["detail"] and "failed" in row["detail"]
+    assert "No drift above" not in row["detail"]
+
+
+def test_one_model_failing_is_a_warning_even_when_the_others_are_fine(db_session, monkeypatch, reports):
+    _model(db_session, "mdr_good")
+    _model(db_session, "mdr_bad")
+
+    def fake(db, model_name="swing_classifier", recent_days=20):
+        if model_name == "mdr_bad":
+            raise RuntimeError("x")
+        return _drift(vix_percentile_rank=0.02)
+
+    monkeypatch.setattr(drift_mod, "drift_report", fake)
+    md.run_weekly(db_session, reports, SUNDAY)
+    row = md.check_model_drift(NOW)
+    assert row["level"] == "warn" and "mdr_bad" in row["detail"] and "mdr_good" not in row["detail"]
+
+
+def test_only_no_data_is_information_not_ok(db_session, monkeypatch, reports):
+    _model(db_session, "mdr_a")
+    _model(db_session, "mdr_b")
+    _fake_reports(monkeypatch, {"mdr_a": [], "mdr_b": []})
+    md.run_weekly(db_session, reports, SUNDAY)
+    row = md.check_model_drift(NOW)
     assert row["ok"] is True and row["level"] == "info"
+    assert "mdr_a" in row["detail"] and "No drift above" not in row["detail"]
+
+
+def test_one_checked_model_and_one_without_history_is_ok_with_a_note(db_session, monkeypatch, reports):
+    _model(db_session, "mdr_a")
+    _model(db_session, "mdr_b")
+    _fake_reports(monkeypatch, {"mdr_a": _drift(vix_percentile_rank=0.02), "mdr_b": []})
+    md.run_weekly(db_session, reports, SUNDAY)
+    row = md.check_model_drift(NOW)
+    assert row["level"] == "ok" and "mdr_a" in row["detail"] and "Not checked" in row["detail"]
+
+
+def test_the_row_does_not_claim_what_the_reference_is(db_session, monkeypatch, reports):
+    _model(db_session, "mdr_a")
+    _fake_reports(monkeypatch, {"mdr_a": _drift(vix_percentile_rank=0.41)})
+    md.run_weekly(db_session, reports, SUNDAY)
+    assert "learnt on" not in md.check_model_drift(NOW)["detail"]
 
 
 def test_the_daily_check_carries_the_row_and_alerts_on_an_alarm(db_session, monkeypatch, reports, tmp_path):

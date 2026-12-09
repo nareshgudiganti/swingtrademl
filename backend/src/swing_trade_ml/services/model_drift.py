@@ -90,18 +90,20 @@ def run_weekly(db: Session, directory: Path, today: date) -> Path | None:
     return path
 
 
-def _latest(directory: Path) -> tuple[Path, dict] | None:
+def _latest(directory: Path) -> tuple[Path, dict | None] | None:
+    """The newest weekly file and its content; the content is None when that file is damaged."""
     for path in sorted(directory.glob("model-drift-*.json"), reverse=True):
         try:
             return path, json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return None  # a damaged newest file: the check says there is nothing it can read
+            return path, None
     return None
 
 
 def check_model_drift(now: datetime) -> dict[str, Any]:
-    """The daily-check row. A finding is a warning that names the model and the input; no report, an old one
-    or a damaged one is only information."""
+    """The daily-check row. Quiet only when something was really checked and found fine: a drift above the
+    level, a model whose check failed, or a report that cannot be read is a warning; no report yet, an old
+    one, or no model with enough history is information. Never "ok" when nothing was checked."""
     from swing_trade_ml.brain.modules.m09_learn.drift import _plain_feature_name
     from swing_trade_ml.services.brain_weekly_health import _check
 
@@ -112,31 +114,45 @@ def check_model_drift(now: datetime) -> dict[str, Any]:
         )
     path, report = found
     try:
+        if report is None:
+            raise ValueError("damaged")
         made = date.fromisoformat(report["day"])
         models = report["models"]
     except (KeyError, TypeError, ValueError):
-        return _check(CHECK_NAME, True, f"The latest drift report ({path.name}) could not be read.", "info")
+        detail = (
+            f"The latest drift report ({path.name}) could not be read, so drift is not checked. "
+            "Look at the Sunday drift job."
+        )
+        return _check(CHECK_NAME, False, detail, "warn")
     age = (now.date() - made).days
     if age > REPORT_MAX_AGE_DAYS:
         detail = f"The latest drift check is from {made.isoformat()}: not this week."
         return _check(CHECK_NAME, True, detail, "info")
     alarmed = [m for m in models if m.get("status") == "alarm"]
-    if alarmed:
+    errored = [m["name"] for m in models if m.get("status") == "error"]
+    checked = [m["name"] for m in models if m.get("status") == "ok"]
+    no_data = [m["name"] for m in models if m.get("status") == "no_data"]
+    if alarmed or errored:
         parts = []
         for m in alarmed:
             top = max(m["alarms"], key=lambda a: a["psi"])
             more = f" and {len(m['alarms']) - 1} more input(s)" if len(m["alarms"]) > 1 else ""
             parts.append(
-                f"{m['name']}: {_plain_feature_name(top['feature'])} has moved a lot from what the model "
-                f"learnt on (stability index {top['psi']:.2f}){more}."
+                f"{m['name']}: {_plain_feature_name(top['feature'])} has moved a lot compared with its "
+                f"reference data (stability index {top['psi']:.2f}){more}."
             )
+        if errored:
+            parts.append(f"The drift check failed for {', '.join(errored)}, so they are not checked.")
         detail = " ".join(parts) + " A look is needed. No trading change is made."
         return _check(CHECK_NAME, False, detail, "warn")
-    names = ", ".join(m["name"] for m in models if m.get("status") == "ok")
-    unchecked = [m["name"] for m in models if m.get("status") in ("no_data", "error")]
-    detail = f"No drift above {DRIFT_ALARM_PSI:g} for {names or 'any model'} (checked {made.isoformat()})."
-    if unchecked:
-        detail += f" Not checked (no data or an error): {', '.join(unchecked)}."
+    if not checked:
+        listed = f" (no recent history for {', '.join(no_data)})" if no_data else ""
+        return _check(
+            CHECK_NAME, True, f"No live model could be checked for drift this week{listed}.", "info"
+        )
+    detail = f"No drift above {DRIFT_ALARM_PSI:g} for {', '.join(checked)} (checked {made.isoformat()})."
+    if no_data:
+        detail += f" Not checked (no recent history): {', '.join(no_data)}."
     return _check(CHECK_NAME, True, detail)
 
 

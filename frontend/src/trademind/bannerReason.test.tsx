@@ -78,10 +78,9 @@ describe.each([
   })
 })
 
-describe('the classic Today picks strip and the market step of the stock page', () => {
-  it('the Market View card on the classic Today picks strip names the reason too', () => {
-    const html = render(confirming, 'classic')
-    expect(html.match(/data-testid="banner-reason"/g)?.length).toBeGreaterThanOrEqual(2) // status strip + picks strip
+describe('one reason per screen, and the market step of the stock page', () => {
+  it('the classic Today names the reason once (its status strip), not again on the picks strip below', () => {
+    expect(render(confirming, 'classic').match(/data-testid="banner-reason"/g)?.length).toBe(1)
   })
   it('step 2 (the market) of "how the brain thought" lists the reason, or the fallback', () => {
     const lines = (run: BrainRun) => stepDetail(decision, run, 2).bullets.map((b) => b.text)

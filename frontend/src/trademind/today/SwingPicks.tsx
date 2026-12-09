@@ -33,7 +33,6 @@ import { candlePoints } from '../chartSessions'
 import type { Action } from '../types'
 import { ActionPill, BrainArt, Card, CheckItem, GlowArea, Meter, Ring, StockLogo, Tag, inr } from '../ui'
 import { plan, planDays, stopText, targetText } from '../tradingRules'
-import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE, wordTone } from '../vocab'
 
 const RANGES = [
@@ -405,7 +404,6 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
               <Tag tone={MARKET_TONE[mode] ?? 'blue'}>{MARKET_LABEL[mode] ?? mode}</Tag>
             </TermIf>
             <p className="tm-note">{MARKET_PLAIN[mode]}</p>
-            <p className="tm-dim" style={{ fontSize: '0.72rem' }} data-testid="banner-reason">{bannerReason(run.banner)}</p>
           </>
         )}
       </Card>

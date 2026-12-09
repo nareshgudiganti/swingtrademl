@@ -173,6 +173,7 @@ def _two_candidates_one_slot(db):
                 symbol=symbol,
                 kind="idea",
                 word=d.word.value,
+                confidence={"AAA": 0.9, "BBB": 0.5}[symbol],
                 reasons=list(d.reasons),
                 downgraded_from=d.downgraded_from.value if d.downgraded_from else None,
                 downgrade_reason=d.downgrade_reason,
@@ -231,3 +232,81 @@ def test_an_independent_refusal_is_still_compared(db_session, tmp_path):
     _why(db_session, "CCC", "TRADE")
     row = _row(db_session, tmp_path)
     assert row["level"] == "warn" and "CCC" in row["detail"]
+
+
+# --- a run-wide refusal only counts when a STRONGER idea was really approved -------------------------------
+
+MIN_POSITION = (
+    "Good idea, but the risk check said no: The position would only be ₹4,000 (limited by the "
+    "risk-per-trade) — below the ₹10,000 minimum that keeps fixed charges from eating the trade at this "
+    "account size"
+)
+
+
+def _lowered_for_min_position(db, symbol, confidence, *, approved=None):
+    """A nightly in which `symbol` is lowered for the minimum position; `approved` is (symbol, confidence) of
+    an idea the nightly approved as TRADE, or None for a run where nothing was approved."""
+    from test_what_would_change import POLICY, _facts
+
+    d = decide_idea(
+        _facts(verdict=c.RiskVerdict(symbol=symbol, allowed=False, reason=MIN_POSITION.split(": ", 1)[1])),
+        POLICY,
+    )
+    assert d.word.value == "WATCH" and MIN_POSITION in d.reasons
+    _run(db, "iw-nightly", "nightly", NIGHTLY_AT)
+    db.add(
+        BrainDecision(
+            run_id="iw-nightly",
+            symbol=symbol,
+            kind="idea",
+            word=d.word.value,
+            confidence=confidence,
+            reasons=list(d.reasons),
+            downgraded_from=d.downgraded_from.value,
+            downgrade_reason=d.downgrade_reason,
+        )
+    )
+    if approved:
+        db.add(
+            BrainDecision(
+                run_id="iw-nightly",
+                symbol=approved[0],
+                kind="idea",
+                word="TRADE",
+                confidence=approved[1],
+                reasons=["Plan."],
+            )
+        )
+    db.flush()
+
+
+def test_a_minimum_position_refusal_with_nothing_approved_is_compared_and_a_mismatch_warns(
+    db_session, tmp_path
+):
+    """Nothing was approved above BBB, so the refusal was only about the account's room: a WHY run would
+    hit the same wall. A WHY that says TRADE is a real disagreement."""
+    _lowered_for_min_position(db_session, "BBB", 0.5)
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["ok"] is False and row["level"] == "warn" and "BBB" in row["detail"]
+    assert "Not compared" not in row["detail"]
+
+
+def test_the_same_refusal_with_a_stronger_approved_idea_is_not_compared(db_session, tmp_path):
+    _lowered_for_min_position(db_session, "BBB", 0.5, approved=("AAA", 0.9))
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["ok"] is True and row["level"] == "info" and "Not compared: BBB" in row["detail"]
+
+
+def test_an_approved_idea_that_ranked_below_the_stock_does_not_excuse_it(db_session, tmp_path):
+    _lowered_for_min_position(db_session, "BBB", 0.8, approved=("AAA", 0.3))
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["level"] == "warn" and "BBB" in row["detail"]
+
+
+def test_a_stock_without_a_score_is_excused_by_any_approval(db_session, tmp_path):
+    _lowered_for_min_position(db_session, "BBB", None, approved=("AAA", 0.3))
+    _why(db_session, "BBB", "TRADE")
+    assert _row(db_session, tmp_path)["level"] == "info"

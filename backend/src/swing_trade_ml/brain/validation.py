@@ -345,11 +345,23 @@ RUN_WIDE_LIMIT_KEYS = frozenset(
 )
 
 
-def lowered_by_run_wide_limit(decision: BrainDecision) -> bool:
+def lowered_by_run_wide_limit(decision: BrainDecision, approved: Iterable[BrainDecision] = ()) -> bool:
     """True when the nightly lowered this idea because stronger ideas of the same run took the room: a
-    one-stock WHY cannot reproduce that, so the two answers are not comparable (not a disagreement)."""
+    one-stock WHY cannot reproduce that, so the two answers are not comparable (not a disagreement).
+
+    A run-wide refusal only counts when the nightly really approved a stronger idea (`approved`: the run's
+    ideas whose final word is TRADE). With none approved above this stock, the refusal was only about the
+    account (for example the room was already below the minimum position), a WHY run would hit the same
+    wall, and the two are compared as usual. A stock with no score cannot be ranked, so any approval
+    counts."""
     keys = {item["key"] for item in what_would_change(decision)}
-    return bool(keys & RUN_WIDE_LIMIT_KEYS)
+    if not keys & RUN_WIDE_LIMIT_KEYS:
+        return False
+    mine = decision.confidence
+    return any(
+        a.symbol != decision.symbol and (mine is None or (a.confidence is not None and a.confidence >= mine))
+        for a in approved
+    )
 
 
 #: How many stocks the daily check compares each day: small and fixed, so the check stays cheap and
@@ -394,7 +406,8 @@ def stored_why_integrity(
         for d in service.decisions_for(db, why_run.id):
             if d.kind == "idea" and d.symbol in stored and d.symbol not in newest:
                 newest[d.symbol] = (why_run, d)
-    not_comparable = sorted(s for s in newest if lowered_by_run_wide_limit(stored[s]))
+    approved = [d for d in stored.values() if d.word == "TRADE"]
+    not_comparable = sorted(s for s in newest if lowered_by_run_wide_limit(stored[s], approved))
     comparable = [s for s in newest if s not in not_comparable]
     chosen = sorted(comparable, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())[:n]
     results = []

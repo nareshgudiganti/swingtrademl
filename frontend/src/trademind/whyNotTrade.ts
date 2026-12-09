@@ -56,7 +56,7 @@ const RULES: Rule[] = [
   {
     kind: 'risk_no_room',
     test: /risk check said no/i,
-    text: 'Not a BUY today. Click this step for the full reasons.',
+    text: 'Not a BUY today: the safety limits blocked it.',
     showDetail: false,
   },
   {
@@ -133,7 +133,7 @@ const RULES: Rule[] = [
   },
   {
     kind: 'buys_paused',
-    test: /owner paused new buys/i,
+    test: /owner paused new buys|^new buys are paused/i, // the second is what a customer reads
     text: 'New buys are paused.',
     showDetail: true,
   },

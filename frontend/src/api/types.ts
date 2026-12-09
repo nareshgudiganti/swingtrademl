@@ -250,6 +250,8 @@ export interface BrainScoreTrail {
 export interface DetailedPosition {
   id: number
   symbol: string
+  /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */
+  security_id?: number | null
   name: string | null
   quantity: number
   entry_price: number
@@ -1430,6 +1432,8 @@ export interface BrainDecision {
   id: number
   run_id: string
   symbol: string
+  /** The stock's permanent id on the run's own day; null when the symbol was not recognised. Absent from an older server. */
+  security_id?: number | null
   kind: 'idea' | 'holding'
   word: IdeaWord | HoldingWord
   reasons: string[]

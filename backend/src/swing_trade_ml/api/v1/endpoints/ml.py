@@ -649,6 +649,9 @@ def stock_intelligence_collection(
     limit: Annotated[int, Query(ge=1, le=stock_intelligence.MAX_PAGE)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     symbol: Annotated[list[str] | None, Query(description="only these stocks (repeat; max 200)")] = None,
+    security_id: Annotated[
+        list[int] | None, Query(description="only these stocks by permanent id (repeat; max 200)")
+    ] = None,
 ) -> dict:
     """Many stocks, the latest answer per horizon (Daily Scan, Discover). A fixed number of queries."""
     try:
@@ -662,6 +665,7 @@ def stock_intelligence_collection(
             limit=limit,
             offset=offset,
             symbols=symbol,
+            security_ids=security_id,
         )
     except stock_intelligence.IntelligenceError as exc:
         raise _intelligence_error(exc) from exc

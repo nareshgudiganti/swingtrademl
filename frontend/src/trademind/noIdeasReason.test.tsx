@@ -24,7 +24,7 @@ const dec = (symbol: string, word: string, over: Partial<BrainDecision> = {}): B
 const STRESS = 'Good idea, but the risk check said no: The market looks under stress right now.'
 const SIZE = 'Good idea, but the risk check said no: The order would be smaller than the minimum position.'
 const blocked = (symbol: string, reason = STRESS) =>
-  dec(symbol, 'WATCH', { downgraded_from: 'TRADE', downgrade_reason: reason })
+  dec(symbol, 'WATCH', { downgraded_from: 'TRADE', downgrade_reason: reason, reasons: [reason] }) // like the brain: first reason = the downgrade
 
 const base = {
   run_id: 'r1', kind: 'nightly', as_of: '2026-12-08', live: true, ms: 1, error: null, counts: {}, status: 'done',
@@ -105,5 +105,51 @@ describe('no run yet', () => {
   it.each(['classic', 'new', 'opportunities'] as const)('%s keeps its existing empty state and shows no line', (page) => {
     const html = render(null, page)
     expect(html).not.toContain('blocked-by-limits')
+  })
+})
+
+describe('counted by the server\'s why_not kind, not by matching text', () => {
+  const item = (kind: string) => ({ kind, text: 'x', detail: null })
+  it('an idea whose why_not says risk_no_room is blocked even if its stored text is worded differently', () => {
+    const d = dec('ZZZ', 'WATCH', {
+      downgraded_from: 'TRADE',
+      downgrade_reason: 'Held back by a safety limit.',
+      why_not: [item('risk_no_room')],
+    } as Partial<BrainDecision>)
+    expect(blockedByLimits([d])).toMatchObject({ total: 1 })
+  })
+  it('an idea whose why_not says something else is not counted, even if its text mentions the risk check', () => {
+    const d = dec('ZZZ', 'WATCH', {
+      downgraded_from: 'TRADE',
+      downgrade_reason: STRESS,
+      why_not: [item('below_buy_level')],
+    } as Partial<BrainDecision>)
+    expect(blockedByLimits([d])).toBeNull()
+  })
+})
+
+describe('a member never gets the blocked-by-safety-limits line', () => {
+  // The decision exactly as the API sends it to a member: the risk check's own words are replaced by one number-free
+  // line, and the server's `why_not` says `risk_not_approved` (never `risk_no_room`).
+  const PUBLIC = 'The risk gate did not approve this trade.'
+  const asMember = (symbol: string) =>
+    dec(symbol, 'WATCH', {
+      downgraded_from: 'TRADE',
+      downgrade_reason: PUBLIC,
+      reasons: [PUBLIC],
+      why_not: [{ kind: 'risk_not_approved', text: 'The brain did not approve a new buy today.', detail: null }],
+    } as Partial<BrainDecision>)
+  const memberRun = runOf([asMember('AAA'), asMember('BBB'), asMember('CCC'), dec('DDD', 'WAIT')])
+
+  it('counts nothing, so no line', () => {
+    expect(blockedByLimits(memberRun.decisions)).toBeNull()
+    expect(blockedByLimitsLine(memberRun.decisions, 0)).toBeNull()
+  })
+  it('the same holds with an older server (no why_not): the number-free line is not a risk-check line', () => {
+    const old = memberRun.decisions.map((d) => ({ ...d, why_not: undefined }) as BrainDecision)
+    expect(blockedByLimitsLine(old, 0)).toBeNull()
+  })
+  it.each(['classic', 'new', 'opportunities'] as const)('%s shows no blocked line for a member-shaped run', (page) => {
+    expect(render(memberRun, page)).not.toContain('blocked-by-limits')
   })
 })

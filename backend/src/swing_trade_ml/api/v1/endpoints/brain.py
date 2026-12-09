@@ -21,7 +21,7 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status
+from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status, why_not_trade
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -217,6 +217,7 @@ def _decision_out(
             banner_headline=banner_headline,
             rank=rank,
         )
+        out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
         return out
     # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
     public = public_verdict.public_fields(**fields)
@@ -229,10 +230,22 @@ def _decision_out(
         public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline, rank=rank
     )
     out["stock_verdict"] = public["word"]
+    # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
+    out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
     return out
 
 
-def _run_summary(db, run: BrainRun) -> dict:
+def _banner_out(run: BrainRun, owner: bool) -> dict:
+    """The market banner as one viewer may read it. The stored run is untouched. While the owner's kill switch
+    is on the headline carries the owner's own typed reason; only the owner sees that text, everyone else is
+    told the plain fact (the same idea as `public_verdict`). Any other headline is returned as stored."""
+    headline = run.banner_headline
+    if not owner and public_verdict.is_owner_pause(headline):
+        headline = public_verdict.PUBLIC_PAUSE_LINE
+    return {"mode": run.banner_mode, "headline": headline}
+
+
+def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
     decisions = service.decisions_for(db, run.id)
     return {
         "run_id": run.id,
@@ -244,7 +257,7 @@ def _run_summary(db, run: BrainRun) -> dict:
         "status": run.status,
         "error": run.error,
         "progress": run.progress,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "counts": dict(Counter(d.word for d in decisions)),
     }
 
@@ -288,7 +301,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "progress": run.progress,
         "requested_at": run.requested_at,
         "finished_at": run.finished_at,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
         "decisions": decisions_out,
@@ -386,9 +399,12 @@ def latest(
 
 @router.get("/runs")
 def list_runs(
-    db: DbSession, kind: str | None = Query(None), limit: int = Query(20, ge=1, le=100)
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+    kind: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
 ) -> list[dict]:
-    return [_run_summary(db, r) for r in service.list_runs(db, kind, limit)]
+    return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
 
 
 @router.get("/runs/{run_id}")
@@ -635,7 +651,7 @@ def why(
     )
     return {
         "run_id": run_id,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "decision": (
             _decision_out(decision, _score_evidence(db, run), run=run, owner=owner, db=db)
             if decision

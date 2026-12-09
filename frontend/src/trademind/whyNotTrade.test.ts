@@ -33,6 +33,7 @@ describe('classifyReason: every stored rule line gets a plain sentence', () => {
     ['Data is not reliable today (stale candles).', 'data_not_reliable'],
     ['Data quality was not checked (the data gateway is not installed).', 'data_not_reliable'],
     ['Owner paused new buys: holiday.', 'buys_paused'],
+    ['New buys are paused.', 'buys_paused'], // the line a customer reads in place of the owner's typed reason
     ["The trade plan's prices are not usable (stop, buy range and target must be real prices in order).", 'bad_plan'],
   ]
   it.each(cases)('%s', (line, kind) => {

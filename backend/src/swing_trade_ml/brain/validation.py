@@ -16,9 +16,11 @@ import json
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.brain import contracts as c
@@ -26,6 +28,7 @@ from swing_trade_ml.brain import service
 from swing_trade_ml.brain.module import REGISTRY
 from swing_trade_ml.brain.replay_week import ReplayDayResult, format_counts
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services.what_would_change import what_would_change
 
 SCHEMA_VERSION = 1
 
@@ -251,6 +254,8 @@ class WhyIntegrity:
     stored_word: str | None
     why_word: str | None
     problems: list[str]
+    #: False when the two answers cannot be compared fairly (see `lowered_by_run_wide_limit`).
+    comparable: bool = True
 
 
 def compare_why_to_stored(
@@ -318,3 +323,104 @@ def check_why_integrity(
         )
         why = {"decision": {"word": decision.word} if decision else None, "trace": why_run.trace}
     return compare_why_to_stored(symbol, why, stored, run.id if run else None)
+
+
+#: Risk-gate refusals whose own text says a STRONGER idea of the same run won the slot, the sector or the
+#: room (m07_risk/allocator.py). A one-stock WHY cannot reproduce them, so they are never compared.
+#: Keys are those of what_would_change._risk_line.
+STRONGER_WON_KEYS = frozenset({"slots_taken_by_stronger", "one_per_sector_run", "room_after_stronger"})
+
+#: Refusals about the account's room or the run's quota. They depend on the other ideas only when the run
+#: approved something first (an approval used the cash, the room, the sector share or the quota). With
+#: nothing approved they are purely the account's, and a WHY run would hit the same wall.
+NEEDS_APPROVAL_KEYS = frozenset(
+    {
+        "cash",
+        "cash_reserve",
+        "deployable_room",
+        "min_position",
+        "sector_cap",
+        "defensive_half_size",
+        "defensive_limit",
+    }
+)
+
+RUN_WIDE_LIMIT_KEYS = STRONGER_WON_KEYS | NEEDS_APPROVAL_KEYS
+
+
+def lowered_by_run_wide_limit(decision: BrainDecision, approved: Iterable[BrainDecision] = ()) -> bool:
+    """True when the nightly lowered this idea because of the other ideas of the same run: a one-stock WHY
+    cannot reproduce that, so the two answers are not comparable (not a disagreement).
+
+    The allocator ranks by its own strength (the primary opinion plus a share of the modifiers' stances),
+    which is NOT the stored `confidence`, so no ranking is guessed here:
+    * a refusal that says a stronger idea won (`STRONGER_WON_KEYS`) is never compared;
+    * an account or quota refusal (`NEEDS_APPROVAL_KEYS`) is skipped only when the run approved ANY other
+      TRADE (`approved`: the run's ideas whose final word is TRADE). With none approved, the refusal was only
+      about the account, and the two answers are compared as usual."""
+    keys = {item["key"] for item in what_would_change(decision)}
+    if keys & STRONGER_WON_KEYS:
+        return True
+    if keys & NEEDS_APPROVAL_KEYS:
+        return any(a.symbol != decision.symbol for a in approved)
+    return False
+
+
+#: How many stocks the daily check compares each day: small and fixed, so the check stays cheap and
+#: reads the same way every day.
+WHY_SAMPLE = 5
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def stored_why_integrity(
+    db: Session, *, book: str = "paper", n: int = WHY_SAMPLE
+) -> tuple[BrainRun | None, list[WhyIntegrity]]:
+    """INT-06, read only: do the stored WHY answers agree with the latest live nightly run?
+
+    A WHY answer is a stored "why" run (someone opened a stock's "Why?"). This reads those runs and the
+    nightly's stored decisions; it never asks the brain a new question, stores no run and makes no
+    idea. (check_why_integrity above does ask, and stores a run; the daily check does not use it.)
+
+    Only a WHY run made the same IST day as the nightly, after it, counts: the market is closed then, so
+    a different word is a real disagreement, not new data. Of the stocks that have both, `n` are
+    chosen by a fixed hash of the run id and symbol (the same every time, different from day to
+    day), and the newest WHY answer for each is compared with `compare_why_to_stored` (same word,
+    trace not empty, real module ids)."""
+    run = latest_nightly(db, book)
+    if run is None or not run.live:
+        return run, []
+    day = run.as_of.astimezone(_IST).date()
+    end = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=_IST)
+    stored = {d.symbol: d for d in service.decisions_for(db, run.id) if d.kind == "idea"}
+    whys = db.execute(
+        select(BrainRun)
+        .where(
+            BrainRun.kind == "why",
+            BrainRun.book == book,
+            BrainRun.status == "done",
+            BrainRun.started_at >= run.started_at,
+            BrainRun.started_at < end,
+        )
+        .order_by(BrainRun.started_at.desc())
+    ).scalars()
+    newest: dict[str, tuple[BrainRun, BrainDecision]] = {}
+    for why_run in whys:
+        for d in service.decisions_for(db, why_run.id):
+            if d.kind == "idea" and d.symbol in stored and d.symbol not in newest:
+                newest[d.symbol] = (why_run, d)
+    approved = [d for d in stored.values() if d.word == "TRADE"]
+    not_comparable = sorted(s for s in newest if lowered_by_run_wide_limit(stored[s], approved))
+    comparable = [s for s in newest if s not in not_comparable]
+    chosen = sorted(comparable, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())[:n]
+    results = []
+    for symbol in sorted(chosen):
+        why_run, decision = newest[symbol]
+        why = {"decision": {"word": decision.word}, "trace": why_run.trace}
+        results.append(compare_why_to_stored(symbol, why, stored[symbol], run.id))
+    for symbol in not_comparable:  # listed, never judged
+        results.append(
+            WhyIntegrity(
+                symbol, True, run.id, stored[symbol].word, newest[symbol][1].word, [], comparable=False
+            )
+        )
+    return run, results

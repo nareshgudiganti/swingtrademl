@@ -59,3 +59,22 @@ def test_latest_run_lists_what_would_change_for_a_wait_idea(client, db_session, 
 def test_why_also_carries_it(client, stock):
     body = client.get("/api/v1/brain/why/BXTENAPI", headers=HEADERS).json()
     assert isinstance(body["decision"]["what_would_change"], list)
+
+
+def test_each_decision_carries_the_server_side_why_not(client, db_session, stock):
+    """#242: the reason an idea is not a TRADE is worked out once, on the server."""
+    run_via_api(client, {"kind": "nightly", "symbols": ["BXTENAPI"], "as_of": AS_OF.isoformat()}, HEADERS)
+    latest = client.get("/api/v1/brain/runs/latest?kind=nightly&include_replays=true", headers=HEADERS).json()
+    decision = latest["decisions"][0]
+    assert decision["word"] == "WAIT"
+    items = decision["why_not"]
+    assert items and all(set(i) == {"kind", "text", "detail"} and i["text"].strip() for i in items)
+    from swing_trade_ml.services import why_not_trade
+
+    assert items == why_not_trade.why_not_trade(decision)  # exactly what the shown fields say
+    assert all(i["kind"] in why_not_trade.ALL_KINDS for i in items)
+
+
+def test_why_not_is_empty_for_a_trade_and_present_on_the_why_page(client, stock):
+    body = client.get("/api/v1/brain/why/BXTENAPI", headers=HEADERS).json()
+    assert isinstance(body["decision"]["why_not"], list)

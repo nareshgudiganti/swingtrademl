@@ -326,7 +326,7 @@ def _line(reason: str, rank: ModelRank | None, banner_mode: str | None, banner_h
         return "data_not_reliable", "The stock's price data would need to be complete and up to date."
     if r == BAD_PLAN:
         return "bad_plan", "The trade plan would need usable prices (buy range, stop and target)."
-    if r.startswith("Owner paused new buys"):
+    if r.startswith(("Owner paused new buys", "New buys are paused")):  # the second is what a non-owner reads
         return "owner_paused", "The owner would need to switch new buys back on."
     if r.startswith("Market data is not reliable today"):
         return "market_data_not_reliable", "Market-wide data would need to be up to date."
@@ -338,6 +338,15 @@ def _line(reason: str, rank: ModelRank | None, banner_mode: str | None, banner_h
     if banner_mode == "NO_NEW_TRADES" and banner_headline and r == banner_headline.strip():
         return "market_no_new_trades", "The market mode would need to leave NO NEW TRADES."
     return None
+
+
+def reason_key(reason: str) -> str | None:
+    """The stable key of the rule that wrote one stored reason line, or None for an informational
+    line or one no known rule wrote. One recogniser for the "what would change" lines and the
+    "why not TRADE" reasons (services/why_not_trade.py), so the two can never disagree about which
+    rule a line came from."""
+    found = _line(reason, None, None, None)
+    return None if found is None else found[0]
 
 
 def what_would_change(
@@ -377,5 +386,6 @@ __all__ = [
     "ModelRank",
     "is_below_buy_level",
     "model_ranks",
+    "reason_key",
     "what_would_change",
 ]

@@ -133,8 +133,9 @@ items for new code; never claim they exist.
   follow-ups and never block. A re-check covers only the Critical/Major fixes.
 - Sensitive PRs (the list in `.github/scripts/owner_gate.py`: migrations, trading-sensitive code, frozen files, CI
   safety checks) and every production deploy need the owner.
-- Gate-passing PRs get the label `codex-integration-queue`: Codex merges first; after one hour the Claude Feature
-  Manager merges (squash). No stacked PRs; update branches by merging `main` in, never force-push.
+- The Claude Feature Manager merges routine gate-passing PRs (squash). PRs touching migrations, authentication or
+  access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
+  batch"). No stacked PRs; update branches by merging `main` in, never force-push.
 - A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it
   inside feature branches. Rerun a suspected flaky test on the same commit before calling it a product defect.
 - Never disable or weaken a check to get a PR through.
@@ -156,8 +157,8 @@ items for new code; never claim they exist.
 
 ## Merging (owner rules, 9 Dec 2026; replaces the 4 Dec `dev-integration` batch flow, which is retired)
 
-Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (Codex first,
-the Feature Manager after one hour). A merge never deploys: production deploys come only from `main`, each with the
+Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (the Feature Manager merges;
+critical PRs need a Codex audit first). A merge never deploys: production deploys come only from `main`, each with the
 owner's approval.
 
 **The owner's explicit approval is required, by name,** for any PR that touches trading decisions, sizing, stops,

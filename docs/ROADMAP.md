@@ -44,7 +44,9 @@ no secrets, addresses, credentials, backup locations or security details go here
 - **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
   team on dependency-ready milestone work, records progress here and on board 2, and is the fallback merger.
 - **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
-- **Codex:** independent read-only review and verification, and the first PR integrator (merging). Codex never edits
+- **Codex:** independent read-only technical auditor for architecture, milestone completion, critical changes, security,
+  data integrity and end-to-end verification (owner, 9 Dec 2026). Codex runs when the owner starts a session; it has no
+  unattended automation. Codex never edits
   feature code, never deploys and never touches production.
 
 ## Delivery workflow (owner, 9 Dec 2026; permanent)
@@ -59,8 +61,12 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
    the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
    recorded as a follow-up and never blocking.
-3. **Continuous merge:** a PR that meets the gate gets the label `codex-integration-queue` and a handoff comment.
-   Codex merges first. If Codex hasn't merged it within one hour, the Claude Feature Manager merges it (squash).
+3. **Integration:** the Claude Feature Manager is the integration agent. It merges a routine PR (squash) as soon as it
+   meets the gate. A PR that changes a migration, authentication or access control, trading-sensitive code (orders,
+   sizing, stops, limits, drawdown, Brain decisions) or data integrity also needs a **Codex audit**: it carries the
+   label `codex-integration-queue`, is listed under "Codex audit batch" below, and merges only after Codex reports no
+   Critical/Major finding (plus the owner's approval where item 1 requires it). Branch protection and security gates
+   are never bypassed.
 4. **One review per PR.** A re-check covers only the fixes for Critical/Major findings.
 5. **No stacked PRs.** Each PR branches from `main`. Branches are updated by merging `main` in (no force-push).
 6. **Finish features before testing.** Developers run the targeted tests for their own change; the full regression runs
@@ -74,10 +80,23 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 | Date | Decision | Scope |
 |---|---|---|
 | 9 Dec 2026 | **Migration `capreg01` (#335, PR #800) approved** | exactly two new, empty tables: `capability_overrides` (capability_id key; state limited to `'off'` by a database CHECK; reason, updated_by, updated_at) and `plan_capabilities` (plan_key + capability_id key; allowed; reason, updated_by, updated_at). No change to any existing table or data; downgrade drops only these two. Admin overrides can only switch a capability off; protected capabilities ignore them. Ships in the same deploy as its code; a migration rollback must go with a code rollback. |
-| 9 Dec 2026 | Fallback merge rule (above) | Feature Manager merges a gate-passing PR after one hour in the queue |
+| 9 Dec 2026 | Integration and Codex roles (above) | Feature Manager merges routine gate-passing PRs; Codex audits critical PRs in batches; no unattended Codex automation |
 | 9 Dec 2026 | Nightly regression runs on `main` (#803, merged) | one line in `nightly.yml` |
 | 9 Dec 2026 | #794 browser-journey failure traces stay OFF | public repository; the #350 trace item is waived |
 | 7 Dec 2026 | Milestones M0–M7 approved; M1 active | every session works the active milestone first |
+
+## Codex audit batch
+
+Critical PRs waiting for a Codex audit (read-only). To run: start a Codex session and ask it to "audit the Codex audit
+batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA, review verdict, exact tests) and
+`CLAUDE.md`/`AGENTS.md`. Codex writes findings with file:line, labelled Critical/Major/Minor, as a PR comment or in
+`docs/ai/REVIEW.md`.
+
+| PR | Why Codex | State |
+|---|---|---|
+| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; CI fix in progress |
+| #789 | admin screen for #800 (owner-only, step-up) | internal review MERGEABLE; merges after #800 |
+| #337 (PR to come) | authentication dependencies (event-loop fix) | in development |
 
 ## Verification evidence for Codex
 

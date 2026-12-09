@@ -42,7 +42,8 @@ creation.
 ## Codex
 
 Independent code audits, architecture verification and review, read-only, and
-the **first PR integrator** (owner, 8–9 Dec 2026). Codex never edits feature code,
+the auditor for milestone completion, critical changes, security, data integrity
+and end-to-end verification (owner, 9 Dec 2026). Codex never edits feature code,
 never deploys and never touches production.
 
 ## Review and merge loop (owner, 9 Dec 2026; full rules in `docs/ROADMAP.md`)
@@ -59,9 +60,11 @@ never deploys and never touches production.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks, owner-gate where it
    applies) + no Critical/Major open + the owner's explicit approval for every
    PR on the `CLAUDE.md` "Merging" list or flagged by owner-gate.
-4. Gate-passing PRs carry the label `codex-integration-queue`. **Codex merges
-   them first** (squash). If a PR waits more than one hour, the Claude Feature
-   Manager merges it. `integration-blocked` marks a PR waiting on a fix.
+4. The Claude Feature Manager merges routine gate-passing PRs. PRs that change a
+   migration, authentication or access control, trading-sensitive code or data
+   integrity also need a Codex audit: they carry `codex-integration-queue`, are
+   listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex
+   reports no Critical/Major. `integration-blocked` marks a PR waiting on a fix.
 5. No stacked PRs; update branches by merging `main` in, never by force-push.
    A merge does not deploy: a production deploy is a separate manual run that
    needs the owner's approval.

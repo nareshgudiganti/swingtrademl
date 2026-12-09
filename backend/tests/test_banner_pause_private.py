@@ -118,12 +118,23 @@ def _paused_idea(db, run_id: str):
     return d
 
 
-def test_the_ideas_a_pause_capped_never_carry_the_owners_typed_text_to_a_member(client, db_session):
-    run_id = _run(db_session, "bp-ideas", "NO_NEW_TRADES", TYPED)
+@pytest.mark.parametrize("role", ["member", "tester"])
+def test_the_ideas_a_pause_capped_never_carry_the_owners_typed_text_to_a_member_or_tester(
+    client, db_session, role
+):
+    run_id = _run(db_session, f"bp-ideas-{role}", "NO_NEW_TRADES", TYPED)
     _paused_idea(db_session, run_id)
-    member = _as(db_session, "bp-ideas-member", "member")
-    body = client.get(f"/api/v1/brain/runs/{run_id}", headers=member)
+    viewer = _as(db_session, f"bp-ideas-{role}-user", role)
+    body = client.get(f"/api/v1/brain/runs/{run_id}", headers=viewer)
     assert body.status_code == 200
     assert "ring Sam" not in body.text
+    idea = next(d for d in body.json()["decisions"] if d["symbol"] == "PAUSEFX")
+    assert not any("ring Sam" in r for r in idea["reasons"])
+    assert "ring Sam" not in (idea["downgrade_reason"] or "")
+    assert "New buys are paused." in idea["reasons"] and idea["downgrade_reason"] == "New buys are paused."
+    assert "The trend is up." in idea["reasons"]  # the other reasons are left as they were
     owner = client.get(f"/api/v1/brain/runs/{run_id}", headers=OWNER)
-    assert "ring Sam" in owner.text  # the owner still reads it
+    owner_idea = next(d for d in owner.json()["decisions"] if d["symbol"] == "PAUSEFX")
+    assert (
+        owner_idea["downgrade_reason"] == TYPED and TYPED in owner_idea["reasons"]
+    )  # the owner still reads it

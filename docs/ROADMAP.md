@@ -1,0 +1,92 @@
+# TradeMind master roadmap (authoritative)
+
+The single roadmap for Claude, Codex and the owner. It replaces the local-only roadmap file used until 9 Dec 2026 (that
+file is now history). Kept current by the Claude Feature Manager at each milestone event. This repository is public:
+no secrets, addresses, credentials, backup locations or security details go here. Those stay in owner-held notes.
+
+- **Product:** TradeMind, a swing-trading research and paper-trading app (FastAPI + Postgres/TimescaleDB + Redis +
+  APScheduler, React/Vite). The Brain (`backend/src/swing_trade_ml/brain/`) makes every decision; the data layer only
+  prepares point-in-time data (CLAUDE.md "TradeMind architecture principles").
+- **Trading:** paper only. Live trading is the owner's call only and is not on this roadmap's critical path.
+- **Sources of truth:** GitHub issues, PRs and project board 2 for task state; this file for milestones and the
+  delivery workflow; `CLAUDE.md` and `AGENTS.md` for rules.
+
+## Milestones
+
+| # | Milestone | Exit criterion | State (9 Dec 2026) |
+|---|---|---|---|
+| M0 | Application foundation | nightly regression green, single alembic head, router-protection test | mostly done; the nightly fix merged (#803), first green run pending |
+| **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 2 of 9 met; engineering done, the rest is owner production steps |
+| M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802); stale-record flag and Reports link in progress; not deployed |
+| M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#242) in progress |
+| M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804) and the performance fix (#337) in progress |
+| M5 | Paper simulation and research validation | a written verdict per horizon vs baselines after costs | simulation deployed, forward run off; 5-day verdict expected late Jan 2027 |
+| M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
+| M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789), load test (#796), journeys (#794), isolation tests (#795) merged or in merge |
+
+### M1 exit criteria
+
+| # | Criterion | Status | Owner of the next step |
+|---|---|---|---|
+| E1 | Production runs current main | open: production is behind main; deploy blocked by server disk space | owner: free disk, then deploy |
+| E2 | One green full regression on the deployed commit | open, after E1 | QA (one run on the release candidate) |
+| E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
+| E4 | Model registry matches files (#705) | **met** | — |
+| E5 | Market data fresh on a trading day (#246) | **met** | — |
+| E6 | Security closed with production evidence (#426, #414) | open | owner: production role check + access-log review |
+| E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | open | owner: decision or sign-off (frozen files stay unchanged) |
+| E8 | Off-server backup proven, or the gap signed off (#256) | open; restore drill now checks row totals (#801) | owner: off-server copy + one recovery, or sign-off |
+| E9 | Board matches code; status names the deployed commit (#217) | open, after E1 | Feature Manager |
+
+## Roles
+
+- **Owner:** decisions, approvals (migrations, trading-sensitive changes, model activation, deploys, production).
+- **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
+  team on dependency-ready milestone work, records progress here and on board 2, and is the fallback merger.
+- **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
+- **Codex:** independent read-only review and verification, and the first PR integrator (merging). Codex never edits
+  feature code, never deploys and never touches production.
+
+## Delivery workflow (owner, 9 Dec 2026; permanent)
+
+The goal is the application and its milestones. PRs, CI and reviews support it.
+
+1. **Merge gate (all three):** required CI green (`ci-gate`, gitleaks, and owner-gate where it applies); ONE review with
+   no Critical or Major finding open; for a migration, a trading-sensitive change (orders, sizing, stops, limits,
+   drawdown) or model activation, the owner's explicit approval. Nothing else blocks.
+2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
+   the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
+   recorded as a follow-up and never blocking.
+3. **Continuous merge:** a PR that meets the gate gets the label `codex-integration-queue` and a handoff comment.
+   Codex merges first. If Codex hasn't merged it within one hour, the Claude Feature Manager merges it (squash).
+4. **One review per PR.** A re-check covers only the fixes for Critical/Major findings.
+5. **No stacked PRs.** Each PR branches from `main`. Branches are updated by merging `main` in (no force-push).
+6. **Finish features before testing.** Developers run the targeted tests for their own change; the full regression runs
+   once per release candidate.
+7. **CI, test frameworks and approval mechanics** change only for a demonstrated failure.
+8. **Safety stays:** paper only; risk rules, frozen research (`backend/tests/trial_freeze.json`), migration approval and
+   secret scanning are never bypassed to merge faster.
+
+## Owner decisions log (newest first)
+
+| Date | Decision | Scope |
+|---|---|---|
+| 9 Dec 2026 | **Migration `capreg01` (#335, PR #800) approved** | exactly two new, empty tables: `capability_overrides` (capability_id key; state limited to `'off'` by a database CHECK; reason, updated_by, updated_at) and `plan_capabilities` (plan_key + capability_id key; allowed; reason, updated_by, updated_at). No change to any existing table or data; downgrade drops only these two. Admin overrides can only switch a capability off; protected capabilities ignore them. Ships in the same deploy as its code; a migration rollback must go with a code rollback. |
+| 9 Dec 2026 | Fallback merge rule (above) | Feature Manager merges a gate-passing PR after one hour in the queue |
+| 9 Dec 2026 | Nightly regression runs on `main` (#803, merged) | one line in `nightly.yml` |
+| 9 Dec 2026 | #794 browser-journey failure traces stay OFF | public repository; the #350 trace item is waived |
+| 7 Dec 2026 | Milestones M0–M7 approved; M1 active | every session works the active milestone first |
+
+## Verification evidence for Codex
+
+- **Deployed:** production runs `b6596f2b` (6 Dec). Everything merged after that is on `main` only. Production health
+  (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
+  deploy is blocked by server disk space (owner step).
+- **Merged since production (main):** 9 Dec: #794, #796, #798, #801, #802, #803 (Feature Manager fallback merges, each
+  with its review and CI on the PR). 8 Dec: #756–#797 range (see each PR's handoff comment for review result, head SHA
+  and exact test counts).
+- **Per-PR evidence:** every PR carries a handoff comment (head SHA, review verdict, tests with exact counts, merge
+  order). Codex review findings and outcomes: `docs/ai/REVIEW.md` in the main checkout and each PR's comments.
+- **Migrations since production:** none merged. `capreg01` (#800) is approved and pending merge.
+- **Not yet done:** the full regression on a release candidate (planned once the current features are merged) and the
+  deploy (owner).

@@ -58,6 +58,10 @@ export interface IntelRecord {
   evidence_reason: string | null
   actionable: boolean
   label: string
+  /** Sessions between this record's session and the last closed session (0 = the newest session). Absent from an older server. */
+  age_sessions?: number
+  /** True once more sessions have passed than the record's own horizon: its window is over. A stale record is never a recommendation. */
+  stale?: boolean
   lifecycle?: IntelLifecycle | null
   [key: string]: unknown
 }
@@ -96,6 +100,8 @@ export interface IntelBrainAssessment {
 export interface IntelIdentity {
   security_id: number | null
   symbol: string | null
+  /** The symbol valid today: the one a link to the stock page uses (differs from `symbol` on the day of a rename). */
+  current_symbol?: string | null
   name: string | null
   status: string
   isin?: string | null

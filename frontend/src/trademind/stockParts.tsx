@@ -19,7 +19,7 @@ import { useSymbolCaps } from './cap'
 import { closeDateText } from './closeDate'
 import { finalWord, ROOM_NOTE, shownWord } from './live'
 import { experimentNote, isActionable, isExperiment, isExperimentTrade } from './recommendation'
-import { scoreMove, scorePoints, scoreRank, withoutScorePercent, SCORE_HINT } from './scoreText'
+import { decisionScore, scoreMove, scorePoints, scoreRank, withoutScorePercent, SCORE_HINT } from './scoreText'
 import { dayLabel } from './pricesAge'
 import { halfOutPrice, halfText } from './tradingRules'
 import { inr } from './ui'
@@ -379,7 +379,7 @@ export function Glance({
   runAt?: string
 }) {
   const word = shownWord(d)
-  const pts = scorePoints(d.confidence)
+  const pts = scorePoints(decisionScore(d))
   const level = buyLevel(d)
   // The bars and the rising/easing mark come from the daily trail's latest single-model run. The big number is the
   // brain's and is never part of that line.
@@ -389,8 +389,8 @@ export function Glance({
   const first = week[0]?.score
   const latest = week.at(-1)?.score
   const delta = scoreMove(first, latest)
-  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => x.confidence)
-  const rank = d.kind === 'idea' ? scoreRank(d.confidence, scores) : null
+  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
+  const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const moved = idea?.placesMoved ?? null
 
   return (
@@ -492,9 +492,10 @@ const MONITOR_DAYS = 7
 
 /** The brain's own score for this run, dated by the Indian calendar day the run belongs to. */
 export function scoreToday(d: BrainDecision, run: BrainRun): TrailPoint | null {
-  if (d.confidence == null || !run.started_at) return null
+  const score = decisionScore(d) // the same rule as the classic page: only a model score is a score
+  if (score == null || !run.started_at) return null
   const date = new Date(run.started_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
-  return { date, score: d.confidence, model: brainModelOf(d) }
+  return { date, score, model: brainModelOf(d) }
 }
 
 /** The latest unbroken run of days that came from ONE known model, oldest first. Every trend (arrow, weekly change,
@@ -1029,7 +1030,7 @@ export function IdeaFigures({ d }: { d: BrainDecision }) {
   const fullTrail = toTrail(brainTrailQ.data?.score_trail)
   const week = latestRun(fullTrail).slice(-5)
   const dailyModel = modelLabel(trailModel(fullTrail))
-  const pts = scorePoints(d.confidence)
+  const pts = scorePoints(decisionScore(d))
   const first = week[0]?.score
   const latest = week.at(-1)?.score
   const delta = scoreMove(first, latest) ?? 0
@@ -1080,9 +1081,9 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
   const [buying, setBuying] = useState(false)
   const { canManage } = usePlan()
   const word = finalWord(d)
-  const pts = scorePoints(d.confidence)
-  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => x.confidence)
-  const rank = d.kind === 'idea' ? scoreRank(d.confidence, scores) : null
+  const pts = scorePoints(decisionScore(d))
+  const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
+  const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const moved = data.idea?.placesMoved ?? null
   const pct = data.change != null && data.prev ? (data.change / data.prev) * 100 : null
   // The trend is the latest single-model run of the line beside the headline (the brain's own when it has one).

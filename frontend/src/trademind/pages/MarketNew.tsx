@@ -11,6 +11,7 @@ import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { BrainGate, inr } from '../ui'
+import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { LADDER, meansForYou, pctText, sectorBar, sectorRows, shortDate } from '../wave3Rules'
 import '../newlook-w3.css'
@@ -60,7 +61,7 @@ function MarketBody() {
       <section className="tmn-card tmw3-mode" data-tone={tone} aria-label="Market mode" data-testid="market-mode">
         <div className="tmw3-mode-word">{mode ? MARKET_LABEL[mode] ?? mode : 'Unknown'}</div>
         <p>{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
-        {run.banner.headline && <p className="tm-dim">{run.banner.headline}</p>}
+        {bannerReason(run.banner) && <p className="tm-dim" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
         <div className="tmw3-ladder" aria-label="The three market modes">
           {LADDER.map((rung) => (
             <div key={rung.mode} className={`tmw3-rung ${rung.mode === mode ? 'on' : ''}`} data-tone={rung.tone} aria-current={rung.mode === mode ? 'step' : undefined}>

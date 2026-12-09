@@ -90,7 +90,7 @@ ALL_TABLES = [
 
 
 def _run_drill(
-    tmp_path: Path, *, live: dict, drill: dict, hyper: int = 1
+    tmp_path: Path, *, live: dict, drill: dict, hyper: int = 1, counts: dict | None = None
 ) -> tuple[subprocess.CompletedProcess, str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -103,6 +103,10 @@ def _run_drill(
     (root / "release-20261208_1600" / "database.sql").write_text(
         "-- fictional dump\n\\connect swing_trade_ml\nSELECT 1;\n", encoding="utf-8", newline="\n"
     )
+    if counts is not None:  # what daily-backup.sh records just before the dump
+        (root / "release-20261208_1600" / "database.counts").write_text(
+            "".join(f"{k} {v}\n" for k, v in counts.items()), encoding="utf-8", newline="\n"
+        )
     # Only the test's own inputs: an inherited BACKUP_FILE (or container or DB name) would point the drill elsewhere.
     inherited = {k: v for k, v in os.environ.items() if k not in DRILL_INPUTS}
     env = {
@@ -201,16 +205,41 @@ def test_ts9_rows_deleted_since_the_backup_are_a_note_not_a_failure(tmp_path):
 
 
 @needs_bash
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#356 TS9 finding: the drill passes when the backup holds only a small part of a table, as long as it is "
-    "not empty (infra/deploy/restore-drill.sh:147-152, the per-table verdict: only MISSING, EMPTY, or restored > live are "
-    "judged). 10 of 1,000,000 candles reads as ok, so 'totals match the source' is not checked",
-)
 def test_ts9_a_backup_holding_a_fraction_of_the_candles_fails_the_drill(tmp_path):
     done, _ = _run_drill(tmp_path, live={**_same(), "candles": 1_000_000}, drill={**_same(), "candles": 10})
     assert done.returncode == 1, done.stdout
+    assert any(line.startswith("candles") and "SHORT" in line for line in done.stdout.splitlines()), (
+        done.stdout
+    )
+
+
+@needs_bash
+def test_ts9_with_counts_from_the_dump_a_single_missing_row_fails_the_drill(tmp_path):
+    """Tolerance 0 against the counts taken before the dump, even when live has since grown."""
+    done, _ = _run_drill(
+        tmp_path, live={**_same(), "orders": 1500}, drill={**_same(), "orders": 999}, counts=_same()
+    )
+    assert done.returncode == 1, done.stdout
+    assert any(
+        line.startswith("orders") and "SHORT" in line and "1000" in line for line in done.stdout.splitlines()
+    )
+
+
+@needs_bash
+def test_ts9_with_counts_from_the_dump_live_growth_since_the_backup_is_fine(tmp_path):
+    done, _ = _run_drill(tmp_path, live={**_same(), "candles": 5000}, drill=_same(), counts=_same())
+    assert done.returncode == 0, done.stdout
+    assert "no shortfall allowed" in done.stdout
+
+
+@needs_bash
+def test_ts9_without_counts_a_small_gap_to_live_is_tolerated_but_a_big_one_is_not(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    ok, _ = _run_drill(tmp_path / "a", live={**_same(), "candles": 1000}, drill={**_same(), "candles": 950})
+    assert ok.returncode == 0, ok.stdout
+    bad, _ = _run_drill(tmp_path / "b", live={**_same(), "candles": 1000}, drill={**_same(), "candles": 850})
+    assert bad.returncode == 1 and "more than 10% below" in bad.stdout
 
 
 # ------------------------------------------------------------------ TS10: Telegram 500 on a stop-loss alert

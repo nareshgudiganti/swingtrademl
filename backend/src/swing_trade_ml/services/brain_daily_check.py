@@ -284,6 +284,31 @@ def check_decision_stability(stability: dict | None) -> dict | None:
     return weekly._check("Decision flips", True, detail + f" Within the normal {limit}.")
 
 
+WHY_CHECK = "WHY answers match the nightly"
+
+
+def check_why_answers(db: Session) -> dict:
+    """INT-06: do the stored WHY answers of today agree with the nightly run? Read only
+    (brain/validation.py): it reads stored "why" runs, asks the brain nothing and stores nothing. A
+    disagreement is a warning that names the stock; having nothing to compare is only information."""
+    from swing_trade_ml.brain import validation
+    from swing_trade_ml.services import brain_weekly_health as weekly
+
+    run, results = validation.stored_why_integrity(db)
+    if run is None or not run.live:
+        return weekly._check(WHY_CHECK, True, "No live nightly run to compare WHY answers with.", "info")
+    if not results:
+        detail = "No WHY answers were asked for since the nightly run, so there is nothing to compare."
+        return weekly._check(WHY_CHECK, True, detail, "info")
+    bad = [r for r in results if not r.ok]
+    if bad:
+        shown = " ".join(f"{r.symbol}: {'; '.join(r.problems)}." for r in bad)
+        detail = f"WHY disagrees with the nightly run. {shown} ({len(results)} stock(s) compared.)"
+        return weekly._check(WHY_CHECK, False, detail, "warn")
+    names = ", ".join(r.symbol for r in results)
+    return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.")
+
+
 def _live_models(db: Session) -> list:
     from swing_trade_ml.core.enums import ModelStatus
     from swing_trade_ml.db.models.ml import MLModel
@@ -364,6 +389,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         ("Evidence", lambda: check_evidence_counts(run)),
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
+        (WHY_CHECK, lambda: check_why_answers(db)),
     ):
         try:
             found = fn()

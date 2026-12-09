@@ -76,7 +76,9 @@ def _schema(node):
             out[key] = _schema(value)
     # One file upload, two spellings by FastAPI version: older say contentMediaType, newer both that and
     # format "binary". They are the same thing to a client, so the snapshot keeps one spelling.
-    if out.get("contentMediaType") == "application/octet-stream" and out.get("type") == "string":
+    # Fold only a plain upload: a different `format` beside it means something else and is kept as it is.
+    plain = out.get("format") in (None, "binary")
+    if plain and out.get("contentMediaType") == "application/octet-stream" and out.get("type") == "string":
         del out["contentMediaType"]
         out["format"] = "binary"
     return out

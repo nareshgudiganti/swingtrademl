@@ -345,3 +345,23 @@ def test_a_wrong_version_is_named_in_plain_words(monkeypatch):
     )
     monkeypatch.setattr(tool, "pinned_versions", lambda _text: {"fastapi": "0.165.1", "pydantic": "9.9.9"})
     assert tool.version_mismatches() == ["fastapi: installed 0.1.0, constraints.txt pins 0.165.1"]
+
+
+def test_an_upload_with_another_format_is_not_folded_into_binary():
+    other = {"type": "string", "contentMediaType": "application/octet-stream", "format": "byte"}
+    assert tool._schema(other) == other
+    assert tool._schema({"type": "string", "format": "binary"}) == {"type": "string", "format": "binary"}
+
+
+def test_regenerating_in_the_wrong_environment_is_refused_and_writes_nothing(monkeypatch, tmp_path, capsys):
+    target = tmp_path / "openapi_v1.json"
+    target.write_text("committed contents\n", encoding="utf-8")
+    monkeypatch.setattr(tool, "SNAPSHOT", target)
+    monkeypatch.setattr(
+        tool, "version_mismatches", lambda: ["fastapi: installed 0.1.0, constraints.txt pins 0.165.1"]
+    )
+    monkeypatch.setattr(tool, "build_live_spec", lambda: pytest.fail("the app must not even be built"))
+    monkeypatch.setattr(tool.sys, "argv", ["update_openapi_snapshot.py"])
+    assert tool.main() == 2
+    assert target.read_text(encoding="utf-8") == "committed contents\n"
+    assert "fastapi: installed 0.1.0, constraints.txt pins 0.165.1" in capsys.readouterr().err

@@ -58,7 +58,7 @@ complete. Production runs `b6596f2b`; nothing below is deployed unless stated.
 
 - **Owner:** decisions, approvals (migrations, trading-sensitive changes, model activation, deploys, production).
 - **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
-  team on dependency-ready milestone work, records progress here and on board 2, and is the fallback merger.
+  team on dependency-ready milestone work, records progress here and on board 2, and is the integration agent (merges routine gate-passing PRs).
 - **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
 - **Codex:** independent read-only technical auditor for architecture, milestone completion, critical changes, security,
   data integrity and end-to-end verification (owner, 9 Dec 2026). Codex runs when the owner starts a session; it has no

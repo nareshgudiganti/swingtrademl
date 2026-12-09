@@ -84,7 +84,7 @@ without a new hypothesis and an owner-approved protocol. It is research-only, so
   None was ever activated. The protocol run **failed** (wf-protocol-v1): the model beat every stock in 7 of 21 folds and was profitable after costs in 9 of 21; the model's
   ideas averaged -0.20% a trade against -0.02% for every stock.
 - **The planned lab** (six candidates, S0/S1/S2 for large caps and S0M/S1M/S2M for mid caps) was **never built or started**. The amendment that would allow it lapsed on
-  5 Dec 2026 unsigned, and the start guard still refuses. A future 15-day lab needs a new amendment the owner approves. Two of its tickets (#224, #225) are parked by the owner.
+  5 Dec 2026 unsigned, and the start guard still refuses. A future 15-day lab needs a new amendment the owner approves. Two of its tickets (#224, #225) are closed as not planned.
 - It is research-only, so no Brain decision may use a 15-day model today.
 
 ## The score-and-plan mismatch
@@ -92,7 +92,7 @@ without a new hypothesis and an owner-approved protocol. It is research-only, so
 On the live Brain path, as the 24 Nov audit read it, the score for a stock comes from model 2 (`brain/reader.py`: the model name is `swing_classifier`), which was trained for the **5-day, +2%** question. (The per-horizon records added since then name the model each one used, so check the record, not this paragraph, for a given idea.)
 The plan printed on an idea is the Brain's **15-day, +8% / -4%** rule. They are different questions, and a high score is not a chance of reaching the plan.
 The code says so in words: `plan_score_note` (`brain/score_wording.py`) adds "the score is the 5-day model's ranking, a separate reading from this 15-day plan: it is not the chance of reaching the plan",
-and says the score's horizon "is not recorded" when it is unknown. Making the live decision engine pair a score with a plan of the same horizon is the open item G9
+and says the score's horizon "is not recorded" when it is unknown. The daily check has a row for exactly this, named **"Score matches the trade plan"** (`services/brain_daily_check.py`, the check at line 359, listed at line 411; tested in `tests/test_brain_daily_check.py`). It compares the live scoring model's own question (the 5-day, +2% score model) with the plan's (+8% before -4% within 15 days) and reports "NOT matched" when they differ. That "NOT matched" reading for production is **as the daily check reports it; this document did not verify it**. Making the live decision engine pair a score with a plan of the same horizon is the open item G9
 (`brain/modules/m08_decide/engine.py`), blocked on approval to change a trial-frozen file (#281 and #238). The per-horizon records (#697) already keep each horizon's score and plan apart.
 
 ## How a record links back to its model (provenance)

@@ -310,7 +310,12 @@ def detail(
     hs = _horizons(horizons, include_research)
     start, end = _window(now, since, until, days)
     as_of = last_closed_trading_day(now)
-    refs = intelligence_reads.refs_for(db, [security_id], as_of)
+    # The stock is NAMED as of the day the symbol was resolved (today, IST: the resolve route reads `now` the same
+    # way), so a page opened by the new symbol on the day of a rename is headed with that symbol. A stock with no
+    # symbol valid today (just delisted) keeps the name it had on the last closed session.
+    refs = intelligence_reads.refs_for(db, [security_id], now.astimezone(IST).date())
+    if security_id in refs and refs[security_id].symbol is None:
+        refs = {**refs, **intelligence_reads.refs_for(db, [security_id], as_of)}
     if security_id not in refs:
         return None
     product_only = not include_research
@@ -456,8 +461,19 @@ def collection(
             db, hs, since=since, until=until, product_only=product_only, cap=MAX_UNIVERSE
         )
         capped = len(ids) >= MAX_UNIVERSE
+    # One look-back rule with the detail: a screen that asks for its own stocks (symbols or ids) is shown each stock's
+    # NEWEST record of any age, exactly as the stock page does. An old record is shown with its own session_date;
+    # there is no stale flag yet (a follow-up adds one before any model is validated). (A listing with no named
+    # stocks only lists stocks that have a record in the window, so its newest record is the same one.) One
+    # statement: DISTINCT ON (security, horizon), never a scan of every record.
+    named = symbols is not None or security_ids is not None
     newest = horizon_records.latest_per_horizon(
-        db, ids, hs, since=since, until=until, product_only=product_only
+        db,
+        ids,
+        hs,
+        since=None if named and session is None else since,
+        until=until,
+        product_only=product_only,
     )
     lives = research_lifecycle.lifecycles_for_rows(db, list(newest.values()), as_of)
     if state is not None:

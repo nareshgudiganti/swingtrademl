@@ -5,6 +5,7 @@
 import type { BrainBanner, BrainDecision, BrainHealth } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { withoutScorePercent } from './scoreText'
+import { whyNotTrade } from './whyNotTrade'
 
 /**
  * A note when the brain's NEWEST nightly run did not finish, so the screen is showing an older run.
@@ -52,7 +53,8 @@ export function blockedByLimits(ideas: BrainDecision[]): { total: number; reason
       d.kind === 'idea' &&
       d.overruled_word == null &&
       d.downgraded_from === 'TRADE' &&
-      (d.downgrade_reason ?? '').includes(RISK_SAID_NO),
+      // The server's own reading of why the idea is not a TRADE (`why_not`, one source): safety limits said no.
+      whyNotTrade(d).some((i) => i.kind === 'risk_no_room'),
   )
   if (blocked.length === 0) return null
   const tally = new Map<string, number>()

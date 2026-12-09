@@ -169,6 +169,7 @@ LINES = [
     ("Market data is not reliable today: NIFTY is 2 days old", "data_not_reliable"),
     (constitution.BAD_PLAN, "bad_plan"),
     ("Owner paused new buys: holiday.", "buys_paused"),
+    ("New buys are paused.", "buys_paused"),  # what a customer reads (public_verdict.PUBLIC_PAUSE_LINE)
     ("Good idea, but the risk check said no: Max open positions reached (5).", "risk_no_room"),
     ("Its sector ranks 9 of 15 — outside the top 5 for new ideas.", "weak_sector"),
     ("Model score 41% is below the buy level 55%.", "below_buy_level"),
@@ -270,3 +271,41 @@ def test_the_owners_overrule_comes_first_with_the_reason_given():
     assert len(items) == 1 and items[0]["kind"] == "owner_overrule"
     assert "WAIT" in items[0]["text"] and "Too risky for me" in items[0]["detail"]
     assert wnt.why_not_trade(base(word="TRADE", overruled_word="WAIT"))[0]["detail"] == "No reason was given."
+
+
+def test_a_paused_idea_is_never_shown_to_a_customer_as_other():
+    """public_verdict replaces the owner's typed pause text with PUBLIC_PAUSE_LINE; the why_not item for that
+    line is `buys_paused`, not `other`, and nothing of the typed text is in it."""
+    from swing_trade_ml.services import public_verdict
+
+    typed = "Owner paused new buys: my broker is moving my account."
+    fields = public_verdict.public_fields(
+        kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=typed, reasons=[typed]
+    )
+    items = wnt.why_not_trade(
+        {"word": "WATCH", "reasons": fields["reasons"], "downgraded_from": "TRADE",
+         "downgrade_reason": fields["downgrade_reason"]},
+        reason_private=True,
+    )  # fmt: skip
+    assert [i["kind"] for i in items] == ["buys_paused"]
+    assert public_verdict.PUBLIC_PAUSE_LINE in {i["text"] for i in items} and "broker" not in str(items)
+
+
+def test_a_members_risk_blocked_idea_is_never_a_risk_no_room_idea():
+    """The "blocked by safety limits" line counts why_not kind `risk_no_room`. A member never reads the risk
+    check's own words (they can quote the account's room): public_verdict turns them into the number-free
+    line, which is `risk_not_approved`, so a member-shaped run with every idea risk-blocked counts none."""
+    from swing_trade_ml.services import public_verdict
+
+    for why in (
+        "Bank sector is already near its limit (Rs 3,12,000 of room).",
+        "Not enough free room for a position of the minimum size.",
+    ):
+        stored = f"Good idea, but the risk check said no: {why}"
+        fields = public_verdict.public_fields(
+            kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=stored, reasons=[stored]
+        )
+        shown = {k: fields[k] for k in ("word", "reasons", "downgraded_from", "downgrade_reason")}
+        items = wnt.why_not_trade(shown, reason_private=True)
+        assert [i["kind"] for i in items] == ["risk_not_approved"], why
+        assert "risk_no_room" not in {i["kind"] for i in items} and "Rs" not in str(items)

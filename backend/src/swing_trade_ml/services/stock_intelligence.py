@@ -462,9 +462,10 @@ def collection(
         )
         capped = len(ids) >= MAX_UNIVERSE
     # One look-back rule with the detail: a screen that asks for its own stocks (symbols or ids) is shown each stock's
-    # NEWEST record of any age, labelled stale by age, exactly as the stock page does. (A listing with no named stocks
-    # only lists stocks that have a record in the window, so its newest record is the same one.) One statement:
-    # DISTINCT ON (security, horizon), never a scan of every record.
+    # NEWEST record of any age, exactly as the stock page does. An old record is shown with its own session_date;
+    # there is no stale flag yet (a follow-up adds one before any model is validated). (A listing with no named
+    # stocks only lists stocks that have a record in the window, so its newest record is the same one.) One
+    # statement: DISTINCT ON (security, horizon), never a scan of every record.
     named = symbols is not None or security_ids is not None
     newest = horizon_records.latest_per_horizon(
         db,

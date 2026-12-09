@@ -262,3 +262,21 @@ def test_asking_for_old_records_costs_the_same_number_of_statements_however_many
     # a listing with no named stocks still only lists stocks that have a record in the 30-day window
     listed = si.collection(db_session, now=now, include_research=True, limit=200)
     assert sid_a not in [s["identity"]["security_id"] for s in listed["stocks"]]
+
+
+def test_a_stock_delisted_yesterday_is_still_named_on_the_stock_page_by_its_last_session_symbol(
+    db_session, models
+):
+    """No symbol is valid today (it ended yesterday, nothing replaced it), but the stock was named on the last closed
+    session, so the page keeps that name instead of losing the stock."""
+    morning = datetime(2026, 12, 7, 10, 0, tzinfo=IST)  # Monday; last closed session is Fri 4 Dec
+    inst = instrument(db_session, f"FICTD{next(_n)}", token=next(_tok))
+    sid = writer.ensure_for_instrument(db_session, inst)
+    writer.mark_delisted(db_session, sid, date(2026, 12, 6))  # valid_to = yesterday (Sunday)
+    _bars(db_session, inst, date(2026, 12, 4))
+    _records(db_session, models, sid, inst.tradingsymbol)
+
+    assert resolve(db_session, symbol=inst.tradingsymbol, on_date=morning.date()) is None  # no symbol today
+    page = si.detail(db_session, sid, now=morning, include_research=True)
+    assert page is not None and page["identity"]["symbol"] == inst.tradingsymbol
+    assert page["identity"]["security_id"] == sid

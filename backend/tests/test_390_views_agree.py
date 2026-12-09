@@ -280,3 +280,84 @@ def test_a_stock_delisted_yesterday_is_still_named_on_the_stock_page_by_its_last
     page = si.detail(db_session, sid, now=morning, include_research=True)
     assert page is not None and page["identity"]["symbol"] == inst.tradingsymbol
     assert page["identity"]["security_id"] == sid
+
+
+# --- Discover and Reports on top of the above (the remaining #390 "across all views" check) ---------------------
+
+
+def discover_rows(db, now: datetime) -> list[dict]:
+    """The Discover / Daily Scan intelligence panel (StockIntelPanel `fetchIntelCollection`): the collection with no
+    symbols named, newest first, as the owner."""
+    return si.collection(db, now=now, include_research=True, limit=200)["stocks"]
+
+
+def _mine(rows: list[dict], security_id: int) -> list[dict]:
+    return [r for r in rows if r["identity"]["security_id"] == security_id]
+
+
+def test_discover_lists_a_plain_stock_once_and_reads_like_the_stock_page(db_session, models):
+    inst = instrument(db_session, f"FICTD{next(_n)}", token=next(_tok))
+    sid = writer.ensure_for_instrument(db_session, inst)
+    _bars(db_session, inst, NOW_LATE.date())
+    _records(db_session, models, sid, inst.tradingsymbol)
+    page = stock_page(db_session, inst.tradingsymbol, NOW_LATE)
+    mine = _mine(discover_rows(db_session, NOW_LATE), sid)
+    assert len(mine) == 1 and same_view(page, mine[0])
+
+
+def test_every_screen_shows_one_security_id_and_the_same_record_for_a_renamed_stock(db_session, models):
+    r = seed_renamed_stock(db_session, renamed_on=date(2026, 11, 10))
+    _bars(db_session, r.instrument, NOW_LATE.date())
+    _records(db_session, models, r.security_id, r.new_symbol)
+    page = stock_page(db_session, r.new_symbol, NOW_LATE)
+    views = {
+        "stock": page,
+        "portfolio (by symbol)": portfolio_line(db_session, r.new_symbol, NOW_LATE)[0],
+        "portfolio (by id)": portfolio_line_by_id(db_session, r.security_id, NOW_LATE),
+    }
+    for name, rows in (
+        ("discover", discover_rows(db_session, NOW_LATE)),
+        ("reports", reports_rows(db_session, NOW_LATE)),
+    ):
+        found = _mine(rows, r.security_id)
+        assert len(found) == 1, name
+        views[name] = found[0]
+    assert {v["identity"]["security_id"] for v in views.values()} == {r.security_id}
+    for name, view in views.items():
+        assert same_view(page, view), name
+        assert view["identity"]["symbol"] == r.new_symbol, name
+
+
+def test_on_the_day_of_a_rename_discover_and_reports_keep_one_security_id_and_the_same_record(
+    db_session, models
+):
+    r, morning = _rename_today(db_session, models)
+    page = stock_page(db_session, r.new_symbol, morning)
+    for name, rows in (
+        ("discover", discover_rows(db_session, morning)),
+        ("reports", reports_rows(db_session, morning)),
+    ):
+        found = _mine(rows, r.security_id)
+        assert len(found) == 1, name
+        assert same_view(page, found[0]), name
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="#390 remaining difference D (minor, one session): on the day a symbol changes the Stock page is headed with "
+    "the symbol asked for (the NEW one, #802) while Discover, Reports and the Portfolio line name the stock as of the "
+    "last closed session (the OLD one): stock_intelligence.py collection() `refs_for(.., as_of)`. Same security_id and "
+    "same record on all of them; only the name differs, for that one session.",
+)
+def test_on_the_day_of_a_rename_every_screen_names_the_stock_the_same_way(db_session, models):
+    """The Stock page is headed with the symbol asked for (the new one). Discover and Reports name the stock as of the
+    last closed session. This test records what each one says; today they differ for that one session."""
+    r, morning = _rename_today(db_session, models)
+    names = {
+        "stock": stock_page(db_session, r.new_symbol, morning)["identity"]["symbol"],
+        "discover": _mine(discover_rows(db_session, morning), r.security_id)[0]["identity"]["symbol"],
+        "reports": _mine(reports_rows(db_session, morning), r.security_id)[0]["identity"]["symbol"],
+        "portfolio (by id)": portfolio_line_by_id(db_session, r.security_id, morning)["identity"]["symbol"],
+    }
+    assert len(set(names.values())) == 1, names

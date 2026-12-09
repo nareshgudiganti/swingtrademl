@@ -95,6 +95,8 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 
 | Date | Decision | Scope |
 |---|---|---|
+| 9 Dec 2026 | Owner-gate CI check re-enabled (it had been disabled since 5 Dec) | gated PRs (migrations, infra, auth, orders, limits, model files, frozen files) fail until the owner ticks "Owner approval" |
+| 9 Dec 2026 | Approved by name: #801 and #798 (retroactive, merged while owner-gate was off), #809 (infra counts), #800 access-control files | in addition to the capreg01 migration approval |
 | 9 Dec 2026 | **Migration `capreg01` (#335, PR #800) approved** | exactly two new, empty tables: `capability_overrides` (capability_id key; state limited to `'off'` by a database CHECK; reason, updated_by, updated_at) and `plan_capabilities` (plan_key + capability_id key; allowed; reason, updated_by, updated_at). No change to any existing table or data; downgrade drops only these two. Admin overrides can only switch a capability off; protected capabilities ignore them. Ships in the same deploy as its code; a migration rollback must go with a code rollback. |
 | 9 Dec 2026 | Integration and Codex roles (above) | Feature Manager merges routine gate-passing PRs; Codex audits critical PRs in batches; no unattended Codex automation |
 | 9 Dec 2026 | Nightly regression runs on `main` (#803, merged) | one line in `nightly.yml` |

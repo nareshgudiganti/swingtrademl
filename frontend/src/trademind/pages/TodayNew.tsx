@@ -15,7 +15,7 @@ import type { BrainRun } from '../../api/types'
 import { formatDateTime } from '../../lib/format'
 import { useSymbolCaps } from '../cap'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
-import { noTradeReason } from '../emptyReasons'
+import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import { ideasFrom, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { scoreRank } from '../scoreText'
@@ -205,7 +205,8 @@ function PortfolioSummary() {
 function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: number; tradeCount: number }) {
   const reason = noTradeReason(run.banner, ideaCount, tradeCount, ideasFrom(run).filter(isExperimentTrade).length)
   const noRoom = stoppedByRoom(ideasFrom(run))
-  if (!reason && noRoom === 0) return null
+  const blocked = blockedByLimitsLine(ideasFrom(run), tradeCount)
+  if (!reason && noRoom === 0 && !blocked) return null
   return (
     <section className="tmn-card tmn-note" aria-label="Why no new trades" data-testid="room-note">
       <div className="tmn-card-head">
@@ -214,7 +215,8 @@ function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: nu
           See every stock
         </Link>
       </div>
-      {reason && <p>{reason}</p>}
+      {blocked && <p data-testid="blocked-by-limits"><b>{blocked}</b></p>}
+      {!blocked && reason && <p>{reason}</p>}
       {noRoom > 0 && (
         <p className="tm-dim">
           {noRoom === 1 ? '1 stock was' : `${noRoom} stocks were`} stopped by the account&apos;s safety limits (no room

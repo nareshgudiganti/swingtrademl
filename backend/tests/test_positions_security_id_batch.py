@@ -71,6 +71,38 @@ def _symbol_names_another_stock(db):
     return inst
 
 
+def _symbol_held_later_by_another_stock(db):
+    """The symbol's history has a row for ANOTHER security that only starts in the future. Today's row is still
+    the stock's own, so the date filter must keep the future row out (and the fallback must not be used)."""
+    n = next(_n)
+    mine = writer.create_security(db, name=f"Batch H{n} Ltd")
+    later = writer.create_security(db, name=f"Batch I{n} Ltd")
+    inst = instrument(db, f"BATCHH{n}", token=next(_tok))
+    writer.add_alias(db, mine, PROVIDER_KITE_TOKEN, str(inst.instrument_token))
+    writer.set_symbol(db, mine, inst.tradingsymbol, LONG_AGO)
+    db.flush()
+    from swing_trade_ml.db.models.identity import SecuritySymbol
+
+    db.add(
+        SecuritySymbol(
+            security_id=later, exchange="NSE", symbol=inst.tradingsymbol, valid_from=date(2999, 1, 1)
+        )
+    )
+    db.flush()
+    return inst
+
+
+def _symbol_history_not_covering_today(db):
+    """The symbol HAS history, but only a past stretch that ended: nobody holds it today and the instruments
+    row is not used as a guess (resolve: history that does not cover the date means another stock held it)."""
+    n = next(_n)
+    sid = writer.create_security(db, name=f"Batch J{n} Ltd")
+    inst = instrument(db, f"BATCHJ{n}", token=next(_tok))
+    writer.set_symbol(db, sid, inst.tradingsymbol, LONG_AGO)
+    writer.set_symbol(db, sid, f"BATCHJ{n}NEW", date(2001, 1, 1))  # the old symbol's row ends in 2000
+    return inst
+
+
 def _renamed(db):
     r = seed_renamed_stock(db, renamed_on=date(2026, 11, 10))
     r.instrument.security_id = r.security_id
@@ -85,6 +117,8 @@ KINDS = [
     _unknown,
     _token_only,
     _symbol_names_another_stock,
+    _symbol_held_later_by_another_stock,
+    _symbol_history_not_covering_today,
     _renamed,
 ]
 
@@ -127,3 +161,15 @@ def test_the_number_of_statements_does_not_grow_with_the_holdings(db_session):
         for i in more:
             consumers.security_for_instrument(db_session, i.id)
     assert old.n > 12 > many.n
+
+
+def test_a_future_dated_row_of_another_stock_does_not_change_the_answer(db_session):
+    inst = _symbol_held_later_by_another_stock(db_session)
+    answer = consumers.security_for_instruments(db_session, [inst.id])[inst.id]
+    assert answer is not None and answer == consumers.security_for_instrument(db_session, inst.id)
+    # ...and the same answer when that future row is not there at all
+    from swing_trade_ml.db.models.identity import SecuritySymbol
+
+    db_session.query(SecuritySymbol).filter(SecuritySymbol.valid_from == date(2999, 1, 1)).delete()
+    db_session.flush()
+    assert consumers.security_for_instruments(db_session, [inst.id])[inst.id] == answer

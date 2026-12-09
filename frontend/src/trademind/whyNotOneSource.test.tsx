@@ -68,6 +68,11 @@ describe('one "why not TRADE" source', () => {
     expect(whyNotTrade(decision())).toEqual(FROM_SERVER)
   })
 
+  it('a decision WITH the field never uses the local map: a kind only the server could send comes back untouched', () => {
+    const fromFuture = [{ kind: 'a_kind_the_local_map_has_never_heard_of', text: 'Newer server wording.', detail: 'x' }]
+    expect(whyNotTrade(decision({ why_not: fromFuture as unknown as WhyItem[] }))).toBe(fromFuture)
+  })
+
   it('an empty server list means nothing stored: it is not recomputed locally', () => {
     expect(whyNotTrade(decision({ why_not: [] }))).toEqual([])
   })

@@ -325,43 +325,45 @@ def check_why_integrity(
     return compare_why_to_stored(symbol, why, stored, run.id if run else None)
 
 
-#: Risk-gate refusals that depend on the OTHER ideas of the run: the allocator hands out slots, cash, sector
-#: room and the careful-market quota strongest first (m07_risk/allocator.py), so a stock lowered for one of
-#: these only lost to a stronger idea. A WHY run decides one stock alone, so it would legitimately say TRADE.
+#: Risk-gate refusals whose own text says a STRONGER idea of the same run won the slot, the sector or the
+#: room (m07_risk/allocator.py). A one-stock WHY cannot reproduce them, so they are never compared.
 #: Keys are those of what_would_change._risk_line.
-RUN_WIDE_LIMIT_KEYS = frozenset(
+STRONGER_WON_KEYS = frozenset({"slots_taken_by_stronger", "one_per_sector_run", "room_after_stronger"})
+
+#: Refusals about the account's room or the run's quota. They depend on the other ideas only when the run
+#: approved something first (an approval used the cash, the room, the sector share or the quota). With
+#: nothing approved they are purely the account's, and a WHY run would hit the same wall.
+NEEDS_APPROVAL_KEYS = frozenset(
     {
-        "slots_taken_by_stronger",
-        "one_per_sector_run",
-        "defensive_limit",
-        "defensive_half_size",
-        "room_after_stronger",
-        "deployable_room",
-        "cash_reserve",
         "cash",
-        "sector_cap",
+        "cash_reserve",
+        "deployable_room",
         "min_position",
+        "sector_cap",
+        "defensive_half_size",
+        "defensive_limit",
     }
 )
 
+RUN_WIDE_LIMIT_KEYS = STRONGER_WON_KEYS | NEEDS_APPROVAL_KEYS
+
 
 def lowered_by_run_wide_limit(decision: BrainDecision, approved: Iterable[BrainDecision] = ()) -> bool:
-    """True when the nightly lowered this idea because stronger ideas of the same run took the room: a
-    one-stock WHY cannot reproduce that, so the two answers are not comparable (not a disagreement).
+    """True when the nightly lowered this idea because of the other ideas of the same run: a one-stock WHY
+    cannot reproduce that, so the two answers are not comparable (not a disagreement).
 
-    A run-wide refusal only counts when the nightly really approved a stronger idea (`approved`: the run's
-    ideas whose final word is TRADE). With none approved above this stock, the refusal was only about the
-    account (for example the room was already below the minimum position), a WHY run would hit the same
-    wall, and the two are compared as usual. A stock with no score cannot be ranked, so any approval
-    counts."""
+    The allocator ranks by its own strength (the primary opinion plus a share of the modifiers' stances),
+    which is NOT the stored `confidence`, so no ranking is guessed here:
+    * a refusal that says a stronger idea won (`STRONGER_WON_KEYS`) is never compared;
+    * an account or quota refusal (`NEEDS_APPROVAL_KEYS`) is skipped only when the run approved ANY other
+      TRADE (`approved`: the run's ideas whose final word is TRADE). With none approved, the refusal was only
+      about the account, and the two answers are compared as usual."""
     keys = {item["key"] for item in what_would_change(decision)}
-    if not keys & RUN_WIDE_LIMIT_KEYS:
-        return False
-    mine = decision.confidence
-    return any(
-        a.symbol != decision.symbol and (mine is None or (a.confidence is not None and a.confidence >= mine))
-        for a in approved
-    )
+    if keys & STRONGER_WON_KEYS:
+        return True
+    if keys & NEEDS_APPROVAL_KEYS:
+        return any(a.symbol != decision.symbol for a in approved)
+    return False
 
 
 #: How many stocks the daily check compares each day: small and fixed, so the check stays cheap and

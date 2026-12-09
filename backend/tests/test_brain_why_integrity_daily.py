@@ -299,14 +299,30 @@ def test_the_same_refusal_with_a_stronger_approved_idea_is_not_compared(db_sessi
     assert row["ok"] is True and row["level"] == "info" and "Not compared: BBB" in row["detail"]
 
 
-def test_an_approved_idea_that_ranked_below_the_stock_does_not_excuse_it(db_session, tmp_path):
-    _lowered_for_min_position(db_session, "BBB", 0.8, approved=("AAA", 0.3))
-    _why(db_session, "BBB", "TRADE")
+def test_an_approved_idea_with_a_lower_confidence_still_excuses_the_stock(db_session, tmp_path):
+    """The allocator ranks by its own strength (the primary opinion plus a share of the modifiers), not by
+    the stored confidence: A (confidence 0.80, strength 0.55) can lose the room to B (0.70, strength 0.70).
+    So no confidence comparison is made: any approved TRADE excuses an account-room refusal."""
+    _lowered_for_min_position(db_session, "AAA", 0.80, approved=("BBB", 0.70))
+    _why(db_session, "AAA", "TRADE")
     row = _row(db_session, tmp_path)
-    assert row["level"] == "warn" and "BBB" in row["detail"]
+    assert row["ok"] is True and row["level"] == "info" and "Not compared: AAA" in row["detail"]
 
 
 def test_a_stock_without_a_score_is_excused_by_any_approval(db_session, tmp_path):
     _lowered_for_min_position(db_session, "BBB", None, approved=("AAA", 0.3))
     _why(db_session, "BBB", "TRADE")
     assert _row(db_session, tmp_path)["level"] == "info"
+
+
+def test_a_refusal_that_says_a_stronger_idea_won_is_never_compared_even_without_an_approval(
+    db_session, tmp_path
+):
+    """The text itself says another idea took the slot, so it holds even if that idea's own row is not a
+    TRADE in this run's stored decisions."""
+    _two_candidates_one_slot(db_session)
+    db_session.query(BrainDecision).filter_by(run_id="iw-nightly", symbol="AAA").update({"word": "WATCH"})
+    db_session.flush()
+    _why(db_session, "BBB", "TRADE")
+    row = _row(db_session, tmp_path)
+    assert row["level"] == "info" and "Not compared: BBB" in row["detail"]

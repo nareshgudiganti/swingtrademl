@@ -120,7 +120,7 @@ function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | und
       )}
       {d?.brain_latest && (
         <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-brain">
-          Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status })}
+          Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status, stale: d.brain_latest.stale, session_date: d.brain_latest.session_date ?? undefined })}
         </p>
       )}
     </section>

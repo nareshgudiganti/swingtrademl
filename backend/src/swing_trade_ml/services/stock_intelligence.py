@@ -202,7 +202,8 @@ def _ledger_item(row: Any) -> dict[str, Any]:
     }
 
 
-def _brain_item(a: intelligence_reads.BrainAssessment) -> dict[str, Any]:
+def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str, Any]:
+    age = _age_sessions(a, as_of)
     return {
         "source": "brain_horizon_decision",
         "provenance": {
@@ -212,6 +213,9 @@ def _brain_item(a: intelligence_reads.BrainAssessment) -> dict[str, Any]:
         },
         "session_date": a.session_date,
         "session_note": "derived from the run's time by the Brain's own entry rule",
+        # Same age rule as a record: stale when more sessions than its own horizon have passed.
+        "age_sessions": age,
+        "stale": age > a.horizon_days,
         "horizon_days": a.horizon_days,
         "state": a.state,
         "word": a.word,
@@ -381,7 +385,9 @@ def detail(
         )
         ledger_rows = ledger.history(db, security_id, view="latest", horizon_days=h, since=start, until=end)
         scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
-        brain_items, more_brain = _newest_first([_brain_item(a) for a in brain if a.horizon_days == h], limit)
+        brain_items, more_brain = _newest_first(
+            [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit
+        )
         latest_brain = max(
             (a for a in brain_latest if a.horizon_days == h),
             key=lambda a: (a.session_date, a.decision_id),
@@ -406,7 +412,7 @@ def detail(
                 f"No {h}-day record exists for this stock. Another horizon's record is never used instead."
             )
         if include_research:
-            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain)
+            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain, as_of)
             block["brain_history"] = brain_items
             block["outcomes"]["brain"] = [i for i in brain_items if i["outcome"] is not None]
             block["case_memory"] = {
@@ -533,7 +539,7 @@ def collection(
             if include_research:
                 mine = [a for a in brain if a.security_id == sid and a.horizon_days == h]
                 last = max(mine, key=lambda a: (a.session_date, a.decision_id), default=None)
-                entry["brain_latest"] = None if last is None else _brain_item(last)
+                entry["brain_latest"] = None if last is None else _brain_item(last, as_of)
             per_h[str(h)] = entry
         stocks.append(
             {

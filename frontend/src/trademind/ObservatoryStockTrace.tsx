@@ -69,11 +69,12 @@ function ScoreRow({ s }: { s: IntelScore }) {
   )
 }
 
-function BrainRow({ b }: { b: IntelBrainAssessment }) {
+export function BrainRow({ b }: { b: IntelBrainAssessment }) {
   return (
     <p data-testid="trace-brain">
       {dash(b.session_date)} · <Provenance p={b.provenance} /> · {modelText(b.model)} · {EVIDENCE_TEXT[b.evidence_status]}
       {' · '}recorded: {dash(b.word ?? b.state)} · {b.label}
+      {b.stale ? ` · ${recordBadge({ actionable: false, research_only: true, evidence_status: b.evidence_status, stale: true, session_date: b.session_date ?? undefined })}` : ''}
     </p>
   )
 }

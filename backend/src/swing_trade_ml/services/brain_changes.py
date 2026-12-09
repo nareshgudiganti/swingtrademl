@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-from swing_trade_ml.services import public_verdict, recommendation_status
+from swing_trade_ml.services import public_verdict, recommendation_status, why_not_trade
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -118,6 +118,7 @@ def _side(
         **recommendation_status.contract_fields(d, recommendation_status.classify_in_run(d, run)),
     }
     if owner:
+        side["why_not"] = why_not_trade.why_not_trade(side)  # #242: one server-side answer
         return side
     public = public_verdict.public_fields(
         kind=d.kind,
@@ -133,6 +134,7 @@ def _side(
     side["brain_word"] = public["word"]
     side["word"] = d.overruled_word or public["word"]
     side["overrule_reason"] = None
+    side["why_not"] = why_not_trade.why_not_trade(side, reason_private=True)
     return side
 
 

@@ -415,6 +415,7 @@ def collection(
     limit: int = 50,
     offset: int = 0,
     symbols: list[str] | None = None,
+    security_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Many stocks, the LATEST answer per horizon only, filterable and paged. The number of SQL statements does not
     depend on the number of stocks (tests/test_s4_stock_intelligence.py counts them)."""
@@ -433,12 +434,22 @@ def collection(
     product_only = not include_research
 
     unresolved: list[str] = []
-    if symbols is not None:
+    unknown_ids: list[int] = []
+    if symbols is not None or security_ids is not None:
         # #390 S6: a screen asks for exactly its own stocks (held, tracked, listed): one statement, no paging guess.
-        if len(symbols) > MAX_PAGE:
-            raise IntelligenceError(f"at most {MAX_PAGE} symbols")
-        found, unresolved = intelligence_reads.ids_for_symbols(db, symbols, as_of)
-        ids = sorted(set(found.values()))
+        # #INT-02: a screen that already knows a stock's permanent id asks by id, so a renamed stock never depends
+        # on which symbol it carried on which day. Symbols and ids may be given together (their union).
+        if len(symbols or []) > MAX_PAGE or len(security_ids or []) > MAX_PAGE:
+            raise IntelligenceError(f"at most {MAX_PAGE} symbols or security ids")
+        wanted: set[int] = set()
+        if symbols is not None:
+            found, unresolved = intelligence_reads.ids_for_symbols(db, symbols, as_of)
+            wanted |= set(found.values())
+        if security_ids is not None:
+            known = intelligence_reads.refs_for(db, security_ids, as_of)
+            wanted |= set(known)
+            unknown_ids = sorted(set(security_ids) - set(known))
+        ids = sorted(wanted)
         capped = False
     else:
         ids = horizon_records.securities_with_records(
@@ -496,6 +507,7 @@ def collection(
         "next_offset": offset + limit if offset + limit < total else None,
         "universe_capped": capped,
         "unresolved_symbols": unresolved,
+        "unresolved_security_ids": unknown_ids,
         "stocks": stocks,
         "limitations": LIMITATIONS,
         "audience": "owner" if include_research else "member",

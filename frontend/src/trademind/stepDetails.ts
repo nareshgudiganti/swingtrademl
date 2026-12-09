@@ -5,6 +5,7 @@
 import type { BrainDecision, BrainRun } from '../api/types'
 import { shownWord, stockSituations } from './live'
 import { rankText, scorePoints, scoreRank } from './scoreText'
+import { bannerReason } from './bannerReason'
 import { MARKET_PLAIN } from './vocab'
 
 import { experimentNote, isExperimentTrade } from './recommendation'
@@ -62,7 +63,7 @@ export function stepDetail(d: BrainDecision, run: BrainRun, n: number): StepDeta
     if (mode) {
       bullets.push({ tone: mode === 'NORMAL' ? 'ok' : 'warn', text: MARKET_PLAIN[mode] ?? mode })
       if (mode !== 'NORMAL') bullets.push({ tone: 'info', text: 'A careful market means new buys need extra proof before the brain says BUY.' })
-      if (run.banner.headline) bullets.push({ tone: 'info', text: run.banner.headline })
+      bullets.push({ tone: 'info', text: bannerReason(run.banner)! })
     } else bullets.push({ tone: 'info', text: 'The market mode was not stored.' })
     links.push({ label: 'Open the Market page', to: '/trademind/market' })
   } else if (n === 3) {

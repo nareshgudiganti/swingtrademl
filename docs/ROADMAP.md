@@ -18,8 +18,8 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M0 | Application foundation | nightly regression green, single alembic head, router-protection test | mostly done; the nightly fix merged (#803), first green run pending |
 | **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 2 of 9 met; engineering done, the rest is owner production steps |
 | M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link merged); #822 and #818 in review; not deployed |
-| M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; weekly drift for every model (#817) and its refinement (#821) in review |
-| M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) and the authentication performance fix (#824) in review |
+| M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) merged; weekly drift for every model (#817) in review |
+| M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) in review |
 | M5 | Paper simulation and research validation | a written verdict per horizon vs baselines after costs | simulation deployed, forward run off; 5-day verdict expected late Jan 2027 |
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, then #789) waits for the Codex audit; load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
@@ -34,8 +34,8 @@ complete. **Deployed: none since 6 Dec.** Production runs `b6596f2b`; nothing be
 | M0 Foundation | nightly green; single alembic head; router protection | single head; router-protection tests (#760, #763, #797) | first green nightly on main | #803 merged; nightly triggered 9 Dec | per-PR CI | none | qa-f1 (watch) |
 | M1 Stabilization | E1–E9 | E4, E5; engineering for E2/E3/E8 (#766, #783, #801, #790, #782); disk warning also in the daily check (#811); nightly on main (#803) | E1 deploy, E2 regression on the deployed commit, E3 fact sheet, E6 production security check, E7 split prices, E8 off-server copy, E9 docs | merged, not deployed; #809 (row counts for deploy dumps) open | per-PR CI; restore-drill tests (#801) | **owner:** production preparation, then deploy; E6/E7/E8 decisions or sign-offs | dev-f1-fixes (#809); qa-f1 (E2); Feature Manager (E9) |
 | M2 Stock intelligence | one `security_id` in every view; profile; provenance | identity S1–S6, watchlist IDs (#780), portfolio line by ID (#798), views agree (#802), stale flag and Reports link (#815), isolation (#795), positions batch (#808) | #822 (lists name a renamed stock by today's symbol); #818 (#536 provenance, no migration); #536 migration part (owner decision) | merged, not deployed; #822, #818 open | #795/#798/#802/#815 tests; S4 suite | owner: #390 visual spec, Phase 1b migrations (deferred), #536 migration | dev-openapi |
-| M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774); one "why not" source (#805); WHY answers checked against the nightly in the daily check (#814); privacy of the owner's pause reason (#810); score line rule (#812) | weekly drift for every live model (#817); #821 refinement of the WHY check; switches on; sizing so ideas can pass | #805, #810, #812, #814 merged; #817, #821 open | per-PR CI (for example #805: 244 backend + 171 frontend tests) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
-| M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804), banner reason (#807), alerts UI (#757, #762), positions batch (#808), disk warning (#811) | #820 blocked-idea wording (t70); #824 authentication performance (#337); position state from the stored stop (C4) | #804, #807, #808, #811 merged; #820, #824 open | per-PR CI; load test before/after (#337, #796) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
+| M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774); one "why not" source (#805); WHY answers checked against the nightly in the daily check (#814); privacy of the owner's pause reason (#810); score line rule (#812); WHY-check refinement (#821) | weekly drift for every live model (#817); switches on; sizing so ideas can pass | #805, #810, #812, #814, #821 merged; #817 open | per-PR CI (for example #805: 244 backend + 171 frontend tests) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
+| M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804), banner reason (#807), alerts UI (#757, #762), positions batch (#808), disk warning (#811), blocked-idea wording (#820) | #824 authentication performance (#337); position state from the stored stop (C4) | #804, #807, #808, #811, #820 merged; #824 open | per-PR CI; load test before/after (#337, #796) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
 | M5 Paper simulation | a verdict per horizon vs baselines after costs | simulation deployed; h05 lane runs; grading fix (#788) | forward paper run; 5D verdict | forward off | h05 daily runs | time (5D verdict ~late Jan 2027); owner: PAPER_FORWARD switch | — (time-gated) |
 | M6 Research expansion | provider decision before new data | — | everything | — | — | owner: provider and terms | — |
 | M7 Hardening | entitlement matrix, tenant isolation, load and journey tests | journeys (#794), load test (#796), isolation (#795), route guards, OpenAPI snapshot test (#775) | capability registry #800, then #789 (Codex audit); #824 (authentication; also in the audit batch) | #800, #789, #824 open | 207 capability tests; 27 admin-tab tests | Codex audit of #800 (owner starts a Codex session) | sizing-analysis, dev-openapi |
@@ -106,7 +106,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| #821 refinement of the WHY check (and #817 weekly drift) | review and merge |
+| #817 weekly drift check for every live model | review and merge |
 | Deploy of everything merged since 6 Dec | owner production preparation, then the owner starts the deploy |
 
 ## Owner decisions log (newest first)
@@ -142,10 +142,11 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
 - **Deployed:** production runs `b6596f2b` (6 Dec). Everything merged after that is on `main` only. Production health
   (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
   deploy is waiting on an owner production step.
-- **Merged since production (main):** nothing is deployed since 6 Dec. 9 Dec: #775, #794, #795, #796, #797, #798,
-  #801–#808, #810–#816 (Feature Manager merges, each with its review and CI on the PR). 8 Dec and earlier since
-  production: #737–#766, #774, #776–#793 (dependency bumps, ingest and alert work, #390 intelligence, drills; see each
-  PR's handoff comment for review result, head SHA and exact test counts).
+- **Merged since production (main):** nothing is deployed since 6 Dec. 9 Dec (IST): #775, #794, #796, #798,
+  #801–#808, #810–#816, #819–#821 (Feature Manager merges, each with its review and CI on the PR). 8 Dec evening
+  (IST): #792, #793, #795, #797. 8 Dec and earlier since production: #737–#766, #774, #776–#791 (dependency bumps,
+  ingest and alert work, #390 intelligence, drills). See each PR's handoff comment for review result, head SHA and
+  exact test counts. Still open: #800, #789, #809, #817, #818, #822, #824.
 - **Per-PR evidence:** every PR carries a handoff comment (head SHA, review verdict, tests with exact counts, merge
   order). Codex review findings and outcomes: `docs/ai/REVIEW.md` in the main checkout and each PR's comments.
 - **Migrations since production:** none merged. `capreg01` (#800) is approved and pending merge.

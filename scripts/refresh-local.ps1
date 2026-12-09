@@ -1,17 +1,17 @@
 <#
-Show the latest dev-integration branch on localhost:5173 / 8000 (#690).
+Show the latest main branch on localhost:5173 / 8000 (#690).
 
-  powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1                 dev-integration (the default)
-  powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1 -Branch main    or any other branch
+  powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1                 main (the default)
+  powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1 -Branch <name>  or any other branch
 
-Run it after work is merged into dev-integration. In D:\machine learning\swingtrademl-main-local it:
+Run it after work is merged into main. In D:\machine learning\swingtrademl-main-local it:
   1. sets the app\ checkout to the branch's latest commit on GitHub;
   2. makes sure compose.override.yml is there, so the containers run the code from app\ (no rebuild);
   3. rebuilds the images only if a package list changed (slow: ~25 minutes on this connection);
   4. stops the API, applies the branch's migrations to main-local's database, and starts everything again.
 Local only and paper only. main-local's own compose.yml (with its settings) is never changed.
 #>
-param([string]$Branch = 'dev-integration')
+param([string]$Branch = 'main')
 
 $ErrorActionPreference = 'Stop'
 $mainLocal = 'D:\machine learning\swingtrademl-main-local'

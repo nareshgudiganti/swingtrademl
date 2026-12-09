@@ -81,7 +81,8 @@ def security_for_instruments(db: Session, instrument_ids: Iterable[int]) -> dict
         if (exchange, symbol) in wanted:
             history.setdefault((exchange, symbol), []).append((sid, v_from, v_to))
 
-    # A symbol with NO dated history at all falls back to its current instruments row (as `resolve` does).
+    # A symbol with NO dated history at all falls back to its current instruments row (as `resolve` does). A symbol
+    # that HAS history but not for today (another stock held it, or it starts later) is never guessed from the row.
     # (the next statement is asked even when nothing needs it, so the number of statements never depends on the data)
     needs_row = sorted(k for k in wanted if k not in history)
     row_token: dict[tuple[str, str], int] = {}

@@ -50,14 +50,15 @@ trap 'rc=$?; [ "$recorded" = 1 ] || write_record "failed $(date -u +%Y-%m-%dT%H:
 
 echo "Free disk before: $(df -h / | awk 'NR==2 {print $4}')"
 # Row counts just BEFORE the dump, kept beside it for restore-drill.sh (a restored table must hold at least this
-# many rows). Best effort: if counting fails there is no file, the drill falls back, and the backup is unaffected.
+# many rows). Each count is bounded by `timeout` (default 60 s, COUNT_TIMEOUT) rather than a server-side
+# statement_timeout, because it also covers a docker exec that hangs. Best effort: if counting fails there is no file, the drill falls back, and the backup is unaffected.
 counts_tmp="$dir/database.counts.tmp"
 : >"$counts_tmp" 2>/dev/null || true
 for t in instruments candles positions trades orders signals brain_runs brain_decisions ml_models users portfolio_snapshots; do
-  n=$(docker exec "$LIVE_CONTAINER" psql -U "$DB_USER" -d "${DB_NAME:-swing_trade_ml}" -tAc "select count(*) from $t" 2>/dev/null | tr -d ' ' || true)
+  n=$(timeout "${COUNT_TIMEOUT:-60}" docker exec "$LIVE_CONTAINER" psql -U "$DB_USER" -d "${DB_NAME:-swing_trade_ml}" -tAc "select count(*) from $t" 2>/dev/null | tr -d ' ' || true)
   case "$n" in ''|*[!0-9]*) ;; *) echo "$t $n" >>"$counts_tmp" 2>/dev/null || true ;; esac
 done
-if [ -s "$counts_tmp" ]; then mv "$counts_tmp" "$dir/database.counts"; else rm -f "$counts_tmp"; fi
+if [ -s "$counts_tmp" ]; then mv "$counts_tmp" "$dir/database.counts" || true; else rm -f "$counts_tmp"; fi
 if ! docker exec "$LIVE_CONTAINER" pg_dumpall -U "$DB_USER" | gzip -6 >"$file" \
     || ! gzip -t "$file" || [ "$(stat -c %s "$file")" -lt 1000000 ]; then
   echo "DAILY BACKUP FAILED: the database copy could not be made or is damaged/too small." >&2

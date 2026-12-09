@@ -17,6 +17,8 @@
 # Row totals: daily-backup.sh writes database.counts (table and row count, taken just before the dump) next to the
 # dump. The drill then needs restored >= that count for every checked table (tolerance 0). Older copies and deploy
 # copies have no such file; for those the drill falls back to today's live count with the tolerance above.
+# With tolerance 0, a row deleted between the count and the dump can show a correct backup as SHORT (a false
+# failure, in the cautious direction).
 # Exit code 0 = restored, counts agree (and the upgrade worked); 1 = the drill failed (read the summary).
 set -euo pipefail
 

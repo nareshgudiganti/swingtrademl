@@ -25,6 +25,7 @@ pytestmark = pytest.mark.skipif(BASH is None or shutil.which("gzip") is None, re
 # gzip copy clears the script's 1 MB minimum. Anything else fails loudly.
 DOCKER = """#!/usr/bin/env bash
 [ -n "${STUB_DOCKER_FAIL:-}" ] && { echo "stub docker: database not reachable" >&2; exit 1; }
+if [ "$1" = exec ] && [ "$3" = psql ] && [ -n "${STUB_COUNT_HANG:-}" ]; then exec sleep 30; fi
 if [ "$1" = exec ] && [ "$3" = psql ] && [ -z "${STUB_COUNT_FAIL:-}" ]; then echo " 42"; exit 0; fi
 if [ "$1" = exec ] && [ "$3" = pg_dumpall ]; then head -c 1600000 /dev/urandom | base64; exit 0; fi
 echo "stub docker: unexpected $*" >&2; exit 97
@@ -332,4 +333,13 @@ def test_a_failed_row_count_never_fails_the_backup(tmp_path):
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert record is not None and record.startswith("ok ")
+    assert not list((tmp_path / "backups").glob("daily-*/database.counts*"))
+
+
+def test_a_hanging_row_count_is_cut_off_and_never_fails_the_backup(tmp_path):
+    done, _, _ = run_backup(
+        tmp_path, release_folder=False, extra_env={"STUB_COUNT_HANG": "1", "COUNT_TIMEOUT": "1"}
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
     assert not list((tmp_path / "backups").glob("daily-*/database.counts*"))

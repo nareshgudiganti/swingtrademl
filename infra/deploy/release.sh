@@ -92,6 +92,14 @@ with open(sys.argv[1], 'w') as stream:
 PY
 
 "${compose[@]}" build api worker frontend
+# Row counts for the restore drill (infra/deploy/row-counts.sh): best effort, bounded by `timeout`, never fatal. Taken
+# before the worker stops, so rows written after the count can only make the dump larger, never smaller.
+if [ -r "$APP_DIR/infra/deploy/row-counts.sh" ]; then
+  . "$APP_DIR/infra/deploy/row-counts.sh"
+  COUNT_TIMEOUT=${COUNT_TIMEOUT:-20} write_row_counts stml-postgres swingtrade swing_trade_ml "$backup_dir/database.counts" || true
+else
+  echo "WARNING: infra/deploy/row-counts.sh not found; no row counts are kept with this dump." >&2
+fi
 # Marked before the stop, not after: a stop that fails half way must still be rolled back.
 worker_stopped=true
 "${compose[@]}" stop worker

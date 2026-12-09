@@ -14,7 +14,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core import research_config
 from swing_trade_ml.core.enums import ModelStatus
+from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainRun
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.lane_shadow import LanePick
@@ -71,8 +73,19 @@ def _jobs() -> dict[str, Any]:
     return {"worker_alive": heartbeat.is_alive(), "runs_available": runs_available, "rows": rows}
 
 
+def _is_validated(m: MLModel) -> bool:
+    """True only for a model the owner put on the validated list (name and version, and id when the entry pins one)."""
+    return any(
+        v.model_name == m.name and v.model_version == m.version and v.model_id in (None, m.id)
+        for v in research_config.validated_models()
+    )
+
+
 def _brain_usage(
-    last_horizon_rec: tuple | None, lane_pick_day: Any, brain_decision_at: datetime | None = None
+    last_horizon_rec: tuple | None,
+    lane_pick_day: Any,
+    brain_decision_at: datetime | None = None,
+    validated: bool = False,
 ) -> dict[str, Any]:
     """Whether the Brain used this model. What the Brain's horizon records say, then its per-horizon decisions
     (they store the model id, #536); live Brain ideas store no model id, so a live Brain use cannot be shown from
@@ -91,10 +104,15 @@ def _brain_usage(
             "last_session": session_date.isoformat(),
         }
     if brain_decision_at is not None:
+        last = brain_decision_at.astimezone(IST).date().isoformat()
+        if validated:
+            return {"state": "used", "label": "Scored a Brain decision for its horizon", "last_session": last}
+        # Per-horizon decisions are also written for unvalidated and research-only horizons, so on their own they
+        # never show a model as in use: it must not look like production until the owner has validated it.
         return {
-            "state": "used",
-            "label": "Scored a Brain decision for its horizon",
-            "last_session": brain_decision_at.date().isoformat(),
+            "state": "shadow_only",
+            "label": "Research only: it scored Brain horizon decisions, but it is not validated (no recommendation)",
+            "last_session": last,
         }
     if lane_pick_day is not None:
         return {
@@ -170,7 +188,12 @@ def build_overview(db: Session) -> dict[str, Any]:
             db.execute(
                 select(BrainHorizonDecision.model_id, func.max(BrainRun.as_of))
                 .join(BrainRun, BrainRun.id == BrainHorizonDecision.run_id)
-                .where(BrainHorizonDecision.model_id.in_(ids), BrainHorizonDecision.state == "decided")
+                .where(
+                    BrainHorizonDecision.model_id.in_(ids),
+                    BrainHorizonDecision.state == "decided",
+                    BrainRun.live.is_(True),  # a replay or test run is not the Brain using a model
+                    BrainRun.status == "done",
+                )
                 .group_by(BrainHorizonDecision.model_id)
             ).all()
         )
@@ -198,7 +221,7 @@ def build_overview(db: Session) -> dict[str, Any]:
         _model_row(
             m,
             last_pred.get(m.id),
-            _brain_usage(recs.get(m.id), lane_day.get(m.id), brain_at.get(m.id)),
+            _brain_usage(recs.get(m.id), lane_day.get(m.id), brain_at.get(m.id), _is_validated(m)),
             lane_day.get(m.id),
         )
         for m in models

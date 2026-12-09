@@ -6,13 +6,14 @@ version on a score row, a model approver) is still reported as not recorded else
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from itertools import count
 
 import pytest
 
 import test_s4_stock_intelligence as s4
 from identity_fixtures import instrument
+from swing_trade_ml.core import research_config
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainRun
 from swing_trade_ml.services import admin_model_overview as overview
@@ -68,14 +69,14 @@ def test_a_ledger_score_names_the_run_that_wrote_it(db_session, models):
     assert item["model"]["name"] == "s4_model_5" and item["scan_key"]
 
 
-def _brain_decision_for(db, model, *, state="decided", run_day=s4.D3):
+def _brain_decision_for(db, model, *, state="decided", run_day=s4.D3, live=True, status="done", hour=16):
     # a stock with NO horizon record, so only the Brain's own decision row can say the model was used
     inst = instrument(db, f"P536{next(_n)}", token=next(_tok))
-    as_of = datetime(run_day.year, run_day.month, run_day.day, 16, 0, tzinfo=IST)
+    as_of = datetime(run_day.year, run_day.month, run_day.day, hour, 0, tzinfo=IST)
     run_id = f"p536-{inst.id}"
     db.add(
         BrainRun(
-            id=run_id, kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, status="done"
+            id=run_id, kind="nightly", as_of=as_of, book="paper", live=live, started_at=as_of, status=status
         )
     )
     db.flush()
@@ -100,14 +101,17 @@ def _brain_decision_for(db, model, *, state="decided", run_day=s4.D3):
     db.flush()
 
 
-def test_the_models_tab_shows_a_model_used_when_a_brain_decision_names_it(client, db_session):
+def test_the_models_tab_shows_a_model_with_brain_decisions_as_research_only_unless_validated(
+    client, db_session
+):
     h = _headers(client, db_session)
     used = _model(db_session, "p536_used", 5)
     idle = _model(db_session, "p536_idle", 5)
     _brain_decision_for(db_session, used)
     five = {m["name"]: m for m in client.get(URL, headers=h).json()["horizons"]["5"]}
-    assert five["p536_used"]["brain_usage"]["state"] == "used"
-    assert five["p536_used"]["brain_usage"]["last_session"] == str(s4.D3)
+    usage = five["p536_used"]["brain_usage"]
+    assert usage["state"] == "shadow_only" and "not validated" in usage["label"]
+    assert usage["last_session"] == str(s4.D3)
     assert five["p536_idle"]["brain_usage"] == {
         "state": "unknown",
         "label": "not recorded",
@@ -125,7 +129,56 @@ def test_a_decision_that_never_decided_does_not_count_as_use(client, db_session)
 
 
 def test_the_horizon_record_still_wins_over_the_brain_decision_for_the_label():
-    shadow = overview._brain_usage((s4.D3, True), None, datetime(2026, 11, 18, tzinfo=IST))
-    assert shadow["state"] == "shadow_only"
-    assert overview._brain_usage(None, None, datetime(2026, 11, 18, tzinfo=IST))["state"] == "used"
+    at = datetime(2026, 11, 18, tzinfo=IST)
+    assert overview._brain_usage((s4.D3, True), None, at, True)["state"] == "shadow_only"
+    assert overview._brain_usage(None, None, at)["state"] == "shadow_only"
+    assert overview._brain_usage(None, None, at, True)["state"] == "used"
     assert overview._brain_usage(None, None, None)["state"] == "unknown"
+
+
+def _validated_entry(model):
+    return research_config.ValidatedModel(
+        model_name=model.name,
+        model_version=model.version,
+        model_id=None,
+        horizon_days=5,
+        label_kind="endpoint",
+        target_pct=0.02,
+        stop_pct=0.04,
+        policy_code="h5-policy-v1",
+        evidence_path="docs/x.md",
+        evidence_sha256="0" * 64,
+        approved_on="2026-12-09",
+    )
+
+
+def test_only_a_model_on_the_validated_list_shows_as_used(client, db_session, monkeypatch):
+    h = _headers(client, db_session)
+    ok = _model(db_session, "p536_listed", 5)
+    other = _model(db_session, "p536_unlisted", 5)
+    _brain_decision_for(db_session, ok)
+    _brain_decision_for(db_session, other)
+    monkeypatch.setattr(research_config, "validated_models", lambda: (_validated_entry(ok),))
+    five = {m["name"]: m for m in client.get(URL, headers=h).json()["horizons"]["5"]}
+    assert five["p536_listed"]["brain_usage"]["state"] == "used"
+    assert five["p536_unlisted"]["brain_usage"]["state"] == "shadow_only"
+
+
+def test_a_replay_or_unfinished_run_does_not_count_as_the_brain_using_a_model(client, db_session):
+    h = _headers(client, db_session)
+    replay = _model(db_session, "p536_replay", 5)
+    running = _model(db_session, "p536_running", 5)
+    _brain_decision_for(db_session, replay, live=False)
+    _brain_decision_for(db_session, running, status="running")
+    five = {m["name"]: m for m in client.get(URL, headers=h).json()["horizons"]["5"]}
+    assert five["p536_replay"]["brain_usage"]["state"] == "unknown"
+    assert five["p536_running"]["brain_usage"]["state"] == "unknown"
+
+
+def test_the_last_session_is_the_indian_day_of_the_run(client, db_session):
+    """A run at 00:30 IST on 19 Nov is 19:00 UTC on 18 Nov: the day shown must be the Indian one."""
+    h = _headers(client, db_session)
+    m = _model(db_session, "p536_midnight", 5)
+    _brain_decision_for(db_session, m, run_day=date(2026, 11, 19), hour=0)
+    five = {x["name"]: x for x in client.get(URL, headers=h).json()["horizons"]["5"]}
+    assert five["p536_midnight"]["brain_usage"]["last_session"] == "2026-11-19"

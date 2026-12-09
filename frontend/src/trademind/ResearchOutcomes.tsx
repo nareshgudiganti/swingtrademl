@@ -18,7 +18,8 @@ const RESULT_TEXT: Record<string, string> = {
   timeout: 'Time ran out',
 }
 
-type Finished = { symbol: string; brain: string | null; rec: IntelRecord }
+/** `securityId` identifies the stock; `linkSymbol` is the symbol valid today, which the stock page resolves. */
+type Finished = { securityId: number | null; symbol: string; linkSymbol: string; brain: string | null; rec: IntelRecord }
 
 export default function ResearchOutcomes({ sealed = false }: { sealed?: boolean }) {
   const q = useQuery({
@@ -36,7 +37,8 @@ export default function ResearchOutcomes({ sealed = false }: { sealed?: boolean 
       const rec = d?.latest
       if (!d || !rec || rec.lifecycle?.state !== 'completed') continue
       const brain = d.brain_latest?.outcome ? d.brain_latest.label : null
-      by.get(h)?.push({ symbol: s.identity.symbol ?? '', brain, rec })
+      const linkSymbol = s.identity.current_symbol ?? s.identity.symbol ?? ''
+      by.get(h)?.push({ securityId: s.identity.security_id, symbol: s.identity.symbol ?? '', linkSymbol, brain, rec })
     }
   }
 
@@ -73,8 +75,8 @@ export default function ResearchOutcomes({ sealed = false }: { sealed?: boolean 
                         const result = lc?.exit_reason ? (RESULT_TEXT[lc.exit_reason] ?? lc.exit_reason) : LIFECYCLE_TEXT.completed
                         const ret = !sealed && typeof lc?.gross_return === 'number' ? ` (${(lc.gross_return * 100).toFixed(1)}%)` : ''
                         return (
-                          <tr key={`${f.symbol}-${f.rec.session_date}`}>
-                            <td><StockLink symbol={f.symbol} withScore={false} /></td>
+                          <tr key={`${f.securityId ?? f.symbol}-${f.rec.session_date}`}>
+                            <td><StockLink symbol={f.linkSymbol} withScore={false} /></td>
                             <td>{f.rec.session_date}</td>
                             <td>{result}{ret}{f.brain && <div className="tm-dim">Brain: {f.brain}</div>}</td>
                             <td>{EVIDENCE_TEXT[f.rec.evidence_status]}</td>

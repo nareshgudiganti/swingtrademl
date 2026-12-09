@@ -1,3 +1,6 @@
+> **9 Dec 2026:** the authoritative milestone status, delivery workflow and owner decisions are in
+> [`docs/ROADMAP.md`](../ROADMAP.md). This file is an older summary (21 Nov 2026); where they disagree, the roadmap wins.
+
 # Current state: 2026-11-21
 
 Refreshed 2026-11-21 from `origin/main` `40bf4b0` (merge of PR #384, dated 2026-11-20); the previous version was written

@@ -1428,6 +1428,9 @@ export interface IdeaRecommendation {
   validated_model: { model_name: string; model_version: string; policy_code: string; evidence_path: string } | null
 }
 
+/** One reason an idea is not a TRADE (backend services/why_not_trade.py). `detail` is what the brain stored, or null. */
+export type WhyNotItem = import('../trademind/whyNotTrade').WhyItem
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1468,6 +1471,8 @@ export interface BrainDecision {
   overruled_at: string | null
   /** Display-only (bx10): what would have to change for a TRADE; empty for TRADE and holdings. */
   what_would_change?: { key: string; text: string }[]
+  /** #242: why this idea is not a TRADE, worked out once on the server. Absent on an older server. */
+  why_not?: WhyNotItem[]
   /** The stock-level verdict public screens show. For the owner `word` is the test portfolio's decision; this is the stock's. */
   stock_verdict?: string
   /** Owner only: true when only the account's room held the idea back (`word` stays the canonical decision; screens explain the room separately). */

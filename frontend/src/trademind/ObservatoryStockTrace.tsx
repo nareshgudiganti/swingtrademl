@@ -45,7 +45,7 @@ function RecordRow({ r }: { r: IntelRecord }) {
       <p>
         {recordBadge(r)} · {EVIDENCE_TEXT[r.evidence_status]}
         {r.evidence_reason ? ` — ${r.evidence_reason}` : ''}
-        {r.actionable && r.decision ? ` · ${r.decision}` : ''}
+        {r.actionable && !r.stale && r.decision ? ` · ${r.decision}` : ''}
       </p>
       {r.decision_hidden && <p className="tm-dim">The model's answer is not shown because it is not proven.</p>}
       {lc && (

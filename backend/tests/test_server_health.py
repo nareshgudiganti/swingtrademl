@@ -29,6 +29,50 @@ def test_disk_thresholds(used, ok, level):
     assert (c["ok"], c["level"]) == (ok, level) and f"{used}% used" in c["detail"]
 
 
+@pytest.mark.parametrize(
+    "reading",
+    [
+        (float("nan"), 10, 0),
+        (100 * GB, float("nan"), 0),
+        (100 * GB, 10, float("nan")),
+        (float("inf"), 10, 0),
+        (100 * GB, float("inf"), 0),
+        (0, 0, 0),
+        (-5, 1, 1),
+        (100 * GB, 101 * GB, 0),
+        (100 * GB, 42 * GB, 110 * GB),
+        (100 * GB, -1, 5),
+    ],
+    ids=[
+        "total-nan",
+        "used-nan",
+        "free-nan",
+        "total-inf",
+        "used-inf",
+        "zero-total",
+        "negative-total",
+        "used-over-total",
+        "used-plus-free-over-total",
+        "negative-used",
+    ],
+)
+def test_a_disk_reading_that_makes_no_sense_is_never_ok(reading):
+    """Caution rule: a reading that is not a finite number in range needs a look; it is never a fine disk."""
+    c = sh.check_disk(usage=reading, path="/")
+    assert c["ok"] is False and c["level"] == "warn"
+    assert "could not be read" in c["detail"] and "nan" not in c["detail"].lower() and "%" not in c["detail"]
+
+
+def test_an_unreadable_disk_shows_up_as_a_problem_in_the_daily_check(db_session, tmp_path, monkeypatch):
+    real = sh.check_disk
+    monkeypatch.setattr(sh, "check_disk", lambda: real(usage=(100 * GB, float("nan"), 5 * GB), path="/"))
+    monkeypatch.setattr(sh, "read_meminfo", lambda: {"MemTotal": 100, "MemAvailable": 50})
+    r = daily.compute(db_session, NOW, backup_dir=str(tmp_path))
+    disk = {c["name"]: c for c in r["checks"]}["Server disk"]
+    assert disk["ok"] is False and disk["level"] == "warn"
+    assert r["status"] == "check" and "Server disk" in daily.message_if_problem(r)
+
+
 def test_disk_usage_reading_passes_a_given_usage_through():
     assert sh.disk_usage_reading(usage=(10, 4, 6), path="/") == (10, 4, 6)
 

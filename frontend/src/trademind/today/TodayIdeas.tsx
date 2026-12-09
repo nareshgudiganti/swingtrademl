@@ -9,7 +9,7 @@ import type { BrainRun, IdeaWord } from '../../api/types'
 import LiveIdeaCard from '../beginner/LiveIdeaCard'
 import { withoutScorePercent } from '../scoreText'
 import { CapFlag, useSymbolCaps } from '../cap'
-import { noTradeReason } from '../emptyReasons'
+import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import { HorizonSelector, HorizonUnavailable } from '../HorizonSelector'
 import { horizonById, type HorizonId } from '../horizons'
 import { ChangesSummaryCard } from '../IdeaExplain'
@@ -45,6 +45,7 @@ export function TodayIdeas({ run, win, onWin }: { run: BrainRun; win: HorizonId;
   // Why there are no TRADE ideas, from the run's own banner only (null when there are some).
   const experiments = ideas.filter(isExperimentTrade).length
   const noTrade = noTradeReason(run.banner, ideas.length, counts.TRADE, experiments)
+  const blocked = blockedByLimitsLine(ideas, counts.TRADE)
   const active = horizonById(win)
 
   return (
@@ -70,7 +71,12 @@ export function TodayIdeas({ run, win, onWin }: { run: BrainRun; win: HorizonId;
         <p className="tm-dim" style={{ fontSize: '0.72rem', margin: '0.4rem 0 0' }}>
           These counts are the {planDays()}-day ideas, the only window with a strategy.
         </p>
-        {noTrade && (
+        {blocked && (
+          <p className="tm-note" data-testid="blocked-by-limits">
+            <b>{blocked}</b>
+          </p>
+        )}
+        {!blocked && noTrade && (
           <p className="tm-note" data-testid="no-trade-reason" data-feature="no-trade-reason">
             {noTrade}
           </p>

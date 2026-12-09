@@ -281,9 +281,7 @@ def detailed_positions(
     from swing_trade_ml.services.identity import consumers as identity_consumers
 
     instrument_ids_held = {p.instrument_id for p, _, _ in rows}
-    security_by_instrument = {
-        iid: identity_consumers.security_for_instrument(db, iid) for iid in instrument_ids_held
-    }
+    security_by_instrument = identity_consumers.security_for_instruments(db, instrument_ids_held)
 
     result = []
     for position, symbol, name in rows:

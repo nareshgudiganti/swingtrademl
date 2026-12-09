@@ -1,8 +1,8 @@
 # CLAUDE.md — Swing Trade Bot / TradeMind
 
-Read this first in every session. Then read `docs/ai/DEV-QUEUE.md`, `docs/ai/HANDOFF.md` and
-`docs/architecture/CURRENT-STATE.md`, and check them against GitHub (see "Choosing work": GitHub wins when they
-disagree). The queue and handoff are local files in the main checkout
+Read this first in every session. Then read the authoritative roadmap **`docs/ROADMAP.md`** (milestones,
+delivery workflow, owner decisions), then `docs/ai/DEV-QUEUE.md` and `docs/ai/HANDOFF.md`, and check them against
+GitHub (see "Choosing work": GitHub wins when they disagree). The queue and handoff are local files in the main checkout
 (`D:/machine learning/swing-trade-bot`): never push them. When the owner says "Resume TradeMind development",
 follow the resume steps at the top of the queue. Resuming approves no merge, deploy or production change.
 
@@ -12,8 +12,8 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
 
 - **Production** (swingtrademl.com, DigitalOcean droplet) runs the last manual "Deploy to production" run
   from `main`. A merge or push does not deploy (PR #439). `main` is protected and takes pull requests
-  only. Each deploy needs the owner's approval; merges follow **Merging** below (finished work goes into
-  `dev-integration` without a PR; the owner approves each batch to `main`). Git tag `v1` = `64fcb05` is a **frozen
+  only. Each deploy needs the owner's approval; merges follow **Merging** below (each change by its own PR to
+  `main`). Git tag `v1` = `64fcb05` is a **frozen
   rollback reference only** — prod does not run from that tag.
 - **Version 1 (v1)**: the swing-trading app stack (FastAPI + Postgres/TimescaleDB + Redis +
   APScheduler, React/Vite frontend). Still the core runtime; brain modules plug into it.
@@ -125,13 +125,18 @@ items for new code; never claim they exist.
   the owner ticks it. Routine PRs pass the gate on their own; see `.github/scripts/owner_gate.py`.
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
-## Checks and merging (owner rules, 5 Dec 2026)
+## Checks and merging (owner rules, updated 9 Dec 2026; full text in `docs/ROADMAP.md` "Delivery workflow")
 
 - A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate`, `gitleaks` and `owner-gate` must
-  pass. Full regression runs nightly on `dev-integration` and before every production deploy.
-- Routine PRs merge after green checks and a review by a different session or developer. No owner approval.
-- Sensitive PRs (the list in `.github/scripts/owner_gate.py`) and every production deploy need the owner.
-- A failure that also happens on `main` or `dev-integration` gets ONE fix there, in its own PR. Never patch it
+  pass. Full regression runs nightly on `main` and once per release candidate before a production deploy.
+- **Merge gate:** green checks + ONE review with no Critical or Major finding open. Minor findings become
+  follow-ups and never block. A re-check covers only the Critical/Major fixes.
+- Sensitive PRs (the list in `.github/scripts/owner_gate.py`: migrations, trading-sensitive code, frozen files, CI
+  safety checks) and every production deploy need the owner.
+- The Claude Feature Manager merges routine gate-passing PRs (squash). PRs touching migrations, authentication or
+  access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
+  batch"). No stacked PRs; update branches by merging `main` in, never force-push.
+- A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it
   inside feature branches. Rerun a suspected flaky test on the same commit before calling it a product defect.
 - Never disable or weaken a check to get a PR through.
 
@@ -150,41 +155,17 @@ items for new code; never claim they exist.
 - **Several sessions run at once.** Before starting a parent feature's work, check who is active on it (latest issue
   comments, the claim on the board, other sessions) and coordinate; do not edit another feature's owned files or status.
 
-## Merging: dev-integration, then main (owner rule, 4 Dec 2026)
+## Merging (owner rules, 9 Dec 2026; replaces the 4 Dec `dev-integration` batch flow, which is retired)
 
-Finished work goes into one working branch, `dev-integration`, with no PR and no CI. localhost:5173 shows that
-branch and the owner checks it there. When the owner approves, ONE PR takes the batch to `main` and CI runs once.
-A merge never deploys: production deploys come only from `main`, each with the owner's approval.
+Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (the Feature Manager merges;
+critical PRs need a Codex audit first). A merge never deploys: production deploys come only from `main`, each with the
+owner's approval.
 
-**1. Build, then merge into `dev-integration` yourself.**
-- Branch from `origin/dev-integration`. When the change is done and its own focused tests pass locally, merge it
-  (works from any worktree):
-  `git fetch origin && git switch --detach origin/dev-integration && git merge --no-ff <your-branch> && git push origin HEAD:dev-integration`
-- Push rejected because another session pushed first: fetch, merge again, push. Never force-push `dev-integration`.
-- Merge only your own work. If the merge conflicts with another session's work, stop and coordinate.
-- Then update localhost: `powershell -ExecutionPolicy Bypass -File scripts/refresh-local.ps1`, and tell the owner
-  what to check on http://localhost:5173.
-
-**2. The owner checks on localhost.** A change the owner rejects comes out of `dev-integration` with
-`git revert -m 1 <its merge commit>`.
-
-**3. Batch to `main` when the owner says so.**
-- Merge `origin/main` into `dev-integration` first (main requires an up-to-date branch).
-- Open one PR `dev-integration` -> `main` that lists every change and names the trading-sensitive ones (below).
-- Merge it with a merge commit: `gh pr merge <n> --merge --auto`. Never squash it: a squash would make the next batch
-  show already-merged changes again.
-- CI fails: fix on `dev-integration` and push; the same PR reruns.
-
-**The owner's approval of a batch is required, and must cover by name,** any change that touches trading decisions,
-sizing, stops, limits, orders or the Brain; removes, skips or weakens a safety, risk, money or data test; changes
-`.github/`, `.claude/` settings or hooks, migrations, dependencies, `tests/trial_freeze.json` or a signed or frozen
-document; or says "owner approval needed". `review-risk` still applies to sizing/stop/limit/order changes.
-
-**Straight to `main` by PR (exceptions):** docs-only, test-only and process-helper changes may still go to `main`
-by PR with auto-merge (`--squash --auto`), as may an urgent fix the owner asks for. Merge `main` into
-`dev-integration` afterwards.
-
-When unsure, ask. Never merge another session's claimed work.
+**The owner's explicit approval is required, by name,** for any PR that touches trading decisions, sizing, stops,
+limits, orders or the Brain; removes, skips or weakens a safety, risk, money or data test; changes `.github/`, `.claude/`
+settings or hooks, migrations, dependencies, `tests/trial_freeze.json` or a signed or frozen document; or activates a
+model. `review-risk` still applies to sizing/stop/limit/order changes. Approvals are recorded in `docs/ROADMAP.md`
+("Owner decisions log") and on the PR. Never merge another session's claimed work.
 
 ## Which skill when
 
@@ -207,7 +188,8 @@ When unsure, ask. Never merge another session's claimed work.
 
 | What | Where |
 |---|---|
-| Current state, next task | `docs/architecture/CURRENT-STATE.md` |
+| **Roadmap (authoritative): milestones, delivery workflow, owner decisions, evidence** | `docs/ROADMAP.md` |
+| Current state (older summary) | `docs/architecture/CURRENT-STATE.md` |
 | TradeMind solution (vision vs shipped) | `docs/architecture/TRADEMIND-SOLUTION-OVERVIEW.md` |
 | Service 1 architecture | `docs/architecture/service-01-market-data.md` |
 | Gap list + status | `docs/architecture/architecture-gaps.md` |

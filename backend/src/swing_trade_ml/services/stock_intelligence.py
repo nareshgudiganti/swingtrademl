@@ -97,6 +97,11 @@ class _Evidence:
         )
         self._cache: dict[tuple[int | None, int], dict[str, Any]] = {}
 
+    def role(self, model_id: int | None) -> str | None:
+        """The registered model's role (final, prod, ...): which lane of the pipeline it belongs to."""
+        model = self._models.get(model_id) if model_id is not None else None
+        return None if model is None else model.model_role
+
     def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:
         key = (model_id, horizon)
         if key not in self._cache:
@@ -132,6 +137,9 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
             "table": "horizon_records",
             "id": row.id,
             "research_config": row.research_config_version,
+            # #536: which exact research settings produced it, and when it was scored (stored on the row).
+            "research_config_sha256": row.research_config_sha256,
+            "scored_at": row.scored_at,
         },
         "session_date": row.session_date,
         # Age on read, never stored. STALE = more sessions have passed than the record's own horizon, i.e. its
@@ -145,7 +153,7 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         "reason": row.reason if shown else None,
         "score": row.score,
         "input_close": row.input_close,
-        "model": _model(row),
+        "model": {**_model(row), "role": evidence.role(row.model_id)},
         "policy_code": row.policy_code,
         "plan": {"target_pct": row.target_pct, "stop_pct": row.stop_pct, "half_out_pct": row.half_out_pct}
         if shown
@@ -187,7 +195,13 @@ def _ledger_item(row: Any) -> dict[str, Any]:
     return {
         "source": "score_ledger",
         "ledger_source": row.source,
-        "provenance": {"table": "score_ledger", "id": row.id, "recipe_id": row.recipe_id},
+        "provenance": {
+            "table": "score_ledger",
+            "id": row.id,
+            "recipe_id": row.recipe_id,
+            "run_ref": row.run_ref,  # #536: the run or scan that wrote it, and when
+            "scored_at": row.scored_at,
+        },
         "session_date": row.session_date,
         "horizon_days": row.horizon_days,
         "score": row.score,

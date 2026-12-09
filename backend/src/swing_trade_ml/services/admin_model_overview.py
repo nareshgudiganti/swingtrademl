@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.enums import ModelStatus
+from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainRun
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.lane_shadow import LanePick
 from swing_trade_ml.db.models.ml import MLModel, Prediction
@@ -70,9 +71,12 @@ def _jobs() -> dict[str, Any]:
     return {"worker_alive": heartbeat.is_alive(), "runs_available": runs_available, "rows": rows}
 
 
-def _brain_usage(last_horizon_rec: tuple | None, lane_pick_day: Any) -> dict[str, Any]:
-    """Whether the Brain used this model. Only what the Brain's horizon records say; live Brain ideas store no
-    model id, so a live Brain use cannot be shown from them (reported as such, never guessed)."""
+def _brain_usage(
+    last_horizon_rec: tuple | None, lane_pick_day: Any, brain_decision_at: datetime | None = None
+) -> dict[str, Any]:
+    """Whether the Brain used this model. What the Brain's horizon records say, then its per-horizon decisions
+    (they store the model id, #536); live Brain ideas store no model id, so a live Brain use cannot be shown from
+    them (reported as such, never guessed)."""
     if last_horizon_rec is not None:
         session_date, research_only = last_horizon_rec
         if research_only:
@@ -85,6 +89,12 @@ def _brain_usage(last_horizon_rec: tuple | None, lane_pick_day: Any) -> dict[str
             "state": "used",
             "label": "Used by the Brain horizon workflow",
             "last_session": session_date.isoformat(),
+        }
+    if brain_decision_at is not None:
+        return {
+            "state": "used",
+            "label": "Scored a Brain decision for its horizon",
+            "last_session": brain_decision_at.date().isoformat(),
         }
     if lane_pick_day is not None:
         return {
@@ -154,7 +164,16 @@ def build_overview(db: Session) -> dict[str, Any]:
     last_pred: dict[int, datetime] = {}
     lane_day: dict[int, Any] = {}
     recs: dict[int, tuple] = {}
+    brain_at: dict[int, datetime] = {}
     if ids:
+        brain_at = dict(
+            db.execute(
+                select(BrainHorizonDecision.model_id, func.max(BrainRun.as_of))
+                .join(BrainRun, BrainRun.id == BrainHorizonDecision.run_id)
+                .where(BrainHorizonDecision.model_id.in_(ids), BrainHorizonDecision.state == "decided")
+                .group_by(BrainHorizonDecision.model_id)
+            ).all()
+        )
         last_pred = dict(
             db.execute(
                 select(Prediction.model_id, func.max(Prediction.ts))
@@ -177,7 +196,10 @@ def build_overview(db: Session) -> dict[str, Any]:
             recs[model_id] = (session_date, research_only)  # ascending, so the last one wins
     rows = [
         _model_row(
-            m, last_pred.get(m.id), _brain_usage(recs.get(m.id), lane_day.get(m.id)), lane_day.get(m.id)
+            m,
+            last_pred.get(m.id),
+            _brain_usage(recs.get(m.id), lane_day.get(m.id), brain_at.get(m.id)),
+            lane_day.get(m.id),
         )
         for m in models
     ]

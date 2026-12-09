@@ -169,6 +169,7 @@ LINES = [
     ("Market data is not reliable today: NIFTY is 2 days old", "data_not_reliable"),
     (constitution.BAD_PLAN, "bad_plan"),
     ("Owner paused new buys: holiday.", "buys_paused"),
+    ("New buys are paused.", "buys_paused"),  # what a customer reads (public_verdict.PUBLIC_PAUSE_LINE)
     ("Good idea, but the risk check said no: Max open positions reached (5).", "risk_no_room"),
     ("Its sector ranks 9 of 15 — outside the top 5 for new ideas.", "weak_sector"),
     ("Model score 41% is below the buy level 55%.", "below_buy_level"),
@@ -270,3 +271,21 @@ def test_the_owners_overrule_comes_first_with_the_reason_given():
     assert len(items) == 1 and items[0]["kind"] == "owner_overrule"
     assert "WAIT" in items[0]["text"] and "Too risky for me" in items[0]["detail"]
     assert wnt.why_not_trade(base(word="TRADE", overruled_word="WAIT"))[0]["detail"] == "No reason was given."
+
+
+def test_a_paused_idea_is_never_shown_to_a_customer_as_other():
+    """public_verdict replaces the owner's typed pause text with PUBLIC_PAUSE_LINE; the why_not item for that
+    line is `buys_paused`, not `other`, and nothing of the typed text is in it."""
+    from swing_trade_ml.services import public_verdict
+
+    typed = "Owner paused new buys: my broker is moving my account."
+    fields = public_verdict.public_fields(
+        kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=typed, reasons=[typed]
+    )
+    items = wnt.why_not_trade(
+        {"word": "WATCH", "reasons": fields["reasons"], "downgraded_from": "TRADE",
+         "downgrade_reason": fields["downgrade_reason"]},
+        reason_private=True,
+    )  # fmt: skip
+    assert [i["kind"] for i in items] == ["buys_paused"]
+    assert public_verdict.PUBLIC_PAUSE_LINE in {i["text"] for i in items} and "broker" not in str(items)

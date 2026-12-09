@@ -133,7 +133,7 @@ const RULES: Rule[] = [
   },
   {
     kind: 'buys_paused',
-    test: /owner paused new buys/i,
+    test: /owner paused new buys|^new buys are paused/i, // the second is what a customer reads
     text: 'New buys are paused.',
     showDetail: true,
   },

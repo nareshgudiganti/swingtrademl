@@ -76,7 +76,7 @@ export function TodayIdeas({ run, win, onWin }: { run: BrainRun; win: HorizonId;
             <b>{blocked}</b>
           </p>
         )}
-        {noTrade && (
+        {!blocked && noTrade && (
           <p className="tm-note" data-testid="no-trade-reason" data-feature="no-trade-reason">
             {noTrade}
           </p>

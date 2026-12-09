@@ -51,7 +51,11 @@ function OpportunitiesBody() {
   const noTrade = noTradeReason(run.banner, ideas.length, count('TRADE'), ideas.filter(isExperimentTrade).length)
   const blocked = blockedByLimitsLine(ideas, count('TRADE'))
   const emptyText =
-    ideas.length === 0 || (filter === 'TRADE' && noTrade) ? noTrade : 'No stocks match these filters.'
+    ideas.length === 0 || (filter === 'TRADE' && noTrade)
+      ? blocked
+        ? 'No tradeable ideas today: every idea was blocked by safety limits (see the note above).'
+        : noTrade
+      : 'No stocks match these filters.'
 
   // Featured = top TRADE if there is one, otherwise top WATCH. ideasFrom
   // already sorts TRADE/WATCH first by confidence, so the first match wins.
@@ -92,7 +96,7 @@ function OpportunitiesBody() {
             <b>{blocked}</b>
           </p>
         )}
-        {noTrade && ideas.length > 0 && (
+        {!blocked && noTrade && ideas.length > 0 && (
           <p className="tm-note" data-testid="no-trade-reason" style={{ marginTop: 0 }}>
             {noTrade}
           </p>

@@ -215,7 +215,7 @@ function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: nu
         </Link>
       </div>
       {blocked && <p data-testid="blocked-by-limits"><b>{blocked}</b></p>}
-      {reason && <p>{reason}</p>}
+      {!blocked && reason && <p>{reason}</p>}
       {noRoom > 0 && (
         <p className="tm-dim">
           {noRoom === 1 ? '1 stock was' : `${noRoom} stocks were`} stopped by the account&apos;s safety limits (no room

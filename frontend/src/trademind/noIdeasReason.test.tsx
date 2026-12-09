@@ -86,11 +86,18 @@ describe.each([
     expect(html).toContain('data-testid="blocked-by-limits"')
     expect(text(html)).toContain(LINE)
   })
+  it('all ideas blocked: the generic "none passed the checks" note is hidden', () => {
+    const t = text(render(allBlocked, page))
+    expect(t).not.toMatch(/none of the stocks passed|no stock passed|passed the brain's checks/)
+    expect(render(allBlocked, page)).not.toContain('data-testid="no-trade-reason"')
+  })
   it('some tradeable: no line', () => {
     expect(render(someTradeable, page)).not.toContain('blocked-by-limits')
   })
-  it('nothing blocked: no line', () => {
-    expect(render(nothingBlocked, page)).not.toContain('blocked-by-limits')
+  it('nothing blocked: no line, and the generic note stays exactly as before', () => {
+    const html = render(nothingBlocked, page)
+    expect(html).not.toContain('blocked-by-limits')
+    expect(text(html)).toMatch(/Careful" mode|no stock passed its checks/)
   })
 })
 

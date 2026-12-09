@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
@@ -74,9 +75,21 @@ def add_alias(db: Session, security_id: int, provider: str, external_id: str) ->
         )
     )
     if existing is None:
-        db.add(SecurityAlias(security_id=security_id, provider=provider, external_id=external_id))
+        # Two requests can reach this point for the same stock at once (the select above sees neither's row).
+        # ON CONFLICT DO NOTHING makes the second one wait for the first to commit and then do nothing; the
+        # re-read below then says whose alias it is (#337 load test: this was a UniqueViolation, an HTTP 500).
+        db.execute(
+            pg_insert(SecurityAlias)
+            .values(security_id=security_id, provider=provider, external_id=external_id)
+            .on_conflict_do_nothing(constraint="uq_security_aliases_provider_external")
+        )
         db.flush()
-    elif existing != security_id:
+        existing = db.scalar(
+            select(SecurityAlias.security_id).where(
+                SecurityAlias.provider == provider, SecurityAlias.external_id == external_id
+            )
+        )
+    if existing != security_id:
         raise IdentityConflictError(f"{provider} id {external_id} already belongs to security {existing}")
 
 
@@ -109,7 +122,12 @@ def set_symbol(
     )
     if taken is not None and taken != security_id:
         raise IdentityConflictError(f"{exchange}:{clean} is the current symbol of security {taken}")
-    db.add(SecuritySymbol(security_id=security_id, exchange=exchange, symbol=clean, valid_from=valid_from))
+    # Same race as the alias: a concurrent writer of the same symbol row makes this one wait, then do nothing.
+    db.execute(
+        pg_insert(SecuritySymbol)
+        .values(security_id=security_id, exchange=exchange, symbol=clean, valid_from=valid_from)
+        .on_conflict_do_nothing(constraint="uq_security_symbols_exchange_symbol_from")
+    )
     db.flush()
 
 
@@ -154,8 +172,19 @@ def ensure_for_instrument(db: Session, instrument: Instrument) -> int:
                 "and this instrument's name does not match: left for review"
             )
     if found is None:
-        found = create_security(db, name=instrument.name)
-    add_alias(db, found, PROVIDER_KITE_TOKEN, token)
+        try:
+            # In a savepoint: when another request wins the race for this token, the security made here is
+            # undone with it (no orphan), and the winner's security is used.
+            with db.begin_nested():
+                created = create_security(db, name=instrument.name)
+                add_alias(db, created, PROVIDER_KITE_TOKEN, token)
+            found = created
+        except IdentityConflictError:
+            found = resolve(db, token=token)
+            if found is None:
+                raise
+    else:
+        add_alias(db, found, PROVIDER_KITE_TOKEN, token)
     start = _start(db, found, instrument)
     set_symbol(db, found, instrument.tradingsymbol, start, exchange=instrument.exchange)
     return found

@@ -21,7 +21,7 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status
+from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status, why_not_trade
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -217,6 +217,7 @@ def _decision_out(
             banner_headline=banner_headline,
             rank=rank,
         )
+        out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
         return out
     # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
     public = public_verdict.public_fields(**fields)
@@ -229,6 +230,7 @@ def _decision_out(
         public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline, rank=rank
     )
     out["stock_verdict"] = public["word"]
+    out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the scrubbed fields shown
     return out
 
 

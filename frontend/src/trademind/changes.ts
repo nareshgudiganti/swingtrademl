@@ -24,6 +24,8 @@ export interface BrainChangeSide {
   score_kind: string | null
   /** #697: absent on an older backend = NOT actionable. */
   recommendation?: IdeaRecommendation | null
+  /** #242: why this side was not a TRADE, from the server. Absent on an older server. */
+  why_not?: WhyItem[]
 }
 
 export interface BrainChangeRow {

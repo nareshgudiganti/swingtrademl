@@ -401,6 +401,13 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     if "error" not in jobs:
         if not jobs["worker_alive"]:
             attention.append("The background worker is not running.")
+        if not jobs["run_records_available"]:
+            # #781: without the records every job's status is None, which OK_JOB_STATUSES must keep
+            # treating as fine (a job that has not run yet since the worker started), so say it here.
+            attention.append(
+                "The scheduled-job records could not be read (Redis is unreachable), "
+                "so job results are unknown."
+            )
         for j in jobs["jobs_needing_a_look"]:
             attention.append(f"Scheduled job {j['id']} last ended as {j['last_status']}.")
     if fresh.get("stale"):

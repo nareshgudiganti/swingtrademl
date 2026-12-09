@@ -178,6 +178,8 @@ export interface StockIntelligenceQuery {
   offset?: number
   /** Only these stocks (max 200): one call for a screen's own list. */
   symbol?: string[]
+  /** Only these stocks by permanent id (max 200): a holding that knows its id never depends on its symbol. */
+  securityId?: number[]
 }
 
 export function collectionPath(q: StockIntelligenceQuery = {}): string {
@@ -188,6 +190,7 @@ export function collectionPath(q: StockIntelligenceQuery = {}): string {
   if (q.limit !== undefined) p.set('limit', String(q.limit))
   if (q.offset !== undefined) p.set('offset', String(q.offset))
   for (const sym of q.symbol ?? []) p.append('symbol', sym)
+  for (const id of q.securityId ?? []) p.append('security_id', String(id))
   const s = p.toString()
   return `/ml/stock-intelligence${s ? `?${s}` : ''}`
 }

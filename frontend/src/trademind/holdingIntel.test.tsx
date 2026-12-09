@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError, api } from '../api/client'
 import type { IntelRecord, StockIntelligenceCollection, StockIntelligenceRow } from '../api/stockIntelligence'
-import HoldingIntelLine, { fetchHeldIntel, type HeldIntel } from './HoldingIntelLine'
+import HoldingIntelLine, { fetchHeldIntel, fetchHeldIntelRefs, type HeldIntel } from './HoldingIntelLine'
 import ResearchOutcomes from './ResearchOutcomes'
+import { collectionPath } from '../api/stockIntelligence'
+import { heldSecurityId } from './portfolioRules'
 import { isNotAvailable } from './intelLabels'
 
 const rec = (h: 5 | 10 | 15, over: Partial<IntelRecord> = {}): IntelRecord => ({
@@ -128,5 +130,56 @@ describe('ResearchOutcomes', () => {
   it('hides return figures while the blind trial is sealed', () => {
     expect(draw(false)).toContain('5.2%')
     expect(draw(true)).not.toContain('5.2%')
+  })
+})
+
+
+// INT-02: a holding that knows its permanent id is matched by that id, never by its symbol.
+describe('matching a holding by security_id', () => {
+  const byId = (rows: StockIntelligenceRow[]): HeldIntel => ({
+    ready: true,
+    bySymbol: new Map(rows.map((r) => [r.identity.symbol!.toUpperCase(), r])),
+    byId: new Map(rows.map((r) => [r.identity.security_id!, r])),
+  })
+
+  it('a renamed stock shows its own line: the held symbol is the old one, the collection row carries the new one', () => {
+    const intelNow = byId([row('NEWSYM', 7)])
+    expect(html(<HoldingIntelLine symbol="OLDSYM" securityId={7} intel={intelNow} />)).toContain('5-day:')
+    // matched by symbol alone (the old behaviour) it would have said nothing is linked
+    expect(html(<HoldingIntelLine symbol="OLDSYM" intel={intelNow} />)).toContain('Not linked to the stock record yet')
+  })
+
+  it("a symbol that now belongs to ANOTHER stock never borrows that stock's line", () => {
+    const intelNow = byId([row('OLDSYM', 99)]) // the symbol was reused by security 99
+    const out = html(<HoldingIntelLine symbol="OLDSYM" securityId={7} intel={intelNow} />)
+    expect(out).toContain('Not linked to the stock record yet')
+    expect(out).not.toContain('5-day:')
+  })
+
+  it('without an id the symbol still matches, as before', () => {
+    expect(html(<HoldingIntelLine symbol="kei" intel={byId([row('KEI', 3)])} />)).toContain('5-day:')
+  })
+
+  it('asks for holdings that know their id by id, the rest by symbol, in one call', async () => {
+    const spy = vi.spyOn(api, 'stockIntelligenceList').mockResolvedValue(coll([row('NEWSYM', 7), row('KEI', 3)]))
+    const found = await fetchHeldIntelRefs([
+      { symbol: 'OLDSYM', securityId: 7 },
+      { symbol: 'kei' },
+      { symbol: 'KEI' },
+    ])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy.mock.calls[0]?.[0]).toMatchObject({ securityId: [7], symbol: ['KEI'] })
+    expect(found.byId.get(7)?.identity.symbol).toBe('NEWSYM')
+    expect(found.bySymbol.get('KEI')?.identity.security_id).toBe(3)
+  })
+
+  it('puts the ids on the wire as security_id', () => {
+    expect(collectionPath({ securityId: [7, 9], limit: 200 })).toBe('/ml/stock-intelligence?limit=200&security_id=7&security_id=9')
+  })
+
+  it("a held row takes the position's id first, else the brain decision's", () => {
+    expect(heldSecurityId({ position: { security_id: 5 } as never, decision: { security_id: 6 } as never })).toBe(5)
+    expect(heldSecurityId({ position: null, decision: { security_id: 6 } as never })).toBe(6)
+    expect(heldSecurityId({ position: { security_id: null } as never, decision: null })).toBeNull()
   })
 })

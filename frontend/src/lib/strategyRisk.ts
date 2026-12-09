@@ -70,3 +70,13 @@ export function riskLabelFor(params: Record<string, unknown>): RiskAssessment {
   const label: RiskLabel = total >= 2 ? 'Conservative' : total <= -2 ? 'Aggressive' : 'Moderate'
   return { label, blurb: BLURBS[label] }
 }
+
+/** The risk read for a strategy row, from the stop it really uses (#476). ml_swing ignores the stored
+ * `stop_loss_pct` column and applies the settled -4%, so the label reads `effective_stop_loss_pct`
+ * from the API instead; a stop set per decision (null) gives no stop signal either way. */
+export function riskLabelForStrategy(strategy: {
+  params: Record<string, unknown>
+  effective_stop_loss_pct: number | null
+}): RiskAssessment {
+  return riskLabelFor({ ...strategy.params, stop_loss_pct: strategy.effective_stop_loss_pct })
+}

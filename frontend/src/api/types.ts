@@ -250,6 +250,8 @@ export interface BrainScoreTrail {
 export interface DetailedPosition {
   id: number
   symbol: string
+  /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */
+  security_id?: number | null
   name: string | null
   quantity: number
   entry_price: number
@@ -578,6 +580,9 @@ export interface Strategy {
   max_positions: number | null
   capital_allocation: number | null
   stop_loss_pct: number | null
+  /** The stop the strategy really applies (ml_swing: the settled -4% from settings); null when it is set
+   * per decision. Display only (#476). */
+  effective_stop_loss_pct: number | null
   take_profit_pct: number | null
   max_daily_buys: number | null
   execution_mode: 'auto' | 'advisory'
@@ -1427,6 +1432,8 @@ export interface BrainDecision {
   id: number
   run_id: string
   symbol: string
+  /** The stock's permanent id on the run's own day; null when the symbol was not recognised. Absent from an older server. */
+  security_id?: number | null
   kind: 'idea' | 'holding'
   word: IdeaWord | HoldingWord
   reasons: string[]

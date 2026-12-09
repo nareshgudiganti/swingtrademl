@@ -277,6 +277,14 @@ def detailed_positions(
     trails = score_history.trails_for(db, [position.id for position, _, _ in rows])
     exits_enabled, check_job_ok = sell_labels.exit_check_health(db)
 
+    # The permanent stock id of each position's instrument (INT-02): screens match by id, not symbol.
+    from swing_trade_ml.services.identity import consumers as identity_consumers
+
+    instrument_ids_held = {p.instrument_id for p, _, _ in rows}
+    security_by_instrument = {
+        iid: identity_consumers.security_for_instrument(db, iid) for iid in instrument_ids_held
+    }
+
     result = []
     for position, symbol, name in rows:
         has_price = bool(position.current_price)
@@ -340,6 +348,7 @@ def detailed_positions(
             {
                 "id": position.id,
                 "symbol": symbol,
+                "security_id": security_by_instrument.get(position.instrument_id),
                 "name": name,
                 "quantity": position.quantity,
                 "entry_price": position.entry_price,

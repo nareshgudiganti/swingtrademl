@@ -190,6 +190,324 @@
     }
    }
   },
+  "/api/v1/admin/capabilities": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/capabilities/audit": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:limit": {
+      "required": false,
+      "schema": {
+       "maximum": 200,
+       "minimum": 1,
+       "type": "integer"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "$ref": "ChangesOut"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/capabilities/revert/{audit_id}": {
+   "post": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Admin-Mfa": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:audit_id": {
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    },
+    "request": {
+     "content": {
+      "application/json": {
+       "$ref": "RevertIn"
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/capabilities/{cap_id}/override": {
+   "put": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Admin-Mfa": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:cap_id": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "request": {
+     "content": {
+      "application/json": {
+       "$ref": "OverrideIn"
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/capabilities/{cap_id}/plans/{plan_key}": {
+   "delete": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Admin-Mfa": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:cap_id": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "path:plan_key": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "query:reason": {
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   },
+   "put": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Admin-Mfa": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:cap_id": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "path:plan_key": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "request": {
+     "content": {
+      "application/json": {
+       "$ref": "GrantIn"
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/admin/console/audit": {
    "get": {
     "parameters": {
@@ -10064,6 +10382,52 @@
     }
    }
   },
+  "/api/v1/me/capabilities": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/me/plan": {
    "get": {
     "parameters": {
@@ -18004,6 +18368,85 @@
    ],
    "type": "object"
   },
+  "ChangeOut": {
+   "properties": {
+    "action": {
+     "type": "string"
+    },
+    "actor": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "after": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "integer"
+    },
+    "target": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "ts": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    }
+   },
+   "required": [
+    "action",
+    "actor",
+    "after",
+    "before",
+    "id",
+    "target",
+    "ts"
+   ],
+   "type": "object"
+  },
+  "ChangesOut": {
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "ChangeOut"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "changes"
+   ],
+   "type": "object"
+  },
   "ClosePositionRequest": {
    "properties": {
     "note": {
@@ -19349,6 +19792,21 @@
    ],
    "type": "object"
   },
+  "GrantIn": {
+   "properties": {
+    "allowed": {
+     "type": "boolean"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "allowed",
+    "reason"
+   ],
+   "type": "object"
+  },
   "HTTPValidationError": {
    "properties": {
     "detail": {
@@ -20654,6 +21112,21 @@
    ],
    "type": "object"
   },
+  "OverrideIn": {
+   "properties": {
+    "reason": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "reason",
+    "state"
+   ],
+   "type": "object"
+  },
   "OverruleCreate": {
    "properties": {
     "by": {
@@ -21376,6 +21849,17 @@
      ]
     }
    },
+   "type": "object"
+  },
+  "RevertIn": {
+   "properties": {
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "reason"
+   ],
    "type": "object"
   },
   "Review": {

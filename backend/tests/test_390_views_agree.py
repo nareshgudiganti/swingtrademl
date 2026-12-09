@@ -342,22 +342,28 @@ def test_on_the_day_of_a_rename_discover_and_reports_keep_one_security_id_and_th
         assert same_view(page, found[0]), name
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#390 remaining difference D (minor, one session): on the day a symbol changes the Stock page is headed with "
-    "the symbol asked for (the NEW one, #802) while Discover, Reports and the Portfolio line name the stock as of the "
-    "last closed session (the OLD one): stock_intelligence.py collection() `refs_for(.., as_of)`. Same security_id and "
-    "same record on all of them; only the name differs, for that one session.",
-)
-def test_on_the_day_of_a_rename_every_screen_names_the_stock_the_same_way(db_session, models):
-    """The Stock page is headed with the symbol asked for (the new one). Discover and Reports name the stock as of the
-    last closed session. This test records what each one says; today they differ for that one session."""
-    r, morning = _rename_today(db_session, models)
-    names = {
-        "stock": stock_page(db_session, r.new_symbol, morning)["identity"]["symbol"],
-        "discover": _mine(discover_rows(db_session, morning), r.security_id)[0]["identity"]["symbol"],
-        "reports": _mine(reports_rows(db_session, morning), r.security_id)[0]["identity"]["symbol"],
-        "portfolio (by id)": portfolio_line_by_id(db_session, r.security_id, morning)["identity"]["symbol"],
+def _identities_on_rename_day(db, models):
+    r, morning = _rename_today(db, models)
+    return r, {
+        "stock": stock_page(db, r.new_symbol, morning)["identity"],
+        "discover": _mine(discover_rows(db, morning), r.security_id)[0]["identity"],
+        "reports": _mine(reports_rows(db, morning), r.security_id)[0]["identity"],
+        "portfolio (by id)": portfolio_line_by_id(db, r.security_id, morning)["identity"],
     }
-    assert len(set(names.values())) == 1, names
+
+
+def test_on_the_day_of_a_rename_every_screen_names_the_stock_the_same_way(db_session, models):
+    """#390 difference D, closed by `current_symbol` (#815): every screen shows today's symbol (the new one) for the
+    stock, which is the one a link to the stock page must use."""
+    r, identities = _identities_on_rename_day(db_session, models)
+    names = {screen: i["current_symbol"] for screen, i in identities.items()}
+    assert set(names.values()) == {r.new_symbol}, names
+
+
+def test_on_the_day_of_a_rename_the_read_s_own_symbol_is_still_the_last_sessions(db_session, models):
+    """What `symbol` means has not changed: the symbol as of the read's own date. The lists read as of the last closed
+    session (the OLD symbol); the Stock page is headed with the symbol asked for (the NEW one, #802). Screens must show
+    `current_symbol`, never this one, when they name or link the stock."""
+    r, identities = _identities_on_rename_day(db_session, models)
+    assert identities["stock"]["symbol"] == r.new_symbol
+    assert {identities[k]["symbol"] for k in ("discover", "reports", "portfolio (by id)")} == {r.old_symbol}

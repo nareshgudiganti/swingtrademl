@@ -72,8 +72,8 @@ def _symbol_names_another_stock(db):
 
 
 def _symbol_held_later_by_another_stock(db):
-    """The symbol's history has a row for ANOTHER security that only starts in the future. Today's row is still
-    the stock's own, so the date filter must keep the future row out (and the fallback must not be used)."""
+    """The symbol's history has a row for ANOTHER security that only starts in the future. Today's row is
+    still the stock's own, so the date filter must keep the future row out."""
     n = next(_n)
     mine = writer.create_security(db, name=f"Batch H{n} Ltd")
     later = writer.create_security(db, name=f"Batch I{n} Ltd")

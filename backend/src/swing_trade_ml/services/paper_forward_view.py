@@ -296,10 +296,46 @@ def _coverage(config: dict, done: list[dict]) -> dict:
     }
 
 
+def _not_started(run_key: str, run: dict) -> dict:
+    """The run exists but has no start session recorded, so there is nothing to observe yet: the same keys
+    as a started run, empty, with `state` and a plain-English note."""
+    config = run.get("config") or {}
+    return {
+        "state": "not_started",
+        "note": "This observation has not started: its start day is not recorded yet.",
+        "run_key": run_key,
+        "run_id": None,
+        "active": run.get("active"),
+        "model": config.get("model"),
+        "start_session": None,
+        "stocks": len(config.get("universe") or []),
+        "observation_day": 0,
+        "planned_sessions": int(config.get("planned_sessions") or 0),
+        "provisional": True,
+        "evaluation_complete": False,
+        "late_days": 0,
+        "last_job": None,
+        "figures_as_of": None,
+        "market_mode": None,
+        "mode_source": None,
+        "availability": None,
+        "groups": [],
+        "portfolios": [],
+        "benchmark": {"symbol": "", "available": False, "note": "The observation has not started."},
+        "failed_checks": [],
+        "split_warnings": [],
+        "unreviewed_days": [],
+        "pending_days": [],
+        "evidence": {"genuine_complete": 0, "genuine_incomplete": 0, "reconstructed": 0},
+    }
+
+
 def today(db: Any, run_key: str) -> dict:
     s = _Forward(db)
     run = _run(s, run_key)
     config = run["config"]
+    if not config.get("start_session"):
+        return _not_started(run_key, run)  # an incomplete run record: say so, never a server error
     jobs = _job_days(s, run_key)
     done = [j for j in jobs if j["status"] in DONE]
     checks = _checks(s, run_key)

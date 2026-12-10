@@ -107,6 +107,7 @@ import type {
   KiteLoginResponse,
   LatestSignal,
   HorizonAccuracy,
+  MarketContext,
   MarketRegime,
   MlThresholds,
   MLModel,
@@ -875,6 +876,7 @@ export const api = {
   tradingRules: () => get<TradingRulesDto>('/config/trading-rules'),
   brainRuns: (limit = 10) => get<BrainRunSummary[]>(`/brain/runs?limit=${limit}`),
   brainLatestRun: (kind = 'nightly') => get<BrainRun>(`/brain/runs/latest?kind=${kind}`),
+  brainRunMarket: (runId: string) => get<MarketContext>(`/brain/runs/${encodeURIComponent(runId)}/market`),
   // Queues a run and answers at once; poll brainRunGet until done/failed.
   brainRunNow: () => post<BrainRunQueued>('/brain/runs', { kind: 'nightly' }),
   brainRunGet: (runId: string) => get<BrainRun>(`/brain/runs/${encodeURIComponent(runId)}`),

@@ -176,6 +176,20 @@ function answer(role: Role, method: string, path: string, query: URLSearchParams
 
   // Brain (practice mode) and the market clock.
   if (path === '/brain/runs/latest') return { body: brainLatestRun }
+  // One market-context record per run (#702): the run's mode and reason plus its key inputs, fictional numbers.
+  if (/^\/brain\/runs\/[^/]+\/market$/.test(path)) {
+    return {
+      body: {
+        run_id: brainLatestRun.run_id,
+        as_of: brainLatestRun.as_of,
+        mode: brainLatestRun.banner.mode,
+        reason: brainLatestRun.banner.headline,
+        label: "As read for this run (the market data up to the run's own date)",
+        inputs: { index_close: 24512, trend: 'up', volatility: 'normal', breadth_pct: 0.52, fii_net_5d_cr: -820, vix: 13.8 },
+        not_available: [],
+      },
+    }
+  }
   if (path === '/brain/health') return { body: brainHealth }
   if (path === '/brain/changes') return { body: brainChanges }
   if (path === '/brain/learning') return { body: brainLearning }

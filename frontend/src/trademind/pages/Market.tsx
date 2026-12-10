@@ -1,9 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
 
-import { api } from '../../api/client'
 import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
 import { bannerReason } from '../bannerReason'
+import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { Term, TermIf } from '../term'
 import { BrainGate, Card, NotConnected, Tag, inr } from '../ui'
@@ -36,9 +35,8 @@ export default function Market() {
 function MarketBody() {
   const latest = useLatestRun()
   const episodes = useEpisodes()
-  const regime = useQuery({ queryKey: ['marketRegime'], queryFn: api.marketRegime })
-
   const run = latest.data!
+  const ctx = useMarketContext(run)
   const situation = marketSituation(run)
   const { sorted: sectors, sorter } = useSort(run.sectors ?? [], {
     rank: (s: BrainSector) => s.rank,
@@ -78,18 +76,25 @@ function MarketBody() {
           )}
         </Card>
 
-        <Card title="NIFTY 50" sub="From the market data service">
-          <QueryNotice q={regime} what="the NIFTY level" />
-          {regime.data && (
-            <>
+        <Card title="NIFTY 50" sub={ctx.data?.label ?? 'As read for this run'}>
+          <QueryNotice q={ctx} what="the market inputs" />
+          {ctx.data && (
+            <div data-testid="market-context">
               <div className="tm-big tm-num" style={{ fontSize: '1.6rem' }}>
-                {regime.data.nifty_close != null ? `${inr(regime.data.nifty_close, 0)} pts` : '—'}
+                {ctx.data.inputs.index_close != null ? `${inr(ctx.data.inputs.index_close, 0)} pts` : NOT_AVAILABLE}
               </div>
-              <p className="tm-note">{REGIME_PLAIN[regime.data.regime] ?? REGIME_PLAIN.unknown}</p>
+              <p className="tm-note">{REGIME_PLAIN[trendRegime(ctx.data)]}</p>
               <p className="tm-dim" style={{ fontSize: '0.78rem' }}>
-                Volatility: {regime.data.volatility_level}
+                Volatility: {ctx.data.inputs.volatility ?? NOT_AVAILABLE}
               </p>
-            </>
+              <ul className="tm-dim" style={{ fontSize: '0.78rem', margin: '0.4rem 0 0', paddingLeft: '1rem' }} data-testid="market-inputs">
+                {inputLines(ctx.data).map((l) => (
+                  <li key={l.key}>
+                    {l.label}: {l.text}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </Card>
       </div>

@@ -407,6 +407,22 @@ def list_runs(
     return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
 
 
+@router.get("/runs/{run_id}/market")
+def get_run_market(
+    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]
+) -> dict:
+    """One market-context record for a run: its stored mode and reason, and the key inputs as read for that
+    run (services/market_context.py). A non-owner reads the reason the way the run banner shows it."""
+    from swing_trade_ml.services import market_context
+
+    run = db.get(BrainRun, run_id)
+    if run is None:
+        raise HTTPException(404, "No such run.")
+    out = market_context.market_context(db, run)
+    out["reason"] = _banner_out(run, principal.is_owner)["headline"]
+    return out
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     run = db.get(BrainRun, run_id)

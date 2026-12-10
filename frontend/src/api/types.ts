@@ -1479,6 +1479,25 @@ export interface BrainDecision {
   stock_verdict_restored?: boolean
 }
 
+/** One market-context record for a run (GET /brain/runs/{id}/market): the stored mode and reason, and the key
+ *  inputs as read for THAT run (point in time). An input the feeds could not give is null and named in `not_available`. */
+export interface MarketContext {
+  run_id: string
+  as_of: string
+  mode: MarketMode | null
+  reason: string | null
+  label: string
+  inputs: {
+    index_close: number | null
+    trend: 'up' | 'down' | 'sideways' | null
+    volatility: 'low' | 'normal' | 'elevated' | null
+    breadth_pct: number | null
+    fii_net_5d_cr: number | null
+    vix: number | null
+  }
+  not_available: string[]
+}
+
 export interface BrainBanner {
   mode: MarketMode | null
   headline: string | null

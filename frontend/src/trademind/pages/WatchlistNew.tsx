@@ -17,7 +17,7 @@ import { rankText, SCORE_HINT, scorePoints } from '../scoreText'
 import { WordTag } from '../term'
 import { SortTh, useSort } from '../sort'
 import { Icon, StockLogo } from '../ui'
-import { addedDate, FAVOURITE_LABEL, favouritePoints, rowsFor, tabCounts, watchRows, type WatchRow, type WatchTab } from '../watchlistRules'
+import { addedDate, FAVOURITE_LABEL, favouritePoints, renamedText, rowsFor, tabCounts, watchRows, type WatchRow, type WatchTab } from '../watchlistRules'
 import { EXPERIMENT_LABEL, isExperimentTrade } from '../recommendation'
 import '../newlook-w2.css'
 
@@ -173,7 +173,7 @@ function emptyText(tab: WatchTab, onList: number): string {
 
 export function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boolean; onRemove: () => void; onAddBack: () => void }) {
   const caps = useSymbolCaps()
-  const to = `/trademind/stock/${encodeURIComponent(r.item.symbol)}`
+  const to = `/trademind/stock/${encodeURIComponent(r.item.renamed?.new_symbol ?? r.item.symbol)}`
   const pts = r.decision ? scorePoints(r.decision.confidence) : favouritePoints(r.favourite)
   const fav = r.favourite
   return (
@@ -184,6 +184,11 @@ export function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boole
           <span>
             <b>{r.item.symbol}</b> <CapFlag tier={caps.get(r.item.symbol.toUpperCase())} />
             {r.item.name && <span className="tm-dim tmn-small tmn-w2-sub">{r.item.name}</span>}
+            {r.item.renamed && (
+              <span className="tm-dim tmn-small tmn-w2-sub" data-testid="renamed-note">
+                {renamedText(r.item.renamed)}
+              </span>
+            )}
           </span>
         </Link>
       </td>

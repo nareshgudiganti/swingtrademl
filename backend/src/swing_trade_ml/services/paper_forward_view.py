@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import MetaData, inspect, select
 
 from swing_trade_ml.core.market_session import is_trading_day, last_closed_trading_day
+from swing_trade_ml.services import paper_rule_labels
 from swing_trade_ml.services.paper_observatory import (
     GROUPS,
     NotFoundError,
@@ -41,6 +42,7 @@ TABLES = (
     "sim_exits",
     "sim_blocks",
     "sim_marks",
+    "sim_not_applied",
     "instruments",
     "candles",
 )
@@ -274,10 +276,46 @@ def _coverage(config: dict, done: list[dict]) -> dict:
     }
 
 
+def _not_started(run_key: str, run: dict) -> dict:
+    """The run exists but has no start session recorded, so there is nothing to observe yet: the same keys
+    as a started run, empty, with `state` and a plain-English note."""
+    config = run.get("config") or {}
+    return {
+        "state": "not_started",
+        "note": "This observation has not started: its start day is not recorded yet.",
+        "run_key": run_key,
+        "run_id": None,
+        "active": run.get("active"),
+        "model": config.get("model"),
+        "start_session": None,
+        "stocks": len(config.get("universe") or []),
+        "observation_day": 0,
+        "planned_sessions": int(config.get("planned_sessions") or 0),
+        "provisional": True,
+        "evaluation_complete": False,
+        "late_days": 0,
+        "last_job": None,
+        "figures_as_of": None,
+        "market_mode": None,
+        "mode_source": None,
+        "availability": None,
+        "groups": [],
+        "portfolios": [],
+        "benchmark": {"symbol": "", "available": False, "note": "The observation has not started."},
+        "failed_checks": [],
+        "split_warnings": [],
+        "unreviewed_days": [],
+        "pending_days": [],
+        "evidence": {"genuine_complete": 0, "genuine_incomplete": 0, "reconstructed": 0},
+    }
+
+
 def today(db: Any, run_key: str) -> dict:
     s = _Forward(db)
     run = _run(s, run_key)
     config = run["config"]
+    if not config.get("start_session"):
+        return _not_started(run_key, run)  # an incomplete run record: say so, never a server error
     jobs = _job_days(s, run_key)
     done = [j for j in jobs if j["status"] in DONE]
     checks = _checks(s, run_key)
@@ -320,6 +358,22 @@ def today(db: Any, run_key: str) -> dict:
             if name in mine
         }
 
+    na = s.t("sim_not_applied")
+    portfolio_ids = [p["id"] for p in stored["portfolios"]] if stored["run_id"] else []
+    not_applied = (
+        [r["rule_text"] for r in s.of("sim_not_applied", na.c.portfolio_id.in_(portfolio_ids))]
+        if na is not None and portfolio_ids
+        else []
+    )
+    rules = paper_rule_labels.rules_block(
+        run_version=stored["run"].get("rule_version") or (config.get("rules") or {}).get("version"),
+        holding_sessions=stored["run"].get("holding_period_sessions") or (config.get("rules") or {}).get(
+            "horizon_sessions"
+        ),
+        portfolio_versions=[p.get("rule_version") for p in stored.get("portfolios", [])],
+        not_applied=not_applied,
+    )
+
     last = jobs[-1] if jobs else None
     return {
         "run_key": run_key,
@@ -336,6 +390,8 @@ def today(db: Any, run_key: str) -> dict:
         "pending_days": _pending_days(date.fromisoformat(config["start_session"]), jobs),
         "evidence": _evidence(done),
         "plan": config.get("rules"),
+        # Which time-stop rule these results used, and which production rules the simulation leaves out (E-d).
+        "rules": rules,
         "planned_sessions": planned,
         "provisional": len(done) < planned,
         "evaluation_complete": len(done) >= planned,

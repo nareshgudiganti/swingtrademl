@@ -9,6 +9,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from swing_trade_ml.api.deps import DbSession, require_real_account
 from swing_trade_ml.api.v1.endpoints.portfolio import _held_quantity, _load_kite_holdings
@@ -99,7 +100,8 @@ async def import_tradebook(db: DbSession, file: UploadFile = File(...)) -> Messa
     if len(content) > MAX_TRADEBOOK_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "That file is too large.")
     try:
-        result = fills_service.import_tradebook_csv(db, content)
+        # The import writes to the database with a sync Session: off the event loop (#337).
+        result = await run_in_threadpool(fills_service.import_tradebook_csv, db, content)
     except fills_service.TradebookError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return MessageResponse(

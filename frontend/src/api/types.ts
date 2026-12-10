@@ -186,6 +186,9 @@ export interface PortfolioSummary {
   realized_pnl: number
   unrealized_pnl: number
   total_pnl: number
+  /** Profit measured against everything put into trades (open and every closed one), worked out by the server. Null when nothing was invested. Present for the testing book. */
+  total_pnl_pct?: number | null
+  total_cost?: number
   total_return_pct: number
   /** Money the owner added to the paper account since these figures began (never counted as profit). */
   money_added?: number
@@ -724,6 +727,13 @@ export interface FavouriteState {
 }
 
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
+/** A saved stock whose symbol changed afterwards: the same stock under a new symbol (server: symbol history). */
+export interface WatchlistRenamed {
+  old_symbol: string
+  new_symbol: string
+  changed_on: string
+}
+
 export interface MyWatchlistItem {
   symbol: string
   name: string | null
@@ -735,6 +745,8 @@ export interface MyWatchlistItem {
   quantity?: number | null
   /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
   favourite?: FavouriteState | null
+  /** Set when the stock's symbol changed after it was saved. Absent on an older server. */
+  renamed?: WatchlistRenamed | null
 }
 
 export interface MyWatchlist {
@@ -1428,6 +1440,9 @@ export interface IdeaRecommendation {
   validated_model: { model_name: string; model_version: string; policy_code: string; evidence_path: string } | null
 }
 
+/** One reason an idea is not a TRADE (backend services/why_not_trade.py). `detail` is what the brain stored, or null. */
+export type WhyNotItem = import('../trademind/whyNotTrade').WhyItem
+
 export interface BrainDecision {
   id: number
   run_id: string
@@ -1468,6 +1483,8 @@ export interface BrainDecision {
   overruled_at: string | null
   /** Display-only (bx10): what would have to change for a TRADE; empty for TRADE and holdings. */
   what_would_change?: { key: string; text: string }[]
+  /** #242: why this idea is not a TRADE, worked out once on the server. Absent on an older server. */
+  why_not?: WhyNotItem[]
   /** The stock-level verdict public screens show. For the owner `word` is the test portfolio's decision; this is the stock's. */
   stock_verdict?: string
   /** Owner only: true when only the account's room held the idea back (`word` stays the canonical decision; screens explain the room separately). */

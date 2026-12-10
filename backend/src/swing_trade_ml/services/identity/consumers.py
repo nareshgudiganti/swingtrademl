@@ -8,6 +8,7 @@ Nothing here writes, and none of it changes what a consumer shows: it only answe
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime
 
 from sqlalchemy import select
@@ -15,8 +16,10 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainDecision, BrainHorizonDecision, BrainHorizonOutcome, BrainRun
+from swing_trade_ml.db.models.identity import SecurityAlias, SecuritySymbol
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Position, Signal
+from swing_trade_ml.services import identity as _identity
 from swing_trade_ml.services.identity import resolve
 
 
@@ -35,6 +38,99 @@ def security_for_instrument(db: Session, instrument_id: int) -> int | None:
     if stored is not None and found is not None and stored != found:
         return None  # the stored link and the identifiers disagree: left for review, never guessed
     return stored if stored is not None else found
+
+
+def security_for_instruments(db: Session, instrument_ids: Iterable[int]) -> dict[int, int | None]:
+    """`security_for_instrument` for many instruments at once, in a FIXED number of statements (four, whatever the
+    number of instruments) instead of several per instrument. The answer for each instrument is exactly the one
+    `security_for_instrument` gives (the same rule, read in bulk): `resolve(token, symbol, exchange)` today, the
+    stored link kept when it agrees, `None` when the stored link and the identifiers disagree. An unknown
+    instrument id is `None`. Read-only. Used by the detailed positions read; the per-instrument form stays for
+    every single-row caller and is what the tests compare this one against."""
+    ids = sorted(set(instrument_ids))
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(
+            Instrument.id,
+            Instrument.instrument_token,
+            Instrument.tradingsymbol,
+            Instrument.exchange,
+            Instrument.security_id,
+        ).where(Instrument.id.in_(ids))
+    ).all()
+    day = _identity._today()
+
+    # The dated symbol history of every (exchange, symbol) asked for: one statement.
+    wanted = {
+        (r.exchange, sym) for r in rows if (sym := _identity.normalize_symbol(r.tradingsymbol)) is not None
+    }
+    history: dict[tuple[str, str], list[tuple[int, date, date | None]]] = {}
+    for sid, exchange, symbol, v_from, v_to in db.execute(
+        select(
+            SecuritySymbol.security_id,
+            SecuritySymbol.exchange,
+            SecuritySymbol.symbol,
+            SecuritySymbol.valid_from,
+            SecuritySymbol.valid_to,
+        ).where(
+            SecuritySymbol.exchange.in_(sorted({e for e, _ in wanted})),
+            SecuritySymbol.symbol.in_(sorted({s for _, s in wanted})),
+        )
+    ):
+        if (exchange, symbol) in wanted:
+            history.setdefault((exchange, symbol), []).append((sid, v_from, v_to))
+
+    # A symbol with NO dated history at all falls back to its current instruments row (as `resolve` does). A symbol
+    # that HAS history but not for today (another stock held it, or it starts later) is never guessed from the row.
+    # (the next statement is asked even when nothing needs it, so the number of statements never depends on the data)
+    needs_row = sorted(k for k in wanted if k not in history)
+    row_token: dict[tuple[str, str], int] = {}
+    for exchange, symbol, token in db.execute(
+        select(Instrument.exchange, Instrument.tradingsymbol, Instrument.instrument_token).where(
+            Instrument.exchange.in_(sorted({e for e, _ in needs_row})),
+            Instrument.tradingsymbol.in_(sorted({s for _, s in needs_row})),
+        )
+    ):
+        row_token.setdefault((exchange, symbol), token)
+
+    # Every Kite token alias that is needed, in one statement.
+    tokens = {t for r in rows if (t := _identity.normalize_token(r.instrument_token)) is not None}
+    tokens |= {str(t) for t in row_token.values()}
+    alias: dict[str, int] = dict(
+        db.execute(
+            select(SecurityAlias.external_id, SecurityAlias.security_id).where(
+                SecurityAlias.provider == _identity.PROVIDER_KITE_TOKEN,
+                SecurityAlias.external_id.in_(sorted(tokens)),
+            )
+        ).all()
+    )
+
+    def resolved(r) -> int | None:
+        token = _identity.normalize_token(r.instrument_token)
+        symbol = _identity.normalize_symbol(r.tradingsymbol)
+        if token is None or symbol is None:
+            return None
+        found: set[int] = set()
+        if token in alias:
+            found.add(alias[token])
+        key = (r.exchange, symbol)
+        valid = [h for h in history.get(key, []) if h[1] <= day and (h[2] is None or h[2] >= day)]
+        sid = max(valid, key=lambda h: h[1])[0] if valid else None
+        if sid is None and key not in history and key in row_token:
+            sid = alias.get(str(row_token[key]))
+        if sid is not None:
+            found.add(sid)
+        return next(iter(found)) if len(found) == 1 else None
+
+    out: dict[int, int | None] = dict.fromkeys(ids)
+    for r in rows:
+        found_id, stored = resolved(r), r.security_id
+        if stored is not None and found_id is not None and stored != found_id:
+            out[r.id] = None  # the stored link and the identifiers disagree: left for review, never guessed
+        else:
+            out[r.id] = stored if stored is not None else found_id
+    return out
 
 
 def security_for_symbol(

@@ -75,6 +75,7 @@ def run_backup(
     root_mode: int | None = None,
     extra_env: dict[str, str] | None = None,
     flag_file: bool = False,
+    broken_counts_lib: bool = False,
 ):
     root = tmp / "backups"
     root.mkdir()
@@ -120,8 +121,16 @@ def run_backup(
         env["PATH"] = f"{before_bin}{os.pathsep}{env['PATH']}"
     if root_mode is not None:
         root.chmod(root_mode)
+    script = SCRIPT
+    if broken_counts_lib:
+        # The script next to a row-counts.sh that does not even parse: the backup must still run.
+        copy = tmp / "scripts"
+        copy.mkdir()
+        shutil.copyfile(SCRIPT, copy / "daily-backup.sh")
+        (copy / "row-counts.sh").write_text("write_row_counts() { if then fi (((", encoding="utf-8")
+        script = copy / "daily-backup.sh"
     try:
-        done = subprocess.run([BASH, str(SCRIPT)], capture_output=True, text=True, env=env, timeout=180)
+        done = subprocess.run([BASH, str(script)], capture_output=True, text=True, env=env, timeout=180)
     finally:
         root.chmod(0o755)
     record = root / "daily-last.txt"
@@ -342,4 +351,12 @@ def test_a_hanging_row_count_is_cut_off_and_never_fails_the_backup(tmp_path):
     )
 
     assert done.returncode == 0, done.stdout + done.stderr
+    assert not list((tmp_path / "backups").glob("daily-*/database.counts*"))
+
+def test_a_row_counts_helper_that_does_not_parse_never_stops_the_backup(tmp_path):
+    done, record, _ = run_backup(tmp_path, release_folder=False, broken_counts_lib=True)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "row counts unavailable" in done.stderr
+    assert record is not None and record.startswith("ok ")
     assert not list((tmp_path / "backups").glob("daily-*/database.counts*"))

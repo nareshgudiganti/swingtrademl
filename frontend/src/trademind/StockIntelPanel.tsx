@@ -17,8 +17,9 @@ import type {
   StockIntelligenceDetail,
   StockIntelligenceRow,
 } from '../api/stockIntelligence'
-import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, recordBadge } from './intelLabels'
+import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
 import { scorePoints } from './scoreText'
+import { StockDataChecks } from './StockDataChecks'
 
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
 
@@ -78,6 +79,13 @@ function RecordLines({ r }: { r: IntelRecord }) {
       <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-badge">
         {recordBadge(r)}
       </p>
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-provenance">
+        {provenanceLines(r).map((line) => (
+          <span key={line} style={{ display: 'block' }}>
+            {line}
+          </span>
+        ))}
+      </p>
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
         {pts != null ? `Model score ${pts} out of 100 (a ranking number, not a chance of profit). ` : 'No score. '}
         {EVIDENCE_TEXT[r.evidence_status]}
@@ -120,7 +128,7 @@ function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | und
       )}
       {d?.brain_latest && (
         <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-brain">
-          Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status })}
+          Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status, stale: d.brain_latest.stale, session_date: d.brain_latest.session_date ?? undefined })}
         </p>
       )}
     </section>
@@ -136,6 +144,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
         return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} />
       })}
+      {detail.audience === 'owner' && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>
       )}
@@ -184,6 +193,12 @@ function cell(row: StockIntelligenceRow, h: IntelHorizon): string {
 
 const STATE_FILTERS: Array<LifecycleState | ''> = ['', 'in_progress', 'completed', 'outcome_recorded']
 
+/** The symbol a row is shown (and linked) under: today's symbol when the server sent one, else the row's own. On the
+ *  day a stock is renamed the row's own symbol is still the old one; the lists must name it as the Stock page does. */
+export function rowSymbol(identity: { symbol: string | null; current_symbol?: string | null }): string {
+  return identity.current_symbol ?? identity.symbol ?? ''
+}
+
 /** Presentational list: latest reading per horizon for each stock. Filters are applied here, on rows already read. */
 export function IntelCollectionView({
   data,
@@ -199,7 +214,7 @@ export function IntelCollectionView({
   const only = onlySymbols ? new Set(onlySymbols.map((s) => s.toUpperCase())) : null
   const hs = INTEL_HORIZONS.filter((h) => data.audience === 'owner' || h === 5)
   const rows = data.stocks.filter((s) => {
-    if (only && !only.has((s.identity.symbol ?? '').toUpperCase())) return false
+    if (only && !only.has(rowSymbol(s.identity).toUpperCase()) && !only.has((s.identity.symbol ?? '').toUpperCase())) return false
     if (horizon && !s.horizons[String(horizon) as '5']?.latest) return false
     if (state && !hs.some((h) => s.horizons[String(h) as '5']?.latest?.lifecycle?.state === state)) return false
     return true
@@ -249,9 +264,9 @@ export function IntelCollectionView({
             <tbody>
               {rows.map((s) => (
                 <tr key={s.identity.security_id ?? s.identity.symbol}>
-                  <td>{s.identity.symbol}</td>
+                  <td>{rowSymbol(s.identity)}</td>
                   {hs.filter((h) => !horizon || h === horizon).map((h) => (
-                    <td key={h} data-testid={`cell-${s.identity.symbol}-${h}`}>
+                    <td key={h} data-testid={`cell-${rowSymbol(s.identity)}-${h}`}>
                       {cell(s, h)}
                     </td>
                   ))}

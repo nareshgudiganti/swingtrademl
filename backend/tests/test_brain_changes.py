@@ -202,3 +202,23 @@ def test_api_is_hidden_while_the_brain_is_off(client, monkeypatch):
 
     monkeypatch.setattr(settings, "BRAIN_ENABLED", False)
     assert client.get("/api/v1/brain/changes", headers=HEADERS).status_code == 404
+
+
+def test_each_side_carries_the_one_server_side_why_not(db_session, two_days):
+    """#242: the reasons an idea is not a TRADE come from the server, one list per side."""
+    _tue, wed = two_days
+    rows = {r["symbol"]: r for r in brain_changes.changes(db_session, run_id=wed.id)["ideas"]}
+    before = rows["AAA"]["before"]["why_not"]
+    assert [i["kind"] for i in before] == ["below_buy_level"] and before[0]["detail"] is None
+    assert rows["AAA"]["now"]["why_not"] == []  # a TRADE has none
+    assert rows["CCC"]["now"]["why_not"][0]["kind"] == "other"  # a line no rule wrote: as stored
+
+
+def test_why_not_follows_the_owners_overrule(db_session, two_days):
+    _tue, wed = two_days
+    db_session.query(BrainDecision).filter(
+        BrainDecision.run_id == wed.id, BrainDecision.symbol == "AAA"
+    ).update({"overruled_word": "WAIT", "overrule_reason": "not sure"})
+    now = {r["symbol"]: r for r in brain_changes.changes(db_session, run_id=wed.id)["ideas"]}["AAA"]["now"]
+    assert now["why_not"][0]["kind"] == "owner_overrule"  # first, as the screens always put it
+    assert "not sure" in now["why_not"][0]["detail"]

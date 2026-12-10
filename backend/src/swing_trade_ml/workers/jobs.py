@@ -1788,6 +1788,22 @@ def job_weekly_reliability_report() -> None:
         _report_error("weekly_reliability_report", exc)
 
 
+def job_weekly_model_drift() -> None:
+    """Sunday: check the input drift of every active model and write this week's file (reads only; skipped
+    when the file exists). The daily check shows a finding. Never raised, never trades, no Telegram."""
+    from pathlib import Path
+
+    from swing_trade_ml.services import model_drift
+
+    try:
+        today = datetime.now(IST).date()
+        with session_scope() as db:
+            path = model_drift.run_weekly(db, Path(settings.RELIABILITY_REPORT_DIR), today)
+        log.info("job.weekly_model_drift.done", written=str(path) if path else None)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("weekly_model_drift", exc)
+
+
 def job_brain_weekly_health() -> None:
     """Saturday: run the owner's weekly checklist, store the result and send
     one Telegram summary. Reads and reports only; never raised, and a

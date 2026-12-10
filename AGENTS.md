@@ -10,9 +10,11 @@ The shared rules below add the owner's approval and agent-role requirements.
 
 At the start of each task:
 
-1. Read `CLAUDE.md`, `docs/ai/DEV-QUEUE.md` (the priority queue and resume steps),
-   `docs/ai/HANDOFF.md` (the latest handoff) and `docs/architecture/CURRENT-STATE.md`.
-   The queue and handoff are local to the main checkout: never push them.
+1. Read `CLAUDE.md` and the authoritative roadmap **`docs/ROADMAP.md`** (milestones
+   M0–M7, the delivery workflow, owner decisions and verification evidence). Then
+   check GitHub issues, PRs and board 2. `docs/ai/DEV-QUEUE.md` and
+   `docs/ai/HANDOFF.md` in the main checkout are local working notes: never push
+   them, and they never override `docs/ROADMAP.md` or GitHub.
 2. Check `git status --short` and preserve existing user changes.
 3. Read any more specific `AGENTS.md` instructions in the directories you touch.
 4. Inspect the relevant implementation and tests before making a focused change.
@@ -27,9 +29,8 @@ At the start of each task:
 - Never access production systems without approval, including read-only checks.
   Codex never queries prod. The read-only `API_KEY` exception in `CLAUDE.md`
   applies to Claude Code only.
-- Never deploy or push to `main` without approval. Merge only as `CLAUDE.md`
-  "Merging" allows: finished work goes into `dev-integration` without a PR;
-  a batch reaches `main` only with the owner's approval. Codex never merges.
+- Never deploy or push to `main` directly. Merge PRs only under the merge gate
+  in `docs/ROADMAP.md` ("Delivery workflow").
 - Never tick or edit the "Owner approval" box that the `owner-gate` check adds to a
   PR description. Only the owner ticks it.
 
@@ -40,24 +41,33 @@ creation.
 
 ## Codex
 
-Default owner of independent code audits, architecture verification, and review.
-Stay read-only during review tasks.
+Independent code audits, architecture verification and review, read-only, and
+the auditor for milestone completion, critical changes, security, data integrity
+and end-to-end verification (owner, 9 Dec 2026). Codex never edits feature code,
+never deploys and never touches production.
 
-## Review loop (Claude implements, Codex reviews)
+## Review and merge loop (owner, 9 Dec 2026; full rules in `docs/ROADMAP.md`)
 
-1. Claude implements on a branch, runs the checks, updates `docs/ai/HANDOFF.md`,
-   and stops. Claude does not deploy, and merges only what `CLAUDE.md`
-   "Merging" allows without the owner.
-2. Codex reviews the diff read-only against the critical boundaries below and
-   writes findings (file and line, verified only) to `docs/ai/REVIEW.md`. If the
-   session is fully read-only, Codex gives the findings in its reply and the owner
-   pastes them into `REVIEW.md`.
-3. Claude verifies each finding against the code before acting
-   (`superpowers:receiving-code-review`), fixes the valid ones, and marks each as
-   fixed, rejected (with reason), or deferred in `REVIEW.md`.
-4. The owner approves each batch from `dev-integration` before it reaches
-   `main` (`CLAUDE.md` "Merging"). A merge does not deploy:
-   a production deploy is a separate manual run that needs its own approval.
+1. Claude implements on a branch from `main`, runs the targeted tests and opens a
+   PR whose comment gives the head SHA, review verdict and exact test counts.
+2. ONE review per PR (Codex or the Claude code-reviewer). Label each finding:
+   **Critical** (safety, security, data integrity, look-ahead, migration safety)
+   or **Major** (wrong behaviour in the PR's scope, untested core path) block the
+   merge; **Minor** (cosmetic, optional hardening, docs, out-of-scope edge cases)
+   becomes a follow-up and never blocks. A re-check covers only the
+   Critical/Major fixes. Codex writes findings with file and line to the PR or
+   `docs/ai/REVIEW.md`.
+3. **Merge gate:** required CI green (`ci-gate`, gitleaks, owner-gate where it
+   applies) + no Critical/Major open + the owner's explicit approval for every
+   PR on the `CLAUDE.md` "Merging" list or flagged by owner-gate.
+4. The Claude Feature Manager merges routine gate-passing PRs. PRs that change a
+   migration, authentication or access control, trading-sensitive code or data
+   integrity also need a Codex audit: they carry `codex-integration-queue`, are
+   listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex
+   reports no Critical/Major. `integration-blocked` marks a PR waiting on a fix.
+5. No stacked PRs; update branches by merging `main` in, never by force-push.
+   A merge does not deploy: a production deploy is a separate manual run that
+   needs the owner's approval.
 
 ## TradeMind critical boundaries
 
@@ -81,8 +91,8 @@ renumber migrations without the lead and the owner's approval. Items marked *pla
 - Keep trading in paper mode. Never enable live trading or place real orders.
 - Do not loosen risk limits. Changes to order placement, sizing, stops, or limits
   require tests and owner approval before reaching `main`.
-- `main` takes pull requests only, and merging does not deploy. Do not push, merge
-  (beyond what `CLAUDE.md` "Merging" allows), enable the deploy workflow or deploy
+- `main` takes pull requests only, and merging does not deploy. Do not push to
+  `main`, merge outside the merge gate, enable the deploy workflow or deploy
   unless the owner has authorized that action.
 - Never read or display the root `.env` file or expose credentials. Use
   `.env.example` to inspect available settings. The shared rules above require
@@ -110,8 +120,9 @@ renumber migrations without the lead and the owner's approval. Items marked *pla
 
 ## Handoff
 
-Use `docs/ai/DEV-QUEUE.md` for priority and `docs/ai/HANDOFF.md` for task information, after checking GitHub board 2
-(GitHub wins when they disagree; see "Choosing work" in `CLAUDE.md`).
+Milestone status, owner decisions and verification evidence live in `docs/ROADMAP.md`; task state lives on GitHub
+(issues, PRs, board 2). `docs/ai/DEV-QUEUE.md` and `docs/ai/HANDOFF.md` are local working notes in the main checkout
+(GitHub and `docs/ROADMAP.md` win when they disagree).
 Update both before a session stops. Include the current branch, changed
 files, test results, remaining issues, and the next agent's task. Update it only
 when the session permits writes; during read-only reviews, provide proposed

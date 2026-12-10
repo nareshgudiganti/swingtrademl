@@ -97,6 +97,11 @@ class _Evidence:
         )
         self._cache: dict[tuple[int | None, int], dict[str, Any]] = {}
 
+    def role(self, model_id: int | None) -> str | None:
+        """The registered model's role (final, prod, ...): which lane of the pipeline it belongs to."""
+        model = self._models.get(model_id) if model_id is not None else None
+        return None if model is None else model.model_role
+
     def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:
         key = (model_id, horizon)
         if key not in self._cache:
@@ -116,8 +121,14 @@ class _Evidence:
         return self._cache[key]
 
 
-def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool) -> dict[str, Any]:
+def _age_sessions(row: Any, as_of: date) -> int:
+    """Trading sessions between the record's session and the last closed session (0 for the newest session)."""
+    return trading_days_between(row.session_date, as_of) if row.session_date < as_of else 0
+
+
+def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, as_of: date) -> dict[str, Any]:
     ev = evidence.of(row.model_id, row.horizon_days)
+    age = _age_sessions(row, as_of)
     actionable = ev["status"] == "available" and not row.research_only
     shown = owner or actionable
     item: dict[str, Any] = {
@@ -126,15 +137,23 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool) -
             "table": "horizon_records",
             "id": row.id,
             "research_config": row.research_config_version,
+            # #536: which exact research settings produced it, and when it was scored (stored on the row).
+            "research_config_sha256": row.research_config_sha256,
+            "scored_at": row.scored_at,
         },
         "session_date": row.session_date,
+        # Age on read, never stored. STALE = more sessions have passed than the record's own horizon, i.e. its
+        # window is over (a 15-day record is live for 15 sessions, a 5-day one for 5). A screen must not call a
+        # stale record a recommendation.
+        "age_sessions": age,
+        "stale": age > row.horizon_days,
         "horizon_days": row.horizon_days,
         "decision": row.decision if shown else None,
         "decision_hidden": not shown,
         "reason": row.reason if shown else None,
         "score": row.score,
         "input_close": row.input_close,
-        "model": _model(row),
+        "model": {**_model(row), "role": evidence.role(row.model_id)},
         "policy_code": row.policy_code,
         "plan": {"target_pct": row.target_pct, "stop_pct": row.stop_pct, "half_out_pct": row.half_out_pct}
         if shown
@@ -176,7 +195,13 @@ def _ledger_item(row: Any) -> dict[str, Any]:
     return {
         "source": "score_ledger",
         "ledger_source": row.source,
-        "provenance": {"table": "score_ledger", "id": row.id, "recipe_id": row.recipe_id},
+        "provenance": {
+            "table": "score_ledger",
+            "id": row.id,
+            "recipe_id": row.recipe_id,
+            "run_ref": row.run_ref,  # #536: the run or scan that wrote it, and when
+            "scored_at": row.scored_at,
+        },
         "session_date": row.session_date,
         "horizon_days": row.horizon_days,
         "score": row.score,
@@ -191,7 +216,8 @@ def _ledger_item(row: Any) -> dict[str, Any]:
     }
 
 
-def _brain_item(a: intelligence_reads.BrainAssessment) -> dict[str, Any]:
+def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str, Any]:
+    age = _age_sessions(a, as_of)
     return {
         "source": "brain_horizon_decision",
         "provenance": {
@@ -201,6 +227,9 @@ def _brain_item(a: intelligence_reads.BrainAssessment) -> dict[str, Any]:
         },
         "session_date": a.session_date,
         "session_note": "derived from the run's time by the Brain's own entry rule",
+        # Same age rule as a record: stale when more sessions than its own horizon have passed.
+        "age_sessions": age,
+        "stale": age > a.horizon_days,
         "horizon_days": a.horizon_days,
         "state": a.state,
         "word": a.word,
@@ -248,12 +277,22 @@ def _freshness(db: Session, security_ids: list[int], as_of: date) -> dict[int, d
     return out
 
 
-def _identity(ref: Any) -> dict[str, Any]:
+def _identity(ref: Any, today_ref: Any | None = None) -> dict[str, Any]:
+    """`symbol` is the stock's symbol as of the read's own date; `current_symbol` is the one valid today (IST), the
+    one a link to the stock page must use (on the day of a rename the two differ)."""
     if ref is None:
-        return {"security_id": None, "symbol": None, "name": None, "status": "unknown"}
+        return {
+            "security_id": None,
+            "symbol": None,
+            "current_symbol": None,
+            "name": None,
+            "status": "unknown",
+        }
     return {
         "security_id": ref.id,
         "symbol": ref.symbol,
+        "current_symbol": (today_ref.symbol if today_ref is not None and today_ref.symbol else None)
+        or ref.symbol,
         "name": ref.name,
         "status": ref.status,
         "isin": ref.isin,
@@ -352,7 +391,7 @@ def detail(
         latest_row = newest.get((security_id, h))
         history, more_scores = _newest_first(
             [
-                _record_item(r, evidence, lives.get(r.id), include_research)
+                _record_item(r, evidence, lives.get(r.id), include_research, as_of)
                 for r in window_rows
                 if r.horizon_days == h
             ],
@@ -360,7 +399,9 @@ def detail(
         )
         ledger_rows = ledger.history(db, security_id, view="latest", horizon_days=h, since=start, until=end)
         scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
-        brain_items, more_brain = _newest_first([_brain_item(a) for a in brain if a.horizon_days == h], limit)
+        brain_items, more_brain = _newest_first(
+            [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit
+        )
         latest_brain = max(
             (a for a in brain_latest if a.horizon_days == h),
             key=lambda a: (a.session_date, a.decision_id),
@@ -373,7 +414,7 @@ def detail(
             "status": "recorded" if latest_row is not None else "no_record",
             "latest": None
             if latest_row is None
-            else _record_item(latest_row, evidence, lives.get(latest_row.id), include_research),
+            else _record_item(latest_row, evidence, lives.get(latest_row.id), include_research, as_of),
             "latest_is_latest_session": latest_row is not None and latest_row.session_date >= as_of,
             "record_history": history,
             "score_history": scores,
@@ -385,7 +426,7 @@ def detail(
                 f"No {h}-day record exists for this stock. Another horizon's record is never used instead."
             )
         if include_research:
-            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain)
+            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain, as_of)
             block["brain_history"] = brain_items
             block["outcomes"]["brain"] = [i for i in brain_items if i["outcome"] is not None]
             block["case_memory"] = {
@@ -394,8 +435,8 @@ def detail(
                 "note": "a count of graded past stock-days, not the cases",
             }
         out_h[str(h)] = block
-    return {
-        "identity": _identity(refs[security_id]),
+    out: dict[str, Any] = {
+        "identity": _identity(refs[security_id], refs[security_id]),
         "context": _freshness(db, [security_id], as_of)[security_id],
         "window": {
             "since": start,
@@ -407,6 +448,15 @@ def detail(
         "limitations": LIMITATIONS,
         "audience": "owner" if include_research else "member",
     }
+    if include_research:
+        # Owner only, display only (item 7): price-data quality by part and the brain's eligibility result, both
+        # as of the same session as this profile. The symbol is the one the stock had on that session.
+        from swing_trade_ml.services import identity
+        from swing_trade_ml.services.stock_data_checks import checks_for
+
+        ref = identity.get_ref(db, security_id, on_date=as_of)
+        out["data_checks"] = checks_for(db, ref.symbol if ref is not None else None, as_of)
+    return out
 
 
 def collection(
@@ -483,6 +533,7 @@ def collection(
 
     evidence = _Evidence(db, {newest[(s, h)].model_id for s in page for h in hs if (s, h) in newest})
     refs = intelligence_reads.refs_for(db, page, as_of)
+    today_refs = intelligence_reads.refs_for(db, page, now.astimezone(IST).date())
     fresh = _freshness(db, page, as_of)
     scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
     brain = (
@@ -503,7 +554,7 @@ def collection(
                 "status": "recorded" if row is not None else "no_record",
                 "latest": None
                 if row is None
-                else _record_item(row, evidence, lives.get(row.id), include_research),
+                else _record_item(row, evidence, lives.get(row.id), include_research, as_of),
                 "scores": [
                     _ledger_item(r) for (s, hh, _src), r in sorted(scores.items()) if s == sid and hh == h
                 ],
@@ -511,9 +562,15 @@ def collection(
             if include_research:
                 mine = [a for a in brain if a.security_id == sid and a.horizon_days == h]
                 last = max(mine, key=lambda a: (a.session_date, a.decision_id), default=None)
-                entry["brain_latest"] = None if last is None else _brain_item(last)
+                entry["brain_latest"] = None if last is None else _brain_item(last, as_of)
             per_h[str(h)] = entry
-        stocks.append({"identity": _identity(refs.get(sid)), "context": fresh[sid], "horizons": per_h})
+        stocks.append(
+            {
+                "identity": _identity(refs.get(sid), today_refs.get(sid)),
+                "context": fresh[sid],
+                "horizons": per_h,
+            }
+        )
     return {
         "as_of": as_of,
         "filters": {"horizons": hs, "session": session, "state": state},

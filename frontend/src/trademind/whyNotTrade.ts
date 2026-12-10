@@ -1,10 +1,11 @@
 // "Why not TRADE?" (ux11): the stored reasons the brain did not make an idea a TRADE, in plain words.
 //
-// Display only. Built ONLY from what the brain stored on the decision (its word, reasons, the
-// downgrade and an owner's overrule). Each stored line is matched to the rule that wrote it
-// (backend brain/modules/m08_decide/rules.py, m08 engine draft, brain/constitution.py) and given a
-// short plain sentence. A stored line that matches no known rule is shown as stored, never
-// guessed at. Nothing stored → `whyNotTrade` returns [] and the screen says so.
+// Display only. #242: the server works this out ONCE (backend services/why_not_trade.py) and sends it
+// as `why_not` on every decision; `whyNotTrade` returns that list as it is. The rule map below is
+// only the fallback for an old server (or an old saved response) that does not send the field yet:
+// it reads the same stored lines (word, reasons, downgrade, overrule) and must give the same answer.
+// A stored line that matches no known rule is shown as stored, never guessed at. Nothing stored →
+// `whyNotTrade` returns [] and the screen says so.
 //
 // The raw model score is a ranking, not a chance (see honest.tsx): a "below the buy level" line
 // is never shown with its numbers.
@@ -44,6 +45,8 @@ export type DecisionLike = {
   downgrade_reason?: string | null
   overruled_word?: string | null
   overrule_reason?: string | null
+  /** #242: the server's answer. Absent on an older server: then the local rules below are used. */
+  why_not?: WhyItem[] | null
 }
 
 type Rule = { kind: Exclude<WhyKind, 'owner_overrule' | 'other'>; test: RegExp; text: string; showDetail: boolean }
@@ -53,7 +56,7 @@ const RULES: Rule[] = [
   {
     kind: 'risk_no_room',
     test: /risk check said no/i,
-    text: 'Not a BUY today. Click this step for the full reasons.',
+    text: 'Not a BUY today: the safety limits blocked it.',
     showDetail: false,
   },
   {
@@ -130,7 +133,7 @@ const RULES: Rule[] = [
   },
   {
     kind: 'buys_paused',
-    test: /owner paused new buys/i,
+    test: /owner paused new buys|^new buys are paused/i, // the second is what a customer reads
     text: 'New buys are paused.',
     showDetail: true,
   },
@@ -154,6 +157,12 @@ export function classifyReason(line: string): WhyItem | null {
  * when the brain stored nothing that says why.
  */
 export function whyNotTrade(d: DecisionLike): WhyItem[] {
+  if (Array.isArray(d.why_not)) return d.why_not
+  return whyNotTradeLocal(d)
+}
+
+/** The fallback for a decision without `why_not` (an older server): the same answer, worked out here. */
+function whyNotTradeLocal(d: DecisionLike): WhyItem[] {
   const word = d.overruled_word ?? d.word
   if (!['WATCH', 'WAIT', 'AVOID'].includes(word)) return []
   const items: WhyItem[] = []

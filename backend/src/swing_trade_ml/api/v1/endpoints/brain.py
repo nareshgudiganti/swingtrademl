@@ -21,7 +21,7 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status
+from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status, why_not_trade
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -217,6 +217,7 @@ def _decision_out(
             banner_headline=banner_headline,
             rank=rank,
         )
+        out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
         return out
     # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
     public = public_verdict.public_fields(**fields)
@@ -229,10 +230,22 @@ def _decision_out(
         public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline, rank=rank
     )
     out["stock_verdict"] = public["word"]
+    # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
+    out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
     return out
 
 
-def _run_summary(db, run: BrainRun) -> dict:
+def _banner_out(run: BrainRun, owner: bool) -> dict:
+    """The market banner as one viewer may read it. The stored run is untouched. While the owner's kill switch
+    is on the headline carries the owner's own typed reason; only the owner sees that text, everyone else is
+    told the plain fact (the same idea as `public_verdict`). Any other headline is returned as stored."""
+    headline = run.banner_headline
+    if not owner and public_verdict.is_owner_pause(headline):
+        headline = public_verdict.PUBLIC_PAUSE_LINE
+    return {"mode": run.banner_mode, "headline": headline}
+
+
+def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
     decisions = service.decisions_for(db, run.id)
     return {
         "run_id": run.id,
@@ -244,7 +257,7 @@ def _run_summary(db, run: BrainRun) -> dict:
         "status": run.status,
         "error": run.error,
         "progress": run.progress,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "counts": dict(Counter(d.word for d in decisions)),
     }
 
@@ -288,7 +301,7 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "progress": run.progress,
         "requested_at": run.requested_at,
         "finished_at": run.finished_at,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
         "decisions": decisions_out,
@@ -386,9 +399,12 @@ def latest(
 
 @router.get("/runs")
 def list_runs(
-    db: DbSession, kind: str | None = Query(None), limit: int = Query(20, ge=1, le=100)
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+    kind: str | None = Query(None),
+    limit: int = Query(20, ge=1, le=100),
 ) -> list[dict]:
-    return [_run_summary(db, r) for r in service.list_runs(db, kind, limit)]
+    return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
 
 
 @router.get("/runs/{run_id}")
@@ -611,6 +627,61 @@ def run_trace(run_id: str, db: DbSession) -> dict:
     return {"run_id": run.id, "trace": run.trace}
 
 
+def _why_symbol(db, symbol: str) -> str | None:
+    """The instrument symbol to ask the brain about for `symbol`, or None when the brain cannot look (C8).
+
+    Returns the `instruments.tradingsymbol` (the brain universe is keyed by it), a plain `str | None`.
+    The identity resolver decides which stock this is (today's symbol, dated history, malformed text
+    refused). Of the stock's linked instruments only an ACTIVE row on the identity exchange (NSE) can be in
+    the brain universe; the pick never depends on list order: the row carrying the stock's symbol today
+    first, then the lowest id. None of them qualifies: None, the cautious "not looked at" answer.
+    A stock the identity layer does not know yet keeps the old behaviour (its instruments row), same rule."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.services.identity import DEFAULT_EXCHANGE, get_ref, intelligence_reads, resolve
+
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    sid = resolve(db, symbol=symbol, on_date=today)
+    if sid is not None:
+        ids = intelligence_reads.instrument_ids_for(db, [sid]).get(sid)
+        if not ids:
+            return None
+        rows = db.execute(
+            select(Instrument.id, Instrument.tradingsymbol).where(
+                Instrument.id.in_(ids),
+                Instrument.exchange == DEFAULT_EXCHANGE,
+                Instrument.is_active.is_(True),
+            )
+        ).all()
+        if not rows:
+            return None
+        current = get_ref(db, sid, on_date=today)
+        todays = current.symbol if current is not None else None
+        return min(rows, key=lambda r: (r.tradingsymbol != todays, r.id)).tradingsymbol
+    found = (
+        db.query(Instrument.tradingsymbol)
+        .filter(
+            Instrument.tradingsymbol == symbol.upper(),
+            Instrument.exchange == DEFAULT_EXCHANGE,
+            Instrument.is_active.is_(True),
+        )
+        .first()
+    )
+    return None if found is None else found[0]
+
+
+@router.get("/blocked-ideas")
+def blocked_ideas(
+    db: DbSession,
+    days: int = Query(14, ge=1, le=60),
+    book: str = Query("paper", pattern="^(paper|live)$"),
+) -> dict:
+    """Which limit blocked the practice ideas, by rule (diagnostic, read only; owner only by route rules)."""
+    from swing_trade_ml.services import blocked_idea_reasons
+
+    return blocked_idea_reasons.summary(db, book, days)
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,
@@ -618,24 +689,24 @@ def why(
     principal: Annotated[Principal, Depends(get_principal)],
     book: str = Query("paper", pattern="^(paper|live)$"),
 ) -> dict:
-    known = db.query(Instrument.id).filter(Instrument.tradingsymbol == symbol.upper()).first()
-    if known is None:
+    target = _why_symbol(db, symbol)
+    if target is None:
         # Not a real stock: answer at once instead of running (and storing) the whole brain.
         return {"run_id": None, "banner": {"mode": None, "headline": None}, "decision": None, "trace": []}
-    _ctx, run_id = service.run_brain(db, kind="why", symbols=[symbol], book=book)
+    _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)
     owner = principal.is_owner
     decision = next(
         (
             d
             for d in service.decisions_for(db, run_id)
-            if d.symbol == symbol.upper() and (owner or d.kind != "holding")
+            if d.symbol == target and (owner or d.kind != "holding")
         ),
         None,
     )
     return {
         "run_id": run_id,
-        "banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "banner": _banner_out(run, owner),
         "decision": (
             _decision_out(decision, _score_evidence(db, run), run=run, owner=owner, db=db)
             if decision

@@ -15,7 +15,7 @@ import type { BrainRun } from '../../api/types'
 import { formatDateTime } from '../../lib/format'
 import { useSymbolCaps } from '../cap'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
-import { noTradeReason } from '../emptyReasons'
+import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import { ideasFrom, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { scoreRank } from '../scoreText'
@@ -27,6 +27,7 @@ import { ideaCounts } from '../today/TodayIdeas'
 import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { BrainGate, inr, Tag } from '../ui'
+import { bannerReason } from '../bannerReason'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 
 /** The new Today shows the top 3 ideas (owner brief: short, answer first); Discover lists every one. */
@@ -82,7 +83,7 @@ function Answer({ owner }: { owner: boolean }) {
           <Tag tone={tone}>{mode ? MARKET_LABEL[mode] : 'Unknown'}</Tag>
         </div>
         <p className="tm-dim">{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
-        {run.banner.headline && <p className="tm-dim tmn-small">{run.banner.headline}</p>}
+        {bannerReason(run.banner) && <p className="tm-dim tmn-small" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
         <p className="tmn-small tm-faint">From the brain's run on {formatDateTime(run.started_at)}</p>
       </section>
 
@@ -145,6 +146,7 @@ function TopIdeas({ run }: { run: BrainRun }) {
           rankOf={(d) => scoreRank(d.confidence, dayScores)?.rank ?? null}
           tierOf={(d) => caps.get(d.symbol.toUpperCase())}
           withFigures
+          withSimilar
           testId="top-ideas"
         />
       )}
@@ -204,7 +206,8 @@ function PortfolioSummary() {
 function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: number; tradeCount: number }) {
   const reason = noTradeReason(run.banner, ideaCount, tradeCount, ideasFrom(run).filter(isExperimentTrade).length)
   const noRoom = stoppedByRoom(ideasFrom(run))
-  if (!reason && noRoom === 0) return null
+  const blocked = blockedByLimitsLine(ideasFrom(run), tradeCount)
+  if (!reason && noRoom === 0 && !blocked) return null
   return (
     <section className="tmn-card tmn-note" aria-label="Why no new trades" data-testid="room-note">
       <div className="tmn-card-head">
@@ -213,7 +216,8 @@ function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: nu
           See every stock
         </Link>
       </div>
-      {reason && <p>{reason}</p>}
+      {blocked && <p data-testid="blocked-by-limits"><b>{blocked}</b></p>}
+      {!blocked && reason && <p>{reason}</p>}
       {noRoom > 0 && (
         <p className="tm-dim">
           {noRoom === 1 ? '1 stock was' : `${noRoom} stocks were`} stopped by the account&apos;s safety limits (no room

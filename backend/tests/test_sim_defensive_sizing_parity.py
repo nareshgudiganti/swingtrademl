@@ -50,7 +50,7 @@ def test_the_constants_are_the_live_gates_constants():
         (100_000, 25_000.0, 12_500.0),  # single-stock cap 25% = the 1%/4% risk size
         (300_000, 53_530.0, 26_765.0),  # cap 17.8%
         (500_000, 72_577.0, 36_289.0),  # cap 14.5%
-        (973_058, 99_037.0, 49_519.0),  # the 8 Dec production size: cap 10.18%
+        (900_000, 96_177.0, 48_089.0),  # a fictional round-number account: cap 10.69%
         (2_000_000, 169_741.0, 84_870.0),  # cap 8.5%
     ],
 )
@@ -60,7 +60,7 @@ def test_todays_budget_for_one_new_position_normal_and_defensive(equity, normal,
     assert _sim_budget(equity, "DEFENSIVE") == pytest.approx(_sim_budget(equity, "NORMAL") * FACTOR)
 
 
-@pytest.mark.parametrize("equity", [100_000, 300_000, 500_000, 973_058, 2_000_000])
+@pytest.mark.parametrize("equity", [100_000, 300_000, 500_000, 900_000, 2_000_000])
 @pytest.mark.parametrize("mode", ["NORMAL", "DEFENSIVE"])
 def test_the_simulation_and_the_live_risk_gate_agree_on_whether_a_buy_is_possible(live, equity, mode):
     """Cheap share (Rs 150) so whole-share rounding cannot move either answer; empty book; regime normal."""

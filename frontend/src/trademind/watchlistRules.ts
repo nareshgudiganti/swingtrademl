@@ -64,13 +64,24 @@ export function waitingFor(d: BrainDecision | null): string {
   return first ? first.text : oneReason(d)
 }
 
+/** "ABC is now XYZ (changed 10 Nov 2026)": the same stock under a new symbol. */
+export function renamedText(n: { old_symbol: string; new_symbol: string; changed_on: string }): string {
+  const d = new Date(`${n.changed_on}T00:00:00`)
+  const when = Number.isNaN(d.getTime())
+    ? n.changed_on
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return `${n.old_symbol} is now ${n.new_symbol} (changed ${when})`
+}
+
 /** One row per stock on the list, with tonight's read from the run (when there is a run). */
 export function watchRows(items: MyWatchlistItem[], run: BrainRun | undefined): WatchRow[] {
   const ideas = run ? ideasFrom(run) : []
   const dayScores = ideas.map((d) => d.confidence)
   const bySymbol = new Map((run?.decisions ?? []).map((d) => [d.symbol.toUpperCase(), d] as const))
   return items.map((item) => {
-    const decision = bySymbol.get(item.symbol.toUpperCase()) ?? null
+    // After a rename the brain knows the stock under its new symbol: the same stock keeps its read.
+    const decision =
+      bySymbol.get((item.renamed?.new_symbol ?? item.symbol).toUpperCase()) ?? bySymbol.get(item.symbol.toUpperCase()) ?? null
     const favourite = item.removed_at == null ? (item.favourite ?? null) : null
     // The brain's read wins when it has one. Without it, say what is actually true about the favourite
     // instead of a bare "not checked".

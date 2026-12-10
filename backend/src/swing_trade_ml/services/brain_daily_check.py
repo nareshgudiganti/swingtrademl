@@ -331,7 +331,9 @@ def check_why_answers(db: Session) -> dict:
         detail = (
             f"WHY disagrees with the nightly run. {shown} ({len(compared)} stock(s) compared.){skipped_note}"
         )
-        return weekly._check(WHY_CHECK, False, detail, "warn")
+        row = weekly._check(WHY_CHECK, False, detail, "warn")
+        row["symbols"] = [r.symbol for r in bad]  # D17: lets the job send one alert naming them
+        return row
     names = ", ".join(r.symbol for r in compared)
     return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.{skipped_note}")
 

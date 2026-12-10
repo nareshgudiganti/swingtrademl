@@ -100,7 +100,8 @@ def renames_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict]:
     Read from the identity layer's symbol history by the row's stock id (never by guessing a name): the
     note exists only when the row's symbol is one this very stock used to carry and it now carries
     another. A stock that never changed its symbol, or whose history does not hold the row's symbol,
-    gets no entry. One statement for the list; display only."""
+    gets no entry. Symbol history is read in one statement for the list; a row saved before it had a
+    stock id costs one extra lookup each until the backfill links it. Display only."""
     from swing_trade_ml.services.identity.intelligence_reads import symbol_history
 
     sids = {r.id: sid for r in rows if (sid := security_for_row(db, r)) is not None}

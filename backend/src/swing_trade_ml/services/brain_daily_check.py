@@ -425,25 +425,16 @@ def check_score_consistency(db: Session, now: datetime) -> dict:
     import hashlib
 
     from swing_trade_ml.brain import service, validation
-    from swing_trade_ml.db.models.brain import BrainHorizonDecision
     from swing_trade_ml.services import brain_weekly_health as weekly
     from swing_trade_ml.services import identity, score_consistency
+    from swing_trade_ml.services.identity import intelligence_reads
 
     try:
         run = service.latest_run(db, "nightly")
         if run is None:
             return weekly._check(CONSISTENCY_CHECK, True, "No live nightly run to check scores for.", "info")
         session = run.as_of.astimezone(IST).date()
-        rows = db.execute(
-            select(BrainHorizonDecision).where(
-                BrainHorizonDecision.run_id == run.id,
-                BrainHorizonDecision.state == "decided",
-                BrainHorizonDecision.score.is_not(None),
-            )
-        ).scalars()
-        horizons: dict[str, list[int]] = {}
-        for r in rows:
-            horizons.setdefault(r.symbol, []).append(r.horizon_days)
+        horizons = intelligence_reads.decided_horizons_for_run(db, run.id)
         if not horizons:
             return weekly._check(CONSISTENCY_CHECK, True, "The nightly run stored no horizon scores.", "info")
         chosen = sorted(horizons, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())

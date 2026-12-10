@@ -33,6 +33,11 @@ export function reportRowKey(r: Pick<IdeaReportRow, 'security_id' | 'symbol' | '
   return `${r.security_id ?? r.symbol}-${r.word}-${r.entry_day}`
 }
 
+/** The symbol a row links to: today's symbol of the stock when the server sent it (a renamed stock), else the stored one. */
+export function reportLinkSymbol(r: Pick<IdeaReportRow, 'current_symbol' | 'symbol'>): string {
+  return r.current_symbol ?? r.symbol
+}
+
 /** The one score horizon every row shares, or null when they differ or it was not recorded. */
 export function sharedScoreHorizon(rows: { prediction_horizon_days?: number | null }[]): number | null {
   const first = rows[0]?.prediction_horizon_days
@@ -331,7 +336,7 @@ export default function IdeaReports() {
               {d.rows.map((r) => (
                 <tr key={reportRowKey(r)}>
                   <td>
-                    <StockLink symbol={r.current_symbol ?? r.symbol} />
+                    <StockLink symbol={reportLinkSymbol(r)} />
                   </td>
                   <td>
                     <Tag tone={reportWord(r.word, r.recommendation) === 'Research' ? 'amber' : (WORD_TONE[r.word] ?? 'blue')}>{reportWord(r.word, r.recommendation)}</Tag>

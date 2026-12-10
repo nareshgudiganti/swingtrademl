@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { IdeaReport, IdeaReportRow } from '../../api/types'
-import IdeaReports, { reportRowKey } from './IdeaReports'
+import IdeaReports, { reportLinkSymbol, reportRowKey } from './IdeaReports'
 import { ACTIONABLE } from '../recommendationFixtures'
 
 const row = (over: Partial<IdeaReportRow> = {}): IdeaReportRow => ({
@@ -101,5 +101,13 @@ describe('Reports row identity survives a rename', () => {
     expect(reportRowKey({ ...base, symbol: 'OLDCO', security_id: 7 })).toBe(reportRowKey({ ...base, symbol: 'NEWCO', security_id: 7 }))
     expect(reportRowKey({ ...base, symbol: 'AAA', security_id: 7 })).not.toBe(reportRowKey({ ...base, symbol: 'AAA', security_id: 8 }))
     expect(reportRowKey({ ...base, symbol: 'AAA', security_id: null })).toBe('AAA-WATCH-2026-12-01')
+  })
+})
+
+describe('Reports link symbol', () => {
+  it("uses today's symbol after a rename, and the stored symbol when none is sent", () => {
+    expect(reportLinkSymbol({ symbol: 'OLDCO', current_symbol: 'NEWCO' })).toBe('NEWCO')
+    expect(reportLinkSymbol({ symbol: 'OLDCO', current_symbol: null })).toBe('OLDCO')
+    expect(reportLinkSymbol({ symbol: 'OLDCO' })).toBe('OLDCO')
   })
 })

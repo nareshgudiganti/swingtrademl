@@ -146,3 +146,21 @@ def universe_eligibility(db: Session, as_of: datetime, *, live: bool) -> Univers
         calendar_rows = (reader.event_rows(universe), reader.restriction_rows(universe))
         stocks.extend(_gates(reader, s, expected, actions, calendar_rows, day) for s in universe)
     return UniverseEligibility(as_of=as_of, live=live, stocks=tuple(sorted(stocks, key=lambda s: s.symbol)))
+
+
+def stock_eligibility(db: Session, as_of: datetime, symbol: str, *, live: bool) -> StockEligibility | None:
+    """One stock's answer from the same gates, for a stock page. None when neither the watchlist nor any scan
+    list follows the symbol at `as_of`: the brain does not look at it, so "eligible" would say too much.
+
+    Read-only and display only. The brain does not call this (its own modules still decide, #770)."""
+    reader = DatedReader(db, as_of, live)
+    symbol = symbol.upper()
+    if symbol in set(reader.universe()):
+        rows = (reader.event_rows([symbol]), reader.restriction_rows([symbol]))
+        return _gates(
+            reader, symbol, expected_bar_day(as_of), reader.action_days(), rows, as_of.astimezone(IST).date()
+        )
+    if symbol in _followed(db, reader):
+        reason = _listing_reason(db, {symbol})[symbol]
+        return StockEligibility(symbol=symbol, reasons=(reason,), details=(REASON_TEXT[reason],))
+    return None

@@ -48,7 +48,7 @@ async def require_admin_user(principal: Annotated[Principal, Depends(get_princip
 AdminUser = Annotated[User, Depends(require_admin_user)]
 
 
-async def require_admin_mfa(
+def require_admin_mfa(
     user: AdminUser,
     db: DbSession,
     x_admin_mfa: Annotated[str | None, Header(alias="X-Admin-Mfa")] = None,

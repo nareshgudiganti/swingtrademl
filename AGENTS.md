@@ -60,7 +60,7 @@ never deploys and never touches production.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks, owner-gate where it
    applies) + no Critical/Major open + the owner's explicit approval for every
    PR on the `CLAUDE.md` "Merging" list or flagged by owner-gate.
-4. The owner merges gate-passing PRs (owner, 10 Dec 2026). PRs that change a
+4. The Claude Feature Manager merges routine gate-passing PRs. PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are
    listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex

@@ -69,11 +69,9 @@ complete. **Deployed: none since 6 Dec.** Production runs `b6596f2b`; nothing be
 
 The goal is the application and its milestones. PRs, CI and reviews support it.
 
-1. **Merge gate (all three):** required CI green (`ci-gate`, gitleaks, and owner-gate where it applies); ONE review with
-   no Critical or Major finding open; and the owner's explicit approval for every PR on the `CLAUDE.md` "Merging" list
-   (trading decisions, sizing, stops, limits, orders or the Brain; weakened safety, risk, money or data tests;
-   `.github/`, `.claude/` settings or hooks; migrations; dependencies; frozen files; model activation) or flagged by
-   owner-gate.
+1. **Merge gate:** required CI green (`ci-gate`, gitleaks) and ONE review with no Critical or Major finding open.
+   PRs open ready for review, never as drafts. The owner merges (from Codex), and that merge is the approval; the
+   owner-tick check (`owner-gate`) was removed on 10 Dec 2026.
 2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
    the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
    recorded as a follow-up and never blocking.

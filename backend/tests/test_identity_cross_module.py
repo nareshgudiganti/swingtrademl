@@ -56,6 +56,7 @@ KEYED_MODULES = {
     "services/paper_forward_positions.py",  # forward Journal positions by security id, scores from the ledger by id (E-c); test_ec_position_history.py
     "services/paper_forward_view.py",  # read-only helper: one stock's stored pick scores in a forward run, by security id (E-c); test_ec_position_history.py
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
+    "services/score_consistency.py",  # ledger row = score-line point = headline by security id, mismatches listed (INT-06); test_score_consistency.py
     "services/score_history.py",
     "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)
     "simulation/forward.py",  # daily forward observation by security id (#284); test_simulation_forward.py

@@ -56,9 +56,7 @@ def require_paper_mode() -> None:
 
 
 def get_or_create_strategy(db: Session) -> Strategy:
-    row = db.execute(
-        select(Strategy).where(Strategy.name == TESTER_PAPER_STRATEGY_NAME)
-    ).scalar_one_or_none()
+    row = db.execute(select(Strategy).where(Strategy.name == TESTER_PAPER_STRATEGY_NAME)).scalar_one_or_none()
     if row is not None:
         return row
     row = Strategy(
@@ -180,6 +178,9 @@ def performance_stats(db: Session) -> dict[str, Any]:
     starting = starting_capital(db)
     unrealized = sum(p.unrealized_pnl for p in positions)
     realized = sum(t.net_pnl for t in trades)
+    total_cost = sum(p.entry_price * p.quantity for p in positions) + sum(
+        t.entry_price * t.quantity for t in trades
+    )
     stats: dict[str, Any] = {
         "mode": TradingMode.PAPER,
         "measured_since": None,
@@ -190,6 +191,10 @@ def performance_stats(db: Session) -> dict[str, Any]:
         "realized_pnl": realized,
         "unrealized_pnl": unrealized,
         "total_pnl": realized + unrealized,
+        # C5: profit against everything put into trades (open and EVERY closed one), worked out here: a screen
+        # dividing by a capped trade list overstated it past 500 trades.
+        "total_cost": total_cost,
+        "total_pnl_pct": ((realized + unrealized) / total_cost) if total_cost else None,
         "total_return_pct": (total_value / starting - 1) if starting else 0.0,
         "open_positions": len(positions),
         "total_trades": len(trades),

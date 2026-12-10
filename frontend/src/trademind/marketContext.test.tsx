@@ -105,6 +105,7 @@ describe('the classic Today market view', () => {
     const up = text(render('today', ctx({ trend: 'up' })))
     expect(up).toContain('Bullish')
     expect(up).not.toContain('Bearish') // the live regime in the cache said bearish
+    expect(up).toContain('Reconstructed from stored feeds for this run (not stored at decision time)')
   })
 })
 

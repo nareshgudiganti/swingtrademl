@@ -66,10 +66,15 @@ function Row({ r }: { r: SavedIdeaOutcome }) {
   )
 }
 
+/** The label the owner asked for (#853): what these outcomes are, and that they are not mixed with simulated ones. */
+export const HISTORICAL_LABEL =
+  'These are historical research outcomes, worked out from daily closing prices. They are not validated predictions. They are kept apart from any synthetic or simulated evidence, which is never counted here.'
+
 export function SavedIdeaOutcomesView({ data }: { data: SavedIdeaOutcomes }) {
   const g = data.grading_rule
   return (
     <>
+      <p className="tmn-small" data-testid="saved-idea-label">{HISTORICAL_LABEL}</p>
       <p className="tm-dim tmn-small" data-testid="saved-idea-counts">
         {KINDS.map((k) => `${SHORT[k]}: ${data.counts[k] ?? 0}`).join(' · ')}
       </p>

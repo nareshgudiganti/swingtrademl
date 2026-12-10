@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import type { SavedIdeaOutcome, SavedIdeaOutcomeKind, SavedIdeaOutcomes } from '../api/types'
-import SavedIdeaOutcomesCard, { evidenceText, SavedIdeaOutcomesView } from './SavedIdeaOutcomes'
+import SavedIdeaOutcomesCard, { evidenceText, HISTORICAL_LABEL, SavedIdeaOutcomesView } from './SavedIdeaOutcomes'
 
 const base = (kind: SavedIdeaOutcomeKind, over: Partial<SavedIdeaOutcome> = {}): SavedIdeaOutcome => ({
   symbol: `S${kind.slice(0, 3).toUpperCase()}`,
@@ -42,6 +42,13 @@ const DATA: SavedIdeaOutcomes = {
 const text = (html: string) => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 describe('how my saved ideas turned out', () => {
+  it('carries the historical-research label in its exact words, with or without rows', () => {
+    const words = 'These are historical research outcomes, worked out from daily closing prices. They are not validated predictions. They are kept apart from any synthetic or simulated evidence, which is never counted here.'
+    expect(HISTORICAL_LABEL).toBe(words)
+    expect(text(renderToString(<SavedIdeaOutcomesView data={DATA} />))).toContain(words)
+    expect(text(renderToString(<SavedIdeaOutcomesView data={{ ...DATA, items: [] }} />))).toContain(words)
+  })
+
   it('shows the five recorded outcomes with their own words', () => {
     const out = text(renderToString(<SavedIdeaOutcomesView data={DATA} />))
     for (const w of ['Target hit', 'Stop hit', 'Time ran out', 'Incomplete data', 'Not finished yet']) expect(out).toContain(w)

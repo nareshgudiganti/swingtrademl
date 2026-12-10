@@ -1,5 +1,13 @@
 // Daily forward observation (#284): the shapes the /paper/observatory/forward API returns, and the plain words used.
 
+/** E-d: one time-stop rule in words ("15 sessions (brain-plan:v1)", "30 calendar days (v1)"). */
+export interface RuleLabel { rule_version: string | null; kind: 'sessions' | 'calendar_days'; value: number | null; text: string }
+/** E-d: the rules of one run (server: services/paper_rule_labels.py). */
+export interface RulesBlock {
+  this_run: RuleLabel; v1: RuleLabel; versions: string[]; mixed: boolean; note: string
+  not_applied: string[]; not_applied_recorded: boolean
+}
+
 export interface ForwardRun { run_key: string; active: boolean; model: string; start_session: string; planned_sessions: number }
 export interface ForwardRuns { runs: ForwardRun[]; note?: string }
 
@@ -35,6 +43,8 @@ export interface ForwardToday {
   }
   evidence?: { genuine_complete: number; genuine_incomplete: number; reconstructed: number }
   plan?: { version: string; target: number; stop: number; half_out: number | null; horizon_sessions: number } | null
+  /** E-d: absent on an older server. */
+  rules?: RulesBlock | null
 }
 
 export type ReviewStatus = 'not_reviewed' | 'reviewed' | 'issue' | 'follow_up'

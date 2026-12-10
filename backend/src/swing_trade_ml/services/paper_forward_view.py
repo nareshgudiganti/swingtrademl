@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import MetaData, inspect, select
 
 from swing_trade_ml.core.market_session import is_trading_day, last_closed_trading_day
+from swing_trade_ml.services import paper_rule_labels
 from swing_trade_ml.services.paper_observatory import (
     GROUPS,
     NotFoundError,
@@ -41,6 +42,7 @@ TABLES = (
     "sim_exits",
     "sim_blocks",
     "sim_marks",
+    "sim_not_applied",
     "instruments",
     "candles",
 )
@@ -320,6 +322,22 @@ def today(db: Any, run_key: str) -> dict:
             if name in mine
         }
 
+    na = s.t("sim_not_applied")
+    portfolio_ids = [p["id"] for p in stored["portfolios"]] if stored["run_id"] else []
+    not_applied = (
+        [r["rule_text"] for r in s.of("sim_not_applied", na.c.portfolio_id.in_(portfolio_ids))]
+        if na is not None and portfolio_ids
+        else []
+    )
+    rules = paper_rule_labels.rules_block(
+        run_version=stored["run"].get("rule_version") or (config.get("rules") or {}).get("version"),
+        holding_sessions=stored["run"].get("holding_period_sessions") or (config.get("rules") or {}).get(
+            "horizon_sessions"
+        ),
+        portfolio_versions=[p.get("rule_version") for p in stored.get("portfolios", [])],
+        not_applied=not_applied,
+    )
+
     last = jobs[-1] if jobs else None
     return {
         "run_key": run_key,
@@ -336,6 +354,8 @@ def today(db: Any, run_key: str) -> dict:
         "pending_days": _pending_days(date.fromisoformat(config["start_session"]), jobs),
         "evidence": _evidence(done),
         "plan": config.get("rules"),
+        # Which time-stop rule these results used, and which production rules the simulation leaves out (E-d).
+        "rules": rules,
         "planned_sessions": planned,
         "provisional": len(done) < planned,
         "evaluation_complete": len(done) >= planned,

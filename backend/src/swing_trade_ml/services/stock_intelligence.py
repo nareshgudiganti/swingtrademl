@@ -435,7 +435,7 @@ def detail(
                 "note": "a count of graded past stock-days, not the cases",
             }
         out_h[str(h)] = block
-    return {
+    out: dict[str, Any] = {
         "identity": _identity(refs[security_id], refs[security_id]),
         "context": _freshness(db, [security_id], as_of)[security_id],
         "window": {
@@ -448,6 +448,15 @@ def detail(
         "limitations": LIMITATIONS,
         "audience": "owner" if include_research else "member",
     }
+    if include_research:
+        # Owner only, display only (item 7): price-data quality by part and the brain's eligibility result, both
+        # as of the same session as this profile. The symbol is the one the stock had on that session.
+        from swing_trade_ml.services import identity
+        from swing_trade_ml.services.stock_data_checks import checks_for
+
+        ref = identity.get_ref(db, security_id, on_date=as_of)
+        out["data_checks"] = checks_for(db, ref.symbol if ref is not None else None, as_of)
+    return out
 
 
 def collection(

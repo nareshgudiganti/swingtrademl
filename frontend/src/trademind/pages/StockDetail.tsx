@@ -1,3 +1,4 @@
+import { ScoreExplainBox } from '../ScoreExplainBox'
 import { StockIntelPanel } from '../StockIntelPanel'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -498,6 +499,7 @@ function StockDetailBody() {
       )}
 
       <StockIntelPanel symbol={symbol} />
+      <ScoreExplainBox symbol={symbol} />
     </div>
   )
 }

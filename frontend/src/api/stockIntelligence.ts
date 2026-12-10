@@ -17,11 +17,17 @@ export interface IntelModel {
   id: number | null
   name: string | null
   version: string | null
+  /** The model's registry role (final, prod, ...); null when the model is not in the registry. */
+  role?: string | null
 }
 
 export interface IntelProvenance {
   table: string
   id: number
+  /** The research-rules version the record was made under, its fingerprint, and when it was scored (#818). */
+  research_config?: string
+  research_config_sha256?: string
+  scored_at?: string | null
   [key: string]: unknown
 }
 

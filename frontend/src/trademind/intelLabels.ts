@@ -3,6 +3,7 @@
 // says the same thing. Horizons are never merged; unvalidated research is never actionable.
 
 import type { EvidenceStatus, IntelHorizon, IntelRecord, LifecycleState } from '../api/stockIntelligence'
+import { validatedModelsFor } from './tradingRules'
 
 export const INTEL_HORIZONS: IntelHorizon[] = [5, 10, 15]
 
@@ -39,6 +40,39 @@ export function recordBadge(
   if (r.actionable) return 'Recommendation'
   if (r.research_only) return 'Research only, not advice'
   return r.evidence_status === 'available' ? 'Not advice' : 'Experiment, not advice'
+}
+
+const IST_DATE = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })
+const IST_TIME = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+
+/** "4 Dec 2026, 5:00 pm IST" from a stored timestamp. */
+export function istStamp(iso: string): string {
+  const d = new Date(iso)
+  return `${IST_DATE.format(d)}, ${IST_TIME.format(d)} IST`
+}
+
+/** Which model scored a record, under which research settings, and when: three plain lines under a score. A model
+ *  is called "validated" only when it is on the served validated list; otherwise it is a research model. A model
+ *  that is not in the registry says "Model not recorded". */
+export function provenanceLines(
+  r: Pick<IntelRecord, 'model' | 'provenance' | 'horizon_days'>,
+): string[] {
+  const m = r.model
+  const named = [m.name, m.version].filter(Boolean).join(' ')
+  let model: string
+  if (m.role == null) {
+    model = named ? `Model not recorded (the record names ${named}, which is not in the model registry)` : 'Model not recorded'
+  } else {
+    const validated = validatedModelsFor(r.horizon_days).some((v) => v.model_name === m.name && v.model_version === m.version)
+    model = `Model: ${named} · ${validated ? 'validated' : 'research model, not validated'} · registry role: ${m.role}`
+  }
+  const p = r.provenance
+  const settings =
+    p.research_config && p.research_config_sha256
+      ? `Research settings: ${p.research_config} (${p.research_config_sha256.slice(0, 8)})`
+      : 'Research settings: not recorded'
+  const scored = p.scored_at ? `Scored ${istStamp(p.scored_at)}` : 'Scored: time not recorded'
+  return [model, settings, scored]
 }
 
 /** The read is owner-only today: a 403 means "not available to you", never an error banner. */

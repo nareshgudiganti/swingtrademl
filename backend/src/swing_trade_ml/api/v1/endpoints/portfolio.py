@@ -48,7 +48,14 @@ from swing_trade_ml.schemas import (
     TesterPaperBuyRequest,
     TradeOut,
 )
-from swing_trade_ml.services import brain_position_score, held_read, real_orders, score_history, sell_labels
+from swing_trade_ml.services import (
+    brain_position_score,
+    held_read,
+    position_state,
+    real_orders,
+    score_history,
+    sell_labels,
+)
 from swing_trade_ml.services import capital as capital_service
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.execution import (
@@ -342,6 +349,14 @@ def detailed_positions(
             or exit_alert_due(position, get_broker().mode),
         )
 
+        # Day N of the trade, plus one word on what to do (SELL, SELL_PARTIALLY, WATCH, HOLD).
+        held = held_read.describe(
+            position,
+            action_code,
+            action_label,
+            (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
+        )
+
         result.append(
             {
                 "id": position.id,
@@ -398,14 +413,18 @@ def detailed_positions(
                     check_job_ok=check_job_ok,
                 ),
                 "book_label": sell_labels.book_label(position.strategy.name if position.strategy else None),
+                # Where the position stands against its OWN stored stop and target (C4), the same levels the
+                # exit sweep sells at; read only. The plan percentages are used only when no stop is stored.
+                "position_state": position_state.compute(
+                    entry_price=position.entry_price,
+                    price=current,
+                    stop_loss=position.stop_loss,
+                    take_profit=position.take_profit,
+                    watch=held.get("suggestion") == "WATCH",
+                ),
                 # Day N of the trade, plus one word on what to do (SELL / SELL_PARTIALLY /
                 # WATCH / HOLD) for the Testing and My Holdings tabs. Display only.
-                **held_read.describe(
-                    position,
-                    action_code,
-                    action_label,
-                    (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
-                ),
+                **held,
             }
         )
     return result

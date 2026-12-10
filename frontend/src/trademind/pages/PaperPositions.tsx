@@ -12,7 +12,7 @@ import { Card, inr, signed, StockLogo, toneClass } from '../ui'
 import StockLink from '../StockLink'
 import { PageState, StaleNotice } from '../PageState'
 import { pickState } from '../stateRules'
-import { ActToday, DetailPanel, LevelTag, PositionBar, hasPrice, levelOf, retPct, returnText } from './PositionParts'
+import { ActToday, DetailPanel, LevelTag, PositionBar, hasPrice, levelOf, levelsOf, retPct, returnText } from './PositionParts'
 import type { LevelState } from './positionLevels'
 import { AllocationCard, ClosedScoreboard } from './PortfolioInsights'
 import IdeaReports from './IdeaReports'
@@ -481,7 +481,7 @@ function OpenTable({
               <td className="tm-right tm-num">
                 <span className={`tm-pnl-pill ${hasPrice(p) ? toneClass(p.unrealized_pnl ?? 0) : 'tm-dim'}`}>{returnText(p)}</span>
               </td>
-              <td>{hasPrice(p) ? <PositionBar pct={retPct(p)} /> : null}</td>
+              <td>{hasPrice(p) ? <PositionBar pct={retPct(p)} lv={p.position_state ? levelsOf(p) : undefined} /> : null}</td>
               <td>
                 <LevelTag level={levelOf(p)} />
               </td>

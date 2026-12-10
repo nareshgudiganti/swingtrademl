@@ -315,7 +315,8 @@ def evaluate(db: Session, now: datetime | None = None) -> list[dict[str, Any]]:
         ("corporate_actions", lambda: _events(db, now, "corporate_action", "corporate_actions")),
     ):
         try:
-            out.append(fn())
+            with db.begin_nested():  # a database error here must not abort the transaction for the rest
+                out.append(fn())
         except Exception as exc:  # noqa: BLE001 - one unreadable source must not hide the rest
             out.append(_row(key, UNAVAILABLE, None, None, f"Could not be read ({exc.__class__.__name__})."))
     return out

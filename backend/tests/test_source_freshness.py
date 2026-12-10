@@ -134,6 +134,19 @@ def test_a_source_with_nothing_stored_is_unavailable(db_session):
     assert rows["results"]["state"] == sf.UNAVAILABLE and rows["corporate_actions"]["state"] == sf.UNAVAILABLE
 
 
+def test_a_database_error_in_one_source_does_not_hide_the_later_ones(db_session, monkeypatch):
+    from sqlalchemy import text
+
+    def broken(db, now):
+        db.execute(text("select * from table_that_does_not_exist"))
+
+    monkeypatch.setattr(sf, "_delivery", broken)
+    _flows(db_session, TUE)
+    rows = _by_key(sf.evaluate(db_session, at(TUE, 16, 20)))
+    assert rows["delivery"]["state"] == sf.UNAVAILABLE
+    assert rows["fii_dii"]["state"] == sf.OK  # read after the failure, on a healthy transaction
+
+
 def test_a_delivery_file_far_smaller_than_usual_is_incomplete(db_session):
     for day in (FRI, MON):
         _delivery(db_session, day, 40)

@@ -69,7 +69,7 @@ function StockNewView({ decision, run }: { decision: BrainDecision; run: BrainRu
       />
       <BrainFlow decision={decision} run={run} analysisTo={analysisTo} compact />
       <GrowwHoldingHistoryCard symbol={decision.symbol} />
-      <StockIntelPanel symbol={decision.symbol} />
+      <StockIntelPanel symbol={decision.symbol} securityId={decision.security_id} />
       <FullCta to={analysisTo} />
     </div>
   )

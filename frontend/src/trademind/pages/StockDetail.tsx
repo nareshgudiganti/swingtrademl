@@ -499,7 +499,7 @@ function StockDetailBody() {
         <NotConnected what="Options" reason="Options data is not connected yet — the brain does not read the options chain." />
       )}
 
-      <StockIntelPanel symbol={symbol} />
+      <StockIntelPanel symbol={symbol} securityId={decision.security_id} />
     </div>
   )
 }

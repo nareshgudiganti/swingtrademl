@@ -161,6 +161,13 @@ def test_the_brain_day_record_adds_the_banner_and_whether_it_approved_the_stock(
     assert "BLOCKED" not in str(fp.positions(db, RUN)) and "BLOCKED" not in str(day)  # held-back ideas stay separate
 
 
+def test_the_config_model_is_split_on_the_at_sign_runs_store():
+    assert fp._config_model({"model": "swing_classifier@v7"}) == {"name": "swing_classifier", "version": "v7"}
+    assert fp._config_model({"model": "swing_classifier"}) == {"name": "swing_classifier", "version": None}
+    assert fp._config_model({"model": "@v7"}) == {}
+    assert fp._config_model({}) == {}
+
+
 def test_a_run_without_the_forward_tables_reads_as_not_found_never_made_up(db_session):
     from swing_trade_ml.services.paper_observatory import NotFoundError
 

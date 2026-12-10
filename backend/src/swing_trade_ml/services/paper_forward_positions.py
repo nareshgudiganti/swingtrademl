@@ -110,12 +110,18 @@ def positions(db: Any, run_key: str) -> dict:
 
 
 def _config_model(config: dict) -> dict:
-    """The model a forward run was set up with ("name" or "name:version"), when the stored run did not record it."""
+    """The model a forward run was set up with ("name" or "name@version", as runs store it), when the stored run
+    did not record it."""
+    from swing_trade_ml.simulation.runner import RunnerError, parse_model
+
     text = str(config.get("model") or "").strip()
     if not text:
         return {}
-    name, _, version = text.partition(":")
-    return {"name": name.strip() or None, "version": version.strip() or None}
+    try:
+        ref = parse_model(text)
+    except RunnerError:
+        return {}
+    return {"name": ref.name, "version": ref.version}
 
 
 def _item_session(item: dict) -> date:

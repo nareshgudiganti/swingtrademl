@@ -484,7 +484,12 @@ def data_quality_breakdown(
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
     reader = DatedReader(db, as_of=moment, live=as_of is None)
-    return dq.breakdown_at(reader, symbol.upper(), moment).as_dict()
+    found = dq.breakdown_at(reader, symbol.upper(), moment)
+    if found.no_bars:  # no bars at all is "not available" (null), never a score of 0 (same rule as the stock profile)
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(content=None)  # type: ignore[return-value]
+    return found.as_dict()
 
 
 @router.get("/daily-checks")
@@ -554,8 +559,15 @@ def brain_score_trail(symbol: str, db: DbSession, limit: int = Query(30, ge=1, l
     different model for mid- and small-size stocks."""
     from swing_trade_ml.services.brain_score_trail import brain_trail
 
+    from swing_trade_ml.services.identity import resolve as _resolve_stock
+
     symbol = symbol.strip().upper()
-    return {"symbol": symbol, "score_trail": brain_trail(db, symbol, limit=limit)}
+    return {
+        "symbol": symbol,
+        # INT-02: the permanent stock id of the symbol as typed today (additive; None when unknown).
+        "security_id": _resolve_stock(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date()),
+        "score_trail": brain_trail(db, symbol, limit=limit),
+    }
 
 
 @router.get("/track/{symbol}")

@@ -248,7 +248,7 @@ def test_the_stocks_score_history_is_the_same_for_both_and_carries_no_personal_d
 
 
 def test_the_owners_stock_intelligence_carries_no_ones_personal_rows(client, db_session, pair):
-    _, a, _, b = pair
+    alice, a, bob, b = pair
     _, owner = make_user(db_session, "i390-owner", role="owner")
     _stock(db_session, "ISO390I", 939_006)
     _both_add(client, a, b, "ISO390I")
@@ -263,8 +263,18 @@ def test_the_owners_stock_intelligence_carries_no_ones_personal_rows(client, db_
     assert resp.status_code == 200
     for secret in ("alice-intel-note", "bob-intel-note", "44.4", "55.5", "i390-alice", "i390-bob"):
         assert secret not in resp.text, secret
-    for member in (a, b):  # and it stays owner-only
+    # D16: a plan with TradeMind may open the profile. The two accounts here are on the free plan, so they stay out
+    # (403), and what a TradeMind member gets is the shared, 5D-only profile with no one's private rows in it.
+    for member in (a, b):
         assert client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=member).status_code == 403
+    for user in (alice, bob):
+        user.plan = "pro"
+    db_session.flush()
+    for member in (a, b):
+        shared = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=member)
+        assert shared.status_code == 200 and shared.json()["audience"] == "member"
+        for secret in ("alice-intel-note", "bob-intel-note", "44.4", "55.5", "i390-alice", "i390-bob"):
+            assert secret not in shared.text, secret
 
 
 # --------------------------------------------------------------------- 6. backfill and deletion are per row

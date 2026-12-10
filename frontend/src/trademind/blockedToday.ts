@@ -28,14 +28,15 @@ export function blockedToday(s: BlockedIdeasSummary | undefined, runDay: string)
   return { total: day.blocked, topKey: rules[0]!.key, topCount: rules[0]!.count, rules }
 }
 
-/** "No new ideas today: every idea was held back." plus the server's sentence for the most common rule. */
+/** "No new ideas today: every idea was held back." plus the server's sentence for the most common rule. The server's
+ *  sentence says what would have to change, so the lead-in around it says so too (the sentence itself is never edited). */
 export function whyNoIdeasLine(b: BlockedToday): string {
   const lead = b.total === 1 ? 'the idea was' : 'every idea was'
   const top = b.rules[0]!
   const sentence = top.text ?? `Not available: ${NO_SENTENCE}.`
   return b.rules.length === 1
-    ? `No new ideas today: ${lead} held back by a safety limit. ${sentence}`
-    : `No new ideas today: ${lead} held back by safety limits. Most common (${b.topCount} of ${b.total}): ${sentence}`
+    ? `No new ideas today: ${lead} held back by a safety limit. What would change that: ${sentence}`
+    : `No new ideas today: ${lead} held back by safety limits. Most common (${b.topCount} of ${b.total}), what would change that: ${sentence}`
 }
 
 /** The IST calendar date of a run's as_of, as YYYY-MM-DD. */

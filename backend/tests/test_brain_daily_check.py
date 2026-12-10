@@ -288,3 +288,46 @@ def test_the_flip_count_is_kept_in_the_daily_record(db_session, tmp_path):
 def test_the_first_nightly_run_has_nothing_to_compare(db_session):
     _run(db_session, "ps6-only", "nightly", [], [], started=NOW)
     assert daily.decision_flips(db_session, db_session.get(BrainRun, "ps6-only")) is None
+
+
+# --- #261: which required checks were missing in the run (read-only, works with the evidence switch off) ----
+
+
+def _checks_run(trace, modules):
+    return BrainRun(
+        id="rc-1", kind="nightly", status="done", live=True, book="paper", as_of=NOW, started_at=NOW,
+        modules=modules, trace=trace,
+    )  # fmt: skip
+
+
+def test_required_checks_row_all_present():
+    run = _checks_run(
+        [_ev(m, "used") for m in ("M01", "M06", "M07", "M08", "M10")],
+        dict.fromkeys(("M01", "M06", "M07", "M08", "M10"), "on"),
+    )
+    c = daily.check_required_checks(run)
+    assert c["ok"] and c["level"] == "ok" and "Every required check" in c["detail"]
+
+
+def test_required_checks_row_names_a_dropped_check():
+    run = _checks_run(
+        [_ev("M08", "fallback", "too slow"), _ev("M07", "used")], {"M08": "on", "M07": "on", "M01": "on"}
+    )
+    c = daily.check_required_checks(run)
+    assert not c["ok"] and c["level"] == "warn"
+    assert "decision rules" in c["detail"] and "too slow" in c["detail"]
+    assert "risk gate" not in c["detail"]
+
+
+def test_required_checks_row_names_a_switched_off_check():
+    run = _checks_run([], {"M07": "off", "M08": "on"})
+    c = daily.check_required_checks(run)
+    assert not c["ok"] and "risk gate" in c["detail"] and "switched off" in c["detail"]
+
+
+def test_required_checks_row_unknown_module_is_not_a_false_alarm():
+    assert daily.check_required_checks(_checks_run([], {}))["ok"]
+
+
+def test_required_checks_row_no_run_is_no_row():
+    assert daily.check_required_checks(None) is None

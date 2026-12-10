@@ -77,6 +77,7 @@ OLD_ROUTE_RULES = {
     ("GET", "/ml/calibration"): ("model_lab", {}),
     ("GET", "/me/screens/{screen_id}/digest"): ("screen_digest", {}),
     ("GET", "/me/watchlist/digest"): ("screen_digest", {}),
+    ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),  # D16, added on main 10 Dec
 }
 
 

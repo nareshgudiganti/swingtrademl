@@ -53,6 +53,7 @@ from swing_trade_ml.api.v1.endpoints import (
     server_watch,
     service_keys,
     signals,
+    similar_cases,
     strategies,
     system,
     weekly_report,
@@ -131,6 +132,7 @@ api_router.include_router(safety.router, dependencies=protected)
 api_router.include_router(risk.router, dependencies=protected)
 api_router.include_router(brain.router, dependencies=optional("brain"))
 api_router.include_router(brain_changes.router, dependencies=optional("brain"))
+api_router.include_router(similar_cases.router, dependencies=optional("brain"))
 api_router.include_router(brain_golive.router, dependencies=optional("brain"))
 api_router.include_router(brain_idea_report.router, dependencies=optional("brain"))
 api_router.include_router(brain_observatory.router, dependencies=optional("brain"))

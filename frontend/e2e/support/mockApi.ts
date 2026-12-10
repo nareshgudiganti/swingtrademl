@@ -176,6 +176,29 @@ function answer(role: Role, method: string, path: string, query: URLSearchParams
 
   // Brain (practice mode) and the market clock.
   if (path === '/brain/runs/latest') return { body: brainLatestRun }
+  // One market-context record per run (#702): the run's mode and reason plus its key inputs, fictional numbers.
+  if (/^\/brain\/runs\/[^/]+\/market$/.test(path)) {
+    return {
+      body: {
+        run_id: brainLatestRun.run_id,
+        as_of: brainLatestRun.as_of,
+        mode: brainLatestRun.banner.mode,
+        reason: brainLatestRun.banner.headline,
+        label: 'Reconstructed from stored feeds for this run (not stored at decision time)',
+        reconstructed: true,
+        run_at_ist: '2026-10-16T18:00+05:30',
+        inputs: { index_close: 24512, trend: 'up', volatility: 'normal', breadth_pct: 0.52, fii_net_5d_cr: -820, vix: 13.8 },
+        missing: { index_close: false, trend: false, volatility: false, breadth_pct: false, fii_net_5d_cr: false, vix: false },
+        feeds: [
+          { feed: 'nifty', source: 'NIFTY 50 daily candles', latest_date: '2026-10-16', missing: false, inputs: ['index_close'] },
+          { feed: 'vix', source: 'INDIA VIX daily candles', latest_date: '2026-10-16', missing: false, inputs: ['vix'] },
+          { feed: 'breadth', source: 'watchlist daily candles', latest_date: '2026-10-16', missing: false, inputs: ['breadth_pct'] },
+          { feed: 'fii', source: 'institutional flows (FII net buying)', latest_date: '2026-10-15', missing: false, inputs: ['fii_net_5d_cr'] },
+        ],
+        not_available: [],
+      },
+    }
+  }
   if (path === '/brain/health') return { body: brainHealth }
   if (path === '/brain/changes') return { body: brainChanges }
   if (path === '/brain/learning') return { body: brainLearning }

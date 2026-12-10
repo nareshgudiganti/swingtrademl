@@ -118,6 +118,8 @@ REGISTRY: tuple[Capability, ...] = (
         "trademind.view",
         "trademind",
         module="brain",
+        # D16 (main, 10 Dec): the stock profile for plans with TradeMind; the service limits what a member sees.
+        routes=(_get("/ml/stock-intelligence/{security_id}"),),
         notes=(
             "GET " + ", ".join(sorted(_BRAIN_EXACT)),
             "GET /brain/why/*, GET /brain/track/*",

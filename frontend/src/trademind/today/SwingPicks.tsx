@@ -33,6 +33,7 @@ import { candlePoints } from '../chartSessions'
 import type { Action } from '../types'
 import { ActionPill, BrainArt, Card, CheckItem, GlowArea, Meter, Ring, StockLogo, Tag, inr } from '../ui'
 import { plan, planDays, stopText, targetText } from '../tradingRules'
+import { trendRegime, useMarketContext } from '../marketContext'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE, wordTone } from '../vocab'
 
 const RANGES = [
@@ -376,13 +377,13 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
 }
 
 function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] }) {
-  const regime = useQuery({ queryKey: ['marketRegime'], queryFn: api.marketRegime })
+  const ctx = useMarketContext(run)
   const nifty = useQuery({ queryKey: ['candles', 'NIFTY 50', 60], queryFn: () => api.candles('NIFTY 50', 60), retry: false })
   const nq = quoteFrom(nifty.data)
   const spark = candlePoints(nifty.data ?? [])
   const mode = run.banner.mode
   const trendWord =
-    regime.data?.regime === 'bullish' ? 'Bullish' : regime.data?.regime === 'bearish' ? 'Bearish' : 'Unclear'
+    trendRegime(ctx.data) === 'bullish' ? 'Bullish' : trendRegime(ctx.data) === 'bearish' ? 'Bearish' : 'Unclear'
 
   const scores = picks.map(chancePercent).filter((s): s is number => s != null)
   const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null
@@ -394,9 +395,9 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
 
   return (
     <div className="tm-grid tm-cols-5 tm-dash-strip" data-feature="summary-strip">
-      <Card title="Market View" sub="Today">
+      <Card title="Market View" sub="Reconstructed for this run">
         <div className="tm-state-word" style={{ fontSize: '1.4rem' }}>
-          {regime.data ? trendWord : '…'}
+          {ctx.data ? trendWord : '…'}
         </div>
         {mode && (
           <>
@@ -404,14 +405,19 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
               <Tag tone={MARKET_TONE[mode] ?? 'blue'}>{MARKET_LABEL[mode] ?? mode}</Tag>
             </TermIf>
             <p className="tm-note">{MARKET_PLAIN[mode]}</p>
+            {ctx.data && (
+              <p className="tm-dim" style={{ fontSize: '0.72rem' }} data-testid="market-context-label">
+                {ctx.data.label}
+              </p>
+            )}
           </>
         )}
       </Card>
 
       <Card title="NIFTY 50" sub="Market trend">
-        {regime.isError && <p className="tm-dim">Could not load the NIFTY level.</p>}
+        {ctx.isError && <p className="tm-dim">Could not load the NIFTY level.</p>}
         <div className="tm-big tm-num" style={{ fontSize: '1.5rem' }}>
-          {nq ? inr(nq.price, 2) : regime.data?.nifty_close != null ? inr(regime.data.nifty_close, 2) : '—'}
+          {nq ? inr(nq.price, 2) : ctx.data?.inputs.index_close != null ? inr(ctx.data.inputs.index_close, 2) : '—'}
         </div>
         {nq && nq.change != null && (
           <div className={nq.change >= 0 ? 'tm-pos tm-num' : 'tm-neg tm-num'}>

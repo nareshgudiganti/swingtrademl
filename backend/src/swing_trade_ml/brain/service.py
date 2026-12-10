@@ -745,6 +745,11 @@ def health(db: Session) -> dict:
         "stale_count": len((latest_done.quality or {}).get("stale", [])) if latest_done else 0,
         "feeds": feeds,
         "modules_dropped": modules_dropped(latest_done),
+        # Read only: whether the strongest-sector gate is on (0 = off). Shown so the owner can see it.
+        "sector_gate": {
+            "top_n": int(settings.BRAIN_SECTOR_GATE_TOP_N),
+            "on": settings.BRAIN_SECTOR_GATE_TOP_N > 0,
+        },
     }
 
 

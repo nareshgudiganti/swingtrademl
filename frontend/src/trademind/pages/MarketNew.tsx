@@ -12,6 +12,8 @@ import { marketSituation, useEpisodes, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { BrainGate, inr } from '../ui'
 import { bannerReason } from '../bannerReason'
+import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
+import { MarketContextNote } from '../MarketContextNote'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { LADDER, meansForYou, pctText, sectorBar, sectorRows, shortDate } from '../wave3Rules'
 import '../newlook-w3.css'
@@ -46,7 +48,7 @@ export default function MarketNew() {
 
 function MarketBody() {
   const run = useLatestRun().data!
-  const regime = useQuery({ queryKey: ['marketRegime'], queryFn: api.marketRegime })
+  const ctx = useMarketContext(run)
   // The account's invested ceiling (version 1's limits). Refused for some plans: then the line is left out.
   const { canManage } = usePlan()
   const limits = useQuery({ queryKey: ['riskLimits'], queryFn: api.riskLimits, retry: false, enabled: canManage })
@@ -54,7 +56,7 @@ function MarketBody() {
   const tone = (mode && MARKET_TONE[mode]) || 'blue'
   const situation = marketSituation(run)
   const investedPct = limits.data ? limits.data.deployable_fraction * 100 : null
-  const r = regime.data
+  const c = ctx.data
 
   return (
     <>
@@ -75,19 +77,27 @@ function MarketBody() {
 
       <div className="tmw3-facts" data-testid="market-facts">
         <div className="tmn-card">
-          <QueryNotice q={regime} what="the NIFTY level" />
-          {r && (
+          <QueryNotice q={ctx} what="the market inputs" />
+          {c && (
             <>
-              <div className="tmw3-big">{r.nifty_close != null ? `${inr(r.nifty_close, 0)}` : '—'}</div>
-              <div className="tmn-small tm-dim">{`NIFTY 50${r.as_of ? `, close of ${shortDate(r.as_of)}` : ''}`}</div>
-              {TREND[r.regime] && <div className="tmn-small">{TREND[r.regime]}</div>}
+              <div className="tmw3-big">{c.inputs.index_close != null ? `${inr(c.inputs.index_close, 0)}` : NOT_AVAILABLE}</div>
+              <div className="tmn-small tm-dim">{`NIFTY 50, close of ${shortDate(c.as_of)} (reconstructed for this run)`}</div>
+              {TREND[trendRegime(c)] && <div className="tmn-small">{TREND[trendRegime(c)]}</div>}
+              <ul className="tmn-small tm-dim" style={{ margin: '0.4rem 0 0', paddingLeft: '1rem' }} data-testid="market-inputs">
+                {inputLines(c).map((l) => (
+                  <li key={l.key}>
+                    {l.label}: {l.text}
+                  </li>
+                ))}
+              </ul>
+              <MarketContextNote ctx={c} />
             </>
           )}
         </div>
         <div className="tmn-card">
-          {r && SWINGS[r.volatility_level] ? (
+          {c?.inputs.volatility && SWINGS[c.inputs.volatility] ? (
             <>
-              <div className="tmw3-big">{SWINGS[r.volatility_level]}</div>
+              <div className="tmw3-big">{SWINGS[c.inputs.volatility]}</div>
               <div className="tmn-small tm-dim">Daily swings (volatility)</div>
             </>
           ) : (

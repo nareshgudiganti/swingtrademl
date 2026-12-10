@@ -93,6 +93,33 @@ def names_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, str | Non
     return out
 
 
+def renames_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict]:
+    """Row id -> {old_symbol, new_symbol, changed_on} for a stock whose symbol changed after the row was
+    saved.
+
+    Read from the identity layer's symbol history by the row's stock id (never by guessing a name): the
+    note exists only when the row's symbol is one this very stock used to carry and it now carries
+    another. A stock that never changed its symbol, or whose history does not hold the row's symbol,
+    gets no entry. Symbol history is read in one statement for the list; a row saved before it had a
+    stock id costs one extra lookup each until the backfill links it. Display only."""
+    from swing_trade_ml.services.identity.intelligence_reads import symbol_history
+
+    sids = {r.id: sid for r in rows if (sid := security_for_row(db, r)) is not None}
+    if not sids:
+        return {}
+    history = symbol_history(db, sids.values(), EXCHANGE)
+    out: dict[int, dict] = {}
+    for row in rows:
+        entries = history.get(sids.get(row.id, -1), [])
+        current = max((e for e in entries if e[2] is None), key=lambda e: e[1], default=None)
+        if current is None or current[0].upper() == row.symbol.upper():
+            continue
+        if row.symbol.upper() not in {e[0].upper() for e in entries}:
+            continue  # the row's symbol was never this stock's: say nothing rather than guess
+        out[row.id] = {"old_symbol": row.symbol, "new_symbol": current[0], "changed_on": current[1]}
+    return out
+
+
 def active_row_for_security(
     db: Session, user_id: int, security_id: int, *, other_than: str
 ) -> UserWatchlistItem | None:

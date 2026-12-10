@@ -2,6 +2,7 @@
 
 import type {
   AlertHealth,
+  BlockedIdeasSummary,
   BillingCheckout,
   BillingMe,
   BillingPlans,
@@ -107,6 +108,7 @@ import type {
   KiteLoginResponse,
   LatestSignal,
   HorizonAccuracy,
+  MarketContext,
   MarketRegime,
   MlThresholds,
   MLModel,
@@ -149,6 +151,7 @@ import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../tra
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
+import type { PositionHistory, PositionList } from '../trademind/paperForwardPositions'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
@@ -863,6 +866,7 @@ export const api = {
     put<{ module_id: string; mode: string }>(`/brain/modules/${id}`, { mode }),
   brainHealth: () => get<BrainHealth>('/brain/health'),
   // ux11: today's nightly ideas next to the previous trading day's (read only).
+  brainBlockedIdeas: (days = 3) => get<BlockedIdeasSummary>(`/brain/blocked-ideas?days=${days}`),
   brainChanges: (runId: string) => get<BrainChanges>(`/brain/changes?run_id=${encodeURIComponent(runId)}`),
   brainEpisodes: () => get<BrainEpisode[]>('/brain/episodes'),
   brainTrack: (symbol: string) => get<BrainTrack>(`/brain/track/${encodeURIComponent(symbol)}`),
@@ -875,6 +879,7 @@ export const api = {
   tradingRules: () => get<TradingRulesDto>('/config/trading-rules'),
   brainRuns: (limit = 10) => get<BrainRunSummary[]>(`/brain/runs?limit=${limit}`),
   brainLatestRun: (kind = 'nightly') => get<BrainRun>(`/brain/runs/latest?kind=${kind}`),
+  brainRunMarket: (runId: string) => get<MarketContext>(`/brain/runs/${encodeURIComponent(runId)}/market`),
   // Queues a run and answers at once; poll brainRunGet until done/failed.
   brainRunNow: () => post<BrainRunQueued>('/brain/runs', { kind: 'nightly' }),
   brainRunGet: (runId: string) => get<BrainRun>(`/brain/runs/${encodeURIComponent(runId)}`),
@@ -964,6 +969,12 @@ export const api = {
   paperDays: (runKey: string) => get<ForwardDays>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days`),
   paperDay: (runKey: string, day: string) =>
     get<ForwardDay>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days/${day}`),
+  paperPositions: (runKey: string) =>
+    get<PositionList>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/positions`),
+  paperPosition: (runKey: string, portfolio: string, securityId: number, openedOn: string) =>
+    get<PositionHistory>(
+      `/paper/observatory/forward/${encodeURIComponent(runKey)}/positions/${encodeURIComponent(portfolio)}/${securityId}?opened_on=${openedOn}`,
+    ),
   paperChecks: (runKey: string) =>
     get<{ checks: ForwardCheck[] }>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/checks`),
   paperSaveReview: (runKey: string, day: string, review: ForwardReview) =>

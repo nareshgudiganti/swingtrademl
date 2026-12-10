@@ -9,8 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
-import { useLatestRun, useMarketSession } from '../live'
-import { istToday } from '../pricesAge'
+import { useLatestRun } from '../live'
 import { planDays } from '../tradingRules'
 import {
   evidenceCounts,
@@ -25,10 +24,7 @@ import Learn from './Learn'
 import '../newlook-w3.css'
 
 export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
-  const market = useMarketSession()
-  // Count up to the last finished trading day (the market's own calendar), else today.
-  const asOf = market.data?.last_closed_trading_day ?? market.data?.today ?? istToday(new Date())
-  const progress = trialProgress(asOf)
+  const progress = trialProgress() // the server's count, up to the last finished trading day
 
   return (
     <div className="tm-page tmw3" data-page="evidence-new">

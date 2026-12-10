@@ -147,6 +147,7 @@ function TopIdeas({ run }: { run: BrainRun }) {
           rankOf={(d) => scoreRank(d.confidence, dayScores)?.rank ?? null}
           tierOf={(d) => caps.get(d.symbol.toUpperCase())}
           withFigures
+          withSimilar
           testId="top-ideas"
         />
       )}

@@ -101,7 +101,11 @@ def _history_now(db, prefix: str) -> None:
     as_of = datetime.now(UTC) - timedelta(days=45)
     for i, (conf, outcome, ret) in enumerate(plan):
         rid = f"{prefix}-{i}"
-        db.add(BrainRun(id=rid, kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, status="done"))
+        db.add(
+            BrainRun(
+                id=rid, kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, status="done"
+            )
+        )
         db.flush()
         db.add(
             BrainDecision(
@@ -183,7 +187,69 @@ def test_go_live_guide_states_what_the_gate_counts_and_what_is_only_scored():
 
 def test_the_rule_text_matches_what_the_code_does_today():
     """The words above are about these keys and defaults; if the code's names change, this fails loudly."""
-    assert compare.BLOCKED_KEY == "blocked_by_risk_limit" and compare.BEYOND_SLOT_KEY == "beyond_reserved_slot"
+    assert (
+        compare.BLOCKED_KEY == "blocked_by_risk_limit" and compare.BEYOND_SLOT_KEY == "beyond_reserved_slot"
+    )
     from swing_trade_ml.core.research_config import VALIDATED_MODELS_V1
 
     assert VALIDATED_MODELS_V1 == ()  # "no model is validated today" in the guide
+
+
+# ----------------------------------------------------------------------------- which ideas are scored at all
+
+
+def _decision(**kw):
+    base = dict(
+        id=1, kind="idea", word="TRADE", overruled_word=None, stop=96.0, target=108.0, confidence=0.6,
+        horizon_days=15, reasons=["r"], qty=10, entry_low=99.0, entry_high=101.0,
+    )  # fmt: skip
+    base.update(kw)
+    return BrainDecision(**base)
+
+
+def test_the_guide_says_only_buy_ideas_with_levels_are_scored_and_names_the_rest():
+    rule = _rule_text()
+    assert "Only an idea the brain wants to **buy**, with a stop and a target, is scored" in rule
+    assert "Every idea the brain makes in Practice is recorded and scored" not in rule
+    assert "Recorded but never scored" in rule
+    for needle in ("WATCH", "WAIT", "AVOID", "no stop or target", "never count toward the 30"):
+        assert needle in rule, needle
+
+
+def test_only_a_trade_with_levels_becomes_a_scoreable_buy_everything_else_is_a_hold():
+    from swing_trade_ml.core.enums import SignalType
+    from swing_trade_ml.strategies import brain as strat
+
+    run = BrainRun(id=7)
+    buy = strat.to_signal(_decision(), run, 100.0)
+    assert buy.signal == SignalType.BUY and buy.stop_loss == 96.0 and buy.take_profit == 108.0
+    for d in (
+        _decision(word="WATCH"),
+        _decision(word="WAIT"),
+        _decision(word="AVOID"),
+        _decision(kind="holding", word="HOLD"),
+        _decision(stop=None),
+        _decision(target=None),
+    ):
+        assert strat.to_signal(d, run, 100.0).signal == SignalType.HOLD, (d.kind, d.word)
+    assert strat.to_signal(None, run, 100.0).signal == SignalType.HOLD  # not looked at
+    assert strat.to_signal(_decision(), None, 100.0).signal == SignalType.HOLD  # no brain run today
+
+
+def test_the_gate_load_counts_a_buy_with_levels_and_ignores_a_hold_or_a_buy_without_levels(db_session):
+    db = db_session
+    strat_row = brain_strategy(db, "g773-scored")
+    a, b, c = (
+        instrument(db, "SYN7731", 9_773_001),
+        instrument(db, "SYN7732", 9_773_002),
+        instrument(db, "SYN7733", 9_773_003),
+    )
+    signal(db, strat_row, a)  # BUY with stop and target
+    signal(db, strat_row, b, signal_type="HOLD")  # a non-TRADE idea is saved as HOLD
+    no_levels = signal(db, strat_row, c)  # BUY, but the levels are missing
+    no_levels.stop_loss = None
+    db.flush()
+
+    rows, _ = compare.load(db)
+    mine = [r for r in rows if r.strategy == "g773-scored"]
+    assert sorted(r.symbol for r in mine) == ["SYN7731"]

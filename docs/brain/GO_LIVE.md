@@ -29,7 +29,11 @@ The brain always starts in Practice. Nothing in the app changes the stage by its
 
 ## What counts toward the 30, and what is only scored
 
-Every idea the brain makes in Practice is recorded and scored once its time is up (target hit, stop hit, or time ran out), so you can see how it did. Not every scored idea counts toward the 30 finished ideas the gate asks for. Only an idea that **could really have been bought** counts.
+Only an idea the brain wants to **buy**, with a stop and a target, is scored. That means a TRADE idea that has both levels, and, in Practice only, a TRADE that the risk limits turned into WATCH (listed as blocked below). It is recorded and scored once its time is up (target hit, stop hit, or time ran out), so you can see how it did.
+
+**Recorded but never scored:** every other brain decision (WATCH, WAIT, AVOID, a holding verdict, a TRADE with no stop or target, a stock the brain did not look at, or a day with no brain run) is saved as a HOLD note. Scoring looks only at buy ideas with levels, so these have no outcome and never count toward the 30. Pinned by `test_feedback_loop_gaps_773.py`.
+
+Not every scored idea counts toward the 30 finished ideas the gate asks for. Only an idea that **could really have been bought** counts.
 
 **Counted toward the 30:** a finished idea that came from a model on the validated list, that no risk limit refused, and that was the one idea of its day the practice book counts.
 

@@ -7,6 +7,7 @@ import { Card, PageHead, Seg, Tabs, Tag, inr, signed, toneClass } from '../ui'
 import { POST_EXIT_DAYS } from '../../lib/fixedWindows'
 import { usePlan } from '../../lib/plan'
 import StockLink from '../StockLink'
+import { plan } from '../tradingRules'
 import { EvidencePanelLive } from '../beginner/EvidencePanel'
 import { BrainProgressLive, InsightsLive } from '../beginner/InsightsPanel'
 import { SCORE_HINT, scoreLabel, scoreLabelLong, signalScore } from '../scoreText'
@@ -125,8 +126,9 @@ function TradeHistory() {
   const charges = rows.reduce((s, t) => s + t.charges, 0)
   // Made money before fees and taxes, but not after.
   const feesAte = rows.filter((t) => t.gross_pnl > 0 && t.net_pnl <= 0).length
-  // Rose 5% or more in the weeks after we sold.
-  const rose = rows.filter((t) => (t.return_15d_after_exit ?? t.return_5d_after_exit ?? 0) >= 0.05).length
+  // Rose by the plan's half-out percent (served by the server, C7) or more in the weeks after we sold.
+  const roseAt = plan().halfPct / 100
+  const rose = rows.filter((t) => (t.return_15d_after_exit ?? t.return_5d_after_exit ?? 0) >= roseAt).length
 
   return (
     <div className="tm-grid">
@@ -141,7 +143,7 @@ function TradeHistory() {
       {rose > 0 && (
         <Card>
           <p>
-            <Tag tone="amber">Heads up</Tag> {rose} {rose === 1 ? 'stock' : 'stocks'} went up by 5% or more in
+            <Tag tone="amber">Heads up</Tag> {rose} {rose === 1 ? 'stock' : 'stocks'} went up by {plan().halfPct}% or more in
             the weeks after we sold {rose === 1 ? 'it' : 'them'}. Worth checking whether we sold too early. See
             the "Moved after selling" columns below.
           </p>

@@ -185,6 +185,10 @@ def test_a_renamed_stock_keeps_its_entry_decision_and_one_security_id(client, db
     ids = {x["symbol"]: x["security_id"] for x in rep["rows"]}
     assert set(ids) == {r.old_symbol, r.new_symbol}
     assert set(ids.values()) == {r.security_id} == {row["security_id"]}
+    # renamed after entry: the entry-time symbol stays on the row, current_symbol is today's
+    by_symbol = {x["symbol"]: x for x in rep["rows"]}
+    assert by_symbol[r.old_symbol]["current_symbol"] == r.new_symbol
+    assert by_symbol[r.new_symbol]["current_symbol"] == r.new_symbol
 
 
 def test_report_rows_carry_the_model_and_why_as_saved_then(db_session):

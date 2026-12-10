@@ -2418,6 +2418,8 @@ export interface LanePickRow {
 export interface IdeaReportRow {
   /** M2: the permanent stock id, read as of the entry day (a rename keeps it); null when unknown. Absent on an older backend. */
   security_id?: number | null
+  /** M2: the symbol this stock has today (for linking a renamed stock); `symbol` stays the entry-time one. */
+  current_symbol?: string | null
   /** M2: the model saved with the first day's decision; null = not recorded. */
   entry_model_version?: string | null
   /** M2: the WHY lines saved with the first day's decision; null = not recorded. */

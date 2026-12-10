@@ -139,9 +139,7 @@ def research_label(db: Session, brain_decision_id: int | None, signal_id: int | 
     return {"research_experiment": research, "research_label": rs.RESEARCH_SHORT if research else None}
 
 
-def find_many(
-    db: Session, requests: Sequence[tuple[Hashable, str, datetime, bool]]
-) -> dict[Hashable, Found]:
+def find_many(db: Session, requests: Sequence[tuple[Hashable, str, datetime, bool]]) -> dict[Hashable, Found]:
     """`find` for many buys at once: (key, symbol, executed_at, time_known) -> key -> Found. Two reads however
     many requests (the TRADE ideas and the BUY signals of all the symbols), then each request is answered in
     Python by the same window, newest-first order and "why not" rules."""

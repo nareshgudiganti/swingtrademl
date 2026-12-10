@@ -499,7 +499,12 @@ def stock_trail(db: Session, instrument_id: int, limit: int = 30) -> list[dict[s
 
     security_id = security_for_instrument(db, instrument_id)
     ledger_model, points = _ledger_trail(db, security_id, limit) if security_id is not None else (None, {})
-    for r in _legacy_trail_rows(db, instrument_id, limit, ledger_model):  # days the ledger lacks, same model only
+    legacy = _legacy_trail_rows(db, instrument_id, limit, ledger_model)
+    for r in legacy:  # a ledger row has no band column: where the old table stored one for the same score, it wins
+        point = points.get(r.as_of)
+        if point is not None and r.band and point["score"] == r.score:
+            point["band"] = r.band
+    for r in legacy:  # days the ledger lacks, same model only
         points.setdefault(
             r.as_of,
             {"date": r.as_of.isoformat(), "score": r.score, "band": r.band, "model_version": r.model_version},

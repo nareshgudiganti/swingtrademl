@@ -156,6 +156,82 @@ def check_evidence_counts(run: BrainRun | None) -> dict | None:
     return weekly._check("Evidence", False, detail, "warn")
 
 
+# Which module answers each required check (brain/evidence.py). M01 answers two.
+REQUIRED_CHECK_MODULES = {
+    "M01": ("data quality", "data freshness"),
+    "M06": ("model opinion", "prediction identity"),
+    "M07": ("risk gate",),
+    "M08": ("decision rules",),
+    "M10": ("market state",),
+}
+
+
+def check_required_checks(run: BrainRun | None, db: Session | None = None) -> dict | None:
+    """#261 (read-only): which required checks had no answer in the stored run. Reads only what the run
+    already stores (its module modes and trace), so it works with BRAIN_DECISION_EVIDENCE off. A required
+    check missing here is missing for every idea of the run; the brain only ever moves toward caution then.
+    A module whose mode is not recorded is never reported, so an old run gives no false alarm.
+
+    Model opinion and prediction identity are answered by the fallback model whenever M06 is in trial or off
+    (brain/evidence.py), so M06's mode alone never reports them. They are reported when M06 was dropped, or
+    when the stored decision evidence (written by evidence.py itself) says one was UNAVAILABLE."""
+    from swing_trade_ml.services import brain_weekly_health as weekly
+
+    if run is None:
+        return None
+    modes = run.modules or {}
+    dropped = {
+        e["module_id"]: e.get("reason") or "no reason recorded"
+        for e in run.trace or []
+        if isinstance(e, dict) and e.get("status") in ("fallback", "rejected")
+    }
+    missing = []
+    for module, names in REQUIRED_CHECK_MODULES.items():
+        label = " and ".join(names)
+        if module == "M06" and module not in dropped:
+            n = _opinion_unanswered(db, run) if db is not None else 0
+            if n:
+                missing.append(f"{label} (no model score for {n} idea(s))")
+            continue
+        if module in dropped:
+            missing.append(f"{label} ({module} dropped: {dropped[module]})")
+        elif modes.get(module) == "off":
+            missing.append(f"{label} ({module} switched off)")
+        elif modes.get(module) == "shadow":
+            missing.append(f"{label} ({module} only in trial)")
+    name = "Required checks"
+    if not missing:
+        return weekly._check(name, True, "Every required check answered in the latest run.")
+    detail = (
+        "No answer from: " + "; ".join(missing) + ". Every idea from this run is judged without it; "
+        "the brain only moves toward caution."
+    )
+    return weekly._check(name, False, detail, "warn")
+
+
+def _opinion_unanswered(db: Session, run: BrainRun) -> int:
+    """Ideas of the run whose stored evidence (brain/evidence.py) marks model opinion or prediction identity
+    UNAVAILABLE. Nothing stored (evidence switch off, old run) counts as none: no false alarm."""
+    from swing_trade_ml.brain.evidence import UNAVAILABLE
+    from swing_trade_ml.db.models.brain import BrainDecision
+
+    rows = db.execute(
+        select(BrainDecision.checks).where(
+            BrainDecision.run_id == run.id, BrainDecision.kind == "idea", BrainDecision.checks.is_not(None)
+        )
+    ).scalars()
+    return sum(
+        1
+        for checks in rows
+        if any(
+            isinstance(r, dict)
+            and r.get("check") in ("model_opinion", "prediction_identity")
+            and r.get("state") == UNAVAILABLE
+            for r in checks
+        )
+    )
+
+
 # The intraday job fires every 15 minutes from 09:00 to 15:45 IST: 28 runs on a full trading day. Fewer
 # than half means the job was mostly not running (a busy lock skips one now and then, never half).
 INTRADAY_RUNS_FULL_DAY = 28
@@ -429,6 +505,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         ("Ideas reached the counter", lambda: check_ideas_reached_counter(db, day)),
         ("Stale stocks", lambda: check_stale_stocks(run)),
         ("Evidence", lambda: check_evidence_counts(run)),
+        ("Required checks", lambda: check_required_checks(run, db)),
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
         (WHY_CHECK, lambda: check_why_answers(db)),

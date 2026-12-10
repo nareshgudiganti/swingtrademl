@@ -393,3 +393,15 @@ def test_members_and_testers_are_refused(client, db_session, monkeypatch, role):
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
     r = client.get("/api/v1/brain/data-quality/ANY", headers=_as(db_session, f"dq-{role}", role))
     assert r.status_code == 403
+
+
+def test_a_stock_with_no_bars_is_not_available_not_zero(client, db_session, monkeypatch):
+    """No price bars at all is a missing read (null), never 0.0; a stock with only old bars keeps its real score."""
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    as_of = "2026-09-25T12:00:00+00:00"
+    r = client.get("/api/v1/brain/data-quality/DQNOBARS", params={"as_of": as_of}, headers=HEADERS)
+    assert r.status_code == 200 and r.json() is None
+    _add_bars(db_session, "DQOLDBARS", 995104, FRI - timedelta(days=7))
+    db_session.commit()
+    old = client.get("/api/v1/brain/data-quality/DQOLDBARS", params={"as_of": as_of}, headers=HEADERS).json()
+    assert old is not None and old["last_bar_date"] and old["score"] is not None

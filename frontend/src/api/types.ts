@@ -726,6 +726,13 @@ export interface FavouriteState {
   identity_pending: boolean
 }
 
+/** A saved stock whose symbol changed afterwards: the same stock under a new symbol (server: symbol history). */
+export interface WatchlistRenamed {
+  old_symbol: string
+  new_symbol: string
+  changed_on: string
+}
+
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 /** How a saved idea turned out (GET /me/watchlist/outcomes): what was RECORDED by the tracker's plan rule. */
 export type SavedIdeaOutcomeKind = 'target_hit' | 'stop_hit' | 'time_expired' | 'incomplete' | 'pending'
@@ -790,6 +797,8 @@ export interface MyWatchlistItem {
   quantity?: number | null
   /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
   favourite?: FavouriteState | null
+  /** Set when the stock's symbol changed after it was saved. Absent on an older server. */
+  renamed?: WatchlistRenamed | null
 }
 
 export interface MyWatchlist {

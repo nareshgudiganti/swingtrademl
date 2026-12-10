@@ -627,6 +627,18 @@ def run_trace(run_id: str, db: DbSession) -> dict:
     return {"run_id": run.id, "trace": run.trace}
 
 
+@router.get("/blocked-ideas")
+def blocked_ideas(
+    db: DbSession,
+    days: int = Query(14, ge=1, le=60),
+    book: str = Query("paper", pattern="^(paper|live)$"),
+) -> dict:
+    """Which limit blocked the practice ideas, by rule (diagnostic, read only; owner only by route rules)."""
+    from swing_trade_ml.services import blocked_idea_reasons
+
+    return blocked_idea_reasons.summary(db, book, days)
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,

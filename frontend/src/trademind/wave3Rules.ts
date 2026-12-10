@@ -12,7 +12,7 @@ import type { AdminJobs } from './jobs'
 import { finalWord } from './live'
 import { stopOf } from './brainSteps'
 import { stoppedByRoom } from './today/answerRules'
-import { holidays, trial } from './tradingRules'
+import { trial } from './tradingRules'
 
 // ------------------------------------------------------------------ trial --
 
@@ -31,26 +31,12 @@ export function trialStartText(): string {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 
-/** Trading sessions (weekdays, not holidays) from the trial's first day up to and including `asOf` (YYYY-MM-DD). */
-export function trialSessionsSoFar(asOf: string, holidayList: readonly string[] = holidays()): number {
-  const start = trial().start
-  const end = asOf.slice(0, 10)
-  if (end < start) return 0
-  let n = 0
-  const d = new Date(`${start}T00:00:00Z`)
-  for (let guard = 0; guard < 400 && iso(d) <= end; guard += 1) {
-    const day = d.getUTCDay()
-    if (day !== 0 && day !== 6 && !holidayList.includes(iso(d))) n += 1
-    d.setUTCDate(d.getUTCDate() + 1)
-  }
-  return n
-}
-
 export type TrialProgress = { day: number; of: number; pct: number; finished: boolean; line: string }
 
-/** "Trading day 7 of 15", counted on the market calendar up to the last finished trading day. */
-export function trialProgress(asOf: string): TrialProgress {
-  const n = trialSessionsSoFar(asOf)
+/** "Trading day 7 of 15". The count is the server's (C6: trial.sessions_so_far, on the market calendar, up to the last
+ * finished trading day); the screen never recounts weekdays and holidays. */
+export function trialProgress(): TrialProgress {
+  const n = trial().sessionsSoFar
   const needed = trial().minSessions
   const day = Math.min(n, needed)
   const finished = n >= needed

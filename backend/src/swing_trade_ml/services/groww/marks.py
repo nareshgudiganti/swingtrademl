@@ -17,7 +17,6 @@ from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.groww import HELD, GrowwDailyMark
 from swing_trade_ml.db.models.groww_review import GrowwBrainReview
 from swing_trade_ml.db.models.market import Candle, Instrument
-from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services import score_history
 
@@ -40,15 +39,11 @@ def _close(db: Session, instrument_id: int, session: date) -> float | None:
 
 def _score(db: Session, instrument_id: int, session: date) -> tuple[float | None, str | None]:
     """The session's score from the one model the tracker draws for this stock (no older day is copied)."""
-    rows = list(
-        db.scalars(
-            select(StockScore)
-            .where(StockScore.instrument_id == instrument_id, StockScore.as_of <= session)
-            .where(StockScore.as_of >= session - timedelta(days=30))
-            .order_by(StockScore.as_of)
-        )
-    )
-    same_day = [r for r in score_history.one_model_rows(rows) if r.as_of == session]
+    # One history per stock: the score ledger first, the old table only for a day it lacks (same model).
+    same_day = [
+        d for d in score_history.stock_day_scores(db, instrument_id, session - timedelta(days=30), session)
+        if d.as_of == session
+    ]
     return (same_day[-1].score, same_day[-1].model_name) if same_day else (None, None)
 
 

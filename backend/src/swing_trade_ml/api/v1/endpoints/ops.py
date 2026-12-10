@@ -10,7 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from swing_trade_ml.api.deps import DbSession, Principal, get_principal
-from swing_trade_ml.services import ops_digest
+from swing_trade_ml.services import ops_digest, scoring_coverage, source_freshness
 
 OPS_SCOPES = frozenset({"read_ops", "read_all"})
 
@@ -29,3 +29,21 @@ router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_
 @router.get("/digest")
 def digest(db: DbSession) -> dict[str, Any]:
     return ops_digest.build_digest(db)
+
+
+@router.get("/data-freshness")
+def data_freshness(db: DbSession) -> dict[str, Any]:
+    """Every market-data source judged at its own publication time (#259): ok, expected_lag, stale,
+    incomplete or unavailable. An expected one-day lag is not a failure. Read only."""
+    sources = source_freshness.evaluate(db)
+    return {
+        "sources": sources,
+        "needs_a_look": [s["key"] for s in sources if s["state"] in source_freshness.NEEDS_A_LOOK],
+    }
+
+
+@router.get("/scoring-coverage")
+def scoring_coverage_report(db: DbSession) -> dict[str, Any]:
+    """Intended stocks, stocks with a price, stocks scored, stale and missing scores, per model and tier, with
+    each model's latest successful scoring time (#259). "Checked" is never shown as "scored". Read only."""
+    return scoring_coverage.build(db)

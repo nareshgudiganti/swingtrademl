@@ -309,7 +309,7 @@ def compute_checks(db: Session, now: datetime | None = None, backup_dir: str | N
             return
         checks.extend(result if isinstance(result, list) else [result])
 
-    run("Brain health", _health_checks, service, db, expected, today)
+    run("Brain health", _health_checks, service, db, expected, now)
     run("Key modules", lambda: check_modules(service.module_overview(db)))
     run("Modules ran", check_modules_ran, db)
     run("Trading stage", _stage_checks, stage_service, db)
@@ -317,6 +317,7 @@ def compute_checks(db: Session, now: datetime | None = None, backup_dir: str | N
     run("Banner history", check_banner_history, db, today)
     run("Counted ideas", _counted_ideas, db, today)
     run("Learning and drift", check_learning, db, now)
+    run("Scoring coverage", _scoring_coverage, db, now)
     run("Model backup", check_backup, backup_dir, now)
     run("Risk rules", _risk_rules, db)
 
@@ -327,19 +328,29 @@ def compute_checks(db: Session, now: datetime | None = None, backup_dir: str | N
     }
 
 
+def _scoring_coverage(db: Session, now: datetime) -> dict:
+    """#259: how many of the stocks meant to be scored were scored, per model (read only)."""
+    from swing_trade_ml.services import scoring_coverage
+
+    return scoring_coverage.check(db, now)
+
+
 def _risk_rules(db: Session) -> dict:
     from swing_trade_ml.services import rules_watch
 
     return rules_watch.check(db)
 
 
-def _health_checks(service, db: Session, expected: date, today: date) -> list[dict]:
+def _health_checks(service, db: Session, expected: date, now: datetime) -> list[dict]:
+    from swing_trade_ml.services import source_freshness
+
     health = service.health(db)
     return [
         check_last_nightly(health, expected),
         check_failed_runs(health),
         check_data_fresh(health),
-        *check_feeds(health, today),
+        # #259: every side source judged at ITS OWN publication time (an expected one-day lag is information).
+        *source_freshness.checks(db, now),
     ]
 
 

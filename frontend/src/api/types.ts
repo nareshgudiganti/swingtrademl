@@ -250,6 +250,18 @@ export interface BrainScoreTrail {
   score_trail: { date: string; score: number; model_version: string | null }[]
 }
 
+/** M2: what the brain stored when it chose the stock. `recorded: false` = not recorded (never re-derived). */
+export interface PositionEntryDecision {
+  recorded: boolean
+  word: string | null
+  /** 0-1; null when the stored number was not a real score. */
+  score: number | null
+  model_version: string | null
+  why_not: { kind: string; text: string; detail: string | null }[]
+  /** The brain run's day (YYYY-MM-DD) the decision was stored on. */
+  session: string | null
+}
+
 /** C4: where a position stands against its OWN stored stop and target (server: services/position_state.py).
  *  Percentages are relative to the entry price. `*_basis` is "missing" when the position stored no stop or target: that level is
  *  null and the screen says "unavailable" (the plan's numbers are never substituted). Absent on an older server. */
@@ -277,6 +289,17 @@ export interface PositionState {
 }
 
 export interface DetailedPosition {
+  /** M2: the decision stored at entry. Absent on an older server. */
+  entry_decision?: PositionEntryDecision
+  /** M2: today's ledger score (0-1), its session, and the change in points since the previous session. */
+  score_now?: number | null
+  score_now_session?: string | null
+  score_change?: number | null
+  score_prev_session?: string | null
+  /** The model of today's score; a change is shown only when it matches the previous reading's model. */
+  score_now_model?: string | null
+  /** 'new_model' = the model changed between the two readings, so no change is given. */
+  score_change_state?: 'ok' | 'no_previous' | 'new_model' | 'no_score'
   id: number
   symbol: string
   /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */
@@ -2476,6 +2499,14 @@ export interface LanePickRow {
 
 // ---- Portfolio > Reports: brain ideas by word / score / horizon / market mood (owner, read-only) ----
 export interface IdeaReportRow {
+  /** M2: the permanent stock id, read as of the entry day (a rename keeps it); null when unknown. Absent on an older backend. */
+  security_id?: number | null
+  /** M2: the symbol this stock has today (for linking a renamed stock); `symbol` stays the entry-time one. */
+  current_symbol?: string | null
+  /** M2: the model saved with the first day's decision; null = not recorded. */
+  entry_model_version?: string | null
+  /** M2: the WHY lines saved with the first day's decision; null = not recorded. */
+  entry_why?: string[] | null
   /** #697: the first day's score horizon and recommendation answer. Absent on an older backend. */
   prediction_horizon_days?: number | null
   recommendation?: IdeaRecommendation | null

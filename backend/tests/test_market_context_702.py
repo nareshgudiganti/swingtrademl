@@ -92,7 +92,7 @@ def test_mode_and_reason_are_the_stored_banner_and_the_inputs_are_read_as_of_the
     assert inp["trend"] == "up"
     assert inp["vix"] == pytest.approx(14.2)
     assert inp["fii_net_5d_cr"] == pytest.approx(-500.0)  # the last five sessions, hand-added
-    assert rec["label"].startswith("As read for this run")
+    assert rec["label"] == "Reconstructed from stored feeds for this run (not stored at decision time)"
 
 
 def test_a_bar_after_the_runs_day_is_not_seen(db_session):
@@ -133,3 +133,45 @@ def test_the_endpoint_serves_the_record_and_a_non_owner_never_reads_the_typed_pa
         assert r.json()["reason"] == "New buys are paused." and "ring Sam" not in r.text
         assert r.json()["inputs"]["vix"] == pytest.approx(14.2)
     assert client.get("/api/v1/brain/runs/nope/market", headers=OWNER).status_code == 404
+
+
+def test_the_record_says_it_is_reconstructed_and_names_the_run_its_time_and_every_feed(db_session):
+    _feeds(db_session)
+    rec = market_context.market_context(db_session, _run(db_session, "mc-label"))
+    assert rec["reconstructed"] is True
+    assert rec["label"] == "Reconstructed from stored feeds for this run (not stored at decision time)"
+    assert rec["run_id"] == "mc-label"
+    assert rec["run_at_ist"] == "2031-06-02T15:50+05:30"  # the run's own time, in IST
+    feeds = {f["feed"]: f for f in rec["feeds"]}
+    assert set(feeds) == {"nifty", "vix", "breadth", "fii"}
+    assert feeds["nifty"]["source"] == "NIFTY 50 daily candles"
+    assert feeds["nifty"]["latest_date"] == RUN_DAY.isoformat() and feeds["nifty"]["missing"] is False
+    assert (
+        feeds["vix"]["source"] == "INDIA VIX daily candles"
+        and feeds["vix"]["latest_date"] == RUN_DAY.isoformat()
+    )
+    assert (
+        feeds["fii"]["source"].startswith("institutional flows")
+        and feeds["fii"]["latest_date"] == RUN_DAY.isoformat()
+    )
+    assert feeds["nifty"]["inputs"] == ["index_close", "trend", "volatility"]
+    # No watchlist history in this fixture: the breadth feed is missing, and so is that one input.
+    assert feeds["breadth"]["missing"] is True and feeds["breadth"]["latest_date"] is None
+    assert rec["missing"]["breadth_pct"] is True and rec["missing"]["vix"] is False
+
+
+def test_every_missing_flag_is_raised_when_nothing_is_stored(db_session):
+    rec = market_context.market_context(db_session, _run(db_session, "mc-none"))
+    assert rec["label"].startswith(
+        "Reconstructed from stored feeds"
+    )  # still labelled, even with nothing to show
+    assert all(rec["missing"].values()) and set(rec["missing"]) == set(market_context.INPUT_NAMES)
+    assert all(f["missing"] and f["latest_date"] is None for f in rec["feeds"])
+
+
+def test_a_feed_that_stopped_early_shows_its_own_latest_date(db_session):
+    """NIFTY stored only up to 3 days before the run: the record says so (the date), it does not pretend to be fresh."""
+    _series(db_session, "NIFTY 50", 702_011, [20_000 + 10 * i for i in range(260)], newest_day_offset=3)
+    rec = market_context.market_context(db_session, _run(db_session, "mc-old"))
+    nifty = next(f for f in rec["feeds"] if f["feed"] == "nifty")
+    assert nifty["latest_date"] == (RUN_DAY - timedelta(days=3)).isoformat() and nifty["missing"] is False

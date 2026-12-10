@@ -395,7 +395,7 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
 
   return (
     <div className="tm-grid tm-cols-5 tm-dash-strip" data-feature="summary-strip">
-      <Card title="Market View" sub="As read for this run">
+      <Card title="Market View" sub="Reconstructed for this run">
         <div className="tm-state-word" style={{ fontSize: '1.4rem' }}>
           {ctx.data ? trendWord : '…'}
         </div>

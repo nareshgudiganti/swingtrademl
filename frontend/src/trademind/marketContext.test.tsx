@@ -28,7 +28,16 @@ const run = {
 
 const ctx = (inputs: Partial<MarketContext['inputs']> = {}): MarketContext => ({
   run_id: 'mc1', as_of: '2026-12-08T10:20:00Z', mode: 'DEFENSIVE', reason: 'The brain waits for a second day.',
-  label: 'As read for this run (the market data up to the run\'s own date)',
+  label: 'Reconstructed from stored feeds for this run (not stored at decision time)',
+  reconstructed: true,
+  run_at_ist: '2026-12-08T15:50+05:30',
+  missing: { index_close: false, trend: false, volatility: false, breadth_pct: false, fii_net_5d_cr: false, vix: false },
+  feeds: [
+    { feed: 'nifty', source: 'NIFTY 50 daily candles', latest_date: '2026-12-08', missing: false, inputs: ['index_close'] },
+    { feed: 'vix', source: 'INDIA VIX daily candles', latest_date: '2026-12-08', missing: false, inputs: ['vix'] },
+    { feed: 'breadth', source: 'watchlist daily candles', latest_date: '2026-12-08', missing: false, inputs: ['breadth_pct'] },
+    { feed: 'fii', source: 'institutional flows (FII net buying)', latest_date: '2026-12-05', missing: false, inputs: ['fii_net_5d_cr'] },
+  ],
   inputs: { index_close: 24_512, trend: 'up', volatility: 'normal', breadth_pct: 0.42, fii_net_5d_cr: -1500, vix: 14.2, ...inputs },
   not_available: [],
 })
@@ -78,7 +87,10 @@ describe.each([['Market page, classic look', 'market'], ['Market page, new look'
     expect(t).toContain('42% of stocks above their 50-day average')
     expect(t).toContain('14.2')
     expect(t).not.toContain('11,111')
-    expect(t).toMatch(/as read for this run/i)
+    expect(t).toContain('Reconstructed from stored feeds for this run (not stored at decision time)')
+    expect(t).toContain('Run mc1')
+    expect(t).toContain('NIFTY 50 daily candles: latest 2026-12-08')
+    expect(t).toContain('institutional flows (FII net buying): latest 2026-12-05')
   })
   it('says "not available" for a missing input and never falls back to the live regime', () => {
     const t = text(render(screen, ctx({ index_close: null, trend: null, volatility: null, breadth_pct: null, vix: null })))
@@ -93,5 +105,30 @@ describe('the classic Today market view', () => {
     const up = text(render('today', ctx({ trend: 'up' })))
     expect(up).toContain('Bullish')
     expect(up).not.toContain('Bearish') // the live regime in the cache said bearish
+  })
+})
+
+describe('the label and the missing flags always appear', () => {
+  const gone = (): MarketContext => ({
+    ...ctx({ index_close: null, trend: null, volatility: null, breadth_pct: null, fii_net_5d_cr: null, vix: null }),
+    missing: { index_close: true, trend: true, volatility: true, breadth_pct: true, fii_net_5d_cr: true, vix: true },
+    feeds: ctx().feeds.map((f) => ({ ...f, latest_date: null, missing: true })),
+    not_available: ['index_close', 'trend', 'volatility', 'breadth_pct', 'fii_net_5d_cr', 'vix'],
+  })
+  it.each([['market'], ['marketNew']] as const)('%s: reconstructed label, run id, IST time and a missing mark per feed', (screen) => {
+    const html = render(screen, gone())
+    const t = text(html)
+    expect(t).toContain('Reconstructed from stored feeds for this run (not stored at decision time)')
+    expect(t).toContain('Run mc1')
+    expect(t).toContain('IST')
+    for (const source of ['NIFTY 50 daily candles', 'INDIA VIX daily candles', 'watchlist daily candles', 'institutional flows (FII net buying)']) {
+      expect(t).toContain(`${source}: missing`)
+    }
+    expect(html.match(/data-missing="true"/g)).toHaveLength(4)
+    expect(t.match(/not available/g)!.length).toBeGreaterThanOrEqual(3) // breadth, FII, VIX lines
+  })
+  it('never calls the numbers the exact inputs of the decision', () => {
+    const t = text(render('market', ctx()))
+    expect(t).not.toMatch(/the inputs (the )?decision used|exact inputs/i)
   })
 })

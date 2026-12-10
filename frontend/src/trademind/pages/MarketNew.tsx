@@ -13,6 +13,7 @@ import { QueryNotice } from '../PageState'
 import { BrainGate, inr } from '../ui'
 import { bannerReason } from '../bannerReason'
 import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
+import { MarketContextNote } from '../MarketContextNote'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { LADDER, meansForYou, pctText, sectorBar, sectorRows, shortDate } from '../wave3Rules'
 import '../newlook-w3.css'
@@ -80,7 +81,7 @@ function MarketBody() {
           {c && (
             <>
               <div className="tmw3-big">{c.inputs.index_close != null ? `${inr(c.inputs.index_close, 0)}` : NOT_AVAILABLE}</div>
-              <div className="tmn-small tm-dim">{`NIFTY 50, close of ${shortDate(c.as_of)} (as read for this run)`}</div>
+              <div className="tmn-small tm-dim">{`NIFTY 50, close of ${shortDate(c.as_of)} (reconstructed for this run)`}</div>
               {TREND[trendRegime(c)] && <div className="tmn-small">{TREND[trendRegime(c)]}</div>}
               <ul className="tmn-small tm-dim" style={{ margin: '0.4rem 0 0', paddingLeft: '1rem' }} data-testid="market-inputs">
                 {inputLines(c).map((l) => (
@@ -89,6 +90,7 @@ function MarketBody() {
                   </li>
                 ))}
               </ul>
+              <MarketContextNote ctx={c} />
             </>
           )}
         </div>

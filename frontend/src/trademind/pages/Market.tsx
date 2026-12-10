@@ -3,6 +3,7 @@ import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
 import { bannerReason } from '../bannerReason'
 import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
+import { MarketContextNote } from '../MarketContextNote'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { Term, TermIf } from '../term'
 import { BrainGate, Card, NotConnected, Tag, inr } from '../ui'
@@ -76,7 +77,7 @@ function MarketBody() {
           )}
         </Card>
 
-        <Card title="NIFTY 50" sub={ctx.data?.label ?? 'As read for this run'}>
+        <Card title="NIFTY 50" sub="Reconstructed for this run">
           <QueryNotice q={ctx} what="the market inputs" />
           {ctx.data && (
             <div data-testid="market-context">
@@ -94,6 +95,7 @@ function MarketBody() {
                   </li>
                 ))}
               </ul>
+              <MarketContextNote ctx={ctx.data} />
             </div>
           )}
         </Card>

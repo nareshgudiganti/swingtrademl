@@ -1486,7 +1486,12 @@ export interface MarketContext {
   as_of: string
   mode: MarketMode | null
   reason: string | null
+  /** "Reconstructed from stored feeds for this run (not stored at decision time)": never the exact decision inputs. */
   label: string
+  reconstructed: boolean
+  run_at_ist: string
+  missing: Record<string, boolean>
+  feeds: { feed: string; source: string; latest_date: string | null; missing: boolean; inputs: string[] }[]
   inputs: {
     index_close: number | null
     trend: 'up' | 'down' | 'sideways' | null

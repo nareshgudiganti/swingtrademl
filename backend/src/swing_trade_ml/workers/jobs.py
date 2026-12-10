@@ -1738,6 +1738,10 @@ def _brain_daily_check_body() -> None:
         message = daily.message_if_problem(result)
         if message:
             notifier.send_sync(message)
+        # D17: one separate alert when the WHY check found a mismatch (never raises).
+        from swing_trade_ml.services import why_mismatch_alert
+
+        why_mismatch_alert.alert_for_result(result)
     except Exception as exc:  # noqa: BLE001
         _report_error("brain_daily_check", exc)
     # ps7: only ever steps the brain back to practice; does nothing while it is in practice.

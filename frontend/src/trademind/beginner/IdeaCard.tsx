@@ -96,6 +96,7 @@ export default function IdeaCard({
   dayScores,
   linkTo,
   tags,
+  similar,
 }: {
   decision: BeginnerDecision
   money?: MoneyAtStakeData
@@ -111,6 +112,8 @@ export default function IdeaCard({
   linkTo?: string
   /** Extra labels beside the name (e.g. the company size flag). */
   tags?: ReactNode
+  /** Similar past cases for this idea (feature 3), drawn by the live card from the run's evidence. */
+  similar?: ReactNode
 }) {
   const entry =
     d.entry_low == null || d.entry_high == null
@@ -233,6 +236,8 @@ export default function IdeaCard({
           ))}
         </ul>
       )}
+
+      {similar && <div data-part="similar-cases">{similar}</div>}
 
       <Evidence d={d} />
       <p className="bx-small" data-part="model-status">

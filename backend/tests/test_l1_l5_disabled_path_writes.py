@@ -62,6 +62,7 @@ MODEL_USERS = {
     "services/identity/consumers.py",  # read-only: maps a Brain decision, outcome or position to its stock (#390 S1); never writes
     "services/identity/intelligence_reads.py",  # read-only: bulk Brain assessments, outcomes and case-memory counts for the stock intelligence read (#390 S4); never writes
     "services/identity/daily.py",  # read-only: links a Brain assessment to its stock, session and records (#390 S2); never writes
+    "services/similar_case_evidence.py",  # read-only: counts and dates of 5-day case memory and finished outcomes for the idea cards (feature 3); never writes; empty while the switch is off
 }
 
 

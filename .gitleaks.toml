@@ -12,6 +12,8 @@ description = "Known fake values used in tests and plans"
 regexes = [
   # Made-up JWT in the Observatory redaction test (signature decodes to "signature-value-here").
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJvd25lciJ9\.c2lnbmF0dXJlLXZhbHVlLWhlcmU''',
+  # Made-up canary values in the support-bundle test (the test proves none of them reach the bundle).
+  '''CANARY-(google-secret-7f3a|kite-secret-55de|kite-pass-91bc|totp-seed-02aa|telegram-token-8e11)''',
   # SHA-256 digest of the SX5 exclusion keys in the hash sheet (a public hash, not a credential).
   '''7a5fbebcb02ece2a5c0675c68ec19ea1fcb9f29de74a723b13cfe430ade631d8''',
   # SHA-256 digest of the SX5 exclusion keys in the hash sheet (a public hash, not a credential).

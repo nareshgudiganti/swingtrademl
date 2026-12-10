@@ -58,6 +58,29 @@ def refs_for(db: Session, security_ids: Iterable[int], on_date: date) -> dict[in
     }
 
 
+def symbol_history(
+    db: Session, security_ids: Iterable[int], exchange: str = DEFAULT_EXCHANGE
+) -> dict[int, list[tuple[str, date, date | None]]]:
+    """Every symbol each stock has carried on `exchange`, as (symbol, valid_from, valid_to), oldest first. One
+    statement; a stock with no symbol rows is absent. Read-only (the watchlist rename note, #476)."""
+    ids = sorted(set(security_ids))
+    if not ids:
+        return {}
+    out: dict[int, list[tuple[str, date, date | None]]] = {}
+    for sid, symbol, valid_from, valid_to in db.execute(
+        select(
+            SecuritySymbol.security_id,
+            SecuritySymbol.symbol,
+            SecuritySymbol.valid_from,
+            SecuritySymbol.valid_to,
+        )
+        .where(SecuritySymbol.security_id.in_(ids), SecuritySymbol.exchange == exchange)
+        .order_by(SecuritySymbol.security_id, SecuritySymbol.valid_from)
+    ):
+        out.setdefault(sid, []).append((symbol, valid_from, valid_to))
+    return out
+
+
 def instrument_ids_for(db: Session, security_ids: Iterable[int]) -> dict[int, list[int]]:
     """security id -> its `instruments` rows: the stored link, else the symbol the stock carries (three statements
     at most). A stock with neither is absent from the answer."""

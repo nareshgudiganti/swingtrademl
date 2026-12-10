@@ -11,13 +11,13 @@ import type {
   IntelHorizon,
   IntelHorizonDetail,
   IntelRecord,
-  IntelScore,
   LifecycleState,
   StockIntelligenceCollection,
   StockIntelligenceDetail,
   StockIntelligenceRow,
 } from '../api/stockIntelligence'
 import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
+import { ScoreChart } from './ScoreChart'
 import { scorePoints } from './scoreText'
 import { StockDataChecks } from './StockDataChecks'
 
@@ -53,20 +53,6 @@ export async function fetchIntelDetail(symbol: string): Promise<IntelResult<Stoc
 const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
-function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return null
-  const w = 120
-  const h = 34
-  const x = (i: number) => (i / (values.length - 1)) * (w - 6) + 3
-  const y = (v: number) => h - 3 - Math.max(0, Math.min(1, v)) * (h - 6)
-  const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
-  return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Model score over the recent days">
-      <polyline points={pts} fill="none" stroke="var(--tm-blue, #4f8cff)" strokeWidth={2} strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 /** The words for one record: label, badge, evidence, lifecycle. Never says "buy" unless the record is actionable. */
 function RecordLines({ r }: { r: IntelRecord }) {
   const state: LifecycleState | undefined = r.lifecycle?.state
@@ -98,9 +84,7 @@ function RecordLines({ r }: { r: IntelRecord }) {
 /** End a label with exactly one full stop: server labels may already carry one. */
 const sentence = (label: string) => (/[.!?]$/.test(label.trim()) ? label.trim() : `${label.trim()}.`)
 
-function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | undefined }) {
-  const scores: IntelScore[] = [...(d?.score_history ?? [])].reverse() // oldest first for the line
-  const values = scores.map((s) => s.score).filter((v): v is number => v != null)
+function HorizonSection({ h, d, owner }: { h: IntelHorizon; d: IntelHorizonDetail | undefined; owner: boolean }) {
   return (
     <section data-testid={`intel-h${h}`} style={{ margin: '0.7rem 0' }}>
       <h4 style={{ margin: 0 }}>{horizonTitle(h)} view</h4>
@@ -117,12 +101,12 @@ function HorizonSection({ h, d }: { h: IntelHorizon; d: IntelHorizonDetail | und
             {d.latest_is_latest_session ? '' : ' (older than the latest trading day)'}
           </p>
           <RecordLines r={d.latest} />
-          {values.length > 1 && (
-            <div>
-              <Sparkline values={values} />
-              <span className="tm-dim"> last {values.length} saved scores</span>
-            </div>
-          )}
+          <ScoreChart
+            horizonLabel={horizonTitle(h)}
+            scores={d.score_history ?? []}
+            brain={d.brain_history}
+            brainShown={owner}
+          />
           {d.truncated && <p className="tm-dim">Only the most recent days are shown.</p>}
         </>
       )}
@@ -142,9 +126,9 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
       {INTEL_HORIZONS.map((h) => {
         // A horizon the reader may not see (members get 5-day only) is left out, not shown as empty.
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
-        return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} />
+        return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} owner={detail.audience === 'owner'} />
       })}
-      {detail.audience === 'owner' && <StockDataChecks checks={detail.data_checks} />}
+      {(detail.audience === 'owner' || detail.data_checks?.audience === 'member') && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>
       )}

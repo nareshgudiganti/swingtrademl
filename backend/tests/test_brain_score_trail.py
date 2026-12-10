@@ -83,4 +83,4 @@ def test_a_day_whose_row_names_no_model_takes_the_model_its_run_loaded(client, d
 
 def test_unknown_stock_is_an_empty_line(client):
     body = client.get("/api/v1/brain/score-trail/NOPE", headers=HEADERS).json()
-    assert body == {"symbol": "NOPE", "score_trail": []}
+    assert body == {"symbol": "NOPE", "security_id": None, "score_trail": []}

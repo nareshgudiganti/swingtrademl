@@ -222,22 +222,6 @@ def test_limit_keeps_the_newest_days(db_session):
     assert [t["date"] for t in sh.stock_trail(db_session, inst.id, limit=2)] == ["2026-11-13", "2026-11-16"]
 
 
-def test_history_can_be_bounded_to_the_newest_sessions_without_changing_them(db_session):
-    from datetime import timedelta
-
-    inst = instrument(db_session, "C2BOUND1")
-    sid = writer.ensure_for_instrument(db_session, inst)
-    days = [D1 + timedelta(days=i) for i in range(10)]
-    for i, day in enumerate(days):
-        _brain_row(db_session, sid, day, 0.5 + i / 100)
-        _brain_row(db_session, sid, day, 0.6 + i / 100, horizon=5)  # two rows share a session
-    full = ledger.history(db_session, sid, view="all", source="brain")
-    bounded = ledger.history(db_session, sid, view="all", source="brain", max_sessions=3)
-    assert len(full) == 20 and len(bounded) == 6
-    assert [r.id for r in bounded] == [r.id for r in full if r.session_date >= days[-3]]  # same rows, same order
-    assert ledger.history(db_session, sid, max_sessions=100) == ledger.history(db_session, sid)
-
-
 def test_the_lines_show_the_same_days_whether_or_not_the_ledger_read_is_bounded(db_session):
     from datetime import timedelta
 
@@ -251,3 +235,33 @@ def test_the_lines_show_the_same_days_whether_or_not_the_ledger_read_is_bounded(
     daily = sh.stock_trail(db_session, inst.id, limit=30)
     assert len(brain) == 30 and brain[-1]["date"] == (D1 + timedelta(days=79)).isoformat()
     assert len(daily) == 30 and daily[0]["date"] == (D1 + timedelta(days=50)).isoformat()
+
+
+def test_a_recently_scored_stock_reads_only_its_recent_window_and_shows_the_same_line(db_session, monkeypatch):
+    from datetime import timedelta
+
+    from swing_trade_ml.core.market_session import IST
+
+    inst = instrument(db_session, "C2BOUND3")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    today = datetime.now(IST).date()
+    for i in range(200):
+        _daily_row(db_session, sid, today - timedelta(days=i), 0.5 + i / 10000)
+    seen = []
+    real = ledger.history
+    monkeypatch.setattr(ledger, "history", lambda *a, **k: seen.append(k.get("since")) or real(*a, **k))
+    line = sh.stock_trail(db_session, inst.id, limit=30)
+    assert seen == [today - timedelta(days=120)]  # one bounded read, no fall-back to the full history
+    assert [t["date"] for t in line] == [(today - timedelta(days=i)).isoformat() for i in range(29, -1, -1)]
+
+
+def test_the_band_stored_with_the_score_is_shown_not_one_recomputed_with_the_default_level(db_session):
+    inst = instrument(db_session, "C2BAND1")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    _daily_row(db_session, sid, D1, 0.52)  # the default level calls 0.52 "easing"
+    _legacy(db_session, inst.id, D1, 0.52, band="strong")  # the band stored when that score was made (other level)
+    _daily_row(db_session, sid, D2, 0.52)  # no stored band for this day: computed as before
+    _daily_row(db_session, sid, D3, 0.52)
+    _legacy(db_session, inst.id, D3, 0.99, band="weak")  # a different score: not this row's band
+    trail = sh.stock_trail(db_session, inst.id)
+    assert [(t["date"], t["band"]) for t in trail] == [("2026-11-12", "strong"), ("2026-11-13", "easing"), ("2026-11-16", "easing")]

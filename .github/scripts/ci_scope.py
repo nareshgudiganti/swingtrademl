@@ -1,7 +1,7 @@
 """Decide which checks a pull request needs. Used by .github/workflows/test.yml.
 
 A plain path-to-test mapping, on purpose (no import analysis). Rules, in order:
-- anything owner_gate.py calls sensitive, shared code, or a path nothing below knows: FULL;
+- anything sensitive_paths.py calls sensitive, shared code, or a path nothing below knows: FULL;
 - a component folder: that component's tests plus the guard tests;
 - a service or endpoint with test files of the same name: those plus the guard tests;
 - frontend: the frontend jobs, plus the few backend tests that read frontend files;
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import owner_gate
+import sensitive_paths
 
 SRC = "backend/src/swing_trade_ml/"
 
@@ -111,8 +111,8 @@ def plan(paths: list[str], repo: Path, full: bool = False) -> dict:
     full_backend = full or not paths
     frontend = full or not paths
     tests: set[str] = set()
-    frozen = owner_gate.frozen_files(repo / "backend/tests/trial_freeze.json")
-    sensitive = owner_gate.sensitive_files(paths, frozen)
+    frozen = sensitive_paths.frozen_files(repo / "backend/tests/trial_freeze.json")
+    sensitive = sensitive_paths.sensitive_files(paths, frozen)
     for path in paths:
         if path.startswith(".github/"):
             full_backend = frontend = True

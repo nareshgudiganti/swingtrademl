@@ -227,6 +227,18 @@ def test_today_journal_and_checks_read_the_stored_rows(world):
     assert len(view.checks(db, RUN)["checks"]) == 3 * len(day["checks"])
 
 
+def test_today_says_not_started_when_the_run_record_has_no_start_session(world):
+    from swing_trade_ml.services import paper_forward_view as view
+
+    db = world["db"]
+    run = db.get(SimForwardRun, RUN)
+    run.config = {k: v for k, v in fs.get_config(db, RUN).items() if k != "start_session"}
+    db.flush()
+    got = view.today(db, RUN)
+    assert got["state"] == "not_started" and got["observation_day"] == 0 and got["start_session"] is None
+    assert got["portfolios"] == [] and got["run_key"] == RUN
+
+
 def test_the_owner_review_is_saved_and_an_unknown_day_is_refused(world, monkeypatch):
     from swing_trade_ml.services import paper_forward_view as view
     from swing_trade_ml.services import paper_review

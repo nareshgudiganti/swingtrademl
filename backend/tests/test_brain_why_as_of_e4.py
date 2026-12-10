@@ -85,3 +85,32 @@ def test_no_nightly_run_today_means_no_nightly_word(client, stock):
 def test_an_unknown_stock_answers_with_both_fields_empty(client):
     body = client.get("/api/v1/brain/why/NOSUCHE4", headers=HEADERS).json()
     assert body["answered_as_of"] is None and body["nightly"] is None
+
+
+def test_a_stock_renamed_after_the_nightly_still_gets_the_right_nightly_word(client, db_session, monkeypatch):
+    """The nightly stored its decision under the instrument's symbol (NEW). Asked by the symbol the history
+    still shows today (OLD), the answer must read the nightly word of the resolved instrument, not of OLD."""
+    from identity_fixtures import seed_renamed_stock
+    from swing_trade_ml.brain import service
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.db.models.brain import BrainRun
+
+    def fake_run_brain(db, *, kind, symbols, book):
+        when = datetime(2026, 12, 4, 16, 0, tzinfo=IST)
+        run = BrainRun(
+            id="e4-ren", kind=kind, as_of=when, book=book, live=True, started_at=when, status="done", trace=[]
+        )
+        db.add(run)
+        db.flush()
+        return None, run.id
+
+    monkeypatch.setattr(service, "run_brain", fake_run_brain)
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    monkeypatch.setattr(brain_strategy, "today_ist", lambda: DAY)
+    r = seed_renamed_stock(db_session, renamed_on=(datetime.now(IST) + timedelta(days=1)).date())
+    nightly = make_run(db_session, "nightly-e4-ren", DAY)
+    make_decision(db_session, nightly.id, r.instrument.tradingsymbol, "WATCH", kind="idea")
+    db_session.commit()
+    body = client.get(f"/api/v1/brain/why/{r.old_symbol}", headers=HEADERS).json()
+    assert body["nightly"] == {"word": "WATCH", "run_id": "nightly-e4-ren"}

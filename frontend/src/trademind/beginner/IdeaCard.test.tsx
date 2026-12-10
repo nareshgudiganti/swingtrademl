@@ -45,6 +45,10 @@ const money: MoneyAtStakeData = {
 const html = (d: BrainDecision, m?: MoneyAtStakeData) => renderToString(<IdeaCard decision={d} money={m} />)
 
 describe('IdeaCard', () => {
+  it('offers one-tap "Save to my watchlist" on an idea, not on a holding', () => {
+    expect(html(decision({}))).toContain('Save to my watchlist')
+    expect(html(decision({ kind: 'holding', word: 'HOLD' } as Partial<BrainDecision>))).not.toContain('Save to my watchlist')
+  })
   it('shows the score only when score_source says it is a model score (#325 M3)', () => {
     const strip = (x: string) => x.replace(/<!-- -->/g, '')
     expect(strip(html(decision({ confidence: 0.72, score_source: 'model' })))).toContain('Model score 72')

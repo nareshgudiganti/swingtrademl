@@ -97,3 +97,59 @@ def test_a_stock_the_identity_layer_does_not_know_keeps_the_old_lookup(client, d
 def test_a_malformed_symbol_is_not_a_stock(client, db_session, asked):
     assert _why(client, "BAD%20SYMBOL!")["run_id"] is None and asked == []
     _ = (UTC, writer, brain_endpoint)
+
+
+def _link(db, inst, security_id):
+    inst.security_id = security_id
+    db.flush()
+
+
+def test_a_security_with_two_linked_instruments_is_asked_for_by_the_brain_exchange_one(
+    client, db_session, asked
+):
+    """Codex Major: the instrument is chosen by exchange and activity, never by list order. Both insertion orders."""
+    for n, bse_first in enumerate((True, False)):
+        sym = f"TWOEXFX{n}"
+        sid = writer.create_security(db_session, name=f"Two Exchange {n} Ltd")
+        writer.set_symbol(db_session, sid, sym, datetime(2020, 1, 1).date())
+        made = {}
+        for exchange in ("BSE", "NSE") if bse_first else ("NSE", "BSE"):
+            row = instrument(db_session, sym if exchange == "NSE" else sym + "B")
+            row.exchange = exchange
+            row.security_id = sid
+            made[exchange] = row
+            db_session.flush()
+        assert (made["BSE"].id < made["NSE"].id) is bse_first
+        db_session.commit()
+        _why(client, sym)
+        assert asked[-1] == [sym]
+        assert len(asked) == n + 1
+
+
+def test_a_stock_with_only_an_out_of_universe_instrument_takes_the_cautious_path(client, db_session, asked):
+    r = seed_renamed_stock(db_session, renamed_on=(datetime.now(IST) - timedelta(days=30)).date())
+    r.instrument.exchange = "BSE"
+    _link(db_session, r.instrument, r.security_id)
+    db_session.commit()
+    body = _why(client, r.new_symbol)
+    assert body["run_id"] is None and body["decision"] is None and asked == []
+
+
+def test_an_inactive_only_instrument_takes_the_cautious_path(client, db_session, asked):
+    r = seed_renamed_stock(db_session, renamed_on=(datetime.now(IST) - timedelta(days=30)).date())
+    r.instrument.is_active = False
+    _link(db_session, r.instrument, r.security_id)
+    db_session.commit()
+    assert _why(client, r.new_symbol)["run_id"] is None and asked == []
+
+
+def test_two_qualifying_instruments_pick_the_one_carrying_todays_symbol_then_lowest_id(
+    client, db_session, asked
+):
+    r = seed_renamed_stock(db_session, renamed_on=(datetime.now(IST) - timedelta(days=30)).date())
+    stale = instrument(db_session, r.old_symbol)  # an older NSE row of the same stock, lower-priority symbol
+    _link(db_session, r.instrument, r.security_id)
+    _link(db_session, stale, r.security_id)
+    db_session.commit()
+    _why(client, r.new_symbol)
+    assert asked[-1] == [r.new_symbol]

@@ -11,6 +11,7 @@ Display only: nothing in trading, sizing, exits, limits or the Brain reads the p
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import date
 
 import structlog
 from sqlalchemy import select
@@ -90,6 +91,41 @@ def names_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, str | Non
         found = _names_by_security(db, set(renamed.values()))
         for row_id, sid in renamed.items():
             out[row_id] = found.get(sid)
+    return out
+
+
+def renames_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict]:
+    """Row id -> {old_symbol, new_symbol, changed_on} for a stock whose symbol changed after the row was
+    saved.
+
+    Read from the identity layer's symbol history by the row's stock id (never by guessing a name): the
+    note exists only when the row's symbol is one this very stock used to carry and it now carries
+    another. A stock that never changed its symbol, or whose history does not hold the row's symbol,
+    gets no entry. One statement for the list; display only."""
+    from swing_trade_ml.db.models.identity import SecuritySymbol
+
+    sids = {r.id: sid for r in rows if (sid := security_for_row(db, r)) is not None}
+    if not sids:
+        return {}
+    history: dict[int, list[tuple[str, date, date | None]]] = {}
+    for sid, symbol, valid_from, valid_to in db.execute(
+        select(
+            SecuritySymbol.security_id,
+            SecuritySymbol.symbol,
+            SecuritySymbol.valid_from,
+            SecuritySymbol.valid_to,
+        ).where(SecuritySymbol.security_id.in_(set(sids.values())), SecuritySymbol.exchange == EXCHANGE)
+    ):
+        history.setdefault(sid, []).append((symbol, valid_from, valid_to))
+    out: dict[int, dict] = {}
+    for row in rows:
+        entries = history.get(sids.get(row.id, -1), [])
+        current = max((e for e in entries if e[2] is None), key=lambda e: e[1], default=None)
+        if current is None or current[0].upper() == row.symbol.upper():
+            continue
+        if row.symbol.upper() not in {e[0].upper() for e in entries}:
+            continue  # the row's symbol was never this stock's: say nothing rather than guess
+        out[row.id] = {"old_symbol": row.symbol, "new_symbol": current[0], "changed_on": current[1]}
     return out
 
 

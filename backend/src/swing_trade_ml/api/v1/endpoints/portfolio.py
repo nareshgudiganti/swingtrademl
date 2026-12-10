@@ -289,9 +289,7 @@ def detailed_positions(
     entry_decisions = position_evidence.entry_decisions_for(
         db, [(p, sym) for p, sym, _ in rows], security_by_instrument
     )
-    score_now = position_evidence.score_now_for(
-        db, [(p, security_by_instrument.get(p.instrument_id)) for p, _, _ in rows], datetime.now(IST).date()
-    )
+    score_now = position_evidence.score_now_for(db, [(p, sym) for p, sym, _ in rows])
 
     result = []
     for position, symbol, name in rows:

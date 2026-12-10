@@ -375,16 +375,25 @@ def held_or_sold_symbols(db, mode: str, groww_user_ids: Sequence[int] = ()) -> s
 
 
 def _add_security_ids(db, rows: Sequence[dict]) -> None:
-    """The permanent stock id of each row, read as of the row's entry day, so a rename keeps one id. None when
-    the symbol is unknown (never guessed)."""
+    """The permanent stock id of each row, read as of the row's entry day, so a rename keeps one id, and the
+    symbol that stock has TODAY (`current_symbol`, for linking a renamed stock to its current page). The row's
+    own `symbol` stays the one saved at entry. Both None when the symbol is unknown (never guessed)."""
+    from swing_trade_ml.services import identity
     from swing_trade_ml.services.identity.consumers import security_for_symbol
 
+    today = datetime.now(IST).date()
     seen: dict[tuple[str, str], int | None] = {}
+    current: dict[int, str | None] = {}
     for r in rows:
         key = (r["symbol"], r["entry_day"])
         if key not in seen:
             seen[key] = security_for_symbol(db, r["symbol"], on=date.fromisoformat(r["entry_day"]))
-        r["security_id"] = seen[key]
+        sid = seen[key]
+        r["security_id"] = sid
+        if sid is not None and sid not in current:
+            ref = identity.get_ref(db, sid, on_date=today)
+            current[sid] = ref.symbol if ref is not None else None
+        r["current_symbol"] = current.get(sid) if sid is not None else None
 
 
 def build(

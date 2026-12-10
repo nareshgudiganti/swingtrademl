@@ -2,6 +2,7 @@
 
 import type {
   AlertHealth,
+  BlockedIdeasSummary,
   BillingCheckout,
   BillingMe,
   BillingPlans,
@@ -865,6 +866,7 @@ export const api = {
     put<{ module_id: string; mode: string }>(`/brain/modules/${id}`, { mode }),
   brainHealth: () => get<BrainHealth>('/brain/health'),
   // ux11: today's nightly ideas next to the previous trading day's (read only).
+  brainBlockedIdeas: (days = 3) => get<BlockedIdeasSummary>(`/brain/blocked-ideas?days=${days}`),
   brainChanges: (runId: string) => get<BrainChanges>(`/brain/changes?run_id=${encodeURIComponent(runId)}`),
   brainEpisodes: () => get<BrainEpisode[]>('/brain/episodes'),
   brainTrack: (symbol: string) => get<BrainTrack>(`/brain/track/${encodeURIComponent(symbol)}`),

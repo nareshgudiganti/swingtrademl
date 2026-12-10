@@ -270,6 +270,10 @@ export interface DetailedPosition {
   score_now_session?: string | null
   score_change?: number | null
   score_prev_session?: string | null
+  /** The model of today's score; a change is shown only when it matches the previous reading's model. */
+  score_now_model?: string | null
+  /** 'new_model' = the model changed between the two readings, so no change is given. */
+  score_change_state?: 'ok' | 'no_previous' | 'new_model' | 'no_score'
   id: number
   symbol: string
   /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */
@@ -2414,6 +2418,8 @@ export interface LanePickRow {
 export interface IdeaReportRow {
   /** M2: the permanent stock id, read as of the entry day (a rename keeps it); null when unknown. Absent on an older backend. */
   security_id?: number | null
+  /** M2: the symbol this stock has today (for linking a renamed stock); `symbol` stays the entry-time one. */
+  current_symbol?: string | null
   /** M2: the model saved with the first day's decision; null = not recorded. */
   entry_model_version?: string | null
   /** M2: the WHY lines saved with the first day's decision; null = not recorded. */
@@ -2650,4 +2656,14 @@ export interface AlertHealth {
   recent: AlertHealthRow[]
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
+}
+
+/** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */
+export interface BlockedIdeasSummary {
+  book: string
+  blocked_total: number
+  by_rule: Record<string, number>
+  example_by_rule: Record<string, string>
+  days: { day: string; blocked: number; by_rule: Record<string, number> }[]
+  note?: string
 }

@@ -467,3 +467,28 @@ def test_a_favourite_the_scan_cannot_score_gets_its_reason_in_the_ledger(
 
     assert held_read.score_tracked_stocks(db_session) == 0  # nothing scored: scoring itself is unchanged
     assert _tracker_note(db_session, inst) == expected
+
+
+def test_a_renamed_stock_shows_the_state_of_its_new_symbol_through_its_stock_id(db_session, model_on):
+    """The row was saved as FSRENA; the stock is now FSRENB. The saved symbol no longer names a share, but the
+    row's stock id does, so the state must be the one the new symbol has (not "not a share")."""
+    user, _ = _user(db_session, "fs-renamed")
+    inst = _instrument(db_session, 991_051, "FSRENA")
+    _bars(db_session, inst, 300, bar_freshness.expected_session(NOW))
+    sid = writer.ensure_for_instrument(db_session, inst)
+    inst.tradingsymbol = "FSRENB"
+    db_session.flush()
+    writer.set_symbol(db_session, sid, "FSRENB", date(2026, 12, 2))
+    old = _fav(db_session, user, "FSRENA")
+    old.security_id = sid
+    new = _fav(db_session, _user(db_session, "fs-renamed2")[0], "FSRENB")
+    got = fs.read_states(db_session, [old], now=NOW)["FSRENA"]
+    assert got["state"] != fs.NOT_A_SHARE
+    assert got["state"] == fs.read_states(db_session, [new], now=NOW)["FSRENB"]["state"] == fs.WAITING_FOR_SCAN
+
+
+def test_a_row_without_a_stock_id_still_resolves_by_its_symbol(db_session, model_on):
+    user, _ = _user(db_session, "fs-noid")
+    inst = _instrument(db_session, 991_061, "FSNOID")
+    _bars(db_session, inst, 300, bar_freshness.expected_session(NOW))
+    assert fs.read_states(db_session, [_fav(db_session, user, "FSNOID")], now=NOW)["FSNOID"]["state"] == fs.WAITING_FOR_SCAN

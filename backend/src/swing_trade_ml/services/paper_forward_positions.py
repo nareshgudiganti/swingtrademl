@@ -40,7 +40,7 @@ class _Positions(fv._Forward):
     def __init__(self, db: Any) -> None:
         self.db = db
         conn = db.connection()
-        present = [n for n in (*fv.TABLES, "sim_brain_days") if inspect(conn).has_table(n)]
+        present = [n for n in fv.POSITION_TABLES if inspect(conn).has_table(n)]
         meta = MetaData()
         if present:
             meta.reflect(bind=conn, only=present, resolve_fks=False)
@@ -212,7 +212,7 @@ def _day_line(
         if record is None and brain is None
         else {
             "status": (record or brain)["evidence_status"],
-            "model_role": None if record is None else record["model"].get("role"),
+            "registry_role": None if record is None else record["model"].get("role"),
             "research_config_sha256": None if record is None else record["provenance"].get("research_config_sha256"),
             "from": "horizon_record" if record is not None else "brain_assessment",
         },
@@ -243,20 +243,14 @@ def position_history(db: Any, run_key: str, portfolio: str, security_id: int, op
     for x in stored["exits"]:
         if x["portfolio_id"] == pid and x["security_id"] == security_id and x["session_date"] in events:
             events[x["session_date"]].append(f"sold {int(x['qty'])} ({x['reason']})")
-    decisions: dict[date, float] = {}
-    dt = s.t("sim_decisions")
-    if dt is not None:
-        for d in s.of("sim_decisions", dt.c.run_key == run_key, dt.c.security_id == security_id):
-            decisions.setdefault(d["session_date"], d["score"])
+    decisions = fv._decision_scores(s, run_key, security_id)
     brain_days: dict[date, dict] = {}
-    bt = s.t("sim_brain_days")
-    if bt is not None:
-        for r in s.of("sim_brain_days", bt.c.portfolio_id == pid):
-            if r["session_date"] in events:
-                brain_days[r["session_date"]] = {
-                    "banner": r["banner"],
-                    "approved_this_stock": any(a.get("security_id") == security_id for a in (r["approved"] or [])),
-                }
+    for r in fv._brain_days(s, pid):
+        if r["session_date"] in events:
+            brain_days[r["session_date"]] = {
+                "banner": r["banner"],
+                "approved_this_stock": any(a.get("security_id") == security_id for a in (r["approved"] or [])),
+            }
     run_model = {
         "name": (stored["run"] or {}).get("model_name") or _config_model(run["config"]).get("name"),
         "version": (stored["run"] or {}).get("model_version") or _config_model(run["config"]).get("version"),

@@ -46,6 +46,10 @@ TABLES = (
 )
 
 
+# The forward Journal's position history (paper_forward_positions) also reads the Brain's day records.
+POSITION_TABLES = (*TABLES, "sim_brain_days")
+
+
 class _Forward(_Schema):
     def __init__(self, db: Any) -> None:
         self.db = db
@@ -59,6 +63,22 @@ class _Forward(_Schema):
     def of(self, name: str, *where: Any) -> list[dict]:
         t = self.t(name)
         return [] if t is None else self.rows(select(t).where(*where))
+
+
+def _decision_scores(s: _Forward, run_key: str, security_id: int) -> dict[date, float]:
+    """Session -> the stored pick score for one stock in one run (first row of a session wins). Read only."""
+    out: dict[date, float] = {}
+    dt = s.t("sim_decisions")
+    if dt is not None:
+        for d in s.of("sim_decisions", dt.c.run_key == run_key, dt.c.security_id == security_id):
+            out.setdefault(d["session_date"], d["score"])
+    return out
+
+
+def _brain_days(s: _Forward, portfolio_id: int) -> list[dict]:
+    """The Brain's day records for one simulated portfolio, or [] when the table is absent. Read only."""
+    bt = s.t("sim_brain_days")
+    return [] if bt is None else s.of("sim_brain_days", bt.c.portfolio_id == portfolio_id)
 
 
 def list_forward_runs(db: Any) -> dict:

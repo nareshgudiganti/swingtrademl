@@ -10,7 +10,7 @@ const day = (over: Partial<PositionDay> = {}): PositionDay => ({
   date: '2026-12-02', events: [], mark: { qty: 10, mark: 105, value: 1050, half_done: false, stale: false },
   model: { score: 0.612, source: 'score_ledger', name: 'swing_h5', version: 'v3' },
   brain: { score: 0.77, word: 'WATCH', state: 'decided', model: { id: 1, name: 'swing_classifier', version: 'v2' }, stale: false },
-  evidence: { status: 'unvalidated', model_role: 'prod', research_config_sha256: 'abc', from: 'horizon_record' },
+  evidence: { status: 'unvalidated', registry_role: 'prod', research_config_sha256: 'abc', from: 'horizon_record' },
   inputs_complete: true, brain_day: { banner: 'NORMAL', approved_this_stock: false }, ...over,
 })
 const hist = (days: PositionDay[], over: Partial<PositionHistory> = {}): PositionHistory => ({

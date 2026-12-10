@@ -29,7 +29,7 @@ export interface PositionBrainLine {
 }
 export interface PositionEvidenceLine {
   status: string
-  model_role: string | null
+  registry_role: string | null
   research_config_sha256: string | null
   from: 'horizon_record' | 'brain_assessment'
 }
@@ -77,6 +77,6 @@ export function brainWords(b: PositionBrainLine | null): string {
 export function evidenceLine(e: PositionEvidenceLine | null, inputsComplete: boolean | null): string {
   const inputs = inputsComplete === false ? ' · some inputs were missing that day' : ''
   if (!e) return `${NOT_AVAILABLE}${inputs}`
-  const role = e.model_role ? ` · model role ${e.model_role}` : ''
+  const role = e.registry_role ? ` · model role ${e.registry_role}` : ''
   return `${evidenceWords(e.status)}${role}${inputs}`
 }

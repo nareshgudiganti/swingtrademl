@@ -28,6 +28,8 @@ from swing_trade_ml.services.brain_weekly_health import DRIFT_ALARM_PSI
 CHECK_NAME = "Model drift (all live models)"
 #: A report older than this is "not this week": the check says so instead of repeating old news.
 REPORT_MAX_AGE_DAYS = 9
+#: Two missed Sundays: past this the weekly job has plainly stopped: a warning, not "not this week".
+REPORT_STALE_DAYS = 14
 
 
 def _week(day: date) -> str:
@@ -103,7 +105,8 @@ def _latest(directory: Path) -> tuple[Path, dict | None] | None:
 def check_model_drift(now: datetime) -> dict[str, Any]:
     """The daily-check row. Quiet only when something was really checked and found fine: a drift above the
     level, a model whose check failed, or a report that cannot be read is a warning; no report yet, an old
-    one, or no model with enough history is information. Never "ok" when nothing was checked."""
+    one up to two weeks old, or no model with enough history is information. A report older than two weeks
+    is a warning (the weekly job has stopped). Never "ok" when nothing was checked."""
     from swing_trade_ml.brain.modules.m09_learn.drift import _plain_feature_name
     from swing_trade_ml.services.brain_weekly_health import _check
 
@@ -125,6 +128,12 @@ def check_model_drift(now: datetime) -> dict[str, Any]:
         )
         return _check(CHECK_NAME, False, detail, "warn")
     age = (now.date() - made).days
+    if age > REPORT_STALE_DAYS:
+        detail = (
+            f"The weekly drift check hasn't run for over two weeks (the latest is from {made.isoformat()}). "
+            "Look at the Sunday drift job."
+        )
+        return _check(CHECK_NAME, False, detail, "warn")
     if age > REPORT_MAX_AGE_DAYS:
         detail = f"The latest drift check is from {made.isoformat()}: not this week."
         return _check(CHECK_NAME, True, detail, "info")
@@ -141,7 +150,9 @@ def check_model_drift(now: datetime) -> dict[str, Any]:
                 f"{m['name']}: {_plain_feature_name(top['feature'])} has moved a lot compared with its "
                 f"reference data (stability index {top['psi']:.2f}){more}."
             )
-        if errored:
+        if len(errored) == 1:
+            parts.append(f"The drift check failed for {errored[0]}, so it is not checked.")
+        elif errored:
             parts.append(f"The drift check failed for {', '.join(errored)}, so they are not checked.")
         detail = " ".join(parts) + " A look is needed. No trading change is made."
         return _check(CHECK_NAME, False, detail, "warn")

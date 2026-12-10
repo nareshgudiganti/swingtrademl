@@ -130,3 +130,19 @@ def test_the_brain_never_calls_the_display_only_code():
     brain = Path(__file__).resolve().parents[1] / "src" / "swing_trade_ml" / "brain"
     text = "\n".join(p.read_text(encoding="utf-8") for p in brain.rglob("*.py"))
     assert "stock_eligibility" not in text and "stock_data_checks" not in text
+
+
+def test_a_stock_with_no_price_bars_has_no_data_quality_not_a_zero(db_session):
+    """QA on D16: no bars at all is a missing read (null, "Not available"), never "0 out of 100"."""
+    _, sid = _stock(db_session, "ITM7NOBARS", bars=False)
+    checks = _owner(db_session, sid)["data_checks"]
+    assert checks["data_quality"] is None
+    assert sdc.member_view(checks)["data_quality"] is None
+
+
+def test_a_stock_with_only_old_bars_keeps_its_real_score(db_session):
+    inst, sid = _stock(db_session, "ITM7STALE", bars=False)
+    _bars(db_session, inst, SESSION - timedelta(days=7))
+    quality = _owner(db_session, sid)["data_checks"]["data_quality"]
+    assert quality is not None and quality["last_bar_date"] and quality["score"] is not None
+    assert sdc.member_view({"data_quality": quality})["data_quality"]["score"] == quality["score"]

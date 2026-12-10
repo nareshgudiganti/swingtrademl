@@ -1,6 +1,8 @@
 // Paper Trading Observatory (#284): the shapes the read-only /paper/observatory API returns, and the plain-English
 // words the page uses. Simulated paper portfolios only.
 
+import type { RuleLabel } from './paperForward'
+
 export type PaperCause = 'brain_word' | 'risk_gate' | 'account_rule'
 
 export interface PaperModel {
@@ -20,6 +22,9 @@ export interface PaperRunMeta {
   horizon_days: number
   prediction_horizon_days: number | null
   holding_period_sessions: number | null
+  /** E-d: the time-stop rule this run used, and the v1 rule it is never compared with. Absent on an older server. */
+  time_stop?: RuleLabel
+  v1_time_stop?: RuleLabel
   model: PaperModel
   run_kind: 'historical' | 'forward' | null
   first_session: string | null

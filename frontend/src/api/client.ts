@@ -151,6 +151,7 @@ import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
+import type { PaperReport } from '../trademind/paperReport'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
 import type { PositionHistory, PositionList } from '../trademind/paperForwardPositions'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
@@ -554,6 +555,10 @@ export const api = {
   realSell: (id: number, quantity?: number) =>
     post<RealOrder>(`/portfolio/real/positions/${id}/sell`, quantity ? { quantity } : {}),
   trades: (limit = 100) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=bot`),
+  // features 6 + 7: closed paper trades by period, and the same rows as a spreadsheet file
+  paperReport: (period: string, params: Record<string, string | number>) =>
+    get<PaperReport>(`/portfolio/paper-report${qs({ period, ...params })}`),
+  paperReportCsv: (params: Record<string, string | number>) => requestText(`/portfolio/paper-report.csv${qs(params)}`),
   // Every sale recorded in the owner's real book (My Holdings), all time. Refused by the server for non-owners.
   realTrades: (limit = 1000) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=real&all_time=true`),
   testerSummary: () => get<PortfolioSummary>('/portfolio/summary?book=tester'),

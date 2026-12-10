@@ -53,6 +53,10 @@ def _run_models(db: Session, run_ids: set[str]) -> dict[str, str]:
     return found
 
 
+#: Sessions read per point wanted: gap sessions and other horizons share the window (as the legacy reads' headroom).
+_SESSION_HEADROOM = 4
+
+
 def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple[str | None, float, str]]:
     """day -> (run id, score, model) from the append-only score ledger (source `brain`): the newest revision of
     each session, one point per session. When a session has several horizons the one the newest row has wins,
@@ -60,7 +64,7 @@ def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple
     from swing_trade_ml.services.identity import ledger
 
     rows = sorted(
-        ledger.history(db, security_id, view="all", source="brain"),
+        ledger.history(db, security_id, view="all", source="brain", max_sessions=limit * _SESSION_HEADROOM),
         key=lambda r: (r.session_date, r.id),
         reverse=True,
     )

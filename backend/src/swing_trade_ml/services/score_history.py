@@ -444,7 +444,7 @@ def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None
 
     rows = [
         r
-        for r in ledger.history(db, security_id, view="latest")
+        for r in ledger.history(db, security_id, view="latest", max_sessions=limit * 4)  # headroom for gap days
         if r.source in _TRAIL_SOURCES
         and r.status == ledger.LEDGER_SCORED
         and r.score is not None

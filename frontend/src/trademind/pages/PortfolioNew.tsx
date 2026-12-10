@@ -42,6 +42,7 @@ import { SellList } from '../HeldRead'
 import { GlowArea, inr, StockLogo, Tag } from '../ui'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
 import HoldingIntelLine, { useHeldIntel } from '../HoldingIntelLine'
+import { MarketTodayLine, WhyNotLine } from '../RunIntel'
 import '../newlook-w2.css'
 
 /** A server refusal for this account (not a failure): said once, quietly. */
@@ -101,7 +102,7 @@ export default function PortfolioNew({ owner = false }: { owner?: boolean }) {
         </div>
       )}
 
-      <HeldTable rows={rows} positionsLoaded={positions.data !== undefined} positionsRefused={refused(positions)} runLoaded={!!run} />
+      <HeldTable rows={rows} run={run} runSettled={!latest.isPending} positionsLoaded={positions.data !== undefined} positionsRefused={refused(positions)} runLoaded={!!run} />
 
       {(sells.data?.length ?? 0) > 0 && (
         <section className="tmn-card tmn-w2-pad" aria-label="Latest sells" data-testid="bot-sells">
@@ -196,8 +197,12 @@ function HeldTable({
   positionsLoaded,
   positionsRefused,
   runLoaded,
+  run,
+  runSettled,
 }: {
   rows: HeldRow[]
+  run: BrainRun | undefined
+  runSettled: boolean
   positionsLoaded: boolean
   positionsRefused: boolean
   runLoaded: boolean
@@ -226,6 +231,9 @@ function HeldTable({
           {positionsLoaded ? 'Your stocks' : 'The bot’s stocks'} — tonight’s read <Tag tone="blue">Paper</Tag>
         </span>
         {summaryLine && <span className="tm-dim tmn-small">{summaryLine}</span>}
+      </div>
+      <div className="tmn-w2-pad">
+        <MarketTodayLine run={run} loaded={runSettled} />
       </div>
       {rows.length === 0 ? (
         <p className="tm-dim tmn-w2-empty" data-state="empty">
@@ -290,6 +298,7 @@ function HeldTable({
                 )}
                 <span className="tmn-w2-hcard-why">{r.why ?? <span className="tm-dim">—</span>}</span>
                 <HoldingIntelLine symbol={r.symbol} securityId={heldSecurityId(r)} intel={intel} />
+                <WhyNotLine run={run} symbol={r.symbol} securityId={heldSecurityId(r)} />
                 {positionsLoaded && (
                   <span className="tmn-w2-hcard-score" title="How strongly the model likes the stock today, out of 100. A ranking number, not a chance of profit.">
                     {r.score == null ? (

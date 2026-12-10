@@ -31,8 +31,8 @@ At the start of each task:
   applies to Claude Code only.
 - Never deploy or push to `main` directly. Merge PRs only under the merge gate
   in `docs/ROADMAP.md` ("Delivery workflow").
-- Never tick or edit the "Owner approval" box that the `owner-gate` check adds to a
-  PR description. Only the owner ticks it.
+- Open every PR ready for review, never as a draft (owner, 10 Dec 2026). There is
+  no owner-tick check; the owner merges from Codex.
 
 ## Claude Code
 
@@ -57,9 +57,8 @@ never deploys and never touches production.
    becomes a follow-up and never blocks. A re-check covers only the
    Critical/Major fixes. Codex writes findings with file and line to the PR or
    `docs/ai/REVIEW.md`.
-3. **Merge gate:** required CI green (`ci-gate`, gitleaks, owner-gate where it
-   applies) + no Critical/Major open + the owner's explicit approval for every
-   PR on the `CLAUDE.md` "Merging" list or flagged by owner-gate.
+3. **Merge gate:** required CI green (`ci-gate`, gitleaks) + no Critical/Major
+   open. The owner merges (from Codex); that merge is the owner's approval.
 4. The Claude Feature Manager merges routine gate-passing PRs. PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are

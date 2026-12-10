@@ -2,6 +2,7 @@
 
 import type {
   AlertHealth,
+  BlockedIdeasSummary,
   BillingCheckout,
   BillingMe,
   BillingPlans,
@@ -107,6 +108,7 @@ import type {
   KiteLoginResponse,
   LatestSignal,
   HorizonAccuracy,
+  MarketContext,
   MarketRegime,
   MlThresholds,
   MLModel,
@@ -864,6 +866,7 @@ export const api = {
     put<{ module_id: string; mode: string }>(`/brain/modules/${id}`, { mode }),
   brainHealth: () => get<BrainHealth>('/brain/health'),
   // ux11: today's nightly ideas next to the previous trading day's (read only).
+  brainBlockedIdeas: (days = 3) => get<BlockedIdeasSummary>(`/brain/blocked-ideas?days=${days}`),
   brainChanges: (runId: string) => get<BrainChanges>(`/brain/changes?run_id=${encodeURIComponent(runId)}`),
   brainEpisodes: () => get<BrainEpisode[]>('/brain/episodes'),
   brainTrack: (symbol: string) => get<BrainTrack>(`/brain/track/${encodeURIComponent(symbol)}`),
@@ -876,6 +879,7 @@ export const api = {
   tradingRules: () => get<TradingRulesDto>('/config/trading-rules'),
   brainRuns: (limit = 10) => get<BrainRunSummary[]>(`/brain/runs?limit=${limit}`),
   brainLatestRun: (kind = 'nightly') => get<BrainRun>(`/brain/runs/latest?kind=${kind}`),
+  brainRunMarket: (runId: string) => get<MarketContext>(`/brain/runs/${encodeURIComponent(runId)}/market`),
   // Queues a run and answers at once; poll brainRunGet until done/failed.
   brainRunNow: () => post<BrainRunQueued>('/brain/runs', { kind: 'nightly' }),
   brainRunGet: (runId: string) => get<BrainRun>(`/brain/runs/${encodeURIComponent(runId)}`),

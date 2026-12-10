@@ -189,9 +189,22 @@ export interface StockIntelligenceDetail {
   data_checks?: IntelDataChecks | null
 }
 
+/** The stored M11 sector ranking of one stock, as of the latest finished brain run (never recomputed, never a guess). */
+export interface StoredSector {
+  status: 'ranked' | 'not_ranked' | 'no_sector' | 'no_run' | string
+  sector: string | null
+  name?: string | null
+  rank: number | null
+  of_total?: number | null
+  rotation?: string | null
+  in_top_sectors: boolean | null
+}
+
 export interface StockIntelligenceRow {
   identity: IntelIdentity
   context: IntelContext
+  /** Added to the collection read: the stock's stored sector and rank. Absent on an older server. */
+  sector?: StoredSector | null
   horizons: IntelHorizonMap<{
     horizon_days: IntelHorizon
     research_only: boolean

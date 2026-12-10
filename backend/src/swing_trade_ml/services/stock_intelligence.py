@@ -545,6 +545,13 @@ def collection(
     refs = intelligence_reads.refs_for(db, page, as_of)
     today_refs = intelligence_reads.refs_for(db, page, now.astimezone(IST).date())
     fresh = _freshness(db, page, as_of)
+    # The stored M11 sector ranking of every stock on the page, from ONE read of the latest run (additive: Discover
+    # reads its sector and strength rank here instead of a separate sector map). Same for owner and member.
+    from swing_trade_ml.services import stock_profile_context
+
+    sectors = stock_profile_context.sectors_for(
+        db, [refs[s].symbol if refs.get(s) is not None else None for s in page], now=now
+    )
     scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
     brain = (
         intelligence_reads.brain_assessments(
@@ -578,6 +585,7 @@ def collection(
             {
                 "identity": _identity(refs.get(sid), today_refs.get(sid)),
                 "context": fresh[sid],
+                "sector": sectors.get(refs[sid].symbol) if refs.get(sid) is not None else None,
                 "horizons": per_h,
             }
         )

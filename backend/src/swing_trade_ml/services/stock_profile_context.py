@@ -114,6 +114,20 @@ def _sector(run: BrainRun, symbol: str | None) -> dict[str, Any]:
     }
 
 
+def sectors_for(db: Session, symbols: list[str | None], *, now: datetime) -> dict[str, dict[str, Any]]:
+    """The stored sector block of many stocks from ONE read of the latest finished run (a constant number of
+    statements, however many stocks). Same words as `context_for(...)["sector"]`; keyed by the symbol as given."""
+    run = _latest_run(db, now)
+    out: dict[str, dict[str, Any]] = {}
+    for sym in {x for x in symbols if x}:
+        out[sym] = (
+            _sector(run, sym)
+            if run is not None
+            else {"status": "no_run", "sector": None, "rank": None, "in_top_sectors": None, "run_id": None}
+        )
+    return out
+
+
 def context_for(db: Session, symbol: str | None, *, now: datetime, owner: bool) -> dict[str, Any]:
     """{market_context, sector} as of the latest finished live run at or before `now`."""
     run = _latest_run(db, now)

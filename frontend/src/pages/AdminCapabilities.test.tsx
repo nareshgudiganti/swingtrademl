@@ -16,6 +16,7 @@ import {
   submitPlanGrant,
   submitRevert,
   switchStateText,
+  undoPreview,
   type CapabilityChange,
   type CapabilityList,
   type CapabilityRow,
@@ -316,5 +317,28 @@ describe('the screen (#335)', () => {
   it('is a tab on the admin screen that uses the two-step call', () => {
     expect(adminSource).toContain("import AdminCapabilities, { firstDetail } from './AdminCapabilities'")
     expect(adminSource).toContain("tab === 'access' && <AdminCapabilities call={moduleCall} onExpired={expired} />")
+  })
+})
+
+describe('the undo preview shows the access that comes back (#789, #800 before.effective)', () => {
+  const grant = (before: Record<string, unknown> | null): CapabilityChange => ({
+    ...CHANGES[0]!,
+    action: 'capability.plan_map',
+    target: 'picks.sizing@free',
+    before,
+    after: { allowed: true, source: 'plan_map', reason: 'trial' },
+  })
+  it('an inherited grant with effective: says on or off for the plan', () => {
+    expect(undoPreview(grant({ allowed: null, source: 'legacy_plan', effective: false }), LIST)).toBe(
+      'Undoing this puts Free: Suggested quantity and ₹ amount back to the normal setting, which is off for Free.',
+    )
+    expect(changeText(grant({ allowed: null, source: 'legacy_plan', effective: true }), LIST)).toContain('(was on, from the Plans Manager)')
+  })
+  it('an older server without effective claims nothing; an explicit earlier grant says on or off', () => {
+    expect(undoPreview(grant({ allowed: null, source: 'default' }), LIST)).toContain('back to the normal setting.')
+    expect(undoPreview(grant({ allowed: false, source: 'plan_map' }), LIST)).toContain('back off.')
+  })
+  it('only plan changes have a preview', () => {
+    expect(undoPreview(CHANGES[1]!, LIST)).toBeNull()
   })
 })

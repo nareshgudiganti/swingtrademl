@@ -35,6 +35,7 @@ export type CapabilityChange = {
   actor: string
   action: 'capability.override' | 'capability.plan_map' | 'capability.revert' | string
   target: string
+  /** For a plan change that started from an inherited grant the server also sends `effective` (boolean): the access the plan really had. Older servers omit it. */
   before: Record<string, unknown> | null
   /** Never null (contract section 6): inherit is {state: null, reason}, a deleted grant is {allowed: null, source, reason}. */
   after: Record<string, unknown>
@@ -160,7 +161,11 @@ function whatChanged(target: string, before: Record<string, unknown> | null, aft
     if (typeof allowed !== 'boolean') return `${plan}: ${label} back to the normal setting`
     const was = before?.allowed
     const wasText =
-      typeof was === 'boolean' ? (was ? 'on' : 'off') : `the ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'}`
+      typeof was === 'boolean'
+        ? was ? 'on' : 'off'
+        : typeof before?.effective === 'boolean'
+          ? `${before.effective ? 'on' : 'off'}, ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'})`
+          : `the ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'}`
     return `${plan}: ${label} turned ${allowed ? 'on' : 'off'} (was ${wasText})`
   }
   const label = labelOf(target, list)
@@ -176,6 +181,22 @@ export function changeText(change: CapabilityChange, list: CapabilityList): stri
     return `Undid change ${of ?? ''}: ${what}.${reason}`
   }
   return `${what}.${reason}`
+}
+
+/** What pressing Undo puts back, for a plan change. Says on/off only where the server told us (`before.effective` or an
+ *  explicit `before.allowed`); otherwise it says "the normal setting" and claims nothing. Null for other changes. */
+export function undoPreview(change: CapabilityChange, list: CapabilityList): string | null {
+  const at = change.target.lastIndexOf('@')
+  if (change.action !== 'capability.plan_map' || at <= 0) return null
+  const plan = planName(change.target.slice(at + 1))
+  const label = labelOf(change.target.slice(0, at), list)
+  const was = change.before?.allowed
+  if (typeof was === 'boolean') return `Undoing this puts ${plan}: ${label} back ${was ? 'on' : 'off'}.`
+  const eff = change.before?.effective
+  if (typeof eff === 'boolean') {
+    return `Undoing this puts ${plan}: ${label} back to the normal setting, which is ${eff ? 'on' : 'off'} for ${plan}.`
+  }
+  return `Undoing this puts ${plan}: ${label} back to the normal setting.`
 }
 
 // ---------------------------------------------------------------------------- the screen
@@ -359,6 +380,7 @@ function ChangeItem({ change, list, ctx }: { change: CapabilityChange; list: Cap
       {open && (
         <ReasonForm
           question="Why undo this change?"
+          note={undoPreview(change, list) ?? undefined}
           onCancel={() => setOpen(false)}
           actions={[{ label: 'Undo this change', run: async (why) => done(await submitRevert(ctx.call, change.id, why)) }]}
         />

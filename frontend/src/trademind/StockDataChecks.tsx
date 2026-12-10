@@ -2,6 +2,7 @@
 // the profile. Display only: nothing here changes a decision (the brain makes its own). A part the server could not
 // read says "not available"; it is never shown as fine.
 
+import { scorePoints } from './scoreText'
 import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
@@ -76,7 +77,7 @@ const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
 function freshnessText(f: IntelProfileStates['freshness'], latestBar: string | null | undefined): string {
-  if (f === 'fresh') return 'Prices are up to date.'
+  if (f === 'fresh') return latestBar ? `Prices are up to date (latest: ${longDate(latestBar)}).` : 'Prices are up to date.'
   if (f === 'stale')
     return latestBar ? `Prices are out of date: the latest on file is ${longDate(latestBar)}.` : 'Prices are out of date.'
   return 'There are no prices on file for this stock.'
@@ -88,10 +89,13 @@ export function ProfileStates({
   states,
   latestBar,
   showCoverage = true,
+  score,
 }: {
   states: IntelProfileStates | undefined
   latestBar?: string | null
   showCoverage?: boolean
+  /** The stored 5-day score (0-1), when one is on file. */
+  score?: number | null
 }) {
   if (!states) return null
   return (
@@ -101,7 +105,9 @@ export function ProfileStates({
         <li data-testid="state-coverage">{states.coverage === 'covered' ? 'This stock is covered.' : NOT_COVERED_TEXT}</li>
       )}
       <li data-testid="state-score">
-        {states.score === 'available' ? 'A 5-day score is on file.' : 'No 5-day score is on file for this stock.'}
+        {states.score === 'available'
+          ? `A 5-day score is on file${scorePoints(score) != null ? `: ${scorePoints(score)} out of 100 (a ranking number, not a chance of profit)` : ''}.`
+          : 'No 5-day score is on file for this stock.'}
       </li>
       <li data-testid="state-freshness">{freshnessText(states.freshness, latestBar)}</li>
     </ul>

@@ -147,6 +147,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
       <ProfileStates
         states={detail.states}
         latestBar={detail.context.latest_bar_date}
+        score={detail.horizons['5']?.latest?.score}
         showCoverage={!detail.data_checks?.eligibility}
       />
       {(detail.audience === 'owner' || detail.data_checks?.audience === 'member') && <StockDataChecks checks={detail.data_checks} />}

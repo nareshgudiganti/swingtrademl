@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import type { IntelDataChecks, StockIntelligenceDetail } from '../api/stockIntelligence'
+import { ProfileStates } from './StockDataChecks'
 import { IntelDetailView } from './StockIntelPanel'
 
 const part = (name: string, ok = true, reason = 'fine') => ({ name, score: ok ? 1 : 0.7, penalty: ok ? 0 : 0.3, ok, reason })
@@ -147,8 +148,8 @@ describe('profile states for a member (D24)', () => {
     const out = withStates(base, mc('eligible'))
     expect(out).toContain('This stock is on the supported list.')
     expect(out).toContain('This stock is open to new ideas.') // the data check already says it, so the state does not repeat it
-    expect(out).toContain('A 5-day score is on file.')
-    expect(out).toContain('Prices are up to date.')
+    expect(out).toContain('A 5-day score is on file')
+    expect(out).toContain('Prices are up to date (latest: 25 Nov).')
   })
   it('not covered', () => {
     expect(withStates({ ...base, coverage: 'not_covered' }, mc('not_covered'))).toContain('This stock is not covered.')
@@ -192,5 +193,16 @@ describe('profile states for a member (D24)', () => {
   it('the not-covered words are the ones already used, once (the data check and the state do not repeat each other)', () => {
     const out = withStates({ ...base, coverage: 'not_covered' }, mc('not_covered'))
     expect(out.split('This stock is not covered.').length - 1).toBe(1)
+  })
+  it('the score sentence shows the stored number out of 100 and says it is not a chance of profit', () => {
+    const out = renderToString(<ProfileStates states={base} score={0.74} latestBar="2026-11-25" />)
+    expect(out).toContain('A 5-day score is on file: 74 out of 100 (a ranking number, not a chance of profit).')
+    // no stored number to show: the sentence still says a score is on file, and invents no number
+    expect(renderToString(<ProfileStates states={base} />)).not.toContain('out of 100')
+  })
+  it('the fresh line shows the date of the latest price', () => {
+    const d = detail('member')
+    d.states = base
+    expect(draw(d)).toContain('Prices are up to date (latest: 25 Nov).')
   })
 })

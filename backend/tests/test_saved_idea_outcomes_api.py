@@ -324,7 +324,7 @@ def _twenty_saved_ideas(db, user):
 def test_the_batched_search_gives_exactly_the_per_row_search_answers(db_session):
     user, _ = _as(db_session, "so-batch")
     rows, recommendation = _twenty_saved_ideas(db_session, user)
-    batched = svc._find_many(db_session, rows)
+    batched = {k: v for k, v in recommendation.find_many(db_session, [(r.id, r.symbol, r.added_at, bool(r.buy_date_known)) for r in rows]).items()}
     for r in rows:
         assert batched[r.id] == recommendation.find(db_session, r.symbol, r.added_at, bool(r.buy_date_known))
     assert {b.reason for b in batched.values()} == {

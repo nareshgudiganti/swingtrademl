@@ -21,11 +21,10 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import market_session
-from swing_trade_ml.core.enums import SignalType
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal
@@ -106,58 +105,6 @@ def _signal_evidence(signal: Signal) -> dict[str, Any]:
     }
 
 
-def _find_many(db: Session, rows: list[UserWatchlistItem]) -> dict[int, recommendation.Found]:
-    """`recommendation.find` for many saved rows from TWO reads (the TRADE ideas and the BUY signals of their
-    symbols), picked per row in Python by the same window, order and "why not" rules."""
-    if not rows:
-        return {}
-    symbols = {r.symbol for r in rows}
-    published = func.coalesce(BrainRun.finished_at, BrainRun.started_at)
-    ideas: dict[str, list[tuple[datetime, int]]] = {}
-    for symbol, when, idea_id in db.execute(
-        select(BrainDecision.symbol, published, BrainDecision.id)
-        .join(BrainRun, BrainRun.id == BrainDecision.run_id)
-        .where(
-            BrainDecision.symbol.in_(symbols),
-            BrainDecision.kind == "idea",
-            BrainDecision.word == "TRADE",
-            BrainRun.status == "done",
-        )
-    ):
-        ideas.setdefault(symbol, []).append((when, idea_id))
-    upper = {s.upper() for s in symbols}
-    signals: dict[str, list[tuple[datetime, int]]] = {}
-    for symbol, when, signal_id in db.execute(
-        select(func.upper(Instrument.tradingsymbol), Signal.created_at, Signal.id)
-        .join(Instrument, Instrument.id == Signal.instrument_id)
-        .where(func.upper(Instrument.tradingsymbol).in_(upper), Signal.signal_type == SignalType.BUY.value)
-    ):
-        signals.setdefault(symbol, []).append((when, signal_id))
-
-    def latest(items: list[tuple[datetime, int]], start: datetime, end: datetime) -> int | None:
-        inside = [x for x in items if x[0] is not None and start <= x[0] < end]
-        return max(inside)[1] if inside else None  # newest first, then the highest id
-
-    out: dict[int, recommendation.Found] = {}
-    for r in rows:
-        stop = recommendation.cutoff(r.added_at, bool(r.buy_date_known))
-        start, _ = recommendation.window(stop.date())
-        mine, sigs = ideas.get(r.symbol, []), signals.get(r.symbol.upper(), [])
-        idea, signal = latest(mine, start, stop), latest(sigs, start, stop)
-        if idea is not None or signal is not None:
-            out[r.id] = recommendation.Found(recommendation.REC_LINKED, None, idea, signal)
-            continue
-        far_past = datetime(2000, 1, 1, tzinfo=market_session.IST)
-        if latest(mine, far_past, start) or latest(sigs, far_past, start):
-            reason = recommendation.R_EXPIRED
-        elif latest(mine, stop, stop + timedelta(days=366)) or latest(sigs, stop, stop + timedelta(days=366)):
-            reason = recommendation.R_AFTER
-        else:
-            reason = recommendation.R_NONE
-        out[r.id] = recommendation.Found(recommendation.REC_UNLINKED, reason)
-    return out
-
-
 def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict[str, Any]]:
     """The advice that was out before each save, kept as stored then (row id -> evidence). A row that already
     carries a link uses it; others look for the latest TRADE idea or BUY signal in the 5 trading days up to the
@@ -170,7 +117,10 @@ def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, d
             unlinked.append(r)
         else:
             links[r.id] = (r.rec_brain_decision_id, r.rec_signal_id, None)
-    for row_id, found in _find_many(db, unlinked).items():
+    searched = recommendation.find_many(
+        db, [(r.id, r.symbol, r.added_at, bool(r.buy_date_known)) for r in unlinked]
+    )
+    for row_id, found in searched.items():
         links[row_id] = (found.brain_decision_id, found.signal_id, found.reason)
 
     decision_ids = {d for d, _s, _r in links.values() if d is not None}

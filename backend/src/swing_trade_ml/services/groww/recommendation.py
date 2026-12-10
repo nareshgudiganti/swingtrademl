@@ -16,6 +16,7 @@ The tracker row keeps its older words (followed / own_pick / unknown). Does not 
 
 from __future__ import annotations
 
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
@@ -138,22 +139,64 @@ def research_label(db: Session, brain_decision_id: int | None, signal_id: int | 
     return {"research_experiment": research, "research_label": rs.RESEARCH_SHORT if research else None}
 
 
+def find_many(
+    db: Session, requests: Sequence[tuple[Hashable, str, datetime, bool]]
+) -> dict[Hashable, Found]:
+    """`find` for many buys at once: (key, symbol, executed_at, time_known) -> key -> Found. Two reads however
+    many requests (the TRADE ideas and the BUY signals of all the symbols), then each request is answered in
+    Python by the same window, newest-first order and "why not" rules."""
+    if not requests:
+        return {}
+    symbols = {symbol for _k, symbol, _t, _known in requests}
+    published = _published(BrainRun.finished_at, BrainRun.started_at)
+    ideas: dict[str, list[tuple[datetime, int]]] = {}
+    for symbol, when, idea_id in db.execute(
+        select(BrainDecision.symbol, published, BrainDecision.id)
+        .join(BrainRun, BrainRun.id == BrainDecision.run_id)
+        .where(
+            BrainDecision.symbol.in_(symbols),
+            BrainDecision.kind == "idea",
+            BrainDecision.word == "TRADE",
+            BrainRun.status == "done",
+        )
+    ):
+        ideas.setdefault(symbol, []).append((when, idea_id))
+    signals: dict[str, list[tuple[datetime, int]]] = {}
+    for symbol, when, signal_id in db.execute(
+        select(func.upper(Instrument.tradingsymbol), Signal.created_at, Signal.id)
+        .join(Instrument, Instrument.id == Signal.instrument_id)
+        .where(
+            func.upper(Instrument.tradingsymbol).in_({s.upper() for s in symbols}),
+            Signal.signal_type == SignalType.BUY.value,
+        )
+    ):
+        signals.setdefault(symbol, []).append((when, signal_id))
+
+    def latest(items: list[tuple[datetime, int]], start: datetime, end: datetime) -> int | None:
+        inside = [x for x in items if x[0] is not None and start <= x[0] < end]
+        return max(inside)[1] if inside else None  # newest first, then the highest id
+
+    far_past = datetime(2000, 1, 1, tzinfo=IST)
+    out: dict[Hashable, Found] = {}
+    for key, symbol, executed_at, time_known in requests:
+        stop = cutoff(executed_at, time_known)
+        start, _ = window(stop.date())
+        mine, sigs = ideas.get(symbol, []), signals.get(symbol.upper(), [])
+        idea, signal = latest(mine, start, stop), latest(sigs, start, stop)
+        if idea is not None or signal is not None:
+            out[key] = Found(REC_LINKED, None, idea, signal)
+        elif latest(mine, far_past, start) or latest(sigs, far_past, start):
+            out[key] = Found(REC_UNLINKED, R_EXPIRED)
+        else:
+            far_future = stop + timedelta(days=366)
+            after = latest(mine, stop, far_future) or latest(sigs, stop, far_future)
+            out[key] = Found(REC_UNLINKED, R_AFTER if after else R_NONE)
+    return out
+
+
 def find(db: Session, symbol: str, executed_at: datetime, time_known: bool) -> Found:
     """The recommendation (if any) that was out before a buy of `symbol` executed at `executed_at`."""
-    stop = cutoff(executed_at, time_known)
-    start, _ = window(stop.date())
-    idea = _latest_idea(db, symbol, start, stop)
-    signal = _latest_signal(db, symbol, start, stop)
-    if idea is not None or signal is not None:
-        return Found(REC_LINKED, None, idea, signal)
-    # Why not: something older than the window, or something that came out only after the trade.
-    far_past = datetime(2000, 1, 1, tzinfo=IST)
-    if _latest_idea(db, symbol, far_past, start) or _latest_signal(db, symbol, far_past, start):
-        return Found(REC_UNLINKED, R_EXPIRED)
-    far_future = stop + timedelta(days=366)
-    if _latest_idea(db, symbol, stop, far_future) or _latest_signal(db, symbol, stop, far_future):
-        return Found(REC_UNLINKED, R_AFTER)
-    return Found(REC_UNLINKED, R_NONE)
+    return find_many(db, [(0, symbol, executed_at, time_known)])[0]
 
 
 def _symbol_for_isin(db: Session, isin: str) -> str | None:

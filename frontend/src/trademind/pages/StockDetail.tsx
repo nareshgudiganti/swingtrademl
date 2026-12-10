@@ -2,9 +2,10 @@ import { ScoreExplainBox } from '../ScoreExplainBox'
 import { StockIntelPanel } from '../StockIntelPanel'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
+import { useRouteQuery } from '../../lib/routeAccess'
 import type { BrainDecision } from '../../api/types'
 import type { Action } from '../types'
 import { barsFrom } from '../live-stock'
@@ -149,12 +150,12 @@ function StockDetailBody() {
 
   const [tab, setTab] = useState<TabId>('Overview')
   const [range, setRange] = useState<Range>('3M')
-  const candlesQ = useQuery({
+  const candlesQ = useRouteQuery('candles', {
     queryKey: ['candles', symbol, RANGE_DAYS[range]],
     queryFn: () => api.candles(symbol, RANGE_DAYS[range]),
     enabled: !!symbol,
   })
-  const trailQ = useQuery({
+  const trailQ = useRouteQuery('score_trail', {
     queryKey: ['stock-score-trail', symbol],
     queryFn: () => api.stockScoreTrail(symbol),
     enabled: !!symbol,

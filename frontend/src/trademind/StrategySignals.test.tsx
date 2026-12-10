@@ -22,6 +22,8 @@ const signal = (id: number, symbol: string, over: Partial<StrategySignal> = {}):
 
 function render(open = false, extra: StrategySignal[] = []): string {
   const c = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // The owner's plan, which may ask for these routes (a plan without access asks for nothing).
+  c.setQueryData(['plan'], { plan: 'owner', unrestricted: true, can_manage_plans: true, can_see_real_account: true, plans_enabled: false, brain_enabled: true, previewing: false, features: [], limits: {} })
   c.setQueryData(['strategies'], [
     strategy(7, 'TradeMind brain', 'brain'),
     strategy(1, 'ML swing (large)'),

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
+import { useRouteQuery } from '../lib/routeAccess'
 import { usePlan } from '../lib/plan'
 import type { BrainDecision, BrainRun, PriceSnapshot } from '../api/types'
 import { useStockBrief } from './beginner/api'
@@ -94,8 +95,8 @@ export function useBrainTrail(symbol: string) {
 /** Everything the two pages read for one stock, in one place (same query keys as the rest of the app). */
 export function useStockData(decision: BrainDecision, run: BrainRun) {
   const symbol = decision.symbol
-  const candles = useQuery({ queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
-  const trail = useQuery({
+  const candles = useRouteQuery('candles', { queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
+  const trail = useRouteQuery('score_trail', {
     queryKey: ['stock-score-trail', symbol],
     queryFn: () => api.stockScoreTrail(symbol),
     retry: false,
@@ -1016,7 +1017,7 @@ export function trendText(week: TrailPoint[]): string | null {
 
 /** Score (with its last-5-days bars) and price for one idea row, so a row says more than name and rank. */
 export function IdeaFigures({ d }: { d: BrainDecision }) {
-  const candles = useQuery({ queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
+  const candles = useRouteQuery('candles', { queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
   const brainTrailQ = useBrainTrail(d.symbol)
   const rows = candles.data ?? []
   const last = rows.at(-1)?.close

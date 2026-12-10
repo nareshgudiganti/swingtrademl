@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import { useRouteQuery } from '../lib/routeAccess'
 
 export type CapTier = 'large' | 'midcap' | 'smallcap'
 
@@ -28,7 +28,8 @@ function capTierFromModel(modelName: unknown): CapTier | null {
 
 /** Which company-size list each symbol sits on (large / mid / small models). */
 export function useSymbolCaps() {
-  const strategies = useQuery({
+  // A plan the strategies route is closed to asks for nothing and simply shows no size flag.
+  const strategies = useRouteQuery('strategies', {
     queryKey: ['strategies'],
     queryFn: api.strategies,
     staleTime: 5 * 60_000,

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
+import { useRouteQuery } from '../../lib/routeAccess'
 import type { BrainDecision, IdeaWord } from '../../api/types'
 import { finalWord, ideasFrom, useLatestRun } from '../live'
 import { isBuyIdea, isExperimentTrade } from '../recommendation'
@@ -135,7 +135,7 @@ function OpportunitiesBody() {
 
 function FeaturedCard({ decision, dayScores }: { decision: BrainDecision; dayScores: (number | null)[] }) {
   const caps = useSymbolCaps()
-  const candles = useQuery({
+  const candles = useRouteQuery('candles', {
     queryKey: ['candles', decision.symbol, 30],
     queryFn: () => api.candles(decision.symbol, 30),
   })

@@ -2,9 +2,9 @@
 // at the time (nothing is recomputed). Only the Groww account owner gets an answer; for anyone else, and for a
 // stock that is not a Groww holding, this renders nothing. Display only.
 
-import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/routeAccess'
 import { researchLabel } from './growwResearch'
 import type { GrowwHoldingHistory, GrowwHistorySession } from '../api/types'
 import { formatDate } from '../lib/format'
@@ -141,13 +141,15 @@ export function GrowwHoldingHistoryView({ data }: { data: GrowwHoldingHistory })
 }
 
 export function GrowwHoldingHistoryCard({ symbol }: { symbol: string }) {
-  const q = useQuery({
+  const q = useRouteQuery('groww_history', {
     queryKey: ['groww-history', symbol],
     queryFn: () => api.growwHistory(symbol),
     enabled: !!symbol,
     retry: false,
     staleTime: 60_000,
   })
+  const { allowed } = useRouteAccess('groww_history')
+  if (!allowed) return <NotInPlan what="Your Groww history for this stock" />
   if (!q.data) return null
   return <GrowwHoldingHistoryView data={q.data} />
 }

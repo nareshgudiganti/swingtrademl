@@ -358,3 +358,20 @@ def test_an_override_on_a_switch_the_server_owns_is_refused_and_nothing_is_saved
     assert listed["account.open_signup"]["override_supported"] is True
     # account.open_signup keeps working as before
     _put_off(client, owner, "account.open_signup")
+
+
+def test_reverting_a_plans_manager_edit_of_an_inherited_grant_restores_the_old_access(client, db_session):
+    owner = _owner_mfa(client, db_session)
+    plan = next(p for p in client.get(f"{API}/admin/plans", headers=owner).json() if p["key"] == "free")
+    assert plan["features"]["sizing"] is False  # inherited, no plan_capabilities row yet
+    assert db_session.get(PlanCapability, ("free", "picks.sizing")) is None
+    body = {"features": {**plan["features"], "sizing": True}, "limits": plan["limits"]}
+    assert client.put(f"{API}/admin/plans/free", json=body, headers=owner).status_code == 200
+    (change,) = _actions(db_session, "capability.plan_map")
+    r = client.post(f"{ADMIN}/revert/{change.id}", json={"reason": "undo it"}, headers=owner)
+    assert r.status_code == 200, r.text
+    from swing_trade_ml.services.capabilities import plan_grants
+
+    assert plan_grants(db_session, "free")["picks.sizing"][0] is False
+    after = next(p for p in client.get(f"{API}/admin/plans", headers=owner).json() if p["key"] == "free")
+    assert after["features"]["sizing"] is False

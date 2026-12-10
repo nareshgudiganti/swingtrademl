@@ -238,6 +238,9 @@ def _change_grant(
 ) -> None:
     """The one write path for a plan grant (admin tab and Plans Manager): the row plus its capability.plan_map audit row."""
     before = _grant_state(db, cap_id, plan_key)
+    if before["allowed"] is None:
+        # Inherited: also record the access the plan really had, so a revert can restore it even if the inherited value moves.
+        before["effective"] = plan_grants(db, plan_key)[cap_id][0]
     _apply_grant(db, cap_id, plan_key, allowed, why, actor_label)
     after = {**_grant_state(db, cap_id, plan_key), "reason": why}
     audit.record(db, "capability.plan_map", actor=actor, actor_label=actor_label, target_type="capability", target_id=f"{cap_id}@{plan_key}", before=before, after=after)
@@ -281,7 +284,12 @@ def revert(db: Session, audit_id: int, reason: str | None, *, actor: User | None
     before_now: dict[str, Any]
     if plan_key:
         before_now = _grant_state(db, cap_id, plan_key)
-        _apply_grant(db, cap_id, plan_key, (row.before or {}).get("allowed"), why, actor_label)
+        prior = row.before or {}
+        wanted = prior.get("allowed")
+        _apply_grant(db, cap_id, plan_key, wanted, why, actor_label)
+        if wanted is None and "effective" in prior and plan_grants(db, plan_key)[cap_id][0] != bool(prior["effective"]):
+            # The inherited value moved since (Plans Manager also updates the legacy plan): pin the old access.
+            _apply_grant(db, cap_id, plan_key, bool(prior["effective"]), why, actor_label)
         after_now = _grant_state(db, cap_id, plan_key)
     else:
         _overridable(cap)

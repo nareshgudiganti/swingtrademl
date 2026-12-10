@@ -503,6 +503,9 @@ def holdings(db: DbSession) -> list[dict[str, Any]]:
     own paper-mode trades and know nothing about anything bought manually).
     Pure pass-through to Kite; nothing here is generated or predicted.
     """
+    from swing_trade_ml.services.identity.consumers import security_for_symbol
+
+    today = datetime.now(IST).date()
     result = []
     for h in _load_kite_holdings(db):
         qty = _held_quantity(h)
@@ -511,6 +514,8 @@ def holdings(db: DbSession) -> list[dict[str, Any]]:
         result.append(
             {
                 "symbol": h["tradingsymbol"],
+                # INT-02: the permanent stock id as of today (additive; None when the symbol is unknown).
+                "security_id": security_for_symbol(db, h["tradingsymbol"], on=today, exchange=h["exchange"]),
                 "exchange": h["exchange"],
                 "quantity": qty,
                 "average_price": h["average_price"],

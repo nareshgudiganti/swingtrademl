@@ -38,10 +38,15 @@ export async function fetchIntelCollection(
   }
 }
 
-/** Resolve the symbol, then read the bounded detail. Two requests for one stock page. */
-export async function fetchIntelDetail(symbol: string): Promise<IntelResult<StockIntelligenceDetail> | null> {
+/** Resolve the symbol, then read the bounded detail. Two requests for one stock page. A page that already holds the
+ *  stock's permanent id (from the brain's decision, which members can read) passes it, and the resolve call (a
+ *  route members cannot use) is skipped. */
+export async function fetchIntelDetail(
+  symbol: string,
+  knownSecurityId?: number | null,
+): Promise<IntelResult<StockIntelligenceDetail> | null> {
   try {
-    const { security_id } = await api.stockIntelligenceResolve(symbol)
+    const security_id = knownSecurityId ?? (await api.stockIntelligenceResolve(symbol)).security_id
     return { state: 'ok', data: await api.stockIntelligence(security_id, { days: 30, limit: 30 }) }
   } catch (err) {
     if (isNotAvailable(err)) return { state: 'unavailable' }
@@ -145,10 +150,10 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
 }
 
 /** Stock Details section. Renders nothing when the read is not available to this account. */
-export function StockIntelPanel({ symbol }: { symbol: string }) {
+export function StockIntelPanel({ symbol, securityId }: { symbol: string; securityId?: number | null }) {
   const q = useQuery({
     queryKey: ['stockIntelDetail', symbol.toUpperCase()],
-    queryFn: () => fetchIntelDetail(symbol),
+    queryFn: () => fetchIntelDetail(symbol, securityId),
     enabled: !!symbol,
     retry: false,
     staleTime: 60_000,

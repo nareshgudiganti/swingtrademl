@@ -159,6 +159,18 @@ describe('stock details panel', () => {
     expect(html).toBe('')
   })
 
+  it('a member page that already holds the stock id skips the resolve route (members get 403 on it)', async () => {
+    const resolve = vi.spyOn(api, 'stockIntelligenceResolve').mockRejectedValue(new ApiError('no', 403))
+    const read = vi.spyOn(api, 'stockIntelligence').mockResolvedValue({ ...detail, audience: 'member' as const })
+    const res = await fetchIntelDetail('TCS', 4242)
+    expect(resolve).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledWith(4242, { days: 30, limit: 30 })
+    expect(res).toEqual({ state: 'ok', data: expect.objectContaining({ audience: 'member' }) })
+    // no id known (the old path): the resolve call is still made
+    await fetchIntelDetail('TCS')
+    expect(resolve).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the panel from the shared read when available', () => {
     const qc = new QueryClient()
     qc.setQueryData(['stockIntelDetail', 'TCS'], { state: 'ok', data: detail })

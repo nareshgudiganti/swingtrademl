@@ -410,6 +410,11 @@ def strategy_signals(
             "rejection_reason": signal.rejection_reason,
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
+            # #536 provenance already stored on the row; None = not recorded (never guessed).
+            "model_id": signal.model_id,
+            "model_version": signal.model_version,
+            "run_id": signal.run_id,
+            "horizon_days": signal.horizon_days,
         }
         for signal, tradingsymbol, name in rows
     ]

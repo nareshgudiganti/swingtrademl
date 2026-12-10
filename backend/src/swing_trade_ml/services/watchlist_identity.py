@@ -11,7 +11,6 @@ Display only: nothing in trading, sizing, exits, limits or the Brain reads the p
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import date
 
 import structlog
 from sqlalchemy import select
@@ -102,21 +101,12 @@ def renames_for(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict]:
     note exists only when the row's symbol is one this very stock used to carry and it now carries
     another. A stock that never changed its symbol, or whose history does not hold the row's symbol,
     gets no entry. One statement for the list; display only."""
-    from swing_trade_ml.db.models.identity import SecuritySymbol
+    from swing_trade_ml.services.identity.intelligence_reads import symbol_history
 
     sids = {r.id: sid for r in rows if (sid := security_for_row(db, r)) is not None}
     if not sids:
         return {}
-    history: dict[int, list[tuple[str, date, date | None]]] = {}
-    for sid, symbol, valid_from, valid_to in db.execute(
-        select(
-            SecuritySymbol.security_id,
-            SecuritySymbol.symbol,
-            SecuritySymbol.valid_from,
-            SecuritySymbol.valid_to,
-        ).where(SecuritySymbol.security_id.in_(set(sids.values())), SecuritySymbol.exchange == EXCHANGE)
-    ):
-        history.setdefault(sid, []).append((symbol, valid_from, valid_to))
+    history = symbol_history(db, sids.values(), EXCHANGE)
     out: dict[int, dict] = {}
     for row in rows:
         entries = history.get(sids.get(row.id, -1), [])

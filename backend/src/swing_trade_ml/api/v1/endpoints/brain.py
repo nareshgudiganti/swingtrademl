@@ -627,6 +627,24 @@ def run_trace(run_id: str, db: DbSession) -> dict:
     return {"run_id": run.id, "trace": run.trace}
 
 
+def _why_symbol(db, symbol: str) -> str | None:
+    """The instrument symbol to ask the brain about for `symbol`, or None when it is not a stock (C8).
+
+    The identity resolver decides which stock this is (today's symbol, dated history, malformed
+    text refused). The brain universe is keyed by the instrument row's symbol, so that comes back.
+    A stock the identity layer does not know yet keeps the old behaviour: its instruments row."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.services.identity import intelligence_reads, resolve
+
+    sid = resolve(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date())
+    if sid is not None:
+        rows = intelligence_reads.instrument_ids_for(db, [sid]).get(sid)
+        return db.scalar(select(Instrument.tradingsymbol).where(Instrument.id == rows[0])) if rows else None
+    found = db.query(Instrument.tradingsymbol).filter(Instrument.tradingsymbol == symbol.upper()).first()
+    return None if found is None else found[0]
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,
@@ -634,18 +652,18 @@ def why(
     principal: Annotated[Principal, Depends(get_principal)],
     book: str = Query("paper", pattern="^(paper|live)$"),
 ) -> dict:
-    known = db.query(Instrument.id).filter(Instrument.tradingsymbol == symbol.upper()).first()
-    if known is None:
+    target = _why_symbol(db, symbol)
+    if target is None:
         # Not a real stock: answer at once instead of running (and storing) the whole brain.
         return {"run_id": None, "banner": {"mode": None, "headline": None}, "decision": None, "trace": []}
-    _ctx, run_id = service.run_brain(db, kind="why", symbols=[symbol], book=book)
+    _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)
     owner = principal.is_owner
     decision = next(
         (
             d
             for d in service.decisions_for(db, run_id)
-            if d.symbol == symbol.upper() and (owner or d.kind != "holding")
+            if d.symbol == target and (owner or d.kind != "holding")
         ),
         None,
     )

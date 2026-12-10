@@ -31,7 +31,8 @@ export function SimilarCasesView({ item }: { item: SimilarCasesItem | undefined 
           ? `${item.headline}: ${h.similar_cases} similar past cases found, ${item.min_cases} are needed before they are shown.`
           : item.headline}
       </p>
-      {item.recorded && (
+      {/* Below the threshold the cases are "not shown": the headline carries the count, nothing is listed under it. */}
+      {item.recorded && item.status === 'enough_cases' && (
         <>
           <ul className="bx-reasons" data-testid="similar-cases-history">
             <li>
@@ -56,6 +57,22 @@ export function SimilarCasesView({ item }: { item: SimilarCasesItem | undefined 
         </>
       )}
     </div>
+  )
+}
+
+/** One short line for a table row: the count and the horizon, with the full evidence one tap away. Counts only. */
+export function SimilarCasesCompact({ item }: { item: SimilarCasesItem | undefined }) {
+  if (!item || !item.recorded || item.status === 'not_recorded') {
+    return <span className="tm-dim tmn-small" data-testid="similar-compact">Similar past cases: not recorded</span>
+  }
+  if (item.status === 'insufficient') {
+    return <span className="tm-dim tmn-small" data-testid="similar-compact">Similar past cases: not enough to show</span>
+  }
+  return (
+    <details className="tmn-small" data-testid="similar-compact">
+      <summary style={{ cursor: 'pointer' }}>Similar past cases: {item.historical.similar_cases ?? 0} (5-day)</summary>
+      <SimilarCasesView item={item} />
+    </details>
   )
 }
 

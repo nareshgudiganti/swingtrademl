@@ -17,8 +17,8 @@ no secrets, addresses, credentials, backup locations or security details go here
 |---|---|---|---|
 | M0 | Application foundation | nightly regression green, single alembic head, router-protection test | mostly done; the nightly fix merged (#803), first green run pending |
 | **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 2 of 9 met; engineering done, the rest is owner production steps |
-| M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link merged); #822 and #818 in review; not deployed |
-| M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) merged; weekly drift for every model (#817) in review |
+| M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link, #822 current symbol in lists, #818 provenance without a migration merged); not deployed |
+| M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) and weekly drift for every live model (#817) merged |
 | M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) in review |
 | M5 | Paper simulation and research validation | a written verdict per horizon vs baselines after costs | simulation deployed, forward run off; 5-day verdict expected late Jan 2027 |
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
@@ -33,12 +33,63 @@ complete. **Deployed: none since 6 Dec.** Production runs `b6596f2b`; nothing be
 |---|---|---|---|---|---|---|---|
 | M0 Foundation | nightly green; single alembic head; router protection | single head; router-protection tests (#760, #763, #797) | first green nightly on main | #803 merged; nightly triggered 9 Dec | per-PR CI | none | qa-f1 (watch) |
 | M1 Stabilization | E1–E9 | E4, E5; engineering for E2/E3/E8 (#766, #783, #801, #790, #782); disk warning also in the daily check (#811); nightly on main (#803) | E1 deploy, E2 regression on the deployed commit, E3 fact sheet, E6 production security check, E7 split prices, E8 off-server copy, E9 docs | merged, not deployed; #809 (row counts for deploy dumps) open | per-PR CI; restore-drill tests (#801) | **owner:** production preparation, then deploy; E6/E7/E8 decisions or sign-offs | dev-f1-fixes (#809); qa-f1 (E2); Feature Manager (E9) |
-| M2 Stock intelligence | one `security_id` in every view; profile; provenance | identity S1–S6, watchlist IDs (#780), portfolio line by ID (#798), views agree (#802), stale flag and Reports link (#815), isolation (#795), positions batch (#808) | #822 (lists name a renamed stock by today's symbol); #818 (#536 provenance, no migration); #536 migration part (owner decision) | merged, not deployed; #822, #818 open | #795/#798/#802/#815 tests; S4 suite | owner: #390 visual spec, Phase 1b migrations (deferred), #536 migration | dev-openapi |
-| M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774); one "why not" source (#805); WHY answers checked against the nightly in the daily check (#814); privacy of the owner's pause reason (#810); score line rule (#812); WHY-check refinement (#821) | weekly drift for every live model (#817); switches on; sizing so ideas can pass | #805, #810, #812, #814, #821 merged; #817 open | per-PR CI (for example #805: 244 backend + 171 frontend tests) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
+| M2 Stock intelligence | one `security_id` in every view; profile; provenance | identity S1–S6, watchlist IDs (#780), portfolio line by ID (#798), views agree (#802), stale flag and Reports link (#815), isolation (#795), positions batch (#808) | #536 migration part (owner decision); the design document is #823 (merged) | merged, not deployed | #795/#798/#802/#815 tests; S4 suite | owner: #390 visual spec, Phase 1b migrations (deferred), #536 migration | dev-openapi |
+| M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774); one "why not" source (#805); WHY answers checked against the nightly in the daily check (#814); privacy of the owner's pause reason (#810); score line rule (#812); WHY-check refinement (#821) | switches on; sizing so ideas can pass | #805, #810, #812, #814, #817, #821 merged | per-PR CI (for example #805: 244 backend + 171 frontend tests) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
 | M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804), banner reason (#807), alerts UI (#757, #762), positions batch (#808), disk warning (#811), blocked-idea wording (#820) | #824 authentication performance (#337); position state from the stored stop (C4) | #804, #807, #808, #811, #820 merged; #824 open | per-PR CI; load test before/after (#337, #796) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
 | M5 Paper simulation | a verdict per horizon vs baselines after costs | simulation deployed; h05 lane runs; grading fix (#788) | forward paper run; 5D verdict | forward off | h05 daily runs | time (5D verdict ~late Jan 2027); owner: PAPER_FORWARD switch | — (time-gated) |
 | M6 Research expansion | provider decision before new data | — | everything | — | — | owner: provider and terms | — |
 | M7 Hardening | entitlement matrix, tenant isolation, load and journey tests | journeys (#794), load test (#796), isolation (#795), route guards, OpenAPI snapshot test (#775) | capability registry #800, then #789 (Codex audit); #824 (authentication; also in the audit batch) | #800, #789, #824 open | 207 capability tests; 27 admin-tab tests | Codex audit of #800 (owner starts a Codex session) | sizing-analysis, dev-openapi |
+
+### Milestone counts (10 Dec 2026, qa-f1 count)
+
+Counting rule: each tracked work item counts once, under its milestone. **Implemented** = built and tested (a draft pull
+request counts); **Merged** = on `main`; **Verified-prod** = seen working in production; **Pending** = not yet merged
+(Total minus Merged); **Blocked** = waiting for an owner decision, the deploy, or time.
+
+| Milestone | Total | Implemented | Merged | Verified-prod | Pending | Blocked |
+|---|---|---|---|---|---|---|
+| M0 Foundation | 18 | 9 | 1 | 1 | 17 | 12 |
+| M1 Stabilization | 23 | 21 | 8 | 5 | 15 | 9 |
+| M2 Stock intelligence | 9 | 9 | 4 | 0 | 5 | 4 |
+| M3 Central Brain | 9 | 7 | 0 | 0 | 9 | 3 |
+| M4 Experience | 26 | 14 | 1 | 0 | 25 | 3 |
+| M5 Paper simulation | 25 | 7 | 0 | 0 | 25 | 12 |
+| M6 Research expansion | 8 | 0 | 0 | 0 | 8 | 8 |
+| M7 Hardening | 40 | 9 | 4 | 0 | 36 | 7 |
+
+### Four layers of "done" (kept separate)
+
+A merged pull request is only the first layer. Nothing below is claimed done on the strength of an earlier layer.
+
+| Layer | What it means | State (10 Dec 2026) |
+|---|---|---|
+| 1. Software | The code is written, reviewed and merged to `main` | most M0 to M4 engineering is merged; the drafts below are implemented but not merged |
+| 2. Integrated verification | One full regression passes on the release candidate (main after the current merges) | not run yet; planned once the current features are merged |
+| 3. Production readiness | Deployed, with the post-deploy smoke list passing and the owner's production steps done | **none since 6 Dec**; production runs `b6596f2b`; waiting on the owner's production preparation |
+| 4. Research validation | A written verdict per horizon against baselines, after costs | no model is validated (`VALIDATED_MODELS_V1` is empty, so the go-live gate reads 0); the 5-day verdict is expected late Jan 2027 |
+
+### Implemented, not merged (draft pull requests, 10 Dec 2026)
+
+| PR | What it does |
+|---|---|
+| #800 | capability registry: `require_capability`, `/me/capabilities`, admin endpoints, audit (migration `capreg01` approved; waits for the Codex audit) |
+| #789 | admin screen "Who can use what" for #800 (merges after #800) |
+| #824 | authentication dependencies run in the threadpool (#337) |
+| #827 | concurrent watchlist adds no longer fail on the stock alias (#337 finding) |
+| #830 | drift row: a report older than two weeks is a warning; singular wording for one failed model |
+| #831 | WHY page says when a live answer was made and what last night said (INT-06) |
+| #832 | centralization C5 to C7: server total return, server trial day, plan numbers from the served rules |
+| #833 | centralization C8: `/brain/why` finds the stock through the identity resolver |
+| #834 | score lines read the score ledger as the single history per stock (C2) |
+| #835 | test: DEFENSIVE sizing in the paper simulation agrees with the live risk gate |
+| #836 | owner stock profile shows the data-quality breakdown and the eligibility result |
+| #837 | positions: state from the position's own stored stop and target, on the server (C4) |
+| #838 | one market-context record per run: mode, reason and key inputs (#702) |
+| #839 | diagnostic: which limit blocked each practice idea (read only) |
+| #840 | paper screens: time-stop rule labels and the production rules not applied (E-d) |
+| #841 | forward paper journal: one position, day by day (E-c) |
+
+#809 (row counts for deploy dumps) is open and ready, and #758 (design note) is a draft.
 
 ### M1 exit criteria
 
@@ -106,7 +157,6 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| #817 weekly drift check for every live model | review and merge |
 | Deploy of everything merged since 6 Dec | owner production preparation, then the owner starts the deploy |
 
 ## Owner decisions log (newest first)
@@ -146,7 +196,10 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
   #801–#808, #810–#816, #819–#821 (Feature Manager merges, each with its review and CI on the PR). 8 Dec evening
   (IST): #792, #793, #795, #797. 8 Dec and earlier since production: #737–#766, #774, #776–#791 (dependency bumps,
   ingest and alert work, #390 intelligence, drills). See each PR's handoff comment for review result, head SHA and
-  exact test counts. Still open: #800, #789, #809, #817, #818, #822, #824.
+  exact test counts. Also merged since: #817, #818, #822, #823. Open and ready: #809. Implemented but not merged: the drafts listed under "Implemented, not merged".
+- **Side feeds lag prices by a day and still pass:** in the 9 Dec production read the latest price day was Tue 8 Dec,
+  while the delivery, bulk and block deals, and FII/DII feeds ended on Mon 7 Dec. Their checks read "ok" because a feed
+  only counts as stale after 3 trading days. News and fundamentals have no feed at all.
 - **Per-PR evidence:** every PR carries a handoff comment (head SHA, review verdict, tests with exact counts, merge
   order). Codex review findings and outcomes: `docs/ai/REVIEW.md` in the main checkout and each PR's comments.
 - **Migrations since production:** none merged. `capreg01` (#800) is approved and pending merge.

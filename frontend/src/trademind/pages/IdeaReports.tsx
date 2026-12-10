@@ -28,6 +28,11 @@ export function reportWord(word: string, rec: IdeaRecommendation | null | undefi
   return rec?.status === 'recommendation' ? 'Buy' : 'Research'
 }
 
+/** A row's identity: the permanent stock id (a renamed stock keeps it), the symbol only when the server sent no id. */
+export function reportRowKey(r: Pick<IdeaReportRow, 'security_id' | 'symbol' | 'word' | 'entry_day'>): string {
+  return `${r.security_id ?? r.symbol}-${r.word}-${r.entry_day}`
+}
+
 /** The one score horizon every row shares, or null when they differ or it was not recorded. */
 export function sharedScoreHorizon(rows: { prediction_horizon_days?: number | null }[]): number | null {
   const first = rows[0]?.prediction_horizon_days
@@ -324,7 +329,7 @@ export default function IdeaReports() {
             </thead>
             <tbody>
               {d.rows.map((r) => (
-                <tr key={`${r.security_id ?? r.symbol}-${r.word}-${r.entry_day}`}>
+                <tr key={reportRowKey(r)}>
                   <td>
                     <StockLink symbol={r.symbol} />
                   </td>

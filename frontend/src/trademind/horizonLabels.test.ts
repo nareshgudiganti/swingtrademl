@@ -166,18 +166,6 @@ const LABELS: Label[] = [
     about: 'app',
   },
   {
-    file: 'frontend/src/trademind/pages/PositionParts.tsx',
-    now: "<em>Target{lv ? '' : ` · ${plan().days}-day plan`}</em>",
-    was: '+8%{big && <em>Target</em>}',
-    about: 'app',
-  },
-  {
-    file: 'frontend/src/trademind/pages/PositionParts.tsx',
-    now: "{planTarget ? `, ${plan().days}-day plan` : ''})",
-    was: '(+8%)</dd>',
-    about: 'app',
-  },
-  {
     file: 'backend/src/swing_trade_ml/services/holdings_health.py',
     now: "Trades in the app's {plan_days}-day plan are meant to be finished within {plan_days} ",
     was: "Trades in the Brain's {plan_days}-day plan",

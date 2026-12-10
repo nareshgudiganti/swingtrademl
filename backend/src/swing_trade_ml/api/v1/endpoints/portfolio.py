@@ -32,7 +32,6 @@ from swing_trade_ml.core.enums import (
 )
 from swing_trade_ml.core.strategy_policy import is_staged
 from swing_trade_ml.db.models.market import Candle, Instrument, Quote
-from swing_trade_ml.db.models.position_policy import PositionPolicy
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy, Trade
 from swing_trade_ml.ml.registry import get_active_model
 from swing_trade_ml.ml.sector_map import get_sector_bucket, sector_display_name
@@ -52,6 +51,7 @@ from swing_trade_ml.schemas import (
 from swing_trade_ml.services import (
     brain_position_score,
     held_read,
+    position_policy,
     position_state,
     real_orders,
     score_history,
@@ -231,13 +231,7 @@ def detailed_positions(
     # The half-sale mark each position stored at entry (C4). One query; a position with no record has none.
     scale_out_at: dict[int, float | None] = {}
     if rows:
-        scale_out_at = dict(
-            db.execute(
-                select(PositionPolicy.position_id, PositionPolicy.scale_out_at_pct).where(
-                    PositionPolicy.position_id.in_([position.id for position, _, _ in rows])
-                )
-            ).all()
-        )
+        scale_out_at = position_policy.scale_out_marks(db, [position.id for position, _, _ in rows])
         instrument_ids = {position.instrument_id for position, _, _ in rows}
         strategy_ids = {position.strategy_id for position, _, _ in rows}
         for inst_id, strat_id, generated_at in db.execute(

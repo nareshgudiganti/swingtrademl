@@ -21530,6 +21530,26 @@
    ],
    "type": "object"
   },
+  "RenamedNote": {
+   "properties": {
+    "changed_on": {
+     "format": "date",
+     "type": "string"
+    },
+    "new_symbol": {
+     "type": "string"
+    },
+    "old_symbol": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "changed_on",
+    "new_symbol",
+    "old_symbol"
+   ],
+   "type": "object"
+  },
   "RequestIn": {
    "properties": {
     "password": {
@@ -23292,6 +23312,16 @@
       {
        "format": "date-time",
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "renamed": {
+     "anyOf": [
+      {
+       "$ref": "RenamedNote"
       },
       {
        "type": "null"

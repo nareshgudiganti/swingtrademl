@@ -84,3 +84,56 @@ def test_the_command_is_read_only_and_after_a_backfill_none_is_needed(cli, db_se
     after = capsys.readouterr().out
     assert "not_covered=0, unlinked=0" in after
     assert "backfill_needed=no" in after
+
+
+def _count(db):
+    out = coverage.stock_scores_in_ledger(db)
+    return out["covered"], out["not_covered"], out["backfill_needed"]
+
+
+def _one_old_row(db, symbol):
+    a = _linked(db, symbol)
+    _old(db, a, D1)
+    return a
+
+
+def test_a_brain_only_row_does_not_cover_an_old_row(db_session):
+    a = _one_old_row(db_session, "COVBR")
+    ledger.append_score(
+        db_session, security_id=a.security_id, session_date=D1, source="brain", score=0.5, model_name="m"
+    )
+    assert _count(db_session) == (0, 1, "yes")
+
+
+def test_a_v1_scan_gap_row_does_not_cover_an_old_row(db_session):
+    a = _one_old_row(db_session, "COVGP")
+    ledger.append_missing(
+        db_session,
+        security_id=a.security_id,
+        session_date=D1,
+        source="v1_scan",
+        reason="no data",
+        model_name="m",
+    )
+    assert _count(db_session) == (0, 1, "yes")
+
+
+def test_a_scored_trail_row_of_the_same_model_covers_it(db_session):
+    a = _one_old_row(db_session, "COVOK")
+    ledger.append_score(
+        db_session, security_id=a.security_id, session_date=D1, source="tracker", score=0.5, model_name="m"
+    )
+    assert _count(db_session) == (1, 0, "no")
+
+
+def test_a_scored_trail_row_of_another_model_does_not_cover_it(db_session):
+    a = _one_old_row(db_session, "COVMD")
+    ledger.append_score(
+        db_session,
+        security_id=a.security_id,
+        session_date=D1,
+        source="v1_scan",
+        score=0.5,
+        model_name="other",
+    )
+    assert _count(db_session) == (0, 1, "yes")

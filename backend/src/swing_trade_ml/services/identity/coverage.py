@@ -1,12 +1,14 @@
 """Does the score ledger already hold everything the old one-row-a-day score table holds? (#715, C2)
 
 A READ-ONLY answer, counts only, to "is a ledger backfill needed before a screen stops falling back to the
-old table?". Each old row (`stock_scores`: one stock, one day) is matched to the ledger by the stock's
-permanent `security_id` (the instrument's stored link) and the session day; ANY ledger source counts,
-because the ledger is the one history. Nothing is written, copied or guessed:
+old table?". Each old row (`stock_scores`: one stock, one day, one model) is matched to the ledger by the
+stock's permanent `security_id` and the session day. Only a row the score lines would actually USE covers it:
+a scored row (not a gap) from a trail source (the same `score_history._TRAIL_SOURCES` the lines read) written
+by the SAME model. Nothing is written, copied or guessed:
 
-* `covered`      - the ledger has a row (any status) for that stock and day;
-* `not_covered`  - no ledger row for that stock and day: this is what `backfill-scores` would copy;
+* `covered`      - the ledger has such a usable row for that stock, day and model;
+* `not_covered`  - no usable ledger row: removing the fallback would lose that day. (`backfill-scores` copies
+  every old row it does not already hold, so it is a superset of this count);
 * `unlinked`     - the instrument has no `security_id` yet (`backfill-instruments` links it first).
 """
 
@@ -20,11 +22,13 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import StockScore
+from swing_trade_ml.services.identity.ledger import LEDGER_SCORED
+from swing_trade_ml.services.score_history import _TRAIL_SOURCES
 
 
 def stock_scores_in_ledger(db: Session, *, since: date | None = None) -> dict[str, int | str | None]:
     """Counts of old score rows by whether the ledger covers them, plus the first day of each history."""
-    base = select(StockScore.id, StockScore.as_of, Instrument.security_id).join(
+    base = select(StockScore.id, StockScore.as_of, StockScore.model_name, Instrument.security_id).join(
         Instrument, Instrument.id == StockScore.instrument_id
     )
     if since is not None:
@@ -32,7 +36,16 @@ def stock_scores_in_ledger(db: Session, *, since: date | None = None) -> dict[st
     sub = base.subquery()
     covered_exists = (
         select(ScoreLedger.id)
-        .where(and_(ScoreLedger.security_id == sub.c.security_id, ScoreLedger.session_date == sub.c.as_of))
+        .where(
+            and_(
+                ScoreLedger.security_id == sub.c.security_id,
+                ScoreLedger.session_date == sub.c.as_of,
+                ScoreLedger.source.in_(_TRAIL_SOURCES),
+                ScoreLedger.status == LEDGER_SCORED,
+                ScoreLedger.score.is_not(None),
+                ScoreLedger.model_name == sub.c.model_name,
+            )
+        )
         .exists()
     )
     total, unlinked, covered = db.execute(

@@ -331,7 +331,7 @@ export default function IdeaReports() {
               {d.rows.map((r) => (
                 <tr key={reportRowKey(r)}>
                   <td>
-                    <StockLink symbol={r.symbol} />
+                    <StockLink symbol={r.current_symbol ?? r.symbol} />
                   </td>
                   <td>
                     <Tag tone={reportWord(r.word, r.recommendation) === 'Research' ? 'amber' : (WORD_TONE[r.word] ?? 'blue')}>{reportWord(r.word, r.recommendation)}</Tag>

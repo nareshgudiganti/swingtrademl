@@ -309,6 +309,7 @@ function HeldTable({
                           <span style={{ width: `${Math.min(100, Math.max(0, r.score))}%` }} />
                         </span>
                         <b>{r.score}</b>
+                        {r.newModel && <span className="tm-dim tmn-small" title="The score now comes from a newer model, so it is not compared with yesterday's.">new model</span>}
                         {r.change != null && r.change !== 0 && (
                           <span className={`tmn-small ${r.change > 0 ? 'tm-pos' : 'tm-neg'}`}>
                             {r.change > 0 ? '▲' : '▼'}

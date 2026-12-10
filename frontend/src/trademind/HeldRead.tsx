@@ -132,9 +132,17 @@ export function scoreNow(p: DetailedPosition): number | null {
   return p.score_now ?? null
 }
 
-/** Change since the previous session, in points out of 100, as the server serves it (`score_change`). */
+/** Change since the previous session, in points out of 100, as the server serves it (`score_change`). Only when the
+ *  server says the two days are comparable (`score_change_state` "ok"); an older server without the state sends the
+ *  number as before. A different model, no earlier day or no score shows no change. */
 export function scoreChange(p: DetailedPosition): number | null {
-  return p.score_change ?? null
+  const state = p.score_change_state
+  return state === undefined || state === 'ok' ? (p.score_change ?? null) : null
+}
+
+/** True when today's score comes from a different model than the previous day's: no change is shown, only this label. */
+export function isNewModel(p: DetailedPosition): boolean {
+  return p.score_change_state === 'new_model'
 }
 
 export function ScoreToday({ p }: { p: DetailedPosition }) {
@@ -148,6 +156,11 @@ export function ScoreToday({ p }: { p: DetailedPosition }) {
         <span className={change > 0 ? 'tm-pos' : 'tm-neg'} style={{ marginLeft: '0.35rem' }}>
           {change > 0 ? '▲' : '▼'}
           {Math.abs(change)}
+        </span>
+      )}
+      {isNewModel(p) && (
+        <span className="tm-dim" style={{ marginLeft: '0.35rem' }} title="The score now comes from a newer model, so it is not compared with yesterday's.">
+          new model
         </span>
       )}
     </span>

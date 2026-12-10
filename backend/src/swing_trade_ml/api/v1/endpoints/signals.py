@@ -16,6 +16,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position, Signal, Strategy, Trade
 from swing_trade_ml.schemas import SignalOut
 from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.services.plans import history_cutoff, owner_private_strategy_ids, strategy_visible
 from swing_trade_ml.strategies.brain import BLOCKED_BY_RISK_KEY
 from swing_trade_ml.strategies.tier import cap_tier
@@ -63,11 +64,14 @@ def list_signals(
     if executed_only:
         stmt = stmt.where(Signal.was_executed.is_(True))
     cache: dict = {}
+    found = db.execute(stmt).all()
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in found})  # INT-02, additive
     return [
         {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
             "instrument_id": signal.instrument_id,
+            "security_id": stock_ids.get(signal.instrument_id),
             "tradingsymbol": tradingsymbol,
             "name": name,
             "signal_type": signal.signal_type,
@@ -83,7 +87,7 @@ def list_signals(
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
         }
-        for signal, tradingsymbol, name in db.execute(stmt).all()
+        for signal, tradingsymbol, name in found
     ]
 
 

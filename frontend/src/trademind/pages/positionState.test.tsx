@@ -8,7 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { DetailedPosition, PositionState } from '../../api/types'
-import { levelFor, levelFromState } from './positionLevels'
+import { NO_STOP_LEVEL, levelFor, levelFromState } from './positionLevels'
 import { DetailPanel, PositionBar, levelOf, levelsOf } from './PositionParts'
 
 type Case = {
@@ -19,7 +19,7 @@ type Case = {
   take_profit: number | null
   watch: boolean
   expected_state: PositionState['state']
-  stop_basis: 'stored' | 'plan'
+  stop_basis: 'stored' | 'missing'
   expected: PositionState
 }
 const fixture = JSON.parse(
@@ -53,10 +53,11 @@ describe('the screen words the server state (shared cases)', () => {
     expect(levelOf(position(c)).state).toBe(c.expected_state)
   })
 
-  it('an older server (no position_state) falls back to the plan percentages', () => {
-    for (const c of fixture.cases.filter((x) => x.stop_basis === 'plan' && x.expected.target_basis === 'plan')) {
-      expect(levelOf(position(c, false)).state).toBe(c.expected_state)
-      expect(levelOf(position(c, false))).toEqual(levelFor(ret(c), c.watch))
+  it('an older server (no position_state) is "unavailable": the plan percentages are never used', () => {
+    for (const c of fixture.cases) {
+      const l = levelOf(position(c, false))
+      expect(l.state).toBe('no_stop')
+      expect(l).toEqual(NO_STOP_LEVEL)
     }
   })
 })
@@ -85,13 +86,23 @@ describe('C4: the advice agrees with what the system would do', () => {
     expect(l.advice).toContain('raised stop at +2.5%')
   })
 
-  it('plan levels are labelled when no stop is stored', () => {
-    expect(levelOf(position(byName('plan_near_stop'))).advice).toContain('plan levels, no stop set')
-    expect(levelOf(position(byName('atr_stop_crossed_at_minus_3'))).advice).not.toContain('plan levels')
+  it('a position with no stored stop says "unavailable", even where the plan stop would have been hit', () => {
+    const c = byName('no_stop_at_old_plan_stop')
+    expect(levelFor(ret(c)).state).toBe('stop') // the plan's -4% stop, which is NOT this position's stop
+    const l = levelOf(position(c))
+    expect(l.state).toBe('no_stop')
+    expect(l.advice).toBe('No stop was stored for this position, so it cannot be checked against one. Check it by hand.')
+    expect(levelOf(position(byName('atr_stop_crossed_at_minus_3'))).state).toBe('stop')
+  })
+
+  it('a stored stop with no stored target is judged on the stop only', () => {
+    const l = levelOf(position(byName('stored_stop_no_target')))
+    expect(l.state).toBe('half')
+    expect(l.advice).not.toContain('target')
   })
 
   it('a position nobody has priced is never "Hold"', () => {
-    const c = byName('plan_hold')
+    const c = byName('default_hold')
     const p = { ...position(c), has_price: false, current_price: null, unrealized_pnl_pct: null }
     expect(levelOf(p).state).toBe('no_price')
   })
@@ -114,7 +125,14 @@ describe('the bar and the detail panel use the position own levels', () => {
     expect(html).not.toContain('+5%')
   })
 
-  it('the detail panel shows the stored stop price, and labels plan levels when none is stored', () => {
+  it('a position with no stored stop or target draws no bar and says unavailable', () => {
+    const c = byName('no_stop_no_target')
+    const html = renderToString(<PositionBar pct={ret(c)} lv={levelsOf(position(c))} />)
+    expect(html).toContain('Stop unavailable')
+    expect(html).not.toContain('op-bar-track')
+  })
+
+  it('the detail panel shows the stored stop price, and "unavailable" when none is stored', () => {
     // React marks text joins with <!-- -->; drop them so sentences can be checked whole.
     const render = (c: Case) =>
       renderToString(
@@ -126,7 +144,10 @@ describe('the bar and the detail panel use the position own levels', () => {
       ).replace(/<!-- -->/g, '')
     const stored = render(byName('atr_stop_crossed_at_minus_3'))
     expect(stored).toContain('₹97.40 (−2.6%)')
-    expect(stored).not.toContain('plan levels (no stop set)')
-    expect(render(byName('plan_hold'))).toContain('plan levels (no stop set)')
+    expect(stored).not.toContain('Unavailable')
+    const none = render(byName('no_stop_no_target'))
+    expect(none).toContain('Unavailable (no stop was stored)')
+    expect(none).toContain('Unavailable (no target was stored)')
+    expect(none).not.toContain('plan')
   })
 })

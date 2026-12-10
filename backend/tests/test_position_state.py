@@ -27,6 +27,7 @@ def test_the_shared_cases(case):
         price=case["price"],
         stop_loss=case["stop_loss"],
         take_profit=case["take_profit"],
+        scale_out_at_pct=case["scale_out_at_pct"],
         watch=case["watch"],
     )
     assert out["state"] == case["expected_state"]
@@ -47,6 +48,7 @@ def test_an_unpriced_position_is_no_price_never_hold():
         price=None,
         stop_loss=unpriced["stop_loss"],
         take_profit=unpriced["take_profit"],
+        scale_out_at_pct=unpriced["scale_out_at_pct"],
     )
     assert out["state"] == "no_price" and out == unpriced["expected"]
     zero = ps.compute(entry_price=100, price=0, stop_loss=96, take_profit=108)
@@ -54,7 +56,7 @@ def test_an_unpriced_position_is_no_price_never_hold():
 
 
 def test_the_levels_are_the_stored_ones_as_percent_of_entry():
-    out = ps.compute(entry_price=100, price=99, stop_loss=97.4, take_profit=112)
+    out = ps.compute(entry_price=100, price=99, stop_loss=97.4, take_profit=112, scale_out_at_pct=0.05)
     assert (out["stop_pct"], out["target_pct"], out["stop_price"], out["target_price"]) == (
         -2.6,
         12.0,
@@ -64,11 +66,25 @@ def test_the_levels_are_the_stored_ones_as_percent_of_entry():
     assert out["half_pct"] == 5.0 and out["half_price"] == 105.0
 
 
-def test_without_a_stored_stop_the_plan_levels_are_used_and_said_so():
-    out = ps.compute(entry_price=100, price=99, stop_loss=None, take_profit=None)
-    assert (out["stop_pct"], out["half_pct"], out["target_pct"]) == (-4.0, 5.0, 8.0)
-    assert (out["stop_basis"], out["target_basis"]) == ("plan", "plan")
-    assert ps.compute(entry_price=100, price=99, stop_loss=0, take_profit=-1)["stop_basis"] == "plan"
+def test_without_a_stored_stop_nothing_is_filled_from_the_plan():
+    """C4 owner condition: never the global rules. No stop = "no_stop"; levels are None (unavailable)."""
+    out = ps.compute(entry_price=100, price=95.5, stop_loss=None, take_profit=None)
+    assert out["state"] == "no_stop"  # -4.5%: the old plan stop would have said "stop"
+    assert (out["stop_pct"], out["target_pct"], out["half_pct"]) == (None, None, None)
+    assert (out["stop_price"], out["target_price"], out["half_price"]) == (None, None, None)
+    assert (out["stop_basis"], out["target_basis"]) == ("missing", "missing")
+    bad = ps.compute(entry_price=100, price=99, stop_loss=0, take_profit=-1)
+    assert bad["state"] == "no_stop" and bad["stop_basis"] == "missing"
+
+
+def test_a_missing_target_or_half_mark_is_unavailable_not_the_plan():
+    no_target = ps.compute(
+        entry_price=100, price=108.2, stop_loss=97, take_profit=None, scale_out_at_pct=0.05
+    )
+    assert no_target["target_pct"] is None and no_target["target_basis"] == "missing"
+    assert no_target["state"] == "half"  # judged on the stored stop and stored half mark only
+    no_half = ps.compute(entry_price=100, price=105.2, stop_loss=96, take_profit=108)
+    assert no_half["half_pct"] is None and no_half["state"] == "hold"
 
 
 @pytest.mark.parametrize(
@@ -127,9 +143,7 @@ def test_the_detailed_positions_carry_the_state_from_the_stored_stop(client, db_
     assert (again.stop_loss, again.take_profit) == (pos.stop_loss, pos.take_profit)
 
 
-def test_a_position_without_a_stored_stop_is_judged_on_plan_levels_and_says_so(
-    client, db_session, monkeypatch
-):
+def test_a_position_without_a_stored_stop_is_unavailable_over_the_api(client, db_session, monkeypatch):
     from swing_trade_ml.core.config import settings
     from test_held_read import HEADERS, _tester_position
 
@@ -144,4 +158,11 @@ def test_a_position_without_a_stored_stop_is_judged_on_plan_levels_and_says_so(
 
     rows = client.get("/api/v1/portfolio/positions/detailed?book=tester", headers=HEADERS).json()
     state = next(r for r in rows if r["symbol"] == "C4PLAN")["position_state"]
-    assert state["state"] == "hold" and state["stop_basis"] == "plan" and state["stop_pct"] == -4.0
+    assert state["state"] == "no_stop" and state["stop_basis"] == "missing" and state["stop_pct"] is None
+    assert state["target_pct"] is None
+    # the half mark is the one stored at entry (policy snapshot), or missing: never the plan
+    from swing_trade_ml.db.models.position_policy import PositionPolicy
+
+    stored = db_session.get(PositionPolicy, pos.id)
+    expected_half = round(stored.scale_out_at_pct * 100, 2) if stored and stored.scale_out_at_pct else None
+    assert state["half_pct"] == expected_half

@@ -248,8 +248,8 @@ export interface BrainScoreTrail {
 }
 
 /** C4: where a position stands against its OWN stored stop and target (server: services/position_state.py).
- *  Percentages are relative to the entry price. `*_basis` is "plan" when no stop or target is stored and the plan's
- *  numbers were used instead. Absent on an older server (the screen then uses the plan percentages). */
+ *  Percentages are relative to the entry price. `*_basis` is "missing" when the position stored no stop or target: that level is
+ *  null and the screen says "unavailable" (the plan's numbers are never substituted). Absent on an older server. */
 export interface PositionState {
   state:
     | 'stop'
@@ -260,16 +260,17 @@ export interface PositionState {
     | 'near_half'
     | 'watch'
     | 'hold'
+    | 'no_stop'
     | 'no_price'
-  stop_basis: 'stored' | 'plan'
-  target_basis: 'stored' | 'plan'
-  stop_pct: number
+  stop_basis: 'stored' | 'missing'
+  target_basis: 'stored' | 'missing'
+  stop_pct: number | null
   half_pct: number | null
-  target_pct: number
+  target_pct: number | null
   near_pts: number
-  stop_price?: number
+  stop_price?: number | null
   half_price?: number | null
-  target_price?: number
+  target_price?: number | null
 }
 
 export interface DetailedPosition {

@@ -32,6 +32,7 @@ from swing_trade_ml.core.enums import (
 )
 from swing_trade_ml.core.strategy_policy import is_staged
 from swing_trade_ml.db.models.market import Candle, Instrument, Quote
+from swing_trade_ml.db.models.position_policy import PositionPolicy
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy, Trade
 from swing_trade_ml.ml.registry import get_active_model
 from swing_trade_ml.ml.sector_map import get_sector_bucket, sector_display_name
@@ -227,7 +228,16 @@ def detailed_positions(
     # this is otherwise always empty. Batched once rather than per-position:
     # position counts here are small, but there is no reason to N+1 anyway.
     latest_pending_exit: dict[tuple[int, int], object] = {}
+    # The half-sale mark each position stored at entry (C4). One query; a position with no record has none.
+    scale_out_at: dict[int, float | None] = {}
     if rows:
+        scale_out_at = dict(
+            db.execute(
+                select(PositionPolicy.position_id, PositionPolicy.scale_out_at_pct).where(
+                    PositionPolicy.position_id.in_([position.id for position, _, _ in rows])
+                )
+            ).all()
+        )
         instrument_ids = {position.instrument_id for position, _, _ in rows}
         strategy_ids = {position.strategy_id for position, _, _ in rows}
         for inst_id, strat_id, generated_at in db.execute(
@@ -414,12 +424,14 @@ def detailed_positions(
                 ),
                 "book_label": sell_labels.book_label(position.strategy.name if position.strategy else None),
                 # Where the position stands against its OWN stored stop and target (C4), the same levels the
-                # exit sweep sells at; read only. The plan percentages are used only when no stop is stored.
+                # exit sweep sells at; read only. A level the position did not store is
+                # reported as missing, never filled from the plan.
                 "position_state": position_state.compute(
                     entry_price=position.entry_price,
                     price=current,
                     stop_loss=position.stop_loss,
                     take_profit=position.take_profit,
+                    scale_out_at_pct=scale_out_at.get(position.id),
                     watch=held.get("suggestion") == "WATCH",
                 ),
                 # Day N of the trade, plus one word on what to do (SELL / SELL_PARTIALLY /

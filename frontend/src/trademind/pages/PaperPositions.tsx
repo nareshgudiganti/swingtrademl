@@ -398,7 +398,8 @@ const STATE_RANK: Record<LevelState, number> = {
   near_half: 5,
   watch: 6,
   hold: 7,
-  no_price: 8,
+  no_stop: 8,
+  no_price: 9,
 }
 
 /** Today's strength score out of 100, same source as the score trail. */
@@ -481,7 +482,7 @@ function OpenTable({
               <td className="tm-right tm-num">
                 <span className={`tm-pnl-pill ${hasPrice(p) ? toneClass(p.unrealized_pnl ?? 0) : 'tm-dim'}`}>{returnText(p)}</span>
               </td>
-              <td>{hasPrice(p) ? <PositionBar pct={retPct(p)} lv={p.position_state ? levelsOf(p) : undefined} /> : null}</td>
+              <td>{hasPrice(p) ? <PositionBar pct={retPct(p)} lv={levelsOf(p)} /> : null}</td>
               <td>
                 <LevelTag level={levelOf(p)} />
               </td>

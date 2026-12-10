@@ -733,7 +733,6 @@ export interface WatchlistRenamed {
   changed_on: string
 }
 
-/** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 /** How a saved idea turned out (GET /me/watchlist/outcomes): what was RECORDED by the tracker's plan rule. */
 export type SavedIdeaOutcomeKind = 'target_hit' | 'stop_hit' | 'time_expired' | 'incomplete' | 'pending'
 
@@ -786,6 +785,7 @@ export interface SavedIdeaOutcomes {
   note: string
 }
 
+/** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
   name: string | null

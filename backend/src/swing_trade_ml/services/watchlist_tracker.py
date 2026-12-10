@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from swing_trade_ml.core.market_session import IST, trading_days_between
+from swing_trade_ml.core.market_session import is_trading_day as ms_is_trading_day
 
 HORIZON_DAYS = 15
 STOP_WARN_PCT = -3.0  # within 1 point of the -4% stop, or beyond it
@@ -186,6 +187,130 @@ def next_action(
         fell = score_first - score_today
         return out(WATCH, 0, f"5-day model score fell {fell:.0f} points since you bought")
     return out(HOLD, 0, "Inside the stop and the target")
+
+
+# --- how a saved idea turned out (recorded outcome) -------------------------------------------------
+
+TARGET_HIT = "target_hit"
+STOP_HIT = "stop_hit"
+TIME_EXPIRED = "time_expired"
+INCOMPLETE = "incomplete"
+PENDING = "pending"
+OUTCOME_LABEL = {
+    TARGET_HIT: "Target hit",
+    STOP_HIT: "Stop hit",
+    TIME_EXPIRED: "Time ran out",
+    INCOMPLETE: "Incomplete data",
+    PENDING: "Not finished yet",
+}
+
+
+def outcome(
+    *, added: date, buy_price: float | None, closes: list[tuple[date, float]], last_closed: date
+) -> dict:
+    """What was RECORDED for a stock saved on `added`, by the tracker's own plan rules on the stored
+    daily closes: the -4% stop, the +8% target and day 15 of 15 (the same levels `next_action` uses for
+    "sell"). The first close that reaches a level decides it; a stop is read before a target on the
+    same close. Pure.
+
+    * `target_hit` / `stop_hit`: a close reached the level and every price day before it is on file;
+    * `time_expired`: day 15 closed inside both levels with every price day on file;
+    * `incomplete`: a price day the rule needs is missing (or there is no entry price): never guessed;
+    * `pending`: day 15 has not closed yet and no level was reached ("Not finished yet").
+
+    Read-only history. It says what happened and never why (#309): no cause is claimed."""
+    entry, source, after = pick_entry(added, buy_price, closes)
+    base = {"entry_price": entry, "entry_source": source, "resolved_on": None, "day_number": None}
+    if entry is None or entry <= 0 or not after:
+        return {
+            **base,
+            "outcome": INCOMPLETE,
+            "return_pct": None,
+            "missing_days": None,
+            "detail": "There is no entry price or no closing price after the day it was saved.",
+        }
+    first = after[0][0]
+    last_day = HORIZON_DAYS - 1  # day 15 of 15 is 14 trading days after the entry day
+    have = dict(after)
+
+    def day_index(d: date) -> int:
+        return trading_days_between(first, d)
+
+    def missing_before(limit: date) -> int:
+        """Price days from the entry day up to `limit` that have no stored close."""
+        n, d = 0, first
+        while d <= limit:
+            if d not in have and ms_is_trading_day(d):
+                n += 1
+            d = date.fromordinal(d.toordinal() + 1)
+        return n
+
+    for d, close in after:
+        k = day_index(d)
+        if k > last_day:
+            break
+        ret = return_pct(entry, close)
+        if ret is None:
+            continue
+        level = STOP_HIT if ret <= STOP_PCT else TARGET_HIT if ret >= FULL_TARGET_PCT else None
+        if level is None:
+            continue
+        gaps = missing_before(d)
+        if gaps:
+            return {
+                **base,
+                "outcome": INCOMPLETE,
+                "return_pct": ret,
+                "missing_days": gaps,
+                "detail": f"A level was reached on {d:%d %b}, but {gaps} earlier price day(s) are missing, "
+                "so which level came first cannot be told.",
+            }
+        return {
+            **base,
+            "outcome": level,
+            "return_pct": ret,
+            "missing_days": 0,
+            "resolved_on": d.isoformat(),
+            "day_number": k + 1,
+            "detail": None,
+        }
+
+    # No level reached on any stored close. Day 15 closed?
+    finish = first
+    n = 0
+    while n < last_day:
+        finish = date.fromordinal(finish.toordinal() + 1)
+        if ms_is_trading_day(finish):
+            n += 1
+    latest = max(d for d, _ in after)
+    latest_ret = return_pct(entry, have[latest])
+    if last_closed < finish:
+        return {
+            **base,
+            "outcome": PENDING,
+            "return_pct": latest_ret,
+            "missing_days": None,
+            "day_number": min(day_index(latest) + 1, HORIZON_DAYS),
+            "detail": None,
+        }
+    gaps = missing_before(finish)
+    if gaps:
+        return {
+            **base,
+            "outcome": INCOMPLETE,
+            "return_pct": latest_ret,
+            "missing_days": gaps,
+            "detail": f"{gaps} price day(s) inside the 15 days are missing, so the outcome cannot be told.",
+        }
+    return {
+        **base,
+        "outcome": TIME_EXPIRED,
+        "return_pct": return_pct(entry, have[finish]),
+        "missing_days": 0,
+        "resolved_on": finish.isoformat(),
+        "day_number": HORIZON_DAYS,
+        "detail": None,
+    }
 
 
 def build_item(

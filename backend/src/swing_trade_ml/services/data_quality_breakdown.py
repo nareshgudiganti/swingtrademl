@@ -89,6 +89,12 @@ class QualityBreakdown:
     not_measured: tuple[dict, ...] = NOT_MEASURED
 
     @property
+    def no_bars(self) -> bool:
+        """The one definition of "this stock has no price bars at all": a missing read, never a score of 0.
+        (A stale stock still has bars, so it keeps its real score.)"""
+        return self.last_bar_date is None
+
+    @property
     def total_penalty(self) -> float:
         return round(sum(c.penalty for c in self.components), 4)
 

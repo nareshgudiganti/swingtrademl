@@ -51,12 +51,12 @@ export function stepDetail(d: BrainDecision, run: BrainRun, n: number): StepDeta
   const pts = scorePoints(d.confidence)
 
   if (n === 1) {
-    const q = run.quality.overall
-    const stale = run.quality.stale.map((s) => s.toUpperCase()).includes(sym.toUpperCase())
+    const q = (run.quality?.overall ?? null)
+    const stale = (run.quality?.stale ?? []).map((s) => s.toUpperCase()).includes(sym.toUpperCase())
     if (stale) bullets.push({ tone: 'warn', text: 'Prices for this stock were old on this run.' })
     else if (q && q.fresh && q.issues.length === 0) bullets.push({ tone: 'ok', text: 'Prices were fresh and complete.' })
     else if (q) bullets.push({ tone: 'warn', text: `The data check flagged: ${q.issues[0] ?? 'prices not fresh'}.` })
-    else bullets.push({ tone: 'info', text: 'The data check result was not stored.' })
+    else bullets.push({ tone: 'info', text: 'Data quality not recorded: the data check result was not stored, so the prices are not treated as fresh.' })
     for (const i of (q?.issues ?? []).slice(1, 3)) bullets.push({ tone: 'warn', text: i })
   } else if (n === 2) {
     const mode = run.banner.mode

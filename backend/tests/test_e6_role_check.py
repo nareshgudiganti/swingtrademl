@@ -57,7 +57,7 @@ def test_output_never_contains_a_credential(monkeypatch):
     monkeypatch.setattr(tool, "PAUSE_SECONDS", 0)
     monkeypatch.setattr(tool, "get_status", lambda base, path, headers: 200)
     env = {
-        "E6_BASE_URL": "http://example.invalid",
+        "E6_BASE_URL": "https://example.invalid",
         "E6_OWNER_TOKEN": "owner-secret-AAA",
         "E6_TESTER_TOKEN": "tester-secret-BBB",
         "E6_MEMBER_TOKEN": "member-secret-CCC",
@@ -76,6 +76,31 @@ def test_a_missing_role_is_incomplete_not_a_pass(monkeypatch):
     monkeypatch.setattr(tool, "PAUSE_SECONDS", 0)
     monkeypatch.setattr(tool, "get_status", lambda base, path, headers: 401 if not headers else 200)
     lines: list[str] = []
-    code = tool.run({"E6_BASE_URL": "http://x.invalid", "E6_OWNER_TOKEN": "o"}, out=lines.append)
+    code = tool.run({"E6_BASE_URL": "https://x.invalid", "E6_OWNER_TOKEN": "o"}, out=lines.append)
     assert code in (1, 2)
     assert "RESULT: PASS" not in "\n".join(lines)
+
+
+@pytest.mark.parametrize(
+    "base",
+    ["http://example.com", "http://localhost.evil.com", "http://localhost@evil.com", "http://10.0.0.5:8000"],
+)
+def test_plain_http_to_a_remote_host_is_refused_before_any_request(monkeypatch, base):
+    monkeypatch.setattr(tool, "get_status", lambda *a, **k: pytest.fail("no request expected"))
+    lines: list[str] = []
+    env = {"E6_BASE_URL": base, "E6_OWNER_TOKEN": "owner-secret-AAA"}
+    assert tool.run(env, out=lines.append) == 2
+    text = " ".join(lines)
+    assert "Use https:// for a remote server" in text and "owner-secret-AAA" not in text
+
+
+@pytest.mark.parametrize(
+    "base",
+    ["http://localhost:8000", "http://127.0.0.1:8000", "https://example.com", "https://example.com/"],
+)
+def test_localhost_http_and_any_https_are_allowed(monkeypatch, base):
+    monkeypatch.setattr(tool, "PAUSE_SECONDS", 0)
+    calls: list[str] = []
+    monkeypatch.setattr(tool, "get_status", lambda b, path, headers: calls.append(b) or 401)
+    tool.run({"E6_BASE_URL": base, "E6_OWNER_TOKEN": "o"}, out=lambda _: None)
+    assert calls and all(not c.endswith("/") for c in calls)

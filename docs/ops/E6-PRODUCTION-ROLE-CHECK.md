@@ -25,7 +25,7 @@ Four things, all set as environment variables in your own terminal (names only h
 
 | Name | What to put in it |
 |---|---|
-| `E6_BASE_URL` | The site address, no slash and no `/api/v1`: `https://swingtrademl.com` |
+| `E6_BASE_URL` | The site address, **https only**, no slash and no `/api/v1`: `https://swingtrademl.com` |
 | `E6_OWNER_TOKEN` | Your own signed-in token. Alternative: `E6_OWNER_API_KEY` (the shared API key) |
 | `E6_TESTER_TOKEN` | A signed-in tester account's token |
 | `E6_MEMBER_TOKEN` | A signed-in **free-plan** member account's token |
@@ -43,6 +43,9 @@ If you leave `E6_PLANS_ENABLED` out, the plan-controlled tester rows are shown a
 run still reports PASS when everything else passes.
 
 ## Run it
+
+Use `https://` for the real site. The script refuses plain `http://` to any host except `localhost` or
+`127.0.0.1`, before sending anything, so a token can never travel unencrypted.
 
 In a terminal at the repository root (PowerShell shown; Git Bash uses `export NAME=value`):
 

@@ -7,7 +7,8 @@ deliberately not in the list). Each route is asked four times: as the owner, as 
 no credentials. The answer is compared with what the app promises and a pass/fail table is printed.
 
 Settings come from environment variables (names only here, values are never printed and never read from .env):
-    E6_BASE_URL         address of the server, e.g. http://localhost:8000 (no /api/v1 at the end)
+    E6_BASE_URL         address of the server, e.g. https://example.com (no /api/v1 at the end). Plain http://
+                        is refused unless the host is localhost or 127.0.0.1.
     E6_OWNER_TOKEN      a signed-in owner's bearer token      (or E6_OWNER_API_KEY, the shared key)
     E6_TESTER_TOKEN     a signed-in tester's bearer token
     E6_MEMBER_TOKEN     a signed-in member's bearer token (a free-plan member; see the ops note)
@@ -24,10 +25,12 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
 API_PREFIX = "/api/v1"
+LOCAL_HOSTS = ("localhost", "127.0.0.1")  # the only hosts allowed over plain http
 TIMEOUT_SECONDS = 20
 PAUSE_SECONDS = 0.15  # be gentle: about 100 requests in total
 
@@ -146,6 +149,9 @@ def run(env: dict[str, str], out=print) -> int:
     base = env.get("E6_BASE_URL", "").strip().rstrip("/")
     if not base.startswith(("http://", "https://")):
         out("E6_BASE_URL is not set to an http:// or https:// address. Nothing was requested.")
+        return 2
+    if base.startswith("http://") and urllib.parse.urlsplit(base).hostname not in LOCAL_HOSTS:
+        out("Use https:// for a remote server; tokens are never sent over plain http. Nothing was requested.")
         return 2
     plans_enabled = parse_plans(env.get("E6_PLANS_ENABLED"))
     creds = credentials(env)

@@ -14,6 +14,7 @@ import ChangesPanel from '../ChangesPanel'
 import { useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { rankText, SCORE_HINT, scorePoints } from '../scoreText'
+import SavedIdeaOutcomesCard from '../SavedIdeaOutcomes'
 import { WordTag } from '../term'
 import { SortTh, useSort } from '../sort'
 import { Icon, StockLogo } from '../ui'
@@ -152,6 +153,8 @@ export default function WatchlistNew() {
           </div>
         )}
       </section>
+
+      <SavedIdeaOutcomesCard />
 
       {!run && latest.isError && (
         <p className="tm-dim tmn-small">The brain’s last run could not be loaded, so tonight’s words are not shown.</p>

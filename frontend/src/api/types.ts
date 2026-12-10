@@ -724,6 +724,58 @@ export interface FavouriteState {
 }
 
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
+/** How a saved idea turned out (GET /me/watchlist/outcomes): what was RECORDED by the tracker's plan rule. */
+export type SavedIdeaOutcomeKind = 'target_hit' | 'stop_hit' | 'time_expired' | 'incomplete' | 'pending'
+
+export interface SavedIdeaEvidence {
+  found: boolean
+  reason: string | null
+  brain: {
+    decision_id: number
+    run_id: string
+    published_at: string | null
+    word: string
+    score: number | null
+    plan: { entry_low: number | null; entry_high: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+    reasons: string[]
+    research_experiment: boolean
+  } | null
+  signal: {
+    signal_id: number
+    published_at: string | null
+    type: string
+    score: number | null
+    plan: { price: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+  } | null
+}
+
+export interface SavedIdeaOutcome {
+  symbol: string
+  security_id: number | null
+  name: string | null
+  saved_on: string
+  removed_on: string | null
+  source: string
+  outcome: SavedIdeaOutcomeKind
+  label: string
+  resolved_on: string | null
+  day_number: number | null
+  return_pct: number | null
+  entry_price: number | null
+  entry_source: string | null
+  missing_days: number | null
+  detail: string | null
+  evidence_at_save: SavedIdeaEvidence
+}
+
+export interface SavedIdeaOutcomes {
+  as_of: string
+  grading_rule: { stop_pct: number; target_pct: number; horizon_days: number; source: string }
+  counts: Record<SavedIdeaOutcomeKind, number>
+  items: SavedIdeaOutcome[]
+  note: string
+}
+
 export interface MyWatchlistItem {
   symbol: string
   name: string | null

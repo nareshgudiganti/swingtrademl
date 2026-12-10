@@ -94,6 +94,7 @@ import type {
   Holding,
   Instrument,
   MyWatchlist,
+  SavedIdeaOutcomes,
   MyWatchlistItem,
   WatchlistHit,
   SoldRecord,
@@ -661,6 +662,7 @@ export const api = {
   myWatchlist: () => get<MyWatchlist>('/me/watchlist'),
   myWatchlistSearch: (q: string) => get<WatchlistHit[]>(`/me/watchlist/search?q=${encodeURIComponent(q)}`),
   myWatchlistAdd: (symbol: string, note?: string) => post<MyWatchlistItem>('/me/watchlist', { symbol, note }),
+  myWatchlistOutcomes: () => get<SavedIdeaOutcomes>('/me/watchlist/outcomes'),
   myWatchlistRemove: (symbol: string) => del<MyWatchlistItem>(`/me/watchlist/${encodeURIComponent(symbol)}`),
   /** Record a sale made in Groww: the stock leaves the tracker and its result is kept in Sold records. */
   myWatchlistSold: (symbol: string, body: { sell_price: number; sold_on?: string; quantity?: number; pending_qty?: number }) =>

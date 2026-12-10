@@ -10,7 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from swing_trade_ml.api.deps import DbSession, Principal, get_principal
-from swing_trade_ml.services import ops_digest, scoring_coverage, source_freshness
+from swing_trade_ml.services import ops_digest, scoring_coverage, source_freshness, support_bundle
 
 OPS_SCOPES = frozenset({"read_ops", "read_all"})
 
@@ -21,6 +21,13 @@ async def _owner_or_ops_key(principal: Annotated[Principal, Depends(get_principa
     if principal.is_owner or principal.service_scope in OPS_SCOPES:
         return principal
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner or an ops service key can read this.")
+
+
+async def _owner_only(principal: Annotated[Principal, Depends(get_principal)]) -> Principal:
+    """The support bundle is for the owner alone: not a tester, a member or an ops service key."""
+    if principal.is_owner:
+        return principal
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can read the support bundle.")
 
 
 router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_ops_key)])
@@ -47,3 +54,10 @@ def scoring_coverage_report(db: DbSession) -> dict[str, Any]:
     """Intended stocks, stocks with a price, stocks scored, stale and missing scores, per model and tier, with
     each model's latest successful scoring time (#259). "Checked" is never shown as "scored". Read only."""
     return scoring_coverage.build(db)
+
+
+@router.get("/support-bundle", dependencies=[Depends(_owner_only)])
+def support_bundle_read(db: DbSession) -> dict[str, Any]:
+    """Owner-only, read-only: deployed commit, service health, active models, last backup record and a
+    sanitised error summary. Unreadable checks say "unavailable". See services/support_bundle.py."""
+    return support_bundle.build_bundle(db)

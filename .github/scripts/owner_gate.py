@@ -24,16 +24,14 @@ import sys
 from pathlib import Path
 
 # (glob, reason). Matched against repo-relative paths, both the new and the old name of a rename.
+# Narrowed by the owner on 2026-12-10 to money and safety: orders, risk limits, trading decisions, trading
+# settings, model activation, migrations, authentication and billing (plus the gate itself, the CI safety
+# checks and the frozen trial files). CI workflows, deployment config, the secret-scan allowlist, .env.example,
+# plans/capabilities and protocol docs merge on green CI.
 SENSITIVE: list[tuple[str, str]] = [
     ("backend/alembic/**", "database migration"),
-    (".github/**", "CI / deployment workflow"),
-    ("infra/**", "deployment"),
-    ("docker-compose*", "deployment"),
-    ("**/Dockerfile*", "deployment"),
-    ("frontend/nginx.conf", "deployment"),
-    ("render.yaml", "deployment"),
-    (".env.example", "settings / secrets layout"),
-    (".gitleaks.toml", "security"),
+    (".github/scripts/owner_gate.py", "the owner gate itself"),
+    (".github/workflows/owner-gate.yml", "the owner gate itself"),
     ("backend/src/swing_trade_ml/core/config.py", "settings (trading mode, limits)"),
     ("backend/src/swing_trade_ml/core/security.py", "security"),
     ("backend/src/swing_trade_ml/api/deps.py", "authentication"),
@@ -57,14 +55,11 @@ SENSITIVE: list[tuple[str, str]] = [
     ("backend/src/swing_trade_ml/services/exit_policy.py", "risk limits (stops and exits)"),
     ("backend/src/swing_trade_ml/services/entry_lock.py", "order placement"),
     ("backend/src/swing_trade_ml/services/deployable.py", "risk limits"),
-    ("backend/src/swing_trade_ml/core/capabilities.py", "authorization"),
-    ("backend/src/swing_trade_ml/core/plans.py", "authorization"),
     ("backend/tests/_env_safety.py", "CI safety check"),
     ("backend/tests/alembic_baseline.json", "CI safety check"),
     ("backend/scripts/check_migrations.py", "CI safety check"),
     ("backend/scripts/check_alembic_drift.py", "CI safety check"),
     ("backend/scripts/check_money_coverage.py", "CI safety check"),
-    ("docs/superpowers/specs/*protocol*", "frozen trial protocol"),
     ("backend/src/swing_trade_ml/ml/registry.py", "model activation"),
     ("backend/src/swing_trade_ml/api/v1/endpoints/ml.py", "model activation"),
     ("backend/src/swing_trade_ml/services/brain_golive/**", "model activation / go-live"),

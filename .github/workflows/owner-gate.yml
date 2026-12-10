@@ -1,9 +1,9 @@
 # Owner gate (required check "owner-gate").
 #
-# Routine PRs pass at once and auto-merge when CI is green. A PR that touches migrations, CI or
-# deployment, authentication, billing, order placement, risk limits, model activation or frozen
-# trial files fails until the owner ticks the "Owner approval" box that this check adds to the PR
-# description. New commits untick it. Logic and the full file list: .github/scripts/owner_gate.py.
+# Routine PRs pass at once and auto-merge when CI is green. A PR that touches migrations,
+# authentication, billing, order placement, risk limits, trading decisions or settings, model
+# activation, frozen trial files or this gate fails until the owner ticks the "Owner approval" box
+# that this check adds to the PR description (narrowed by the owner, 2026-12-10). New commits untick it. Logic and the full file list: .github/scripts/owner_gate.py.
 #
 # pull_request_target runs the copy of this workflow and script on main, so a PR cannot edit the
 # gate that judges it. The job never checks out or runs PR code, which keeps the write token safe.

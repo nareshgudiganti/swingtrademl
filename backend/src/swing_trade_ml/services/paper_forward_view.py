@@ -48,6 +48,10 @@ TABLES = (
 )
 
 
+# The forward Journal's position history (paper_forward_positions) also reads the Brain's day records.
+POSITION_TABLES = (*TABLES, "sim_brain_days")
+
+
 class _Forward(_Schema):
     def __init__(self, db: Any) -> None:
         self.db = db
@@ -61,6 +65,22 @@ class _Forward(_Schema):
     def of(self, name: str, *where: Any) -> list[dict]:
         t = self.t(name)
         return [] if t is None else self.rows(select(t).where(*where))
+
+
+def _decision_scores(s: _Forward, run_key: str, security_id: int) -> dict[date, float]:
+    """Session -> the stored pick score for one stock in one run (first row of a session wins). Read only."""
+    out: dict[date, float] = {}
+    dt = s.t("sim_decisions")
+    if dt is not None:
+        for d in s.of("sim_decisions", dt.c.run_key == run_key, dt.c.security_id == security_id):
+            out.setdefault(d["session_date"], d["score"])
+    return out
+
+
+def _brain_days(s: _Forward, portfolio_id: int) -> list[dict]:
+    """The Brain's day records for one simulated portfolio, or [] when the table is absent. Read only."""
+    bt = s.t("sim_brain_days")
+    return [] if bt is None else s.of("sim_brain_days", bt.c.portfolio_id == portfolio_id)
 
 
 def list_forward_runs(db: Any) -> dict:
@@ -276,10 +296,46 @@ def _coverage(config: dict, done: list[dict]) -> dict:
     }
 
 
+def _not_started(run_key: str, run: dict) -> dict:
+    """The run exists but has no start session recorded, so there is nothing to observe yet: the same keys
+    as a started run, empty, with `state` and a plain-English note."""
+    config = run.get("config") or {}
+    return {
+        "state": "not_started",
+        "note": "This observation has not started: its start day is not recorded yet.",
+        "run_key": run_key,
+        "run_id": None,
+        "active": run.get("active"),
+        "model": config.get("model"),
+        "start_session": None,
+        "stocks": len(config.get("universe") or []),
+        "observation_day": 0,
+        "planned_sessions": int(config.get("planned_sessions") or 0),
+        "provisional": True,
+        "evaluation_complete": False,
+        "late_days": 0,
+        "last_job": None,
+        "figures_as_of": None,
+        "market_mode": None,
+        "mode_source": None,
+        "availability": None,
+        "groups": [],
+        "portfolios": [],
+        "benchmark": {"symbol": "", "available": False, "note": "The observation has not started."},
+        "failed_checks": [],
+        "split_warnings": [],
+        "unreviewed_days": [],
+        "pending_days": [],
+        "evidence": {"genuine_complete": 0, "genuine_incomplete": 0, "reconstructed": 0},
+    }
+
+
 def today(db: Any, run_key: str) -> dict:
     s = _Forward(db)
     run = _run(s, run_key)
     config = run["config"]
+    if not config.get("start_session"):
+        return _not_started(run_key, run)  # an incomplete run record: say so, never a server error
     jobs = _job_days(s, run_key)
     done = [j for j in jobs if j["status"] in DONE]
     checks = _checks(s, run_key)

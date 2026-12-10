@@ -17,6 +17,7 @@ import './beginner.css'
 import { noScoreText } from '../noScoreReason'
 import { EXPERIMENTAL, MODEL_STATUS, NA, dayText, isCalibrated, withoutScorePercent } from './cardText'
 import MoneyAtStake from './MoneyAtStake'
+import SaveToWatchlistButton from '../SaveToWatchlistButton'
 import type { BeginnerDecision, EventItem, MoneyAtStakeData, StockBriefData } from './types'
 
 /** The plan part of the stock brief: the sell-half price and the last exit day, worked out by the backend. */
@@ -96,6 +97,7 @@ export default function IdeaCard({
   dayScores,
   linkTo,
   tags,
+  similar,
 }: {
   decision: BeginnerDecision
   money?: MoneyAtStakeData
@@ -111,6 +113,8 @@ export default function IdeaCard({
   linkTo?: string
   /** Extra labels beside the name (e.g. the company size flag). */
   tags?: ReactNode
+  /** Similar past cases for this idea (feature 3), drawn by the live card from the run's evidence. */
+  similar?: ReactNode
 }) {
   const entry =
     d.entry_low == null || d.entry_high == null
@@ -234,10 +238,14 @@ export default function IdeaCard({
         </ul>
       )}
 
+      {similar && <div data-part="similar-cases">{similar}</div>}
+
       <Evidence d={d} />
       <p className="bx-small" data-part="model-status">
         {MODEL_STATUS}
       </p>
+
+      {d.kind === 'idea' && <SaveToWatchlistButton symbol={d.symbol} />}
 
       {actions && isActionable(d) && <div className="bx-actions">{actions}</div>}
     </div>

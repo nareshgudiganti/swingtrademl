@@ -66,7 +66,7 @@ def test_only_get_routes_exist():
 
     writes = [r.path for r in router.routes if r.methods != {"GET"}]
     assert writes == ["/paper/observatory/forward/{run_key}/days/{session}/review"]  # the owner's note only
-    assert len(router.routes) == 10
+    assert len(router.routes) == 12  # +2 (E-c): the position list and one position's days
 
 
 def test_a_non_owner_is_refused_and_no_sign_in_is_401(stored):

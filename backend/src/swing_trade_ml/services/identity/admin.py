@@ -3,10 +3,12 @@
     python -m swing_trade_ml.services.identity.admin backfill-instruments [--exchange NSE] [--dry-run]
     python -m swing_trade_ml.services.identity.admin backfill-scores [--since YYYY-MM-DD] [--dry-run]
     python -m swing_trade_ml.services.identity.admin brain-run RUN_ID [--dry-run]
+    python -m swing_trade_ml.services.identity.admin score-coverage [--since YYYY-MM-DD]   (read only)
 
 What each does: `backfill-instruments` gives every equity instrument a security (idempotent);
 `backfill-scores` copies the old one-row-a-day score history into the ledger as `backfill` rows;
-`brain-run` records one finished brain run's decisions in the ledger with the run id as provenance.
+`brain-run` records one finished brain run's decisions in the ledger with the run id as provenance;
+`score-coverage` only COUNTS how many old score rows the ledger already covers (is a backfill needed?).
 
 Safety, in plain words:
 * It refuses to run unless the database is a local `*_test` database, OR the command carries
@@ -42,6 +44,10 @@ def _parser() -> argparse.ArgumentParser:
     inst.add_argument("--exchange", default="NSE")
     scores = sub.add_parser("backfill-scores", help="copy stock_score_history into the ledger (backfill)")
     scores.add_argument("--since", type=date.fromisoformat, default=None)
+    cover = sub.add_parser(
+        "score-coverage", help="read only: how many old score rows the ledger already covers"
+    )
+    cover.add_argument("--since", type=date.fromisoformat, default=None)
     brain = sub.add_parser("brain-run", help="record one finished brain run in the ledger")
     brain.add_argument("run_id")
     return parser
@@ -67,6 +73,10 @@ def _run(args: argparse.Namespace) -> dict[str, int]:
             counts = writer.backfill_instruments(db, exchange=args.exchange)
         elif args.command == "backfill-scores":
             counts = ledger.backfill_from_stock_scores(db, since=args.since)
+        elif args.command == "score-coverage":
+            from swing_trade_ml.services.identity import coverage
+
+            counts = coverage.stock_scores_in_ledger(db, since=args.since)
         else:
             counts = {"written": ledger.append_from_brain_run(db, args.run_id)}
         if args.dry_run:

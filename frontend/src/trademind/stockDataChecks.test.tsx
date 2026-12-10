@@ -1,0 +1,74 @@
+// Item 7: the owner's profile shows the data-quality parts and the eligibility result as of the profile's own day.
+// A part the server could not read, or an older server, says "not available"; a member never sees the section.
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+
+import type { IntelDataChecks, StockIntelligenceDetail } from '../api/stockIntelligence'
+import { IntelDetailView } from './StockIntelPanel'
+
+const part = (name: string, ok = true, reason = 'fine') => ({ name, score: ok ? 1 : 0.7, penalty: ok ? 0 : 0.3, ok, reason })
+const NAMES = ['freshness', 'completeness', 'plausibility', 'consistency', 'corporate_action_integrity']
+const checks = (over: Partial<IntelDataChecks> = {}): IntelDataChecks => ({
+  session: '2026-11-25',
+  data_quality: { symbol: 'X', as_of: '2026-11-25T18:30:00+05:30', score: 0.95, fresh: true, last_bar_date: '2026-11-25', components: NAMES.map((n) => part(n)) },
+  eligibility: { status: 'eligible', reasons: [], details: [] },
+  ...over,
+})
+const detail = (audience: 'owner' | 'member', data_checks?: IntelDataChecks | null): StockIntelligenceDetail =>
+  ({
+    identity: { security_id: 1, symbol: 'X', name: 'X Ltd', status: 'active' },
+    context: { state: 'fresh', latest_bar_date: '2026-11-25', latest_close: 100, latest_closed_session: '2026-11-25', source: 'candles' },
+    window: { since: '2026-10-26', until: '2026-11-25', max_sessions: 90, limit_per_list: 30 },
+    horizons: {},
+    limitations: [],
+    audience,
+    ...(data_checks === undefined ? {} : { data_checks }),
+  }) as unknown as StockIntelligenceDetail
+const draw = (d: StockIntelligenceDetail) => renderToString(<IntelDetailView detail={d} />).replace(/<!-- -->/g, '')
+
+describe('owner data checks on the stock profile', () => {
+  it('shows the quality score, all five named parts and an eligible result, for the profile\'s trading day', () => {
+    const out = draw(detail('owner', checks()))
+    expect(out).toContain('Data checks (trading day 25 Nov)')
+    expect(out).toContain('Price data quality: 95 out of 100')
+    for (const n of NAMES) expect(out).toContain(`data-testid="dq-${n}"`)
+    expect(out).toContain('Prices are up to date')
+    expect(out).toContain('The brain would consider this stock for a new idea.')
+    expect(out).toContain('For information only. The brain makes its own decisions')
+  })
+
+  it('names a failing part and each refusal reason in plain words', () => {
+    const out = draw(
+      detail('owner', checks({
+        data_quality: { symbol: 'X', as_of: null, score: 0.7, fresh: false, last_bar_date: '2026-11-18',
+          components: NAMES.map((n) => (n === 'freshness' ? part(n, false, 'Newest price is 5 days old.') : part(n))) },
+        eligibility: { status: 'not_eligible', reasons: [{ code: 'DATA_NOT_FRESH', text: 'Its prices are old, incomplete or look wrong, so they are not trusted today.' }], details: ['Newest price is 5 days old.'] },
+      })),
+    )
+    expect(out).toContain('Price data quality: 70 out of 100 (the prices are not trusted today)')
+    expect(out).toMatch(/<strong>Problem<\/strong> · Prices are up to date/)
+    expect(out).toContain('The brain would not consider this stock for a new idea')
+    expect(out).toContain('Its prices are old, incomplete or look wrong')
+  })
+
+  it('says the brain does not look at a stock nobody follows (never "eligible")', () => {
+    const out = draw(detail('owner', checks({ eligibility: { status: 'not_followed', reasons: [], details: ['It is not on any list.'] } })))
+    expect(out).toContain('The brain does not look at this stock.')
+    expect(out).not.toContain('would consider')
+  })
+
+  it('shows "Not available." for a part the server could not read, and for an older server', () => {
+    const half = draw(detail('owner', checks({ data_quality: null })))
+    expect(half).toContain('Price data quality: Not available.')
+    expect(half).toContain('The brain would consider this stock')
+    const old = draw(detail('owner'))
+    expect(old).toContain('Price data quality: Not available.')
+    expect(old).toContain('Would the brain consider it: Not available.')
+    expect(draw(detail('owner', null))).toContain('Would the brain consider it: Not available.')
+  })
+
+  it('never shows the section to a member', () => {
+    expect(draw(detail('member', checks()))).not.toContain('Data checks')
+    expect(draw(detail('member'))).not.toContain('intel-data-checks')
+  })
+})

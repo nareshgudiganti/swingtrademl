@@ -12,8 +12,6 @@ description = "Known fake values used in tests and plans"
 regexes = [
   # Made-up JWT in the Observatory redaction test (signature decodes to "signature-value-here").
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJvd25lciJ9\.c2lnbmF0dXJlLXZhbHVlLWhlcmU''',
-  # Made-up canary values in the support-bundle test (the test proves none of them reach the bundle).
-  '''CANARY-(google-secret-7f3a|kite-secret-55de|kite-pass-91bc|totp-seed-02aa|telegram-token-8e11)''',
   # SHA-256 digest of the SX5 exclusion keys in the hash sheet (a public hash, not a credential).
   '''7a5fbebcb02ece2a5c0675c68ec19ea1fcb9f29de74a723b13cfe430ade631d8''',
   # SHA-256 digest of the SX5 exclusion keys in the hash sheet (a public hash, not a credential).
@@ -23,3 +21,22 @@ regexes = [
   # Made-up test passphrase used in the invite and signup tests (15+ characters so it passes the password rule).
   '''longenough-passphrase-1''',
 ]
+
+# Support-bundle test canaries (backend/tests/test_support_bundle.py). Made-up values that the test
+# plants to prove none of them reach the bundle. The generic-api-key rule is the one that flags them.
+# Allowed only when BOTH hold: the finding is in that one test file AND the whole extracted secret
+# equals one of these five values exactly. The same value in any other file, or any longer string
+# containing it, is still reported, and every other rule stays fully active.
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Support-bundle test canaries: exact whole values, that one test file only"
+  condition = "AND"
+  paths = [
+    '''^backend/tests/test_support_bundle\.py$''',
+  ]
+  regexTarget = "secret"
+  regexes = [
+    '''^CANARY-(google-secret-7f3a|kite-secret-55de|kite-pass-91bc|totp-seed-02aa|telegram-token-8e11)$''',
+  ]

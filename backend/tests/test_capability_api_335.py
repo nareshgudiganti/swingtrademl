@@ -375,3 +375,28 @@ def test_reverting_a_plans_manager_edit_of_an_inherited_grant_restores_the_old_a
     assert plan_grants(db_session, "free")["picks.sizing"][0] is False
     after = next(p for p in client.get(f"{API}/admin/plans", headers=owner).json() if p["key"] == "free")
     assert after["features"]["sizing"] is False
+
+
+def test_undoing_a_revert_of_an_inherited_grant_still_restores_the_old_access(client, db_session):
+    """A revert's own audit row must also record the effective access, or undoing it re-inherits a moved value."""
+    from swing_trade_ml.services.capabilities import plan_grants
+
+    owner = _owner_mfa(client, db_session)
+    plans = lambda: client.get(f"{API}/admin/plans", headers=owner).json()  # noqa: E731
+    free = next(p for p in plans() if p["key"] == "free")
+    body = {"features": {**free["features"], "model_lab": False}, "limits": free["limits"]}
+    assert client.put(f"{API}/admin/plans/free", json=body, headers=owner).status_code == 200
+    url = f"{ADMIN}/models.lab/plans/free"
+    assert client.put(url, json={"allowed": True, "reason": "trial"}, headers=owner).status_code == 200
+    assert client.delete(url, params={"reason": "trial over"}, headers=owner).status_code == 200
+    clear = _actions(db_session, "capability.plan_map")[-1]
+    r1 = client.post(f"{ADMIN}/revert/{clear.id}", json={"reason": "oops"}, headers=owner)
+    assert r1.status_code == 200, r1.text  # grant is True again
+    (r1_row,) = _actions(db_session, "capability.revert")
+    # Plans Manager saved unchanged: the legacy plan is rewritten from the grants (model_lab now True), no audit row.
+    free = next(p for p in plans() if p["key"] == "free")
+    assert free["features"]["model_lab"] is True
+    assert client.put(f"{API}/admin/plans/free", json={"features": free["features"], "limits": free["limits"]}, headers=owner).status_code == 200
+    r2 = client.post(f"{ADMIN}/revert/{r1_row.id}", json={"reason": "undo the undo"}, headers=owner)
+    assert r2.status_code == 200, r2.text
+    assert plan_grants(db_session, "free")["models.lab"][0] is False

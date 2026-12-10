@@ -233,14 +233,20 @@ def set_plan_grant(
     return admin_entry(db, cap)
 
 
+def _grant_before(db: Session, cap_id: str, plan_key: str) -> dict[str, Any]:
+    """The grant state for an audit row's `before`. When inherited it also records `effective`, the access the plan
+    really had, so a revert can restore it even if the inherited value moves later. Every writer uses this."""
+    state = _grant_state(db, cap_id, plan_key)
+    if state["allowed"] is None:
+        state["effective"] = plan_grants(db, plan_key)[cap_id][0]
+    return state
+
+
 def _change_grant(
     db: Session, cap_id: str, plan_key: str, allowed: bool | None, why: str, *, actor: User | None, actor_label: str
 ) -> None:
     """The one write path for a plan grant (admin tab and Plans Manager): the row plus its capability.plan_map audit row."""
-    before = _grant_state(db, cap_id, plan_key)
-    if before["allowed"] is None:
-        # Inherited: also record the access the plan really had, so a revert can restore it even if the inherited value moves.
-        before["effective"] = plan_grants(db, plan_key)[cap_id][0]
+    before = _grant_before(db, cap_id, plan_key)
     _apply_grant(db, cap_id, plan_key, allowed, why, actor_label)
     after = {**_grant_state(db, cap_id, plan_key), "reason": why}
     audit.record(db, "capability.plan_map", actor=actor, actor_label=actor_label, target_type="capability", target_id=f"{cap_id}@{plan_key}", before=before, after=after)
@@ -283,7 +289,7 @@ def revert(db: Session, audit_id: int, reason: str | None, *, actor: User | None
     _editable(cap)
     before_now: dict[str, Any]
     if plan_key:
-        before_now = _grant_state(db, cap_id, plan_key)
+        before_now = _grant_before(db, cap_id, plan_key)
         prior = row.before or {}
         wanted = prior.get("allowed")
         _apply_grant(db, cap_id, plan_key, wanted, why, actor_label)

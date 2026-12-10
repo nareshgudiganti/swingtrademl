@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { Card } from '../ui'
 import { QueryNotice } from '../PageState'
+import { RuleLabels } from '../PaperRuleLabels'
 import { EXIT_LABEL, inrText, pctText } from '../paperObservatory'
 import {
   CHECK_LABEL, FORWARD_CAVEATS, REVIEW_LABEL, STATUS_LABEL, evidenceText, horizonCaveat, reasonText, scopeLabel,
@@ -93,6 +94,8 @@ export function TodayView({ t }: { t: ForwardToday }) {
             : 'Not known'}</dd>
         </dl>
       </Card>
+
+      <RuleLabels rules={t.rules} />
 
       {t.coverage && t.coverage.not_eligible.length > 0 && (
         <Card title={`Declared stocks not traded: ${t.coverage.not_eligible.length}`} sub="Kept visible. They have no model score, so no portfolio can use them">

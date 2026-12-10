@@ -18,7 +18,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import admin_mfa as mfa
 
 
-async def require_admin_step_up(
+def require_admin_step_up(
     principal: Annotated[Principal, Depends(get_principal)],
     db: DbSession,
     x_admin_mfa: Annotated[str | None, Header(alias="X-Admin-Mfa")] = None,
@@ -28,7 +28,7 @@ async def require_admin_step_up(
     _check(principal, db, x_admin_mfa)
 
 
-async def require_admin_step_up_always(
+def require_admin_step_up_always(
     principal: Annotated[Principal, Depends(get_principal)],
     db: DbSession,
     x_admin_mfa: Annotated[str | None, Header(alias="X-Admin-Mfa")] = None,

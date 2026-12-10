@@ -24,6 +24,8 @@ import yaml
 ROOT = Path(os.environ.get("DEPLOY_TEST_ROOT") or Path(__file__).resolve().parents[2])  # override: red/green runs
 RELEASE = ROOT / "infra" / "deploy" / "release.sh"
 PREFLIGHT = ROOT / "infra" / "deploy" / "preflight.sh"
+ROW_COUNTS = ROOT / "infra" / "deploy" / "row-counts.sh"
+DAILY_BACKUP = ROOT / "infra" / "deploy" / "daily-backup.sh"
 DEPLOY_YML = ROOT / ".github" / "workflows" / "deploy.yml"
 UPTIME_YML = ROOT / ".github" / "workflows" / "uptime.yml"
 BASH = shutil.which("bash")
@@ -71,6 +73,11 @@ case "$1" in
     echo true > "$STUB_STATE/worker_running"; exit 0;;
   exec)
     case "$*" in
+      *" psql "*)
+        # the row counts taken just before the dump (row-counts.sh): one number per table
+        if [ -n "${STUB_COUNT_HANG:-}" ]; then exec sleep 30; fi
+        if fail counts; then echo "stub docker: counting failed" >&2; exit 6; fi
+        echo " 42"; exit 0;;
       *pg_dumpall*)
         if fail dump; then echo "-- stub dump, cut off"; echo "pg_dumpall: No space left on device" >&2; exit 7; fi
         sigat dump
@@ -191,12 +198,18 @@ def run_release(
     df_mode: str = "fail",
     backup_root: str = "",
     head: str = "",
+    counts_lib: bool | str = True,
     **extra: str,
 ) -> SimpleNamespace:
     app, backups = tmp / "app", tmp / "backups"
     (app / "infra" / "deploy").mkdir(parents=True)
     (app / "infra" / "deploy" / "verify.py").write_text("print('stub')\n", encoding="utf-8")
     shutil.copyfile(PREFLIGHT, app / "infra" / "deploy" / "preflight.sh")
+    if counts_lib == "broken":  # a helper that does not even parse
+        broken = app / "infra" / "deploy" / "row-counts.sh"
+        broken.write_text("write_row_counts() { if then fi (((", encoding="utf-8")
+    elif counts_lib:
+        shutil.copyfile(ROW_COUNTS, app / "infra" / "deploy" / "row-counts.sh")
     backups.mkdir()
     script = tmp / "release.sh"
     shutil.copyfile(RELEASE, script)
@@ -236,6 +249,7 @@ def run_release(
         worker_running=(tmp / "state" / "worker_running").read_text(encoding="utf-8").strip(),
         written=sorted(p.name for p in backups.iterdir()),
         dumps=sorted(p.as_posix() for p in backups.glob("release-*/database.sql")),
+        counts=sorted(p.as_posix() for p in backups.glob("release-*/database.counts*")),
     )
 
 
@@ -274,6 +288,51 @@ def test_a_good_deploy_keeps_its_order_and_never_rolls_back(tmp_path):
     ]
     assert not _has(r, "git checkout"), "a good deploy never rolls back"
     assert r.worker_running == "true"
+
+
+# ---- the row counts beside the dump (#256): the restore drill's source totals ------------------------
+
+
+def _counted(r) -> list[str]:
+    return Path(r.counts[0]).read_text(encoding="utf-8").splitlines()
+
+
+def test_a_deploy_writes_the_row_counts_beside_the_dump_before_it_stops_the_worker(tmp_path):
+    r = run_release(tmp_path)
+    assert r.code == 0, r.err
+    assert len(r.counts) == 1 and r.counts[0].endswith("/database.counts")
+    lines = _counted(r)
+    assert len(lines) == 11 and "candles 42" in lines and "users 42" in lines
+    calls = _docker_calls(r)
+    first_count = next(i for i, c in enumerate(calls) if " psql " in c)
+    assert first_count < next(i for i, c in enumerate(calls) if " stop worker" in c)
+    assert "stml-postgres psql -U swingtrade" in calls[first_count]
+
+
+@pytest.mark.parametrize(
+    "how",
+    [
+        {"fail": "counts"},
+        {"STUB_COUNT_HANG": "1", "COUNT_TIMEOUT": "1"},
+        {"counts_lib": False},
+        {"counts_lib": "broken"},
+    ],
+)
+def test_counts_that_fail_hang_or_are_missing_never_stop_the_deploy(tmp_path, how):
+    r = run_release(tmp_path, **how)
+    assert r.code == 0, r.err
+    assert "Verified deployment" in r.out and r.counts == []
+    assert not _has(r, "git checkout"), "no rollback because of the counts"
+    assert len(r.dumps) == 1 and r.worker_running == "true"
+
+
+def test_both_scripts_use_the_one_shared_counting_function():
+    lib = ROW_COUNTS.read_text(encoding="utf-8")
+    assert "select count(*) from" in lib and "timeout" in lib
+    for script in (RELEASE, DAILY_BACKUP):
+        text = script.read_text(encoding="utf-8")
+        assert "row-counts.sh" in text and "write_row_counts" in text
+        assert "select count(*)" not in text, f"{script.name} must not keep its own copy of the counting loop"
 
 
 def test_the_migration_step_and_trading_mode_are_untouched():

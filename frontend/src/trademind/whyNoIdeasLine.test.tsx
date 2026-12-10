@@ -19,11 +19,11 @@ const clean = (h: string) => h.replace(/<!-- -->/g, '')
 describe('INT-11 why no ideas line', () => {
   it("one rule: shows the server's sentence as sent", () => {
     const b = blockedToday(s({ min_position: 252 }), '2026-12-09')!
-    expect(whyNoIdeasLine(b)).toBe('No new ideas today: every idea was held back by a safety limit. Needs about ₹5,000 of room under the cap (today ₹3,000).')
+    expect(whyNoIdeasLine(b)).toBe('No new ideas today: every idea was held back by a safety limit. What would change that: Needs about ₹5,000 of room under the cap (today ₹3,000).')
   })
   it('several rules: the most common rule with its count and its server sentence', () => {
     const b = blockedToday(s({ min_position: 200, slots_full: 52 }), '2026-12-09')!
-    expect(whyNoIdeasLine(b)).toContain('Most common (200 of 252): Needs about ₹5,000')
+    expect(whyNoIdeasLine(b)).toContain('Most common (200 of 252), what would change that: Needs about ₹5,000')
   })
   it('a rule with no server sentence says not available, never an invented reason', () => {
     const b = blockedToday(s({ zz_new: 5 }), '2026-12-09')!
@@ -31,6 +31,14 @@ describe('INT-11 why no ideas line', () => {
   })
   it('no wording table is left in the screen code', () => {
     expect(blockedSource).not.toMatch(/the market mode is|smaller than the minimum size|every position slot/)
+  })
+  it("uses the run day's own sentence, not the all-days example", () => {
+    const sum = { ...s({ min_position: 5 }), example_by_rule_by_day: { '2026-12-09': { min_position: "Needs about ₹4,000 of room (today ₹1,000)." }, '2026-12-08': { min_position: 'Other day.' } } }
+    expect(whyNoIdeasLine(blockedToday(sum, '2026-12-09')!)).toContain('₹4,000')
+  })
+  it('falls back to the all-days example only when the day has none', () => {
+    const sum = { ...s({ min_position: 5 }), example_by_rule_by_day: { '2026-12-08': { min_position: 'Other day.' } } }
+    expect(whyNoIdeasLine(blockedToday(sum, '2026-12-09')!)).toContain('₹5,000')
   })
   it('nothing blocked for the run day, or no data, gives no line', () => {
     expect(blockedToday(s({ min_position: 3 }, '2026-12-08'), '2026-12-09')).toBeNull()

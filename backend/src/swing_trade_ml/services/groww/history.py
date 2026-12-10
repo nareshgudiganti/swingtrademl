@@ -20,7 +20,6 @@ from swing_trade_ml.db.models.groww import GrowwDailyMark
 from swing_trade_ml.db.models.groww_review import GrowwBrainReview
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.ml import MLModel
-from swing_trade_ml.db.models.trading import StockScore
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services import score_history, watchlist_tracker
 from swing_trade_ml.services.groww import recommendation
@@ -136,14 +135,9 @@ def build(db: Session, user_id: int, symbol: str, now: datetime) -> dict | None:
             )
         )
     }
-    stored = list(
-        db.scalars(
-            select(StockScore)
-            .where(StockScore.instrument_id == inst.id, StockScore.as_of >= first, StockScore.as_of <= last)
-            .order_by(StockScore.as_of)
-        )
-    )
-    chosen = {r.as_of: r for r in score_history.one_model_rows(stored)}
+    # One history per stock (the score ledger; the old table only fills a day the ledger lacks, same model).
+    stored = score_history.stock_day_scores(db, inst.id, first, last)
+    chosen = {r.as_of: r for r in stored}
     horizons = _horizons(db, {r.model_version for r in stored if r.model_version})
     rows: list[dict] = []
     prev_key = None
@@ -167,7 +161,7 @@ def build(db: Session, user_id: int, symbol: str, now: datetime) -> dict | None:
                 "score": watchlist_tracker.points(r.score),
                 "name": r.model_name,
                 "version": r.model_version,
-                "source": "stock_scores",
+                "source": "score_ledger" if r.source == "ledger" else "stock_scores",
             }
         if model is not None:
             model["horizon_days"] = horizons.get(model["version"] or "")

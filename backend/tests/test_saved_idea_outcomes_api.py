@@ -299,3 +299,59 @@ def test_an_account_figure_in_a_reason_never_reaches_the_response(db_session):
     brain = svc.build(db_session, user.id)["items"][0]["evidence_at_save"]["brain"]
     assert "1,23,456" not in str(brain) and "Rs" not in str(brain["reasons"])
     assert brain["reasons"][0] == "Strong trend."
+
+
+def _twenty_saved_ideas(db, user):
+    """Twenty saved stocks: linked inside the window, older than it, published after the save, and none at all."""
+    from swing_trade_ml.services.groww import recommendation
+
+    rows = []
+    for i in range(20):
+        sym = f"SOB{i:02d}"
+        row = _save(db, user, sym)
+        rows.append(row)
+        kind = i % 4
+        if kind == 0:  # linked: published the day before the save
+            _idea(db, sym, datetime.combine(SAVED - timedelta(days=1), time(16, 0), tzinfo=IST))
+        elif kind == 1:  # older than the 5-day window
+            _idea(db, sym, datetime.combine(SAVED - timedelta(days=30), time(16, 0), tzinfo=IST))
+        elif kind == 2:  # published only after the save
+            _idea(db, sym, datetime.combine(SAVED + timedelta(days=2), time(16, 0), tzinfo=IST))
+        # kind 3: nothing at all
+    return rows, recommendation
+
+
+def test_the_batched_search_gives_exactly_the_per_row_search_answers(db_session):
+    user, _ = _as(db_session, "so-batch")
+    rows, recommendation = _twenty_saved_ideas(db_session, user)
+    batched = {k: v for k, v in recommendation.find_many(db_session, [(r.id, r.symbol, r.added_at, bool(r.buy_date_known)) for r in rows]).items()}
+    for r in rows:
+        assert batched[r.id] == recommendation.find(db_session, r.symbol, r.added_at, bool(r.buy_date_known))
+    assert {b.reason for b in batched.values()} == {
+        None,
+        recommendation.R_EXPIRED,
+        recommendation.R_AFTER,
+        recommendation.R_NONE,
+    }
+
+
+def test_evidence_for_twenty_ideas_takes_a_few_reads_not_one_per_idea(db_session):
+    from sqlalchemy import event
+
+    user, _ = _as(db_session, "so-count")
+    rows, _ = _twenty_saved_ideas(db_session, user)
+    seen: list[str] = []
+    engine = db_session.get_bind()
+
+    def count(conn, cursor, statement, *rest):
+        seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        got = svc.evidence_for_rows(db_session, rows)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert len(seen) <= 6, seen  # two searches, decisions, runs, (signals): never one per idea
+    linked = [got[r.id] for i, r in enumerate(rows) if i % 4 == 0]
+    assert all(e["found"] and e["brain"]["word"] == "TRADE" for e in linked)
+    assert all(not e["found"] and e["reason"] for i, r in enumerate(rows) if i % 4 != 0 for e in [got[r.id]])

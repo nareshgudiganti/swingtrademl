@@ -37,6 +37,7 @@ from swing_trade_ml.schemas import (
     TokenResponse,
 )
 from swing_trade_ml.services import account_deletion, audit, login_codes
+from swing_trade_ml.services.capabilities import capability_allowed_for_system
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 log = get_logger(__name__)
@@ -51,12 +52,13 @@ def issue_token(user: User) -> TokenResponse:
 
 
 @router.get("/options", dependencies=[Depends(public_limit)])
-def auth_options() -> dict[str, bool]:
+def auth_options(db: DbSession) -> dict[str, bool]:
     """What the login page may offer. Public: it is read before anyone is signed in.
     `invites`: people may ask for an invite (sign-up with an approved invite code works even
     while `signup_allowed` is off). `google`: the Google button will work."""
     return {
-        "signup_allowed": settings.ALLOW_SIGNUP,
+        # ALLOW_SIGNUP, narrowed by an admin "off" in the capability registry (#335).
+        "signup_allowed": capability_allowed_for_system(db, "account.open_signup"),
         "invites": True,
         "google": settings.google_oauth_configured,
     }

@@ -253,3 +253,15 @@ def test_a_recently_scored_stock_reads_only_its_recent_window_and_shows_the_same
     line = sh.stock_trail(db_session, inst.id, limit=30)
     assert seen == [today - timedelta(days=120)]  # one bounded read, no fall-back to the full history
     assert [t["date"] for t in line] == [(today - timedelta(days=i)).isoformat() for i in range(29, -1, -1)]
+
+
+def test_the_band_stored_with_the_score_is_shown_not_one_recomputed_with_the_default_level(db_session):
+    inst = instrument(db_session, "C2BAND1")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    _daily_row(db_session, sid, D1, 0.52)  # the default level calls 0.52 "easing"
+    _legacy(db_session, inst.id, D1, 0.52, band="strong")  # the band stored when that score was made (other level)
+    _daily_row(db_session, sid, D2, 0.52)  # no stored band for this day: computed as before
+    _daily_row(db_session, sid, D3, 0.52)
+    _legacy(db_session, inst.id, D3, 0.99, band="weak")  # a different score: not this row's band
+    trail = sh.stock_trail(db_session, inst.id)
+    assert [(t["date"], t["band"]) for t in trail] == [("2026-11-12", "strong"), ("2026-11-13", "easing"), ("2026-11-16", "easing")]

@@ -18,7 +18,7 @@ from swing_trade_ml.core.strategy_policy import (
     NON_SCAN_STRATEGY_TYPES,
     STAGED_TYPES,
 )
-from swing_trade_ml.db.models.session import PlanSettings, SubscriptionPlan
+from swing_trade_ml.db.models.session import PlanSettings, SubscriptionPlan, User
 from swing_trade_ml.db.models.trading import Position, Strategy, Trade
 from swing_trade_ml.services.portfolio import REAL_TRADING_STRATEGY_NAME
 from swing_trade_ml.strategies.tier import cap_tier
@@ -48,15 +48,18 @@ def set_plans_enabled(db: Session, enabled: bool) -> bool:
 
 
 def get_plan(db: Session, key: str) -> dict[str, Any]:
+    """The plan's features and limits. Features come from the capability registry's plan grants (#335): a
+    plan_capabilities row, else the features saved here before #335, else the defaults. A feature added
+    after the row was saved starts off, a new limit at its default."""
+    from swing_trade_ml.core import capabilities as caps
+    from swing_trade_ml.services.capabilities import plan_grants
+
     defaults = default_plan(key)
     row = db.get(SubscriptionPlan, key)
-    if row is None:
-        return defaults
-    # Re-cleaning drops any key since removed from the catalogue; a feature
-    # added after the row was saved starts off, a new limit at its default.
-    saved_features = {k: v for k, v in (row.features or {}).items() if k in defaults["features"]}
-    saved_limits = {k: v for k, v in (row.limits or {}).items() if k in defaults["limits"]}
-    features, limits = clean_plan(saved_features, {**defaults["limits"], **saved_limits})
+    grants = plan_grants(db, key)
+    granted = {caps.get(cap_id).legacy_feature: ok for cap_id, (ok, _) in grants.items()}
+    saved_limits = {k: v for k, v in ((row.limits if row else None) or {}).items() if k in defaults["limits"]}
+    features, limits = clean_plan(granted, {**defaults["limits"], **saved_limits})
     return {"key": key, "name": DEFAULT_PLANS[key]["name"], "features": features, "limits": limits}
 
 
@@ -64,14 +67,27 @@ def list_plans(db: Session) -> list[dict[str, Any]]:
     return [get_plan(db, key) for key in PLAN_KEYS]
 
 
-def save_plan(db: Session, key: str, features: dict[str, Any], limits: dict[str, Any]) -> dict[str, Any]:
+def save_plan(
+    db: Session,
+    key: str,
+    features: dict[str, Any],
+    limits: dict[str, Any],
+    *,
+    actor: User | None = None,
+    actor_label: str = "Plans Manager",
+) -> dict[str, Any]:
     if key not in PLAN_KEYS:
         raise KeyError(key)
     clean_features, clean_limits = clean_plan(features, limits)
+    from swing_trade_ml.services.capabilities import save_plan_features
+
+    # Plan grants first (they compare with what the plan gives today), then the saved plan.
+    save_plan_features(db, key, clean_features, actor=actor, actor_label=actor_label)
     row = db.get(SubscriptionPlan, key)
     if row is None:
         row = SubscriptionPlan(key=key)
         db.add(row)
+    # Kept in step with the plan grants, so the plan still reads right if #335 is ever rolled back.
     row.features = clean_features
     row.limits = clean_limits
     db.commit()

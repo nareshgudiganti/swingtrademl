@@ -51,6 +51,7 @@ KEYED_MODULES = {
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
+    "services/score_consistency.py",  # ledger row = score-line point = headline by security id, mismatches listed (INT-06); test_score_consistency.py
     "services/score_history.py",
     "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)
     "simulation/forward.py",  # daily forward observation by security id (#284); test_simulation_forward.py

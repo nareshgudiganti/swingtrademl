@@ -226,3 +226,77 @@ def test_drift_below_alarm_stays_ok_and_at_alarm_becomes_a_warning(db_session):
     # the warning reaches the existing weekly Telegram message as a CHECK line
     msg = w.format_message({"checks": [c]})
     assert "1 thing(s) to look at" in msg and "CHECK Learning and drift" in msg
+
+
+# --- #700: does the stored score evidence match the active model? ----------------------------------------
+
+
+def _active_model(db_session, version: str = "v3"):
+    from swing_trade_ml.db.models.ml import MLModel, ModelStatus
+
+    m = MLModel(
+        name="swing_classifier",
+        version=version,
+        algorithm="lightgbm",
+        status=ModelStatus.ACTIVE,
+        artifact_path="/nowhere/model.joblib",
+        activated_at=datetime(2026, 12, 1, tzinfo=UTC),
+        label_kind="barrier",
+        prediction_horizon_days=15,
+        target_return_pct=0.08,
+        stop_return_pct=0.04,
+        feature_names=["rsi_14"],
+        metrics={},
+    )
+    db_session.add(m)
+    db_session.flush()
+    return m
+
+
+def _evidence_for(name: str, version: str, model_id: int) -> dict:
+    return {
+        "measured_on": {
+            "model_id": model_id,
+            "name": name,
+            "version": version,
+            "protocol": "walk-forward",
+        }
+    }
+
+
+def test_evidence_line_matches_the_active_model(db_session):
+    m = _active_model(db_session, "v3")
+    c = w.check_score_evidence(db_session, _evidence_for(m.name, m.version, m.id))
+    assert c["ok"] and c["level"] == "info"
+    assert c["detail"] == "Evidence matches the active model (swing_classifier v3)."
+
+
+def test_evidence_line_flags_an_older_model(db_session):
+    m = _active_model(db_session, "v3")
+    c = w.check_score_evidence(db_session, _evidence_for("swing_classifier", "v2", m.id - 1))
+    assert c["ok"] and c["level"] == "info"
+    assert c["detail"] == (
+        "Evidence is from an older model (swing_classifier v2); active is swing_classifier v3."
+    )
+
+
+def test_evidence_line_when_there_is_no_evidence(db_session):
+    _active_model(db_session)
+    c = w.check_score_evidence(db_session, None)
+    assert c["ok"] and "No score evidence" in c["detail"]
+
+
+def test_evidence_line_when_evidence_does_not_name_its_model(db_session):
+    _active_model(db_session)
+    c = w.check_score_evidence(db_session, {"version": 1})
+    assert c["ok"] and "does not say which model" in c["detail"]
+
+
+def test_evidence_line_when_no_model_is_active(db_session):
+    c = w.check_score_evidence(db_session, _evidence_for("swing_classifier", "v2", 1))
+    assert c["ok"] and "No active model" in c["detail"]
+
+
+def test_compute_checks_includes_the_evidence_line(db_session, tmp_path):
+    result = w.compute_checks(db_session, SAT, backup_dir=str(tmp_path))
+    assert "Score evidence" in [c["name"] for c in result["checks"]]

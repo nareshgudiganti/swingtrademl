@@ -3,18 +3,16 @@
 #
 # Approval lives in GitHub, not here:
 #   * every PR needs the required checks (backend, frontend, e2e, gitleaks);
-#   * a PR that touches sensitive files also needs the required `owner-gate` check, which passes only
-#     after the OWNER ticks the "Owner approval" box in the PR description (#527, #543). Claude never
-#     ticks it.
+#   * there is no owner-tick check any more (the `owner-gate` workflow was removed, owner 10 Dec 2026).
 #
 # This script only routes: a PR enters the queue when it carries the label
 #   independent-review-passed  a developer who did not write the branch reviewed it
 # and for each such PR it
 #   1. skips drafts and reports PRs with conflicts (resolved by hand, never forced);
-#   2. turns on GitHub auto-merge (squash). A sensitive PR then waits for the owner's tick.
+#   2. turns on GitHub auto-merge (squash).
 #
 # It does NOT update branches from main: main does not require up-to-date branches (strict off,
-# owner 26 Nov), and a pushed update would untick an owner-gate approval on sensitive PRs.
+# owner 26 Nov).
 # It never bypasses anything, does not deploy (a production deploy is a separate manual run), and
 # never deletes branches.
 #
@@ -46,7 +44,7 @@ while IFS=$'\t' read -r num draft mergeable state auto title; do
     echo "BLOCK $line (merge conflict: resolve by hand)"; continue
   fi
   if [[ "$auto" != "true" ]]; then
-    echo "AUTO  $line (auto-merge on: merges when required checks pass; sensitive PRs wait for the owner's tick)"
+    echo "AUTO  $line (auto-merge on: merges when required checks pass)"
     [[ $DRY -eq 0 ]] && gh pr merge "$num" --auto --squash >/dev/null
   else
     echo "OK    $line (auto-merge already on)"

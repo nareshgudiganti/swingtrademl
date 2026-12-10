@@ -92,8 +92,8 @@ items for new code; never claim they exist.
   file or a protected safeguard? Which tests prove it, and what is the rollback (revert or switch off)?
 - **Migrations** (*proposed* rule, ADR-004): the lead owns ordering and numbering; developers do not create or
   renumber Alembic migrations. Each needs the owner's approval, nullable columns first, a downgrade and a
-  clean-upgrade drill. The owner-gate check (`.github/scripts/owner_gate.py`) already asks the owner to approve any
-  PR that touches `backend/alembic/**`.
+  clean-upgrade drill. A PR that touches `backend/alembic/**` runs the full test suite
+  (`.github/scripts/sensitive_paths.py`); the owner merges it.
 
 ## Secrets and API keys — never read, print, log or commit
 
@@ -120,19 +120,19 @@ items for new code; never claim they exist.
   Postgres up (they hang silently otherwise).
 - Daily candles are stamped IST midnight (18:30 UTC previous day) → always `.astimezone(IST).date()`.
 - Never use bare `git stash` (stack is shared across worktrees).
-- **Owner gate**: never tick, pre-tick or edit the "Owner approval" box in a PR description (the
-  `owner-gate` check). Sessions share the owner's GitHub account, so GitHub cannot stop you: only
-  the owner ticks it. Routine PRs pass the gate on their own; see `.github/scripts/owner_gate.py`.
+- **Pull requests (owner, 10 Dec 2026)**: open every PR **ready for review, never as a draft**, so CI runs at
+  once and the PR can be merged when it is green. There is no owner-tick check any more (the `owner-gate`
+  workflow was removed); the owner merges, from Codex, and that merge is the approval.
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
 ## Checks and merging (owner rules, updated 9 Dec 2026; full text in `docs/ROADMAP.md` "Delivery workflow")
 
-- A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate`, `gitleaks` and `owner-gate` must
+- A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate` and `gitleaks` must
   pass. Full regression runs nightly on `main` and once per release candidate before a production deploy.
 - **Merge gate:** green checks + ONE review with no Critical or Major finding open. Minor findings become
   follow-ups and never block. A re-check covers only the Critical/Major fixes.
-- Sensitive PRs (the list in `.github/scripts/owner_gate.py`: migrations, trading-sensitive code, frozen files, CI
-  safety checks) and every production deploy need the owner.
+- Sensitive PRs (the list in `.github/scripts/sensitive_paths.py`: migrations, trading-sensitive code, frozen files,
+  CI safety checks) always run the full test suite; the owner merges them and approves every production deploy.
 - The Claude Feature Manager merges routine gate-passing PRs (squash). PRs touching migrations, authentication or
   access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
   batch"). No stacked PRs; update branches by merging `main` in, never force-push.

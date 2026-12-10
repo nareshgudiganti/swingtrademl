@@ -155,26 +155,14 @@ const LABELS: Label[] = [
   },
   {
     file: 'frontend/src/trademind/pages/positionLevels.ts',
-    now: "It hit the ${targetText()} target of the app's ${days}-day plan. Consider booking profit.",
+    now: "the ${targetTxt} target of the app's ${days}-day plan",
     was: "'It hit the +8% target. Consider booking profit.'",
     about: 'app',
   },
   {
     file: 'frontend/src/trademind/pages/positionLevels.ts',
-    now: 'from your ${targetText()} target (${days}-day plan). Consider booking profit at the target.',
+    now: 'your ${targetTxt} target (${days}-day plan)',
     was: 'from your +8% target. Consider booking profit at the target.',
-    about: 'app',
-  },
-  {
-    file: 'frontend/src/trademind/pages/PositionParts.tsx',
-    now: '{targetText()}{big && <em>Target · {plan().days}-day plan</em>}',
-    was: '+8%{big && <em>Target</em>}',
-    about: 'app',
-  },
-  {
-    file: 'frontend/src/trademind/pages/PositionParts.tsx',
-    now: '({targetText()}, {plan().days}-day plan)</dd>',
-    was: '(+8%)</dd>',
     about: 'app',
   },
   {

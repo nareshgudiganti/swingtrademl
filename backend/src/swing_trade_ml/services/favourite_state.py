@@ -187,6 +187,7 @@ def read_states(
     for the whole list. Read only. The identity key is used to read the ledger and is never returned."""
     from swing_trade_ml.services.held_read import _reference_strategies
     from swing_trade_ml.services.identity import consumers, ledger
+    from swing_trade_ml.services.identity.intelligence_reads import instrument_ids_for
 
     active = [i for i in items if i.removed_at is None]
     if not active:
@@ -201,7 +202,27 @@ def read_states(
             ).where(Instrument.exchange == EXCHANGE, Instrument.tradingsymbol.in_(symbols))
         ).all()
     }
-    ids = [v[0] for v in inst.values()]
+    # A row with a stock id is resolved through it, so a renamed stock shows the state of its new symbol; the
+    # saved symbol is the fallback only when the row has no id (or the id has no listing).
+    by_item: dict[str, tuple[int, str | None, bool]] = {}
+    by_sid = instrument_ids_for(db, {i.security_id for i in active if i.security_id is not None})
+    wanted = {iid for ids in by_sid.values() for iid in ids}
+    listed = {
+        iid: (iid, typ, is_active)
+        for iid, typ, is_active in db.execute(
+            select(Instrument.id, Instrument.instrument_type, Instrument.is_active).where(
+                Instrument.id.in_(wanted), Instrument.exchange == EXCHANGE
+            )
+        ).all()
+    } if wanted else {}
+    for item in active:
+        cands = [listed[i] for i in set(by_sid.get(item.security_id, ())) if i in listed]
+        cands.sort(key=lambda c: (not c[2], c[0]))  # the active listing first
+        if cands:
+            by_item[item.symbol] = cands[0]
+        elif item.symbol in inst:
+            by_item[item.symbol] = inst[item.symbol]
+    ids = [v[0] for v in by_item.values()]
     bars: dict[int, tuple[int, date]] = {}
     if ids:
         for iid, n, newest in db.execute(
@@ -212,10 +233,13 @@ def read_states(
             bars[iid] = (n, newest.astimezone(IST).date())
     model_available = bool(_reference_strategies(db))
     # Identity and the ledger are read through the read API (consumers, ledger.history), not the tables.
-    identity: dict[str, int | None] = {s: consumers.security_for_symbol(db, s) for s in symbols}
+    identity: dict[str, int | None] = {
+        i.symbol: i.security_id if i.security_id is not None else consumers.security_for_symbol(db, i.symbol)
+        for i in active
+    }
     tracker_rows: dict[str, LedgerFact | None] = {}
     for symbol, sid in identity.items():
-        newest = bars.get(inst[symbol][0], (0, None))[1] if symbol in inst else None
+        newest = bars.get(by_item[symbol][0], (0, None))[1] if symbol in by_item else None
         if sid is None or newest is None:
             continue  # nothing to read: no identity, or no prices to be scored from
         # Only a row for the newest bar's session or later counts: older ones are not tonight's answer.
@@ -226,7 +250,7 @@ def read_states(
         tracker_rows[symbol] = _newest_ledger(rows)
     out: dict[str, dict[str, Any]] = {}
     for item in active:
-        found = inst.get(item.symbol)
+        found = by_item.get(item.symbol)
         iid, typ, is_active = found if found else (None, None, False)
         n, newest = bars.get(iid, (0, None)) if iid is not None else (0, None)
         resolved = identity[item.symbol] is not None

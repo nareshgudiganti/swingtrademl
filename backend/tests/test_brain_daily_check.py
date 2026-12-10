@@ -10,7 +10,7 @@ import pytest
 from brain_m18_fixtures import DAY as M18_DAY
 from brain_m18_fixtures import at, brain_strategy, candle, decision, instrument, no_broker
 from brain_m18_fixtures import run as m18_run
-from swing_trade_ml.db.models.brain import BrainDailyCheck, BrainRun
+from swing_trade_ml.db.models.brain import BrainDailyCheck, BrainDecision, BrainRun
 from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.services import brain_daily_check as daily
 from swing_trade_ml.services import engine, execution
@@ -331,3 +331,43 @@ def test_required_checks_row_unknown_module_is_not_a_false_alarm():
 
 def test_required_checks_row_no_run_is_no_row():
     assert daily.check_required_checks(None) is None
+
+
+def test_required_checks_row_shadow_m06_is_answered_by_the_fallback_model(db_session):
+    """IM Major on #874: M06 in trial (the default) or off still gets an answer from the fallback model
+    (brain/evidence.py), so the row must not warn every day."""
+    run = _checks_run(
+        [_ev(m, "used") for m in ("M01", "M07", "M08", "M10")] + [_ev("M06", "shadow")],
+        {"M01": "on", "M06": "shadow", "M07": "on", "M08": "on", "M10": "on"},
+    )
+    db_session.add(run)
+    db_session.flush()
+    checks = [
+        {"check": "model_opinion", "state": "PASS", "module": "fallback"},
+        {"check": "prediction_identity", "state": "PASS", "module": "run"},
+    ]
+    db_session.add(
+        BrainDecision(run_id=run.id, symbol="SHA", kind="idea", word="WAIT", reasons=["x"], checks=checks)
+    )
+    db_session.flush()
+    c = daily.check_required_checks(run, db_session)
+    assert c["ok"], c["detail"]
+    run.modules = {**run.modules, "M06": "off"}
+    assert daily.check_required_checks(run, db_session)["ok"]
+    assert daily.check_required_checks(run)["ok"]  # no database: never a false alarm
+
+
+def test_required_checks_row_reports_a_missing_model_score_from_the_stored_evidence(db_session):
+    run = _checks_run([_ev("M06", "shadow")], {"M06": "shadow"})
+    run.id = "rc-2"
+    db_session.add(run)
+    db_session.flush()
+    db_session.add(
+        BrainDecision(
+            run_id=run.id, symbol="SHB", kind="idea", word="WAIT", reasons=["x"],
+            checks=[{"check": "model_opinion", "state": "UNAVAILABLE"}],
+        )
+    )  # fmt: skip
+    db_session.flush()
+    c = daily.check_required_checks(run, db_session)
+    assert not c["ok"] and "model opinion" in c["detail"] and "1 idea" in c["detail"]

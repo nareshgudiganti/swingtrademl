@@ -484,7 +484,12 @@ def data_quality_breakdown(
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
     reader = DatedReader(db, as_of=moment, live=as_of is None)
-    return dq.breakdown_at(reader, symbol.upper(), moment).as_dict()
+    found = dq.breakdown_at(reader, symbol.upper(), moment)
+    if found.no_bars:  # no bars at all is "not available" (null), never a score of 0 (same rule as the stock profile)
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(content=None)  # type: ignore[return-value]
+    return found.as_dict()
 
 
 @router.get("/daily-checks")

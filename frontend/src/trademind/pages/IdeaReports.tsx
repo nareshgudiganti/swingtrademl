@@ -15,6 +15,8 @@ import { PageState } from '../PageState'
 import { pickState } from '../stateRules'
 import { planDays, stopText, targetText } from '../tradingRules'
 import { HorizonFlags } from '../horizonFlags'
+import { useLatestRun } from '../live'
+import { MarketTodayLine } from '../RunIntel'
 import type { IdeaRecommendation } from '../../api/types'
 
 const WORD_NAME: Record<string, string> = { TRADE: 'Passed checks', WATCH: 'Watch', WAIT: 'Wait', AVOID: 'Avoid' }
@@ -115,6 +117,7 @@ function Stat({ icon, label, value, note }: { icon: ReactNode; label: string; va
 }
 
 export default function IdeaReports() {
+  const latest = useLatestRun()
   const [scope, setScope] = useState(DEFAULTS.scope) // only stocks we hold or have sold, unless asked
   const [word, setWord] = useState(DEFAULTS.word)
   const [band, setBand] = useState(DEFAULTS.band)
@@ -303,6 +306,7 @@ export default function IdeaReports() {
       {d && d.rows.length === 0 && (
         <PageState kind="empty" reason="No stocks match these choices in the last 60 days. Try fewer filters." />
       )}
+      <MarketTodayLine run={latest.data} loaded={!latest.isPending} />
       {d && d.rows.length > 0 && (
         <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Idea report, scroll sideways to see more">
           <table className="tm-table">
@@ -347,6 +351,7 @@ export default function IdeaReports() {
                   </td>
                   <td className="tm-num">
                     {r.entry_score ?? '—'} → {r.latest_score ?? '—'}
+                    <div className="tm-dim">{r.score_band ? `score group ${r.score_band}` : 'group not available'}</div>
                   </td>
                   <td>{r.regime ? (MOOD_NAME[r.regime] ?? r.regime) : '—'}</td>
                   <td>

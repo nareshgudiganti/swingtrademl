@@ -20,9 +20,7 @@ from swing_trade_ml.core.market_session import IST
 
 log = get_logger(__name__)
 
-NOT_FOLLOWED_TEXT = (
-    "It is not on the watchlist or on any strategy's scan list for that day, so the brain does not look at it."
-)
+NOT_FOLLOWED_TEXT = "It is not on the watchlist or on any strategy's scan list for that day, so the brain does not look at it."
 
 
 def _moment(session: date) -> datetime:
@@ -47,6 +45,43 @@ def _eligibility(db: Session, symbol: str, moment: datetime) -> dict[str, Any]:
         "reasons": [{"code": str(r), "text": ue.REASON_TEXT[r]} for r in found.reasons],
         "details": list(found.details),
     }
+
+
+NOT_COVERED = "not_covered"
+
+
+def member_view(checks: dict[str, Any]) -> dict[str, Any]:
+    """The member version (D16): only the named parts, the one-word eligibility result and, when a rule fails, its plain reason, built from a fixed list
+    of fields. No raw `details[]`, and a stock the brain does not scan is "not covered", with no
+    hint of how stocks are chosen."""
+    q = checks.get("data_quality")
+    e = checks.get("eligibility")
+    out: dict[str, Any] = {
+        "session": checks.get("session"),
+        "audience": "member",
+        "data_quality": None,
+        "eligibility": None,
+    }
+    if q:
+        out["data_quality"] = {
+            "symbol": q.get("symbol"),
+            "as_of": q.get("as_of"),
+            "score": q.get("score"),
+            "fresh": q.get("fresh"),
+            "last_bar_date": q.get("last_bar_date"),
+            "components": [
+                {"name": c.get("name"), "score": c.get("score"), "ok": c.get("ok")}
+                for c in q.get("components", [])
+            ],
+        }
+    if e:
+        status = NOT_COVERED if e.get("status") == "not_followed" else e.get("status")
+        out["eligibility"] = {"status": status}
+        if status == "not_eligible":  # data is there but a rule fails: the plain reason, not the raw details
+            out["eligibility"]["reasons"] = [
+                {"code": r.get("code"), "text": r.get("text")} for r in e.get("reasons", [])
+            ]
+    return out
 
 
 def checks_for(db: Session, symbol: str | None, session: date) -> dict[str, Any]:

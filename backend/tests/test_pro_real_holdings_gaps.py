@@ -265,6 +265,7 @@ def test_owner_buy_list_unchanged(client, db_session, people, headers_key):
     assert _syms(r) == SHOWN | PRIVATE
     assert set(r.json()[0]) == {
         "symbol",
+        "security_id",
         "name",
         "strategy_name",
         "price",

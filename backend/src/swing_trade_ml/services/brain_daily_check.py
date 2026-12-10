@@ -125,6 +125,12 @@ def check_ideas_reached_counter(db: Session, day: date) -> dict | None:
         )
         return weekly._check(name, False, detail)
     detail = f"{len(counted)} of {said} idea(s) from today's run were recorded ({blocked} blocked by limits)."
+    if blocked:
+        from swing_trade_ml.services import blocked_idea_reasons
+
+        why = blocked_idea_reasons.day_line(db, day, settings.TRADING_MODE)
+        if why:
+            detail += " " + why
     if len(counted) < said:
         detail += " The rest are stocks outside the brain strategy's watchlist."
     return weekly._check(name, True, detail)

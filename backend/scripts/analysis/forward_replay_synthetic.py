@@ -176,8 +176,8 @@ def seed(db, stocks: int, history: int, sessions: int, start: date):
         name="syn_swing",
         version="v1",
         algorithm="synthetic",
-        status="active",
-        model_role="prod",
+        status="active",  # not ModelStatus.ACTIVE: the scratch model is found by name, never served
+        # no model_role: the replay only records it, and the activation guard (#328) allows no "prod" write here
         train_start=train_end - timedelta(days=700),
         train_end=train_end,
         prediction_horizon_days=5,

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from brain_m18_fixtures import instrument, v1_strategy
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus, TransactionType
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.db.models.trading import Trade
@@ -28,6 +29,12 @@ HEADERS = {"X-API-Key": "test-api-key"}  # the owner
 URL = "/api/v1/portfolio/paper-report"
 CSV_URL = "/api/v1/portfolio/paper-report.csv"
 _tokens = iter(range(979_001, 979_999))
+
+
+@pytest.fixture(autouse=True)
+def _no_trial_cutoff(monkeypatch):
+    """Most tests here use old fictional dates; the trial-start cutoff has its own tests below."""
+    monkeypatch.setattr(settings, "PAPER_TRIAL_START_DATE", None)
 
 
 def _strategy(db, name, *, model_name="swing_classifier", type_="ml_swing", private=False):
@@ -345,3 +352,31 @@ def test_custom_without_dates_is_labelled_all_dates_not_chosen_dates():
     rows = [_CountingRow(date(2026, 1, 1)), _CountingRow(date(2026, 1, 9))]
     assert pr.summarise(rows, "custom")["periods"][0]["label"] == "All dates"
     assert pr.summarise(rows, "custom", dates_chosen=True)["periods"][0]["label"] == "Chosen dates"
+
+
+def test_report_total_equals_history_total_when_there_are_pre_trial_trades(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "PAPER_TRIAL_START_DATE", date(2026, 9, 28))
+    s = _strategy(db_session, "rpt-trial")
+    inst, _ = _stock(db_session, "RPTT")
+    _trade(db_session, s, inst, date(2026, 9, 1), gross=500.0)  # before the trial: excluded everywhere
+    _trade(db_session, s, inst, date(2026, 10, 2), gross=100.0)
+    _trade(db_session, s, inst, date(2026, 11, 2), gross=-40.0)
+    db_session.commit()
+    hist = client.get("/api/v1/portfolio/trades", params={"book": "bot"}, headers=HEADERS).json()
+    rep = client.get(URL, params={"book": "bot"}, headers=HEADERS).json()
+    assert len(hist) == rep["totals"]["trades"] == rep["rows_total"] == 2
+    assert round(sum(t["net_pnl"] for t in hist), 2) == float(rep["totals"]["net_inr"])
+    custom = client.get(URL, params={"book": "bot", "since": "2026-01-01"}, headers=HEADERS).json()
+    assert custom["totals"]["trades"] == 2  # a custom date cannot reach before the trial start
+    csv_lines = list(csv.reader(io.StringIO(client.get(CSV_URL, params={"book": "bot"}, headers=HEADERS).text.lstrip("﻿"))))
+    assert len(csv_lines) - 2 == 2
+
+
+def test_csv_total_label_is_singular_for_one_trade_and_plural_otherwise(db_session):
+    s = _strategy(db_session, "rpt-sing")
+    inst, _ = _stock(db_session, "RPTS")
+    _trade(db_session, s, inst, date(2026, 10, 5))
+    label = lambda: list(csv.reader(io.StringIO(pr.to_csv(_scoped(db_session)).lstrip("﻿"))))[-1][1]  # noqa: E731
+    assert label() == "1 trade"
+    _trade(db_session, s, inst, date(2026, 10, 6))
+    assert label() == "2 trades"

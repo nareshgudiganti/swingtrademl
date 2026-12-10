@@ -1175,7 +1175,7 @@ def _paper_report_rows(
     horizon: list[int] | None,
 ) -> list[Any]:
     """Closed trades for the report/export: the SAME scope as `/trades` (book, plan history, strategy
-    visibility), all time, narrowed only by the caller's own filters (features 6 + 7)."""
+    visibility, and the paper-trial start date), narrowed only by the caller's own filters (features 6 + 7)."""
     from swing_trade_ml.services import paper_reporting as pr
 
     if fy is not None:
@@ -1191,6 +1191,9 @@ def _paper_report_rows(
         .outerjoin(Strategy, Strategy.id == Trade.strategy_id)
         .where(Trade.mode == mode)
     )
+    trial = None if book == "tester" else portfolio_service.trial_start(mode)
+    if trial is not None:  # the one trial-start definition /trades uses
+        stmt = stmt.where(Trade.exit_at >= trial)
     cutoff = history_cutoff(access)
     if cutoff is not None:
         stmt = stmt.where(Trade.exit_at >= cutoff)

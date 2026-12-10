@@ -292,5 +292,5 @@ def to_csv(rows: list[PaperRow]) -> str:
              inr(r.gross_p), inr(r.charges_p), inr(r.net_p), f"{r.return_pct:.4f}", r.exit_reason or "", NOT_RECORDED]
         )  # fmt: skip
     t = _totals(rows)
-    w.writerow(["TOTAL", f"{t['trades']} trades", "", "", "", "", "", "", t["gross_inr"], t["charges_inr"], t["net_inr"], "", "", ""])
+    w.writerow(["TOTAL", f"{t['trades']} {'trade' if t['trades'] == 1 else 'trades'}", "", "", "", "", "", "", t["gross_inr"], t["charges_inr"], t["net_inr"], "", "", ""])
     return BOM + out.getvalue()

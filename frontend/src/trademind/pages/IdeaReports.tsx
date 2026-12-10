@@ -324,7 +324,7 @@ export default function IdeaReports() {
             </thead>
             <tbody>
               {d.rows.map((r) => (
-                <tr key={`${r.symbol}-${r.word}-${r.entry_day}`}>
+                <tr key={`${r.security_id ?? r.symbol}-${r.word}-${r.entry_day}`}>
                   <td>
                     <StockLink symbol={r.symbol} />
                   </td>

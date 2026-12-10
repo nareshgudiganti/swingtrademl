@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Integer, cast, func, select
 
-from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, require_owner
+from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, PrincipalDep, require_owner
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.core.release_switches import promotion_refusal
 from swing_trade_ml.db.models.market import Instrument
@@ -625,8 +625,8 @@ def calibration(
 
 
 # --- #390 S4: the one stock intelligence read (docs/architecture/STOCK-INTELLIGENCE-READ.md) ---
-# Read only. Not listed in core/plans.py ROUTE_RULES, so only the owner (or the API key) reaches it today; the
-# service still hides research-only rows from anyone who is not the owner, so a later plan rule cannot open
+# Read only. The list is owner-only; the one-stock profile is also open to plans with "trademind" (D16, ROUTE_RULES).
+# The service still hides research-only rows from anyone who is not the owner, so a later plan rule cannot open
 # them.
 
 
@@ -688,6 +688,7 @@ def stock_intelligence_detail(
     security_id: int,
     db: DbSession,
     principal: PrincipalDep,
+    access: PlanAccessDep,
     horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
     since: date | None = None,
     until: date | None = None,
@@ -701,6 +702,8 @@ def stock_intelligence_detail(
             security_id,
             now=datetime.now(UTC),
             include_research=principal.is_owner,
+            # D16: the owner, and plans with "trademind", see the data checks (members: the 5D member version).
+            include_data_checks=principal.is_owner or access.has("trademind"),
             horizons=horizon,
             since=since,
             until=until,

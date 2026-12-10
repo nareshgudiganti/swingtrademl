@@ -44,10 +44,12 @@ KEYED_MODULES = {
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
     "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
     "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
+    "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
     "services/watchlist_identity.py",  # personal list rows by security id, names, duplicate check, backfill (#476); test_watchlist_identity.py
+    "services/favourite_state.py",  # list row state read through the row's stock id, so a renamed stock keeps its state; test_favourite_state.py
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)

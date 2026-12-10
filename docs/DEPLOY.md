@@ -80,9 +80,8 @@ so any fix that has to change prod behaviour must be a **code** change.
    ```
 
    `main` takes pull requests only (required check: **ci-gate**, which passes only when every part the change needed
-   (backend, frontend, e2e) has passed, plus gitleaks and **owner-gate**; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
-   use a pull request. owner-gate passes only when the owner has ticked the "Owner approval" box in
-   the PR description. Only the owner ticks it: an agent never ticks, pre-ticks or edits that box, and
+   (backend, frontend, e2e) has passed, plus gitleaks; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
+   use a pull request. The owner merges (there is no owner-tick check since 10 Dec 2026). An agent
    never merges with `--admin`. An agent may turn on auto-merge (`gh pr merge <n> --auto --squash`)
    when the owner asks for a merge; the PR then merges by itself once the box is ticked and the
    checks are green. These settings live in GitHub, not in the repo, so the owner confirms them.

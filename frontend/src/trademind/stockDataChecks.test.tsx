@@ -72,3 +72,35 @@ describe('owner data checks on the stock profile', () => {
     expect(draw(detail('member'))).not.toContain('intel-data-checks')
   })
 })
+
+describe('member data checks on the stock profile (D16)', () => {
+  const memberChecks = (status: 'eligible' | 'not_eligible' | 'not_covered'): IntelDataChecks => ({
+    audience: 'member',
+    session: '2026-11-25',
+    data_quality: {
+      symbol: 'X',
+      as_of: '2026-11-25T18:30:00+05:30',
+      score: 0.95,
+      fresh: true,
+      last_bar_date: '2026-11-25',
+      components: NAMES.map((n) => ({ name: n, score: 1, penalty: 0, ok: true })),
+    },
+    eligibility: { status, reasons: [], details: [] },
+  })
+
+  it('shows the named parts, a plain result and the display-only note, with no reasons', () => {
+    const out = draw(detail('member', memberChecks('eligible')))
+    expect(out).toContain('Data checks (trading day 25 Nov)')
+    expect(out).toContain('Price data quality: 95 out of 100')
+    for (const n of NAMES) expect(out).toContain(`data-testid="dq-${n}"`)
+    expect(out).toContain('This stock is open to new ideas.')
+    expect(out).toContain('For information only. It describes the price data')
+    expect(out).not.toContain('brain')
+  })
+
+  it('says "not covered" for a stock that is not scanned, never how stocks are chosen', () => {
+    const out = draw(detail('member', memberChecks('not_covered')))
+    expect(out).toContain('This stock is not covered.')
+    expect(out.toLowerCase()).not.toMatch(/brain|watchlist|scan/)
+  })
+})

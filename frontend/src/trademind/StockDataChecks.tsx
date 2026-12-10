@@ -29,7 +29,7 @@ function QualityLines({ q }: { q: IntelDataQuality | null | undefined }) {
         {q.components.map((c) => (
           <li key={c.name} data-testid={`dq-${c.name}`}>
             <strong>{c.ok ? 'OK' : 'Problem'}</strong> · {PART_LABEL[c.name] ?? c.name}
-            <span className="tm-dim"> — {c.reason}</span>
+            {c.reason && <span className="tm-dim"> — {c.reason}</span>}
           </li>
         ))}
       </ul>
@@ -64,8 +64,34 @@ function EligibilityLines({ e }: { e: IntelEligibility | null | undefined }) {
   )
 }
 
+const MEMBER_NOTE = 'For information only. It describes the price data, not a reason to buy or sell.'
+
+/** The member version: parts and a plain result only. No reasons, no details, nothing about how stocks are chosen. */
+function MemberChecks({ checks }: { checks: IntelDataChecks }) {
+  const e = checks.eligibility
+  return (
+    <section data-testid="intel-data-checks-member" style={{ margin: '0.7rem 0' }}>
+      <h4 style={{ margin: 0 }}>
+        Data checks{checks.session ? ` (trading day ${shortDate(checks.session)})` : ''}
+      </h4>
+      <QualityLines q={checks.data_quality} />
+      {!e ? (
+        <p className="tm-dim" data-testid="elig-na">Idea check: {NOT_AVAILABLE}</p>
+      ) : (
+        <p style={{ margin: '0.2rem 0' }} data-testid="elig">
+          {e.status === 'eligible' && 'This stock is open to new ideas.'}
+          {e.status === 'not_eligible' && 'This stock is not open to new ideas right now.'}
+          {(e.status === 'not_covered' || e.status === 'not_followed') && 'This stock is not covered.'}
+        </p>
+      )}
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }}>{MEMBER_NOTE}</p>
+    </section>
+  )
+}
+
 /** The owner's data checks. `checks` undefined/null = an older server that does not send them: both say "not available". */
 export function StockDataChecks({ checks }: { checks: IntelDataChecks | null | undefined }) {
+  if (checks?.audience === 'member') return <MemberChecks checks={checks} />
   return (
     <section data-testid="intel-data-checks" style={{ margin: '0.7rem 0' }}>
       <h4 style={{ margin: 0 }}>

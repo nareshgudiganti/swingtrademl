@@ -65,7 +65,7 @@ def test_api_returns_trail_and_current_band(client, db_session):
     body = resp.json()
     assert body["symbol"] == "TRAILAPI"
     assert [t["score"] for t in body["score_trail"]] == [0.91, 0.50]
-    assert set(body["score_trail"][0]) == {"date", "score", "band", "model_version"}
+    assert set(body["score_trail"][0]) == {"date", "score", "band", "model_version", "model_name"}
     assert body["score_band"] == "easing"
     assert client.get("/api/v1/ml/score-trail/NOPE_X", headers=HEADERS).status_code == 404
 

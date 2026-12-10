@@ -37,6 +37,7 @@ KEYED_MODULES = {
     "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows (#715 G1, test_groww_security_id.py); personal list rows (#476, test_watchlist_identity.py)
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "api/v1/endpoints/portfolio.py",  # paper report filter takes the permanent security id (features 6+7); test_paper_reporting.py
+    "api/v1/endpoints/portfolio.py",  # trades and positions carry the permanent stock id (INT-02); test_int02_trades_security_id.py, test_positions_security_id_batch.py
     "api/v1/endpoints/paper_observatory.py",  # forward Journal position route takes the security id (E-c); test_ec_position_history.py
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py
@@ -48,6 +49,7 @@ KEYED_MODULES = {
     "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "services/idea_report.py",  # Reports rows carry the stock id and today's symbol, read as of the entry day (M2); test_m2_entry_evidence.py (rename keeps one id)
     "services/position_evidence.py",  # entry decision found by the stock's symbol on the run's day, score line by id (M2); test_m2_entry_evidence.py (rename, re-score)
+    "schemas/__init__.py",  # SignalOut carries the permanent stock id (INT-02); test_int02_strategy_signals_security_id.py (rename keeps one id)
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",

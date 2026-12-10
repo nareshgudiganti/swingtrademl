@@ -18,6 +18,7 @@ import { PageState } from '../PageState'
 import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { Card, CheckItem } from '../ui'
+import { WhyNoIdeas } from '../WhyNoIdeasLine'
 import { holdingsNeedingAttention } from './HoldingsNeedsYou'
 
 const IDEA_WORDS: IdeaWord[] = ['TRADE', 'WATCH', 'WAIT', 'AVOID']
@@ -72,9 +73,9 @@ export function TodayIdeas({ run, win, onWin }: { run: BrainRun; win: HorizonId;
           These counts are the {planDays()}-day ideas, the only window with a strategy.
         </p>
         {blocked && (
-          <p className="tm-note" data-testid="blocked-by-limits">
-            <b>{blocked}</b>
-          </p>
+          <div className="tm-note" data-testid="blocked-by-limits">
+            <WhyNoIdeas asOf={run.as_of} enabled fallback={<p style={{ margin: 0 }}><b>{blocked}</b></p>} />
+          </div>
         )}
         {!blocked && noTrade && (
           <p className="tm-note" data-testid="no-trade-reason" data-feature="no-trade-reason">

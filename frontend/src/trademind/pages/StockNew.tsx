@@ -17,6 +17,7 @@ import {
   useStockData,
 } from '../stockParts'
 import { StockIntelPanel } from '../StockIntelPanel'
+import HowScoreMade from '../HowScoreMade'
 import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
 import StockDetail from './StockDetail'
 
@@ -70,6 +71,7 @@ function StockNewView({ decision, run }: { decision: BrainDecision; run: BrainRu
       <BrainFlow decision={decision} run={run} analysisTo={analysisTo} compact />
       <GrowwHoldingHistoryCard symbol={decision.symbol} />
       <StockIntelPanel symbol={decision.symbol} />
+      <HowScoreMade symbol={decision.symbol} />
       <FullCta to={analysisTo} />
     </div>
   )

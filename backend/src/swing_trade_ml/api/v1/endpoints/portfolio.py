@@ -1234,7 +1234,7 @@ def paper_report(
         security_id=security_id, horizon=horizon,
     )  # fmt: skip
     try:
-        out = pr.summarise(rows, period)
+        out = pr.summarise(rows, period, dates_chosen=bool(since or until or fy is not None))
     except pr.ReportError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     out["rows"] = [r.as_dict() for r in rows[:row_limit]]

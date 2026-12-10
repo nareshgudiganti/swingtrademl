@@ -315,3 +315,33 @@ def test_the_report_changes_nothing(client, db_session):
     client.get(CSV_URL, params={"book": "bot"}, headers=HEADERS)
     db_session.expire_all()
     assert (t.gross_pnl, t.charges, t.net_pnl, db_session.query(Trade).count()) == before
+
+
+
+class _CountingRow:
+    """A stand-in row that counts how often its exit day is read."""
+
+    reads = 0
+    gross_p, charges_p, is_win, net_differs_from_stored = 100, 10, True, False
+
+    def __init__(self, day):
+        self._day = day
+
+    @property
+    def exit_day(self):
+        _CountingRow.reads += 1
+        return self._day
+
+
+def test_custom_dates_read_each_row_once_not_once_per_row_per_row():
+    _CountingRow.reads = 0
+    rows = [_CountingRow(date(2026, 1, 1) + timedelta(days=i)) for i in range(50)]
+    out = pr.summarise(rows, "custom", dates_chosen=True)
+    assert _CountingRow.reads <= 2 * len(rows)  # was ~3 reads per row, each over all rows
+    assert out["periods"][0]["first_day"] == "2026-01-01" and out["periods"][0]["last_day"] == "2026-02-19"
+
+
+def test_custom_without_dates_is_labelled_all_dates_not_chosen_dates():
+    rows = [_CountingRow(date(2026, 1, 1)), _CountingRow(date(2026, 1, 9))]
+    assert pr.summarise(rows, "custom")["periods"][0]["label"] == "All dates"
+    assert pr.summarise(rows, "custom", dates_chosen=True)["periods"][0]["label"] == "Chosen dates"

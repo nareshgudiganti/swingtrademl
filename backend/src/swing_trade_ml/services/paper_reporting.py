@@ -245,18 +245,24 @@ def _totals(rows: list[PaperRow]) -> dict[str, Any]:
     }
 
 
-def summarise(rows: list[PaperRow], kind: str) -> dict[str, Any]:
+def summarise(rows: list[PaperRow], kind: str, *, dates_chosen: bool = False) -> dict[str, Any]:
     """The screen's numbers: one total per period (newest first) and the grand total, from the same rows."""
     if kind not in PERIODS:
         raise ReportError(f"period must be one of {', '.join(PERIODS)}")
     groups: dict[str, list[PaperRow]] = defaultdict(list)
     meta: dict[str, tuple[str, date, date]] = {}
-    for r in rows:
-        key, label, first, last = period_of("day" if kind == "custom" else kind, r.exit_day)
-        if kind == "custom":
-            key, label, first, last = "custom", "Chosen dates", min(x.exit_day for x in rows), max(x.exit_day for x in rows)
-        groups[key].append(r)
-        meta[key] = (label, first, last)
+    if kind == "custom":
+        # One block over all rows: its first and last day are worked out once, not once per row. The label
+        # says "Chosen dates" only when the person gave dates; with none it is the whole history.
+        if rows:
+            days = [r.exit_day for r in rows]
+            groups["custom"] = list(rows)
+            meta["custom"] = ("Chosen dates" if dates_chosen else "All dates", min(days), max(days))
+    else:
+        for r in rows:
+            key, label, first, last = period_of(kind, r.exit_day)
+            groups[key].append(r)
+            meta[key] = (label, first, last)
     periods = [
         {"key": k, "label": meta[k][0], "first_day": meta[k][1].isoformat(), "last_day": meta[k][2].isoformat(), **_totals(g)}
         for k, g in sorted(groups.items(), reverse=True)

@@ -138,6 +138,38 @@ export interface IntelHorizonDetail {
 // Keyed by horizon as a string: '5' | '10' | '15'. Members get only '5'.
 export type IntelHorizonMap<T> = Partial<Record<'5' | '10' | '15', T>>
 
+/** Owner only (item 7): price-data quality by part (#771) and the brain's eligibility result (#770), as of `session`.
+ *  A part the server could not read is null: the screen says "not available". */
+export interface IntelQualityComponent {
+  name: string
+  score: number
+  penalty: number
+  ok: boolean
+  reason: string
+  details?: string[]
+}
+
+export interface IntelDataQuality {
+  symbol: string
+  as_of: string | null
+  score: number
+  fresh: boolean
+  last_bar_date: string | null
+  components: IntelQualityComponent[]
+}
+
+export interface IntelEligibility {
+  status: 'eligible' | 'not_eligible' | 'not_followed'
+  reasons: { code: string; text: string }[]
+  details: string[]
+}
+
+export interface IntelDataChecks {
+  session: string
+  data_quality: IntelDataQuality | null
+  eligibility: IntelEligibility | null
+}
+
 export interface StockIntelligenceDetail {
   identity: IntelIdentity
   context: IntelContext
@@ -145,6 +177,8 @@ export interface StockIntelligenceDetail {
   horizons: IntelHorizonMap<IntelHorizonDetail>
   limitations: string[]
   audience: 'owner' | 'member'
+  /** Owner only. Absent on an older server: the screen then says "not available". */
+  data_checks?: IntelDataChecks | null
 }
 
 export interface StockIntelligenceRow {

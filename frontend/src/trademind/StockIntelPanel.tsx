@@ -19,6 +19,7 @@ import type {
 } from '../api/stockIntelligence'
 import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, recordBadge } from './intelLabels'
 import { scorePoints } from './scoreText'
+import { StockDataChecks } from './StockDataChecks'
 
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
 
@@ -136,6 +137,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
         return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} />
       })}
+      {detail.audience === 'owner' && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>
       )}

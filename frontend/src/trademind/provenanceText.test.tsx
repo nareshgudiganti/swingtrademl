@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { IntelRecord, StockIntelligenceDetail } from '../api/stockIntelligence'
-import { TEST_RULES } from '../test-setup'
+import type { TradingRulesDto } from '../api/types'
 import { provenanceLines } from './intelLabels'
 import { IntelDetailView } from './StockIntelPanel'
 import { setTradingRules } from './tradingRules'
@@ -19,6 +19,19 @@ const rec = (over: Partial<IntelRecord> = {}): IntelRecord =>
     research_only: false, scan_key: null, input_cutoff: null, due_session: null, evidence_status: 'unvalidated',
     evidence_reason: null, actionable: false, label: 'Not validated: not advice.', age_sessions: 0, stale: false, ...over,
   }) as IntelRecord
+
+// The rules the other tests load (test-setup.ts), restated here so this file stands alone.
+const TEST_RULES: TradingRulesDto = {
+  research: {
+    version: 'hz-rules-v1',
+    sha256: 'test',
+    horizons: [{ horizon: 5, target_pct: 0.02, stop_pct: 0.04, half_out_pct: null, max_sessions: 5, research_only: false }],
+  },
+  brain_plan: { target_pct: 0.08, stop_pct: 0.04, half_out_pct: 0.05, max_sessions: 15 },
+  risk_limits: { max_drawdown_pct: 0.15 },
+  trial: { start: '2026-10-14', min_sessions: 15, sessions_so_far: 0 },
+  calendar: { holidays: [] },
+}
 
 afterEach(() => setTradingRules(TEST_RULES))
 

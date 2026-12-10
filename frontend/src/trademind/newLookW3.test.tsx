@@ -6,9 +6,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BrainDecision, BrainRun, DetailedPosition, Trade } from '../api/types'
+import { TEST_RULES } from '../test-setup'
 import { LOOK_KEY } from './look'
 import { activeNav, navPages, visibleNav } from './newMenu'
 import TradeMindApp from './TradeMindApp'
+import { setTradingRules } from './tradingRules'
 import {
   adminStatusRows,
   cancelledRow,
@@ -25,7 +27,6 @@ import {
   sectorRows,
   tradeRow,
   trialProgress,
-  trialSessionsSoFar,
 } from './wave3Rules'
 
 const store = new Map<string, string>()
@@ -140,12 +141,13 @@ describe('Market (new look)', () => {
 
 describe('Evidence (new look)', () => {
   it('counts trading days from 14 Oct, skipping weekends and 20 Oct', () => {
-    expect(trialSessionsSoFar('2026-10-13')).toBe(0)
-    expect(trialSessionsSoFar('2026-10-14')).toBe(1)
-    expect(trialSessionsSoFar('2026-10-23')).toBe(7) // 14,15,16,19,21,22,23
-    expect(trialProgress('2026-10-25').line).toBe('Trading day 7 of 15')
-    expect(trialSessionsSoFar('2026-11-04')).toBe(15)
-    expect(trialProgress('2026-11-20')).toMatchObject({ day: 15, finished: true })
+    const served = (n: number) => setTradingRules({ ...TEST_RULES, trial: { ...TEST_RULES.trial, sessions_so_far: n } })
+    served(0)
+    expect(trialProgress().line).toBe('The trial has not started yet')
+    served(7) // 14,15,16,19,21,22,23 (the server counts on the market calendar)
+    expect(trialProgress().line).toBe('Trading day 7 of 15')
+    served(20)
+    expect(trialProgress()).toMatchObject({ day: 15, finished: true })
     expect(scorecardLockText('2026-10-25')).toContain('7 Nov 2026')
   })
 

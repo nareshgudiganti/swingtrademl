@@ -1,10 +1,11 @@
 // Tests run in Node, which has no browser storage. Screens that read the sign-in token (usePlan) need one; an
 // empty in-memory store behaves like a signed-out browser, and tests seed what they need into the query cache.
+import type { TradingRulesDto } from './api/types'
 import { setTradingRules } from './trademind/tradingRules'
 
 // What GET /config/trading-rules answers today. The screens take their trading numbers from the server, so the
 // tests load the same numbers; the text tests then prove the screens still say exactly what they said before.
-setTradingRules({
+export const TEST_RULES: TradingRulesDto = {
   research: {
     version: 'hz-rules-v1',
     sha256: 'test',
@@ -18,7 +19,8 @@ setTradingRules({
   risk_limits: { max_drawdown_pct: 0.15 },
   trial: { start: '2026-10-14', min_sessions: 15, sessions_so_far: 0 },
   calendar: { holidays: ['2026-10-20', '2026-11-10', '2026-11-24'] },
-})
+}
+setTradingRules(TEST_RULES)
 
 if (typeof globalThis.localStorage === 'undefined') {
   const store = new Map<string, string>()

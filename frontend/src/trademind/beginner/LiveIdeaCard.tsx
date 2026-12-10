@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { useStockBrief } from './api'
 import { isActionable } from '../recommendation'
 import IdeaCard, { effectiveWord, type PlanData } from './IdeaCard'
+import SimilarCases from './SimilarCases'
 import type { BeginnerDecision, MoneyAtStakeData } from './types'
 
 export default function LiveIdeaCard({
@@ -56,6 +57,7 @@ export default function LiveIdeaCard({
       actions={actions}
       dayScores={dayScores}
       tags={tags}
+      similar={d.kind === 'idea' ? <SimilarCases runId={d.run_id} symbol={d.symbol} /> : undefined}
       linkTo={`/trademind/stock/${encodeURIComponent(d.symbol)}`}
     />
   )

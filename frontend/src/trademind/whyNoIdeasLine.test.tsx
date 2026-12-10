@@ -19,11 +19,11 @@ const clean = (h: string) => h.replace(/<!-- -->/g, '')
 describe('INT-11 why no ideas line', () => {
   it("one rule: shows the server's sentence as sent", () => {
     const b = blockedToday(s({ min_position: 252 }), '2026-12-09')!
-    expect(whyNoIdeasLine(b)).toBe('No new ideas today: every idea was held back by a safety limit. Needs about ₹5,000 of room under the cap (today ₹3,000).')
+    expect(whyNoIdeasLine(b)).toBe('No new ideas today: every idea was held back by a safety limit. What would change that: Needs about ₹5,000 of room under the cap (today ₹3,000).')
   })
   it('several rules: the most common rule with its count and its server sentence', () => {
     const b = blockedToday(s({ min_position: 200, slots_full: 52 }), '2026-12-09')!
-    expect(whyNoIdeasLine(b)).toContain('Most common (200 of 252): Needs about ₹5,000')
+    expect(whyNoIdeasLine(b)).toContain('Most common (200 of 252), what would change that: Needs about ₹5,000')
   })
   it('a rule with no server sentence says not available, never an invented reason', () => {
     const b = blockedToday(s({ zz_new: 5 }), '2026-12-09')!

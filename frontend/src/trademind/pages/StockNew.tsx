@@ -18,6 +18,7 @@ import {
 } from '../stockParts'
 import { StockIntelPanel } from '../StockIntelPanel'
 import { GrowwHoldingHistoryCard } from '../GrowwHoldingHistory'
+import SaveToWatchlistButton from '../SaveToWatchlistButton'
 import StockDetail from './StockDetail'
 
 export const CAP_LABEL: Record<string, string> = { large: 'LARGE', midcap: 'MID', smallcap: 'SMALL' }
@@ -60,6 +61,11 @@ function StockNewView({ decision, run }: { decision: BrainDecision; run: BrainRu
         cap={cap ? CAP_LABEL[cap] : undefined}
         analysisTo={analysisTo}
       />
+      {decision.kind === 'idea' && (
+        <div data-testid="stock-save" style={{ margin: '0.5rem 0' }}>
+          <SaveToWatchlistButton symbol={decision.symbol} />
+        </div>
+      )}
       <Glance
         decision={decision}
         run={run}

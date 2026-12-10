@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { BrainDecision, BrainRun } from '../api/types'
 import { brainSteps, NOT_RECORDED, stopOf } from './brainSteps'
+import { stepDetail } from './stepDetails'
 
 const dec = (word: string, reasons: string[], over: Partial<BrainDecision> = {}): BrainDecision =>
   ({
@@ -78,4 +79,22 @@ describe('brainSteps honesty (AC-14)', () => {
   it('a decision with no stored reason is not given an invented stop', () => {
     expect(stopOf(dec('WATCH', []))).toBeNull()
   })
+})
+
+// A run saved with no quality record at all (null, {} or no stale list) must not crash the stock page, and must
+// say "Data quality not recorded" (toward caution), never "fresh".
+describe('a run with an empty quality record', () => {
+  for (const quality of [null, undefined, {}, { overall: null }]) {
+    it(`does not crash and never says fresh (quality = ${JSON.stringify(quality) ?? 'undefined'})`, () => {
+      const run = { ...RUN, quality } as unknown as BrainRun
+      const d = dec('WATCH', ['Model score 30% is below the buy level 60%.'])
+      const step1 = brainSteps(d, run)[0]!
+      expect(step1.line).toContain('Data quality not recorded')
+      expect(step1.state).toBe('none')
+      expect(step1.line.toLowerCase()).not.toContain('were fresh')
+      const bullets = stepDetail(d, run, 1).bullets.map((b) => b.text).join(' ')
+      expect(bullets).toContain('Data quality not recorded')
+      expect(bullets).not.toContain('were fresh')
+    })
+  }
 })

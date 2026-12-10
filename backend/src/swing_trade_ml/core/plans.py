@@ -149,6 +149,9 @@ ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
     # Saved screens' "what changed" notes (#310): a Pro feature. The screen CRUD itself is self-service.
     ("GET", "/me/screens/{screen_id}/digest"): ("screen_digest", {}),
     ("GET", "/me/watchlist/digest"): ("screen_digest", {}),
+    # D16: the stock profile for plans with TradeMind. The service gives members the 5D horizon and the member
+    # data checks only; research rows and the owner's notes never leave `stock_intelligence.detail`.
+    ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),
 }
 
 

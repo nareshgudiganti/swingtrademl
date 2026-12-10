@@ -23,7 +23,10 @@ The migrations (all additive; nothing is copied, backfilled, altered or dropped;
 
 Everything else L1-L5 added (per-horizon records, per-horizon scores, per-horizon memory rebuild, grading) is
 guarded by the switch and writes nothing while it is off. No existing table changes: not `brain_decisions`,
-`positions`, `orders`, `signals`, `trades`. No API route, screen, alert or trading module reads any of the new tables.
+`positions`, `orders`, `signals`, `trades`. No alert or trading module reads any of the new tables. Two screens read
+them, read-only and never writing: the stock intelligence read (`services/identity/*`, #390) and the idea cards'
+similar past cases (`services/similar_case_evidence.py`, feature 3). While the switch is off the tables stay empty,
+so those screens say the evidence was not recorded.
 
 ## 2. The L5 exception: the position record
 

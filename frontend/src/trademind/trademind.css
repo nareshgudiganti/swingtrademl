@@ -2350,3 +2350,29 @@ button.tm-avatar {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* One position, day by day: the picker never wider than its card; the table scrolls inside its own box with the
+   Day column pinned, and its columns are narrow enough that most fit a laptop screen. */
+.tm-pos-pick {
+  display: block;
+  max-width: 100%;
+}
+.tm-pos-select {
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.tm-table.tm-pos-days td.tm-pos-cell {
+  white-space: normal;
+  min-width: 7.5rem;
+  font-size: 0.85rem;
+}
+.tm-table.tm-pos-days .tm-pos-day {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  white-space: nowrap;
+  background: var(--tm-card, #fff);
+  box-shadow: 1px 0 0 var(--tm-line, #e5e7eb);
+}

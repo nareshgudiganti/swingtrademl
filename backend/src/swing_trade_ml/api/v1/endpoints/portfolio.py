@@ -1173,17 +1173,29 @@ def _paper_report_rows(
     fy: int | None,
     security_id: list[int] | None,
     horizon: list[int] | None,
+    calendar_quarter: str | None = None,
 ) -> list[Any]:
     """Closed trades for the report/export: the SAME scope as `/trades` (book, plan history, strategy
     visibility, and the paper-trial start date), narrowed only by the caller's own filters (features 6 + 7)."""
     from swing_trade_ml.services import paper_reporting as pr
 
-    if fy is not None:
+    if fy is not None and calendar_quarter is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Use either a financial year or a calendar quarter, not both"
+        )
+    if fy is not None or calendar_quarter is not None:
         if since is not None or until is not None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY, "Use either a financial year or dates, not both."
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Use either a financial year, a calendar quarter or dates, not a mix.",
             )
-        since, until = pr.fy_bounds(fy)
+        try:
+            if fy is not None:
+                since, until = pr.fy_bounds(fy)
+            else:
+                since, until = pr.calendar_quarter_bounds(str(calendar_quarter))
+        except pr.ReportError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     book = book_for(principal, book)
     mode = TradingMode.LIVE if book == "real" else get_broker().mode
     stmt = (
@@ -1217,27 +1229,29 @@ def paper_report(
     db: DbSession,
     access: PlanAccessDep,
     principal: PrincipalDep,
-    period: Literal["day", "month", "quarter", "fy", "custom"] = "month",
+    period: Literal["day", "month", "quarter", "cquarter", "fy", "custom"] = "month",
     since: date | None = None,
     until: date | None = None,
     fy: Annotated[int | None, Query(ge=2000, le=2100, description="start year: 2025 = FY 2025-26")] = None,
+    calendar_quarter: Annotated[str | None, Query(description="e.g. 2026-Q1 = 1 Jan to 31 Mar 2026")] = None,
     security_id: Annotated[list[int] | None, Query(description="stock id; repeat for several")] = None,
     horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
     book: BookFilter = "all",
     row_limit: Annotated[int, Query(ge=1, le=2000)] = 500,
 ) -> dict[str, Any]:
-    """Closed paper trades by period (day, month, quarter, financial year or your own dates), with the
-    gross, charges and net of each and of every period, and the latest rows. The file from
+    """Closed paper trades by period (day, month, quarter, calendar quarter, financial year or your own
+    dates), with the gross, charges and net of each and of every period, and the latest rows. The file from
     `/paper-report.csv` holds the same rows and adds up to the same totals. Read only; same visibility
     as `/trades`."""
     from swing_trade_ml.services import paper_reporting as pr
 
     rows = _paper_report_rows(
         db, principal, access, book=book, since=since, until=until, fy=fy,
-        security_id=security_id, horizon=horizon,
+        security_id=security_id, horizon=horizon, calendar_quarter=calendar_quarter,
     )  # fmt: skip
     try:
-        out = pr.summarise(rows, period, dates_chosen=bool(since or until or fy is not None))
+        chosen = bool(since or until or fy is not None or calendar_quarter is not None)
+        out = pr.summarise(rows, period, dates_chosen=chosen)
     except pr.ReportError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     out["rows"] = [r.as_dict() for r in rows[:row_limit]]
@@ -1254,6 +1268,7 @@ def paper_report_csv(
     since: date | None = None,
     until: date | None = None,
     fy: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    calendar_quarter: Annotated[str | None, Query()] = None,
     security_id: Annotated[list[int] | None, Query()] = None,
     horizon: Annotated[list[int] | None, Query()] = None,
     book: BookFilter = "all",
@@ -1264,7 +1279,7 @@ def paper_report_csv(
 
     rows = _paper_report_rows(
         db, principal, access, book=book, since=since, until=until, fy=fy,
-        security_id=security_id, horizon=horizon,
+        security_id=security_id, horizon=horizon, calendar_quarter=calendar_quarter,
     )  # fmt: skip
     return Response(
         content=pr.to_csv(rows),

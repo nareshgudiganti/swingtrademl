@@ -4,7 +4,9 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import { PaperReportCard, rupees } from './PaperReportCard'
-import { NOT_RECORDED_NOTE, customRangeProblem, fyChoices, fyLabel, fyStartOf, reportParams } from './paperReport'
+import {
+  NOT_RECORDED_NOTE, calendarQuarterChoices, calendarQuarterLabel, calendarQuarterOf, customRangeProblem, fyChoices, fyLabel, fyStartOf, reportParams,
+} from './paperReport'
 
 describe('the Indian financial year', () => {
   it('starts on 1 April', () => {
@@ -17,6 +19,24 @@ describe('the Indian financial year', () => {
   it('offers the latest years first, from the one that holds today', () => {
     expect(fyChoices(new Date(2026, 11, 10), 3)).toEqual([2026, 2025, 2024])
     expect(fyChoices(new Date(2026, 1, 10), 2)).toEqual([2025, 2024])
+  })
+})
+
+describe('the calendar quarter', () => {
+  it('is January-March, April-June, July-September, October-December of one year', () => {
+    expect(calendarQuarterOf(new Date(2026, 0, 1))).toBe('2026-Q1')
+    expect(calendarQuarterOf(new Date(2026, 2, 31))).toBe('2026-Q1') // still Q1 of the calendar year, though Q4 of FY 2025-26
+    expect(calendarQuarterOf(new Date(2026, 3, 1))).toBe('2026-Q2')
+    expect(calendarQuarterOf(new Date(2026, 11, 31))).toBe('2026-Q4')
+    expect(calendarQuarterLabel('2026-Q1')).toBe('Q1 2026 (Jan-Mar)')
+  })
+  it('offers the latest quarters first, across a year end', () => {
+    expect(calendarQuarterChoices(new Date(2026, 1, 10), 3)).toEqual(['2026-Q1', '2025-Q4', '2025-Q3'])
+  })
+  it('is sent to the server instead of dates, for the table and the file alike', () => {
+    expect(reportParams({ period: 'cquarter', calendarQuarter: '2026-Q1', since: '2026-01-01', until: '2026-02-01', horizon: 10 })).toEqual({
+      book: 'bot', calendar_quarter: '2026-Q1', horizon: 10,
+    })
   })
 })
 
@@ -44,7 +64,7 @@ describe('the card', () => {
     ).replace(/<!-- -->/g, '')
   it('shows the period choices, the date choices, the filters and the download', () => {
     const out = draw()
-    for (const word of ['By day', 'By month', 'By quarter', 'By financial year', 'All my trades', 'One financial year', 'My own dates', 'All stocks', 'Plan length', 'Download as a spreadsheet']) {
+    for (const word of ['By day', 'By month', 'By quarter', 'By calendar quarter', 'By financial year', 'All my trades', 'One financial year', 'One calendar quarter', 'My own dates', 'All stocks', 'Plan length', 'Download as a spreadsheet']) {
       expect(out).toContain(word)
     }
     expect(out).toContain('data-testid="paper-report-download"')

@@ -14191,6 +14191,19 @@
        "type": "string"
       }
      },
+     "query:calendar_quarter": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
      "query:fy": {
       "required": false,
       "schema": {
@@ -14226,6 +14239,7 @@
       "required": false,
       "schema": {
        "enum": [
+        "cquarter",
         "custom",
         "day",
         "fy",
@@ -14343,6 +14357,19 @@
         "tester"
        ],
        "type": "string"
+      }
+     },
+     "query:calendar_quarter": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
       }
      },
      "query:fy": {

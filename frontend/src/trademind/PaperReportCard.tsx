@@ -1,4 +1,4 @@
-// Records: finished paper trades by period (day, month, quarter, Indian financial year or your own dates), filtered by
+// Records: finished paper trades by period (day, month, quarter, calendar quarter, Indian financial year or your own dates), filtered by
 // stock and horizon, with a file download that adds up to this table to the paisa (features 6 + 7). Display only:
 // every figure comes from the server, which works in whole paise and writes the same totals into the file.
 
@@ -9,11 +9,11 @@ import { api } from '../api/client'
 import { Card, Seg } from './ui'
 import { QueryNotice } from './PageState'
 import {
-  NOT_RECORDED_NOTE, PERIOD_LABEL, customRangeProblem, fyChoices, fyLabel, reportParams,
+  NOT_RECORDED_NOTE, PERIOD_LABEL, calendarQuarterChoices, calendarQuarterLabel, customRangeProblem, fyChoices, fyLabel, reportParams,
   type PaperReport, type ReportPeriod, type ReportQuery, type ReportTotals,
 } from './paperReport'
 
-type Range = 'all' | 'fy' | 'custom'
+type Range = 'all' | 'fy' | 'cq' | 'custom'
 
 export const rupees = (s: string) => {
   const neg = s.startsWith('-')
@@ -35,6 +35,7 @@ export function PaperReportCard() {
   const [period, setPeriod] = useState<ReportPeriod>('month')
   const [range, setRange] = useState<Range>('all')
   const [fy, setFy] = useState(() => fyChoices(new Date())[0]!)
+  const [cq, setCq] = useState(() => calendarQuarterChoices(new Date())[0]!)
   const [since, setSince] = useState('')
   const [until, setUntil] = useState('')
   const [horizon, setHorizon] = useState<number | undefined>(undefined)
@@ -46,6 +47,7 @@ export function PaperReportCard() {
   const base: ReportQuery = {
     period: range === 'custom' ? 'custom' : period,
     ...(range === 'fy' ? { fy } : {}),
+    ...(range === 'cq' ? { calendarQuarter: cq } : {}),
     ...(range === 'custom' ? { since, until } : {}),
     ...(horizon !== undefined ? { horizon } : {}),
   }
@@ -107,7 +109,7 @@ export function PaperReportCard() {
       <div className="tm-toolbar">
         <Seg
           small
-          options={(['day', 'month', 'quarter', 'fy'] as const).map((id) => ({ id, label: PERIOD_LABEL[id] }))}
+          options={(['day', 'month', 'quarter', 'cquarter', 'fy'] as const).map((id) => ({ id, label: PERIOD_LABEL[id] }))}
           active={range === 'custom' ? period : period === 'custom' ? 'month' : period}
           onChange={(id) => setPeriod(id)}
         />
@@ -115,12 +117,18 @@ export function PaperReportCard() {
           <select className="tm-select" data-testid="paper-report-range" value={range} onChange={(e) => setRange(e.target.value as Range)}>
             <option value="all">All my trades</option>
             <option value="fy">One financial year</option>
+            <option value="cq">One calendar quarter</option>
             <option value="custom">My own dates</option>
           </select>
         </label>
         {range === 'fy' && (
           <select className="tm-select" data-testid="paper-report-fy" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
             {fyChoices(new Date()).map((y) => <option key={y} value={y}>{fyLabel(y)}</option>)}
+          </select>
+        )}
+        {range === 'cq' && (
+          <select className="tm-select" data-testid="paper-report-cq" value={cq} onChange={(e) => setCq(e.target.value)}>
+            {calendarQuarterChoices(new Date()).map((c) => <option key={c} value={c}>{calendarQuarterLabel(c)}</option>)}
           </select>
         )}
         {range === 'custom' && (

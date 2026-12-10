@@ -380,3 +380,92 @@ def test_csv_total_label_is_singular_for_one_trade_and_plural_otherwise(db_sessi
     assert label() == "1 trade"
     _trade(db_session, s, inst, date(2026, 10, 6))
     assert label() == "2 trades"
+
+
+# ----------------------------------------------------------------------------------------- calendar quarter
+
+
+@pytest.mark.parametrize(
+    "text,first,last",
+    [
+        ("2026-Q1", date(2026, 1, 1), date(2026, 3, 31)),
+        ("2026-Q2", date(2026, 4, 1), date(2026, 6, 30)),
+        ("2026-Q3", date(2026, 7, 1), date(2026, 9, 30)),
+        ("2026-Q4", date(2026, 10, 1), date(2026, 12, 31)),
+        ("2024-Q1", date(2024, 1, 1), date(2024, 3, 31)),
+    ],
+)
+def test_calendar_quarter_bounds(text, first, last):
+    assert pr.calendar_quarter_bounds(text) == (first, last)
+
+
+@pytest.mark.parametrize("bad", ["2026-Q5", "2026-Q0", "26-Q1", "2026Q1", "Q1", "", "2026-q1"])
+def test_a_badly_written_calendar_quarter_is_refused(bad):
+    with pytest.raises(pr.ReportError):
+        pr.calendar_quarter_bounds(bad)
+
+
+def test_calendar_quarters_differ_from_financial_year_quarters(db_session):
+    """1 Feb 2026 is Q1 of calendar 2026 but Q4 of FY 2025-26; 1 Apr 2026 is Q2 of calendar 2026, Q1 of FY 2026-27."""
+    s = _strategy(db_session, "rpt-cq1")
+    inst, _ = _stock(db_session, "RPTCQ")
+    for d in (date(2026, 2, 1), date(2026, 3, 31), date(2026, 4, 1), date(2026, 12, 31), date(2027, 1, 1)):
+        _trade(db_session, s, inst, d, gross=100.0, charges=0.0)
+    cal = pr.summarise(_scoped(db_session), "cquarter")["periods"]
+    assert [(p["key"], p["label"], p["trades"]) for p in cal] == [
+        ("2027-Q1", "Q1 2027 (Jan-Mar)", 1),
+        ("2026-Q4", "Q4 2026 (Oct-Dec)", 1),
+        ("2026-Q2", "Q2 2026 (Apr-Jun)", 1),
+        ("2026-Q1", "Q1 2026 (Jan-Mar)", 2),
+    ]
+    fy_q = pr.summarise(_scoped(db_session), "quarter")["periods"]
+    assert [p["label"] for p in fy_q] == ["Q4 FY 2026-27", "Q3 FY 2026-27", "Q1 FY 2026-27", "Q4 FY 2025-26"]
+    assert cal[0]["first_day"] == "2027-01-01" and cal[0]["last_day"] == "2027-03-31"
+
+
+def test_the_calendar_quarter_filter_matches_its_dates_and_the_file_adds_up_to_the_screen(client, db_session):
+    s = _strategy(db_session, "rpt-cq-api")
+    inst, sid = _stock(db_session, "RPTCQA")
+    _trade(db_session, s, inst, date(2025, 12, 31), gross=11.11, charges=1.01)
+    _trade(db_session, s, inst, date(2026, 1, 1), gross=250.555, charges=12.335)
+    _trade(db_session, s, inst, date(2026, 3, 31), gross=-80.1, charges=9.9)
+    _trade(db_session, s, inst, date(2026, 4, 1), gross=7.77, charges=0.77)
+    db_session.commit()
+    by_quarter = client.get(URL, params={"period": "cquarter", "calendar_quarter": "2026-Q1", "book": "bot"}, headers=HEADERS).json()
+    by_dates = client.get(URL, params={"period": "cquarter", "since": "2026-01-01", "until": "2026-03-31", "book": "bot"}, headers=HEADERS).json()
+    assert by_quarter["totals"] == by_dates["totals"] and by_quarter["totals"]["trades"] == 2
+    assert [p["key"] for p in by_quarter["periods"]] == ["2026-Q1"]
+    resp = client.get(CSV_URL, params={"calendar_quarter": "2026-Q1", "book": "bot", "security_id": sid}, headers=HEADERS)
+    lines = list(csv.reader(io.StringIO(resp.text.lstrip("﻿"))))
+    total = lines[-1]
+    assert (total[8], total[9], total[10]) == (by_quarter["totals"]["gross_inr"], by_quarter["totals"]["charges_inr"], by_quarter["totals"]["net_inr"])
+    assert len(lines) - 2 == by_quarter["rows_total"] == 2
+
+
+def test_csv_total_equals_screen_total_for_every_period_kind_and_a_custom_range(client, db_session):
+    """Whatever the grouping, the screen total and the file's TOTAL row come from the same rows."""
+    s = _strategy(db_session, "rpt-every")
+    inst, _ = _stock(db_session, "RPTEV")
+    for i, d in enumerate((date(2025, 5, 5), date(2025, 11, 20), date(2026, 2, 10), date(2026, 5, 3))):
+        _trade(db_session, s, inst, d, gross=100.0 + i * 33.337, charges=3.333 * (i + 1))
+    db_session.commit()
+    for params in (
+        {"calendar_quarter": "2026-Q1"},
+        {"fy": 2025},
+        {"since": "2025-06-01", "until": "2026-03-01"},
+        {},
+    ):
+        csv_resp = client.get(CSV_URL, params={"book": "bot", **params}, headers=HEADERS)
+        total = list(csv.reader(io.StringIO(csv_resp.text.lstrip("﻿"))))[-1]
+        for period in pr.PERIODS:
+            screen = client.get(URL, params={"period": period, "book": "bot", **params}, headers=HEADERS).json()
+            assert (total[8], total[9], total[10]) == (screen["totals"]["gross_inr"], screen["totals"]["charges_inr"], screen["totals"]["net_inr"]), (period, params)
+            assert sum(p["trades"] for p in screen["periods"]) == screen["totals"]["trades"]
+
+
+def test_calendar_quarter_cannot_be_mixed_with_dates_or_a_year_or_be_misspelt(client, db_session):
+    assert client.get(URL, params={"calendar_quarter": "2026-Q1", "since": "2026-01-01"}, headers=HEADERS).status_code == 422
+    assert client.get(URL, params={"calendar_quarter": "2026-Q1", "fy": 2025}, headers=HEADERS).status_code == 422
+    assert client.get(URL, params={"calendar_quarter": "2026-Q9"}, headers=HEADERS).status_code == 422
+    assert client.get(CSV_URL, params={"calendar_quarter": "nope"}, headers=HEADERS).status_code == 422
+    assert client.get(URL, params={"period": "cquarter"}, headers=HEADERS).status_code == 200

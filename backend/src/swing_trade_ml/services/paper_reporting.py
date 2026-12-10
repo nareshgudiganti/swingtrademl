@@ -7,8 +7,9 @@ the app already stored (gross, charges, net as written at the exit) and writes n
 * **Filters:** exit date range (India time, both ends included), stock by its permanent `security_id`, and horizon
   (the prediction horizon of the model that made the strategy's ideas; a trade whose strategy names no model has
   no horizon and is left out of a horizon filter, never guessed).
-* **Periods:** day, month, quarter, the Indian financial year (1 April to 31 March; FY 2025-26 = 1 Apr 2025 to
-  31 Mar 2026; quarters follow it: Q1 April-June ... Q4 January-March), or a custom date range.
+* **Periods:** day, month, quarter (a quarter of the Indian financial year), calendar quarter (Jan-Mar, Apr-Jun,
+  Jul-Sep, Oct-Dec), the Indian financial year (1 April to 31 March; FY 2025-26 = 1 Apr 2025 to 31 Mar 2026;
+  its quarters: Q1 April-June ... Q4 January-March), or a custom date range.
 * **Money:** every amount is held in whole paise (integers) once, from the stored rupee value, so a total is the
   exact sum of its rows on the screen and in the CSV. Net is gross minus charges, in paise. A stored net that
   differs from that by a paisa or more is counted (`net_differs_from_stored`), never silently changed.
@@ -34,13 +35,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 IST = ZoneInfo("Asia/Kolkata")
-PERIODS = ("day", "month", "quarter", "fy", "custom")
+PERIODS = ("day", "month", "quarter", "cquarter", "fy", "custom")
 NOT_RECORDED = "not recorded"
 BOM = "\ufeff"
 
 FY_NOTE = (
     "Financial year: 1 April to 31 March (FY 2025-26 is 1 Apr 2025 to 31 Mar 2026). Quarters follow it: "
-    "Q1 April-June, Q2 July-September, Q3 October-December, Q4 January-March."
+    "Q1 April-June, Q2 July-September, Q3 October-December, Q4 January-March. A calendar quarter is "
+    "January-March, April-June, July-September or October-December of one year."
 )
 DEFINITIONS = {
     "gross": "Gross = (sell price - buy price) x shares, before any charges.",
@@ -82,6 +84,17 @@ def fy_bounds(start_year: int) -> tuple[date, date]:
     return date(start_year, 4, 1), date(start_year + 1, 3, 31)
 
 
+def calendar_quarter_bounds(text: str) -> tuple[date, date]:
+    """First and last day of a calendar quarter written 'YYYY-Qn' (2026-Q1 = 1 Jan to 31 Mar 2026)."""
+    year_text, _, q_text = text.partition("-Q")
+    if not (year_text.isdigit() and len(year_text) == 4 and q_text in ("1", "2", "3", "4")):
+        raise ReportError("A calendar quarter is written like 2026-Q1 (Q1 = January to March).")
+    year, q = int(year_text), int(q_text)
+    first = date(year, 3 * q - 2, 1)
+    end_first = date(year + (1 if q == 4 else 0), 1 if q == 4 else 3 * q + 1, 1)
+    return first, end_first - timedelta(days=1)
+
+
 def period_of(kind: str, day: date) -> tuple[str, str, date, date]:
     """(sort key, plain label, first day, last day) of the period that holds `day`."""
     if kind == "day":
@@ -90,6 +103,11 @@ def period_of(kind: str, day: date) -> tuple[str, str, date, date]:
         first = day.replace(day=1)
         last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
         return first.strftime("%Y-%m"), first.strftime("%B %Y"), first, last
+    if kind == "cquarter":
+        q = (day.month - 1) // 3 + 1
+        first, last = calendar_quarter_bounds(f"{day.year}-Q{q}")
+        label = f"Q{q} {day.year} ({first.strftime('%b')}-{last.strftime('%b')})"
+        return f"{day.year}-Q{q}", label, first, last
     if kind in ("quarter", "fy"):
         y = fy_start_year(day)
         first_fy, last_fy = fy_bounds(y)

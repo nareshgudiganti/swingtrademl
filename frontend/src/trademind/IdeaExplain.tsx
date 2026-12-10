@@ -17,6 +17,7 @@ import {
   type IdeaChange,
 } from './changes'
 import { NOTHING_STORED, whyNotTrade, type WhyItem } from './whyNotTrade'
+import SaveToWatchlistButton from './SaveToWatchlistButton'
 import { Card, CheckItem } from './ui'
 import { wordLabel, wordTagColor } from './vocab'
 
@@ -143,6 +144,9 @@ export function IdeaExplain({ decision, runId }: { decision: BrainDecision; runI
           {changes.data && <IdeaChangeView data={changes.data} symbol={decision.symbol} />}
         </div>
       )}
+      <div style={{ marginTop: '0.8rem' }}>
+        <SaveToWatchlistButton symbol={decision.symbol} />
+      </div>
     </Card>
   )
 }

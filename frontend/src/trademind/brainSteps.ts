@@ -100,12 +100,12 @@ export function brainSteps(d: BrainDecision, run: BrainRun, owner = true): Brain
   // 1 · data
   if (stopAt === 1) stopped(1)
   else {
-    const q = run.quality.overall
-    const stale = run.quality.stale.map((s) => s.toUpperCase()).includes(d.symbol.toUpperCase())
+    const q = (run.quality?.overall ?? null)
+    const stale = (run.quality?.stale ?? []).map((s) => s.toUpperCase()).includes(d.symbol.toUpperCase())
     if (stale) push(1, 'Prices for this stock were old on this run.', 'warn', 'Old prices')
     else if (q && q.fresh && q.issues.length === 0) push(1, 'Prices were fresh and passed the data check.', 'ok', 'OK')
     else if (q) push(1, `The data check flagged: ${q.issues[0] ?? 'prices not fresh'}.`, 'warn', 'Check')
-    else push(1, 'The data check result was not stored.', 'none', 'Not recorded')
+    else push(1, 'Data quality not recorded: the data check result was not stored, so the prices are not treated as fresh.', 'none', 'Not recorded')
   }
 
   // 2 · market (stored for the whole run)

@@ -220,3 +220,34 @@ def test_limit_keeps_the_newest_days(db_session):
     for i, day in enumerate((D1, D2, D3)):
         _daily_row(db_session, sid, day, 0.5 + i / 100)
     assert [t["date"] for t in sh.stock_trail(db_session, inst.id, limit=2)] == ["2026-11-13", "2026-11-16"]
+
+
+def test_history_can_be_bounded_to_the_newest_sessions_without_changing_them(db_session):
+    from datetime import timedelta
+
+    inst = instrument(db_session, "C2BOUND1")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    days = [D1 + timedelta(days=i) for i in range(10)]
+    for i, day in enumerate(days):
+        _brain_row(db_session, sid, day, 0.5 + i / 100)
+        _brain_row(db_session, sid, day, 0.6 + i / 100, horizon=5)  # two rows share a session
+    full = ledger.history(db_session, sid, view="all", source="brain")
+    bounded = ledger.history(db_session, sid, view="all", source="brain", max_sessions=3)
+    assert len(full) == 20 and len(bounded) == 6
+    assert [r.id for r in bounded] == [r.id for r in full if r.session_date >= days[-3]]  # same rows, same order
+    assert ledger.history(db_session, sid, max_sessions=100) == ledger.history(db_session, sid)
+
+
+def test_the_lines_show_the_same_days_whether_or_not_the_ledger_read_is_bounded(db_session):
+    from datetime import timedelta
+
+    inst = instrument(db_session, "C2BOUND2")
+    sid = writer.ensure_for_instrument(db_session, inst)
+    for i in range(80):
+        day = D1 + timedelta(days=i)
+        _brain_row(db_session, sid, day, 0.5 + i / 1000)
+        _daily_row(db_session, sid, day, 0.5 + i / 1000)
+    brain = brain_score_trail.brain_trail(db_session, "C2BOUND2", limit=30)
+    daily = sh.stock_trail(db_session, inst.id, limit=30)
+    assert len(brain) == 30 and brain[-1]["date"] == (D1 + timedelta(days=79)).isoformat()
+    assert len(daily) == 30 and daily[0]["date"] == (D1 + timedelta(days=50)).isoformat()

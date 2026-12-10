@@ -152,6 +152,8 @@ ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
     # D16: the stock profile for plans with TradeMind. The service gives members the 5D horizon and the member
     # data checks only; research rows and the owner's notes never leave `stock_intelligence.detail`.
     ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),
+    # D24: the stock page asks this first (symbol -> permanent id). Read-only; it reveals only whether a symbol is known.
+    ("GET", "/ml/stock-intelligence/resolve/{symbol}"): ("trademind", {}),
 }
 
 

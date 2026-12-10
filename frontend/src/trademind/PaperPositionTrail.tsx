@@ -32,11 +32,11 @@ export function PositionTrailCard({ runKey }: { runKey: string }) {
         {list.data && positions.length === 0 && <p className="tm-dim" data-testid="paper-position-none">No paper position has been opened yet.</p>}
         {positions.length > 0 && (
           <div className="tm-toolbar">
-            <label>Position{' '}
-              <select className="tm-select" data-testid="paper-position-pick" value={chosen ? key(chosen) : ''} onChange={(e) => setPicked(e.target.value)}>
+            <label className="tm-pos-pick">Position{' '}
+              <select className="tm-select tm-pos-select" data-testid="paper-position-pick" value={chosen ? key(chosen) : ''} onChange={(e) => setPicked(e.target.value)}>
                 {positions.map((p) => (
                   <option key={key(p)} value={key(p)}>
-                    {p.symbol} · {p.portfolio} · bought {p.opened_on} · {p.state === 'open' ? 'still held' : `sold ${p.closed_on}`}
+                    {p.symbol} · {p.portfolio} · {p.opened_on} to {p.state === 'open' ? 'now' : p.closed_on}
                   </option>
                 ))}
               </select>
@@ -73,9 +73,9 @@ export function PositionTrailView({ h }: { h: PositionHistory }) {
         </p>
       )}
       <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Table, scroll sideways to see more">
-        <table className="tm-table" data-testid="paper-position-days">
-          <thead><tr>{head.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-          <tbody>{h.days.map((d) => <tr key={d.date}>{dayRow(d).map((c, j) => <td key={j} className="tm-wrap">{c}</td>)}</tr>)}</tbody>
+        <table className="tm-table tm-pos-days" data-testid="paper-position-days">
+          <thead><tr>{head.map((c) => <th key={c} className={c === 'Day' ? 'tm-pos-day' : undefined}>{c}</th>)}</tr></thead>
+          <tbody>{h.days.map((d) => <tr key={d.date}>{dayRow(d).map((c, j) => <td key={j} className={j === 0 ? 'tm-pos-day' : 'tm-pos-cell'}>{c}</td>)}</tr>)}</tbody>
         </table>
       </div>
       <p className="tm-dim">{h.note} Scores are different questions and are never merged: the model’s is its own ranking, the Brain’s is its own assessment.</p>

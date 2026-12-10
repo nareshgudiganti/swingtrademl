@@ -20,6 +20,13 @@ const hist = (days: PositionDay[], over: Partial<PositionHistory> = {}): Positio
 const draw = (h: PositionHistory) => renderToString(<PositionTrailView h={h} />).replace(/<!-- -->/g, '')
 
 describe('one paper position, day by day', () => {
+  it('pins the Day column and keeps the table cells narrow so the table fits a laptop screen', () => {
+    const out = draw(hist([day()]))
+    expect(out).toContain('tm-pos-day')
+    expect(out).toContain('tm-pos-cell')
+    expect(out).not.toContain('tm-wrap')
+  })
+
   it('shows each day with price, model score and version, Brain score, evidence and the Brain\'s day', () => {
     const out = draw(hist([
       day({ date: '2026-12-01', events: ['bought 10'], brain_day: { banner: 'DEFENSIVE', approved_this_stock: true } }),

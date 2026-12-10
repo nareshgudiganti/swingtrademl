@@ -17,11 +17,17 @@ export interface IntelModel {
   id: number | null
   name: string | null
   version: string | null
+  /** The model's registry role (final, prod, ...); null when the model is not in the registry. */
+  role?: string | null
 }
 
 export interface IntelProvenance {
   table: string
   id: number
+  /** The research-rules version the record was made under, its fingerprint, and when it was scored (#818). */
+  research_config?: string
+  research_config_sha256?: string
+  scored_at?: string | null
   [key: string]: unknown
 }
 
@@ -58,6 +64,10 @@ export interface IntelRecord {
   evidence_reason: string | null
   actionable: boolean
   label: string
+  /** Sessions between this record's session and the last closed session (0 = the newest session). Absent from an older server. */
+  age_sessions?: number
+  /** True once more sessions have passed than the record's own horizon: its window is over. A stale record is never a recommendation. */
+  stale?: boolean
   lifecycle?: IntelLifecycle | null
   [key: string]: unknown
 }
@@ -90,12 +100,17 @@ export interface IntelBrainAssessment {
   outcome: Record<string, unknown> | null
   actionable: false
   label: string
+  /** Same rule as a record: sessions since this assessment's session, and stale once more than its own horizon. */
+  age_sessions?: number
+  stale?: boolean
   [key: string]: unknown
 }
 
 export interface IntelIdentity {
   security_id: number | null
   symbol: string | null
+  /** The symbol valid today: the one a link to the stock page uses (differs from `symbol` on the day of a rename). */
+  current_symbol?: string | null
   name: string | null
   status: string
   isin?: string | null
@@ -129,6 +144,38 @@ export interface IntelHorizonDetail {
 // Keyed by horizon as a string: '5' | '10' | '15'. Members get only '5'.
 export type IntelHorizonMap<T> = Partial<Record<'5' | '10' | '15', T>>
 
+/** Owner only (item 7): price-data quality by part (#771) and the brain's eligibility result (#770), as of `session`.
+ *  A part the server could not read is null: the screen says "not available". */
+export interface IntelQualityComponent {
+  name: string
+  score: number
+  penalty: number
+  ok: boolean
+  reason: string
+  details?: string[]
+}
+
+export interface IntelDataQuality {
+  symbol: string
+  as_of: string | null
+  score: number
+  fresh: boolean
+  last_bar_date: string | null
+  components: IntelQualityComponent[]
+}
+
+export interface IntelEligibility {
+  status: 'eligible' | 'not_eligible' | 'not_followed'
+  reasons: { code: string; text: string }[]
+  details: string[]
+}
+
+export interface IntelDataChecks {
+  session: string
+  data_quality: IntelDataQuality | null
+  eligibility: IntelEligibility | null
+}
+
 export interface StockIntelligenceDetail {
   identity: IntelIdentity
   context: IntelContext
@@ -136,6 +183,8 @@ export interface StockIntelligenceDetail {
   horizons: IntelHorizonMap<IntelHorizonDetail>
   limitations: string[]
   audience: 'owner' | 'member'
+  /** Owner only. Absent on an older server: the screen then says "not available". */
+  data_checks?: IntelDataChecks | null
 }
 
 export interface StockIntelligenceRow {

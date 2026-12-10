@@ -125,6 +125,12 @@ def check_ideas_reached_counter(db: Session, day: date) -> dict | None:
         )
         return weekly._check(name, False, detail)
     detail = f"{len(counted)} of {said} idea(s) from today's run were recorded ({blocked} blocked by limits)."
+    if blocked:
+        from swing_trade_ml.services import blocked_idea_reasons
+
+        why = blocked_idea_reasons.day_line(db, day, settings.TRADING_MODE)
+        if why:
+            detail += " " + why
     if len(counted) < said:
         detail += " The rest are stocks outside the brain strategy's watchlist."
     return weekly._check(name, True, detail)
@@ -284,6 +290,65 @@ def check_decision_stability(stability: dict | None) -> dict | None:
     return weekly._check("Decision flips", True, detail + f" Within the normal {limit}.")
 
 
+WHY_CHECK = "WHY answers match the nightly"
+
+
+def check_why_answers(db: Session) -> dict:
+    """INT-06: do the stored WHY answers of today agree with the nightly run? Read only
+    (brain/validation.py): it reads stored "why" runs, asks the brain nothing and stores nothing. A
+    disagreement is a warning that names the stock; having nothing to compare is only information.
+
+    A stock the nightly lowered because stronger ideas of the same run took the slots, cash or sector
+    room is left out: a WHY run decides one stock alone, so it would say TRADE without any fault. Those
+    are counted in the text but never judged. This row never fails the day on its own error (a warning)."""
+    from swing_trade_ml.brain import validation
+    from swing_trade_ml.services import brain_weekly_health as weekly
+
+    try:
+        run, results = validation.stored_why_integrity(db)
+    except Exception as exc:  # noqa: BLE001 - this row must not hide the others or fail the day
+        return weekly._check(WHY_CHECK, False, f"Could not check ({exc.__class__.__name__}).", "warn")
+    if run is None or not run.live:
+        return weekly._check(WHY_CHECK, True, "No live nightly run to compare WHY answers with.", "info")
+    compared = [r for r in results if r.comparable]
+    skipped = [r.symbol for r in results if not r.comparable]
+    skipped_note = (
+        f" Not compared: {', '.join(skipped)} (the nightly lowered them: stronger ideas took the room)."
+        if skipped
+        else ""
+    )
+    if not compared:
+        detail = "No WHY answers were asked for since the nightly run, so there is nothing to compare."
+        if skipped:
+            detail = (
+                "The only WHY answers since the nightly run are for stocks it lowered for lack of room."
+                + skipped_note
+            )
+        return weekly._check(WHY_CHECK, True, detail, "info")
+    bad = [r for r in compared if not r.ok]
+    if bad:
+        shown = " ".join(f"{r.symbol}: {'; '.join(r.problems)}." for r in bad)
+        detail = (
+            f"WHY disagrees with the nightly run. {shown} ({len(compared)} stock(s) compared.){skipped_note}"
+        )
+        return weekly._check(WHY_CHECK, False, detail, "warn")
+    names = ", ".join(r.symbol for r in compared)
+    return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.{skipped_note}")
+
+
+def check_model_drift_row(now: datetime) -> dict:
+    """#526: the weekly drift report of every live model (services/model_drift.py). Reads one small file; an
+    error in it is a warning, never a failed day and never hides another row."""
+    from swing_trade_ml.services import brain_weekly_health as weekly
+    from swing_trade_ml.services import model_drift
+
+    try:
+        return model_drift.check_model_drift(now)
+    except Exception as exc:  # noqa: BLE001
+        detail = f"Could not check ({exc.__class__.__name__})."
+        return weekly._check(model_drift.CHECK_NAME, False, detail, "warn")
+
+
 def _live_models(db: Session) -> list:
     from swing_trade_ml.core.enums import ModelStatus
     from swing_trade_ml.db.models.ml import MLModel
@@ -364,6 +429,8 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         ("Evidence", lambda: check_evidence_counts(run)),
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
+        (WHY_CHECK, lambda: check_why_answers(db)),
+        ("Model drift (all live models)", lambda: check_model_drift_row(now)),
     ):
         try:
             found = fn()

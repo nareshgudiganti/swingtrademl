@@ -280,3 +280,90 @@ def test_a_stock_delisted_yesterday_is_still_named_on_the_stock_page_by_its_last
     page = si.detail(db_session, sid, now=morning, include_research=True)
     assert page is not None and page["identity"]["symbol"] == inst.tradingsymbol
     assert page["identity"]["security_id"] == sid
+
+
+# --- Discover and Reports on top of the above (the remaining #390 "across all views" check) ---------------------
+
+
+def discover_rows(db, now: datetime) -> list[dict]:
+    """The Discover / Daily Scan intelligence panel (StockIntelPanel `fetchIntelCollection`): the collection with no
+    symbols named, newest first, as the owner."""
+    return si.collection(db, now=now, include_research=True, limit=200)["stocks"]
+
+
+def _mine(rows: list[dict], security_id: int) -> list[dict]:
+    return [r for r in rows if r["identity"]["security_id"] == security_id]
+
+
+def test_discover_lists_a_plain_stock_once_and_reads_like_the_stock_page(db_session, models):
+    inst = instrument(db_session, f"FICTD{next(_n)}", token=next(_tok))
+    sid = writer.ensure_for_instrument(db_session, inst)
+    _bars(db_session, inst, NOW_LATE.date())
+    _records(db_session, models, sid, inst.tradingsymbol)
+    page = stock_page(db_session, inst.tradingsymbol, NOW_LATE)
+    mine = _mine(discover_rows(db_session, NOW_LATE), sid)
+    assert len(mine) == 1 and same_view(page, mine[0])
+
+
+def test_every_screen_shows_one_security_id_and_the_same_record_for_a_renamed_stock(db_session, models):
+    r = seed_renamed_stock(db_session, renamed_on=date(2026, 11, 10))
+    _bars(db_session, r.instrument, NOW_LATE.date())
+    _records(db_session, models, r.security_id, r.new_symbol)
+    page = stock_page(db_session, r.new_symbol, NOW_LATE)
+    views = {
+        "stock": page,
+        "portfolio (by symbol)": portfolio_line(db_session, r.new_symbol, NOW_LATE)[0],
+        "portfolio (by id)": portfolio_line_by_id(db_session, r.security_id, NOW_LATE),
+    }
+    for name, rows in (
+        ("discover", discover_rows(db_session, NOW_LATE)),
+        ("reports", reports_rows(db_session, NOW_LATE)),
+    ):
+        found = _mine(rows, r.security_id)
+        assert len(found) == 1, name
+        views[name] = found[0]
+    assert {v["identity"]["security_id"] for v in views.values()} == {r.security_id}
+    for name, view in views.items():
+        assert same_view(page, view), name
+        assert view["identity"]["symbol"] == r.new_symbol, name
+
+
+def test_on_the_day_of_a_rename_discover_and_reports_keep_one_security_id_and_the_same_record(
+    db_session, models
+):
+    r, morning = _rename_today(db_session, models)
+    page = stock_page(db_session, r.new_symbol, morning)
+    for name, rows in (
+        ("discover", discover_rows(db_session, morning)),
+        ("reports", reports_rows(db_session, morning)),
+    ):
+        found = _mine(rows, r.security_id)
+        assert len(found) == 1, name
+        assert same_view(page, found[0]), name
+
+
+def _identities_on_rename_day(db, models):
+    r, morning = _rename_today(db, models)
+    return r, {
+        "stock": stock_page(db, r.new_symbol, morning)["identity"],
+        "discover": _mine(discover_rows(db, morning), r.security_id)[0]["identity"],
+        "reports": _mine(reports_rows(db, morning), r.security_id)[0]["identity"],
+        "portfolio (by id)": portfolio_line_by_id(db, r.security_id, morning)["identity"],
+    }
+
+
+def test_on_the_day_of_a_rename_every_screen_names_the_stock_the_same_way(db_session, models):
+    """#390 difference D, closed by `current_symbol` (#815): every screen shows today's symbol (the new one) for the
+    stock, which is the one a link to the stock page must use."""
+    r, identities = _identities_on_rename_day(db_session, models)
+    names = {screen: i["current_symbol"] for screen, i in identities.items()}
+    assert set(names.values()) == {r.new_symbol}, names
+
+
+def test_on_the_day_of_a_rename_the_read_s_own_symbol_is_still_the_last_sessions(db_session, models):
+    """What `symbol` means has not changed: the symbol as of the read's own date. The lists read as of the last closed
+    session (the OLD symbol); the Stock page is headed with the symbol asked for (the NEW one, #802). Screens must show
+    `current_symbol`, never this one, when they name or link the stock."""
+    r, identities = _identities_on_rename_day(db_session, models)
+    assert identities["stock"]["symbol"] == r.new_symbol
+    assert {identities[k]["symbol"] for k in ("discover", "reports", "portfolio (by id)")} == {r.old_symbol}

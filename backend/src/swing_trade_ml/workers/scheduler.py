@@ -295,6 +295,7 @@ def start_scheduler() -> None:
     add_h05_job(scheduler)
     add_weekly_paper_report_job(scheduler)
     add_weekly_reliability_report_job(scheduler)
+    add_weekly_model_drift_job(scheduler)
 
     # Shared shadow lanes (10D / 15D, disabled by default): the daily job exists only when the owner has set
     # LANE_SHADOW_ENABLED. It never picks a model by itself and never trades.
@@ -516,6 +517,20 @@ def add_weekly_reliability_report_job(target: BackgroundScheduler) -> None:
         jobs.job_weekly_reliability_report,
         CronTrigger(day_of_week="sun", hour=10, minute=15, timezone=IST),
         id="weekly_reliability_report",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=1800,
+    )
+
+
+def add_weekly_model_drift_job(target: BackgroundScheduler) -> None:
+    """Sunday 10:30 IST: drift of every active model's inputs, written as a dated file the daily check reads.
+    Reads only; after the 10:15 reliability report so the two heavy Sunday reads do not overlap."""
+    target.add_job(
+        jobs.job_weekly_model_drift,
+        CronTrigger(day_of_week="sun", hour=10, minute=30, timezone=IST),
+        id="weekly_model_drift",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

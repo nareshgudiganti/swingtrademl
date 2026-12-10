@@ -48,7 +48,15 @@ from swing_trade_ml.schemas import (
     TesterPaperBuyRequest,
     TradeOut,
 )
-from swing_trade_ml.services import brain_position_score, held_read, real_orders, score_history, sell_labels
+from swing_trade_ml.services import (
+    brain_position_score,
+    held_read,
+    position_policy,
+    position_state,
+    real_orders,
+    score_history,
+    sell_labels,
+)
 from swing_trade_ml.services import capital as capital_service
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.execution import (
@@ -220,7 +228,10 @@ def detailed_positions(
     # this is otherwise always empty. Batched once rather than per-position:
     # position counts here are small, but there is no reason to N+1 anyway.
     latest_pending_exit: dict[tuple[int, int], object] = {}
+    # The half-sale mark each position stored at entry (C4). One query; a position with no record has none.
+    scale_out_at: dict[int, float | None] = {}
     if rows:
+        scale_out_at = position_policy.scale_out_marks(db, [position.id for position, _, _ in rows])
         instrument_ids = {position.instrument_id for position, _, _ in rows}
         strategy_ids = {position.strategy_id for position, _, _ in rows}
         for inst_id, strat_id, generated_at in db.execute(
@@ -342,6 +353,14 @@ def detailed_positions(
             or exit_alert_due(position, get_broker().mode),
         )
 
+        # Day N of the trade, plus one word on what to do (SELL, SELL_PARTIALLY, WATCH, HOLD).
+        held = held_read.describe(
+            position,
+            action_code,
+            action_label,
+            (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
+        )
+
         result.append(
             {
                 "id": position.id,
@@ -398,14 +417,20 @@ def detailed_positions(
                     check_job_ok=check_job_ok,
                 ),
                 "book_label": sell_labels.book_label(position.strategy.name if position.strategy else None),
+                # Where the position stands against its OWN stored stop and target (C4), the same levels the
+                # exit sweep sells at; read only. A level the position did not store is
+                # reported as missing, never filled from the plan.
+                "position_state": position_state.compute(
+                    entry_price=position.entry_price,
+                    price=current,
+                    stop_loss=position.stop_loss,
+                    take_profit=position.take_profit,
+                    scale_out_at_pct=scale_out_at.get(position.id),
+                    watch=held.get("suggestion") == "WATCH",
+                ),
                 # Day N of the trade, plus one word on what to do (SELL / SELL_PARTIALLY /
                 # WATCH / HOLD) for the Testing and My Holdings tabs. Display only.
-                **held_read.describe(
-                    position,
-                    action_code,
-                    action_label,
-                    (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
-                ),
+                **held,
             }
         )
     return result

@@ -17,6 +17,7 @@ import './beginner.css'
 import { noScoreText } from '../noScoreReason'
 import { EXPERIMENTAL, MODEL_STATUS, NA, dayText, isCalibrated, withoutScorePercent } from './cardText'
 import MoneyAtStake from './MoneyAtStake'
+import SaveToWatchlistButton from '../SaveToWatchlistButton'
 import type { BeginnerDecision, EventItem, MoneyAtStakeData, StockBriefData } from './types'
 
 /** The plan part of the stock brief: the sell-half price and the last exit day, worked out by the backend. */
@@ -243,6 +244,8 @@ export default function IdeaCard({
       <p className="bx-small" data-part="model-status">
         {MODEL_STATUS}
       </p>
+
+      {d.kind === 'idea' && <SaveToWatchlistButton symbol={d.symbol} />}
 
       {actions && isActionable(d) && <div className="bx-actions">{actions}</div>}
     </div>

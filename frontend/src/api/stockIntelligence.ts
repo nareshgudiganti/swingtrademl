@@ -151,7 +151,7 @@ export interface IntelQualityComponent {
   score: number
   penalty: number
   ok: boolean
-  reason: string
+  reason?: string
   details?: string[]
 }
 
@@ -165,12 +165,14 @@ export interface IntelDataQuality {
 }
 
 export interface IntelEligibility {
-  status: 'eligible' | 'not_eligible' | 'not_followed'
+  status: 'eligible' | 'not_eligible' | 'not_followed' | 'not_covered'
   reasons: { code: string; text: string }[]
   details: string[]
 }
 
 export interface IntelDataChecks {
+  /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
+  audience?: 'member'
   session: string
   data_quality: IntelDataQuality | null
   eligibility: IntelEligibility | null

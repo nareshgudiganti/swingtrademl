@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -434,6 +434,20 @@ def _legacy_trail_rows(db: Session, instrument_id: int, limit: int, model: str |
     return one_model_rows(rows)
 
 
+def bounded_ledger_history(db: Session, security_id: int, limit: int, **kwargs: Any) -> list[Any]:
+    """The ledger rows a score line of `limit` points needs, without reading a long history in full: first only
+    the last `limit * 4` calendar days (about 3x headroom for weekends, holidays and gap days); if those hold
+    fewer than `limit * 2` sessions (a stock scored rarely or not lately) the full history is read, so what
+    the line shows never depends on the cut-off."""
+    from swing_trade_ml.services.identity import ledger
+
+    since = datetime.now(IST).date() - timedelta(days=limit * 4)
+    rows = ledger.history(db, security_id, since=since, **kwargs)
+    if len({r.session_date for r in rows}) >= limit * 2:
+        return rows
+    return ledger.history(db, security_id, **kwargs)
+
+
 def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None, dict[date, dict[str, Any]]]:
     """(model name, day -> point) from the score ledger, from ONE model like `one_model_rows`.
 
@@ -444,7 +458,7 @@ def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None
 
     rows = [
         r
-        for r in ledger.history(db, security_id, view="latest", max_sessions=limit * 4)  # headroom for gap days
+        for r in bounded_ledger_history(db, security_id, limit, view="latest")
         if r.source in _TRAIL_SOURCES
         and r.status == ledger.LEDGER_SCORED
         and r.score is not None

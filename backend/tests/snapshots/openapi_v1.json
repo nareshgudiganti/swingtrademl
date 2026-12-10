@@ -5437,6 +5437,58 @@
     }
    }
   },
+  "/api/v1/brain/runs/{run_id}/market": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:run_id": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/brain/runs/{run_id}/similar-cases": {
    "get": {
     "parameters": {
@@ -10668,6 +10720,52 @@
     }
    }
   },
+  "/api/v1/me/watchlist/outcomes": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/me/watchlist/search": {
    "get": {
     "parameters": {
@@ -13169,6 +13267,52 @@
     }
    }
   },
+  "/api/v1/ops/support-bundle": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/orders": {
    "get": {
     "parameters": {
@@ -13644,6 +13788,136 @@
      },
      "required": true
     },
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/paper/observatory/forward/{run_key}/positions": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:run_key": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/paper/observatory/forward/{run_key}/positions/{portfolio}/{security_id}": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "path:portfolio": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "path:run_key": {
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     "path:security_id": {
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     },
+     "query:opened_on": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
     "responses": {
      "200": {
       "application/json": {
@@ -21438,6 +21712,26 @@
    ],
    "type": "object"
   },
+  "RenamedNote": {
+   "properties": {
+    "changed_on": {
+     "format": "date",
+     "type": "string"
+    },
+    "new_symbol": {
+     "type": "string"
+    },
+    "old_symbol": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "changed_on",
+    "new_symbol",
+    "old_symbol"
+   ],
+   "type": "object"
+  },
   "RequestIn": {
    "properties": {
     "password": {
@@ -23200,6 +23494,16 @@
       {
        "format": "date-time",
        "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "renamed": {
+     "anyOf": [
+      {
+       "$ref": "RenamedNote"
       },
       {
        "type": "null"

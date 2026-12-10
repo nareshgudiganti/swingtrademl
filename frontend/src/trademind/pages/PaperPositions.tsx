@@ -93,7 +93,8 @@ export default function PaperPositions() {
   const dayPnl = rows.reduce((s, p) => s + (p.day_pnl ?? 0), 0)
   // Total = open + banked profit, measured against everything put into trades (open and closed).
   const totalPnl = openPnl + (moneyRow?.realized_pnl ?? 0)
-  const totalCost = invested + (trades.data ?? []).reduce((s, t) => s + t.quantity * t.entry_price, 0)
+  // The percentage is the server's (over every trade); the screen only formats it.
+  const totalPnlPct = moneyRow?.total_pnl_pct
   // Best and worst count only positions that have a price: an unpriced one is not "flat", it is unknown (#486).
   const byReturn = rows.filter(hasPrice).sort((a, b) => (b.unrealized_pnl_pct ?? 0) - (a.unrealized_pnl_pct ?? 0))
   const best = byReturn[0]
@@ -159,7 +160,7 @@ export default function PaperPositions() {
             />
             <Stat
               label="Total profit / loss"
-              value={`${totalPnl < 0 ? '−' : ''}${money(totalPnl)}${totalCost > 0 ? ` (${signed((totalPnl / totalCost) * 100)})` : ''}`}
+              value={`${totalPnl < 0 ? '−' : ''}${money(totalPnl)}${totalPnlPct != null ? ` (${signed(totalPnlPct * 100)})` : ''}`}
               tone={toneClass(totalPnl)}
               note={`banked ${moneyRow.realized_pnl < 0 ? '−' : ''}${money(moneyRow.realized_pnl)} + open`}
             />

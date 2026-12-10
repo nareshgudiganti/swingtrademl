@@ -8,6 +8,7 @@ import { api } from '../../api/client'
 import { Card, GlowArea, Tabs } from '../ui'
 import { ChecksTab, JournalTab, TodayTab } from './PaperForward'
 import { QueryNotice } from '../PageState'
+import { RuleText } from '../PaperRuleLabels'
 import {
   CAUSE_LABEL, DECIDED_BY_LABEL, EXIT_LABEL, MODE_LABEL, NOT_RECORDED, PAPER_BANNER, PROVENANCE_LABEL,
   countsText, inrText, orNotRecorded, pctText, runKindText, runLabel, statisticsNote,
@@ -120,6 +121,8 @@ export function RunView({ s, onPortfolio }: { s: PaperRunSummary; onPortfolio: (
             : NOT_RECORDED}</dd>
           <dt>Prediction horizon</dt><dd>{r.prediction_horizon_days ? `${r.prediction_horizon_days} trading days` : `${r.horizon_days} trading days (rule horizon)`}</dd>
           <dt>Holding period</dt><dd>{r.holding_period_sessions ? `up to ${r.holding_period_sessions} trading days` : NOT_RECORDED}</dd>
+          <dt>Time stop of this run</dt><dd data-testid="paper-obs-time-stop">{r.time_stop ? <RuleText rule={r.time_stop} /> : NOT_RECORDED}</dd>
+          <dt>The app's own paper trades (v1)</dt><dd>{r.v1_time_stop ? <RuleText rule={r.v1_time_stop} /> : NOT_RECORDED}<span className="tm-dim"> · a different rule: results are never mixed</span></dd>
           <dt>Window</dt><dd>{r.first_session && r.last_session ? `${r.first_session} to ${r.last_session}` : 'No sessions stored'}</dd>
           <dt>Kind</dt><dd>{runKindText(r.run_kind)}</dd>
           <dt>Where the decisions came from</dt><dd data-testid="paper-obs-provenance">{countsText(s.provenance_mix, PROVENANCE_LABEL)}</dd>

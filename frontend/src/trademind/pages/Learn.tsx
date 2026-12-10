@@ -10,6 +10,7 @@ import { BrainGate, Card, CheckItem, Tag } from '../ui'
 import { QueryNotice } from '../PageState'
 import { Glossary } from '../term'
 import { SCORE_HINT, scoreBandText, scorePoints, withoutScorePercent } from '../scoreText'
+import { plan } from '../tradingRules'
 
 const PROPOSAL_STATUS_LABEL: Record<BrainProposalStatus, string> = {
   open: 'Open',
@@ -229,7 +230,7 @@ function LearnBody() {
               </>
             )}
 
-            {hasBreakdown && <p className="tm-faint">(1 R = the 4% risked on each trade)</p>}
+            {hasBreakdown && <p className="tm-faint">(1 R = the {plan().stopPct}% risked on each trade)</p>}
 
             {!hasBreakdown && (
               <p className="tm-dim">Not enough finished ideas yet to break results down.</p>

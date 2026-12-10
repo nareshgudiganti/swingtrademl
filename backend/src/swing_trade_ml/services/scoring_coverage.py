@@ -27,8 +27,8 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import market_session as ms
 from swing_trade_ml.db.models.brain import BrainDecision
-from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.db.models.trading import StockScore, Strategy
+from swing_trade_ml.services.identity import ledger as identity_ledger
 from swing_trade_ml.strategies.tier import cap_tier
 
 #: What ml_swing scores with when its strategy row names no model (strategies/ml_swing.py).
@@ -91,16 +91,7 @@ def _brain_nightly(db: Session) -> dict[str, Any] | None:
 def _ledger_gaps(db: Session, session: date) -> dict[str, int]:
     """Gap rows the scan recorded in the score ledger for the session. The scan does not write one for every
     unscored stock, so a count of 0 is not proof that nothing is missing: the model counts above are."""
-    rows = db.execute(
-        select(ScoreLedger.status, func.count())
-        .where(
-            ScoreLedger.session_date == session,
-            ScoreLedger.source == "v1_scan",
-            ScoreLedger.status.in_(("missing", "stale")),
-        )
-        .group_by(ScoreLedger.status)
-    ).all()
-    return {status: int(n) for status, n in rows}
+    return identity_ledger.gap_counts(db, session, source="v1_scan")
 
 
 def build(db: Session, now: datetime | None = None) -> dict[str, Any]:

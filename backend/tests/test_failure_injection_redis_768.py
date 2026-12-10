@@ -167,6 +167,8 @@ def test_the_digest_says_in_plain_words_that_job_runs_could_not_be_read(
     db_session.flush()
     gb = 1024**3
     monkeypatch.setattr(server_health, "disk_usage_reading", lambda *a, **k: (100 * gb, 40 * gb, 60 * gb))
+    # The per-source feeds (#259) are not what this drill tests: report them all as healthy.
+    monkeypatch.setattr(ops_digest.source_freshness, "evaluate", lambda *a, **k: [])
 
     digest = ops_digest.build_digest(db_session, now=now)
     assert len(digest["needs_attention"]) == 1, digest["needs_attention"]

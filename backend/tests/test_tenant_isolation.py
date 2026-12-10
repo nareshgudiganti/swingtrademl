@@ -137,13 +137,14 @@ def test_each_person_sees_only_their_own_list_tracker_and_sold(client, db_sessio
     )
 
     # Bob never sees Alice's stock, note, price, quantity or sale, in any of the three views.
-    for path in ("/me/watchlist", "/me/watchlist/tracker", "/me/watchlist/sold"):
+    for path in ("/me/watchlist", "/me/watchlist/tracker", "/me/watchlist/sold", "/me/watchlist/outcomes"):
         text = client.get(f"{API}{path}", headers=b).text
         for secret in ("ISOALPHA", "alice secret", "123.45"):
             assert secret not in text, (path, secret)
     # ...and Alice's own views do hold her data.
     assert "ISOALPHA" in client.get(f"{API}/me/watchlist", headers=a).text
     assert "ISOALPHA" in client.get(f"{API}/me/watchlist/sold", headers=a).text
+    assert "ISOALPHA" in client.get(f"{API}/me/watchlist/outcomes", headers=a).text
     assert "ISOBETA" in client.get(f"{API}/me/watchlist/tracker", headers=b).text
 
 

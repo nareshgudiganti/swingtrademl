@@ -115,3 +115,24 @@ def test_the_endpoint_is_read_only_and_answers(client, db_session, monkeypatch):
     r = client.get("/api/v1/brain/blocked-ideas?days=60", headers=HEADERS)
     assert r.status_code == 200, r.text
     assert set(r.json()) >= {"blocked_total", "by_rule", "days", "note"}
+
+
+def test_each_day_keeps_its_own_example_so_a_sentence_matches_the_run_shown(db_session, monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.setattr(brain_strategy, "today_ist", lambda: DAY)
+    day1 = DAY - timedelta(days=3)  # the Friday before
+    line = "After stronger ideas in this run, the half size in a defensive market leaves room for only \u20b9{room} \u2014 below the \u20b9{minimum} minimum position."
+    for day, run_id, room, minimum in ((day1, "nightly-d1", "20,000", "39,703"), (DAY, "nightly-d2", "11,111", "44,444")):
+        nightly = make_run(db_session, run_id, day)
+        nightly.banner_mode = "DEFENSIVE"
+        _stored(db_session, nightly.id, f"D{run_id[-1]}", line.format(room=room, minimum=minimum))
+    db_session.commit()
+    body = reasons.summary(db_session, "paper", days=5, today=DAY)
+    by_day = body["example_by_rule_by_day"]
+    assert "\u20b911,111" in by_day[DAY.isoformat()]["defensive_half_size"]
+    assert "\u20b920,000" in by_day[day1.isoformat()]["defensive_half_size"]
+    assert "\u20b920,000" not in by_day[DAY.isoformat()]["defensive_half_size"]
+    shown = {d["day"]: d["example_by_rule"] for d in body["days"]}
+    assert shown == by_day
+    assert set(body["example_by_rule"]) == {"defensive_half_size"}  # the old field is still there

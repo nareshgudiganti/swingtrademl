@@ -49,6 +49,7 @@ KEYED_MODULES = {
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
     "services/watchlist_identity.py",  # personal list rows by security id, names, duplicate check, backfill (#476); test_watchlist_identity.py
+    "services/favourite_state.py",  # list row state read through the row's stock id, so a renamed stock keeps its state; test_favourite_state.py
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)

@@ -45,13 +45,13 @@ function Row({ r }: { r: SavedIdeaOutcome }) {
   const finished = r.outcome === 'target_hit' || r.outcome === 'stop_hit' || r.outcome === 'time_expired'
   return (
     <tr data-testid="saved-idea-row" data-outcome={r.outcome}>
-      <td>
+      <td data-label="Stock">
         <b>{r.symbol}</b>
         {r.name && <span className="tm-dim tmn-small tmn-w2-sub">{r.name}</span>}
         {r.removed_on && <span className="tm-dim tmn-small tmn-w2-sub">removed {day(r.removed_on)}</span>}
       </td>
-      <td className="tm-dim">{day(r.saved_on)}</td>
-      <td>
+      <td className="tm-dim" data-label="Saved">{day(r.saved_on)}</td>
+      <td data-label="What was recorded">
         <b>{SHORT[r.outcome] ?? r.label}</b>
         {finished && r.resolved_on && (
           <span className="tm-dim tmn-small tmn-w2-sub">
@@ -60,8 +60,8 @@ function Row({ r }: { r: SavedIdeaOutcome }) {
         )}
         {r.detail && <span className="tm-dim tmn-small tmn-w2-sub">{r.detail}</span>}
       </td>
-      <td>{pct(r.return_pct)}{r.outcome === 'pending' && r.return_pct !== null && <span className="tm-dim tmn-small tmn-w2-sub">so far</span>}</td>
-      <td className="tmn-small" data-testid="saved-idea-evidence">{evidenceText(r.evidence_at_save)}</td>
+      <td data-label="Return">{pct(r.return_pct)}{r.outcome === 'pending' && r.return_pct !== null && <span className="tm-dim tmn-small tmn-w2-sub">so far</span>}</td>
+      <td className="tmn-small" data-label="When you saved it" data-testid="saved-idea-evidence">{evidenceText(r.evidence_at_save)}</td>
     </tr>
   )
 }
@@ -76,8 +76,8 @@ export function SavedIdeaOutcomesView({ data }: { data: SavedIdeaOutcomes }) {
       {data.items.length === 0 ? (
         <p className="tm-dim tmn-w2-empty" data-state="empty">You have not saved any ideas yet.</p>
       ) : (
-        <div className="tmn-w2-tablebox" role="region" aria-label="Table, scroll sideways to see more" tabIndex={0}>
-          <table className="tmn-w2-table" data-testid="saved-idea-table">
+        <div className="tmn-w2-tablebox tmn-saved-box" role="region" aria-label="Table, scroll sideways to see more" tabIndex={0}>
+          <table className="tmn-w2-table tmn-saved-table" data-testid="saved-idea-table">
             <thead>
               <tr>
                 <th>Stock</th>

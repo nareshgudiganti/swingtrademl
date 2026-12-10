@@ -9,6 +9,7 @@ import type { Action } from '../types'
 import { barsFrom } from '../live-stock'
 import { finalWord, shownWord, stockSituations, useBrainStatus, useLatestRun, useWhy } from '../live'
 import { wordClassName, wordTone } from '../vocab'
+import { WhyAsOfLines } from '../WhyAsOfLines'
 import { Term, TermIf, WordTag } from '../term'
 import ScoreTrail from '../ScoreTrail'
 import { ScoreRecipes } from '../ScoreRecipes'
@@ -285,6 +286,7 @@ function StockDetailBody() {
           <div className="tm-grid tm-cols-3">
             {chart}
             <Card glow title={experiment ? 'Research experiment' : 'TradeMind Decision'}>
+              {!fromRun && <WhyAsOfLines why={why.data} decision={decision} />}
               {note && (
                 <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
                   <div className="tm-strong">{note.label}</div>

@@ -17,7 +17,9 @@ import { useSymbolCaps } from '../cap'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
 import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import { ideasFrom, useLatestRun } from '../live'
+import { DailyBrief } from '../DailyBrief'
 import { QueryNotice } from '../PageState'
+import { WhyNoIdeas } from '../WhyNoIdeasLine'
 import { scoreRank } from '../scoreText'
 import { currentDrawdownPct } from '../live-system'
 import { greeting, safetySummary, stoppedByRoom, todayHeadline } from '../today/answerRules'
@@ -94,6 +96,8 @@ function Answer({ owner }: { owner: boolean }) {
         {owner && <WaitingTile />}
       </div>
 
+      <DailyBrief run={run} owner={owner} />
+
       <TopIdeas run={run} />
 
       <div className="tmn-row-2">
@@ -146,6 +150,7 @@ function TopIdeas({ run }: { run: BrainRun }) {
           rankOf={(d) => scoreRank(d.confidence, dayScores)?.rank ?? null}
           tierOf={(d) => caps.get(d.symbol.toUpperCase())}
           withFigures
+          withSimilar
           testId="top-ideas"
         />
       )}
@@ -215,7 +220,11 @@ function RoomNote({ run, ideaCount, tradeCount }: { run: BrainRun; ideaCount: nu
           See every stock
         </Link>
       </div>
-      {blocked && <p data-testid="blocked-by-limits"><b>{blocked}</b></p>}
+      {blocked && (
+        <div data-testid="blocked-by-limits">
+          <WhyNoIdeas asOf={run.as_of} enabled fallback={<p><b>{blocked}</b></p>} />
+        </div>
+      )}
       {!blocked && reason && <p>{reason}</p>}
       {noRoom > 0 && (
         <p className="tm-dim">

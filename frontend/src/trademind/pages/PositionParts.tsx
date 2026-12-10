@@ -6,9 +6,17 @@ import { Link } from 'react-router-dom'
 import type { DetailedPosition } from '../../api/types'
 import ScoreTrail from '../ScoreTrail'
 import { inr, signed, toneClass } from '../ui'
-import { halfText, plan, stopText, targetText } from '../tradingRules'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
-import { NO_PRICE_LEVEL, barPercent, levelFor, levels, priceAt, type Level } from './positionLevels'
+import {
+  NO_PRICE_LEVEL,
+  NO_STOP_LEVEL,
+  barPercent,
+  levelFromState,
+  levelSetOf,
+  priceAt,
+  type Level,
+  type LevelSet,
+} from './positionLevels'
 import '../newlook-w4.css'
 
 export const retPct = (p: DetailedPosition) => (p.unrealized_pnl_pct ?? 0) * 100
@@ -21,8 +29,18 @@ export const returnText = (p: DetailedPosition) => (hasPrice(p) ? signed(retPct(
 /** The price as ₹ text, or "Price unavailable". */
 export const priceText = (p: DetailedPosition) =>
   hasPrice(p) ? `₹${inr(p.current_price ?? 0)}` : priceUnavailableText(p.price_as_of)
-export const levelOf = (p: DetailedPosition): Level =>
-  hasPrice(p) ? levelFor(retPct(p), p.suggestion === 'WATCH') : NO_PRICE_LEVEL
+/** The position's state. C4: the server judges it against the position's OWN stored stop and target
+ *  (`position_state`). An older server that sends none is "unavailable": the plan percentages are never used. */
+export const levelOf = (p: DetailedPosition): Level => {
+  if (!hasPrice(p)) return NO_PRICE_LEVEL
+  return p.position_state ? levelFromState(p.position_state, retPct(p)) : NO_STOP_LEVEL
+}
+
+/** The lines this position is judged against: its own stored ones; a level it did not store is null. */
+export const levelsOf = (p: DetailedPosition): LevelSet =>
+  p.position_state ? levelSetOf(p.position_state) : { stop: null, half: null, target: null }
+
+const pctText = (n: number) => `${n < 0 ? '−' : '+'}${Number(Math.abs(n).toFixed(1))}%`
 
 const rupee = (n: number, d = 2) => `${n < 0 ? '−' : ''}₹${inr(Math.abs(n), d)}`
 
@@ -30,24 +48,28 @@ export function LevelTag({ level }: { level: Level }) {
   return <span className={`op-tag op-tag-${level.tone}`}>{level.tag}</span>
 }
 
-/** One bar from the stop to the target, with a dot where the stock is now. */
-export function PositionBar({ pct, big }: { pct: number; big?: boolean }) {
-  const mark = (v: number) => `${barPercent(v)}%`
-  const { stop: STOP_PCT, half: HALF_PCT, target: TARGET_PCT } = levels()
+/** One bar from the stop to the target, with a dot where the stock is now. It needs both of the position's own
+ *  levels; without them it says so instead of drawing the plan's. */
+export function PositionBar({ pct, big, lv }: { pct: number; big?: boolean; lv: LevelSet }) {
+  const { stop: STOP_PCT, half: HALF_PCT, target: TARGET_PCT } = lv
+  if (STOP_PCT === null || TARGET_PCT === null) {
+    return <span className="tm-dim">{STOP_PCT === null ? 'Stop unavailable' : 'Target unavailable'}</span>
+  }
+  const mark = (v: number) => `${barPercent(v, { stop: STOP_PCT, target: TARGET_PCT })}%`
   return (
     <div
       className={`op-bar ${big ? 'op-bar-big' : ''}`}
       role="img"
-      aria-label={`Return ${signed(pct)}. Stop at ${STOP_PCT}%, half-profit at +${HALF_PCT}%, target at +${TARGET_PCT}%.`}
+      aria-label={`Return ${signed(pct)}. Stop at ${pctText(STOP_PCT)}, ${HALF_PCT === null ? '' : `half-profit at ${pctText(HALF_PCT)}, `}target at ${pctText(TARGET_PCT)}.`}
     >
       <div className="op-bar-track">
         <span className="op-dot" style={{ left: mark(pct) }} />
       </div>
       <div className="op-bar-ticks">
-        <span style={{ left: mark(STOP_PCT) }}>{stopText()}{big && <em>Stop</em>}</span>
-        <span style={{ left: mark(0) }}>0%{big && <em>Entry</em>}</span>
-        <span style={{ left: mark(HALF_PCT) }}>{halfText()}{big && <em>Half sell</em>}</span>
-        <span style={{ left: mark(TARGET_PCT) }}>{targetText()}{big && <em>Target · {plan().days}-day plan</em>}</span>
+        <span style={{ left: mark(STOP_PCT) }}>{pctText(STOP_PCT)}{big && <em>Stop</em>}</span>
+        {STOP_PCT < 0 && <span style={{ left: mark(0) }}>0%{big && <em>Entry</em>}</span>}
+        {HALF_PCT !== null && <span style={{ left: mark(HALF_PCT) }}>{pctText(HALF_PCT)}{big && <em>Half sell</em>}</span>}
+        <span style={{ left: mark(TARGET_PCT) }}>{pctText(TARGET_PCT)}{big && <em>Target</em>}</span>
       </div>
     </div>
   )
@@ -102,10 +124,11 @@ export function DetailPanel({
   children: ReactNode
 }) {
   const l = levelOf(p)
-  const lv = levels()
-  const half = priceAt(p.entry_price, lv.half)
-  const target = priceAt(p.entry_price, lv.target)
-  const stop = priceAt(p.entry_price, lv.stop)
+  const lv = levelsOf(p)
+  const ps = p.position_state
+  const half = lv.half === null ? null : priceAt(p.entry_price, lv.half)
+  const target = lv.target === null ? null : (ps?.target_price ?? priceAt(p.entry_price, lv.target))
+  const stop = lv.stop === null ? null : (ps?.stop_price ?? priceAt(p.entry_price, lv.stop))
   return (
     <aside className="op-panel" aria-label={`${p.symbol} detail`}>
       <div className="op-panel-head">
@@ -131,7 +154,7 @@ export function DetailPanel({
           returnText(p)
         )}
       </div>
-      {hasPrice(p) && <PositionBar pct={retPct(p)} big />}
+      {hasPrice(p) && <PositionBar pct={retPct(p)} big lv={lv} />}
       <div className="op-levels">
         <dl>
           <dt>Entry price</dt>
@@ -145,11 +168,19 @@ export function DetailPanel({
         </dl>
         <dl>
           <dt>Stop loss</dt>
-          <dd className="tm-neg">₹{inr(stop)} ({stopText()})</dd>
-          <dt>Half-profit</dt>
-          <dd className="tm-pos">₹{inr(half)} ({halfText()})</dd>
+          <dd className="tm-neg">
+            {stop === null || lv.stop === null ? 'Unavailable (no stop was stored)' : `₹${inr(stop)} (${pctText(lv.stop)})`}
+          </dd>
+          {half !== null && lv.half !== null && (
+            <>
+              <dt>Half-profit</dt>
+              <dd className="tm-pos">₹{inr(half)} ({pctText(lv.half)})</dd>
+            </>
+          )}
           <dt>Target</dt>
-          <dd className="tm-pos">₹{inr(target)} ({targetText()}, {plan().days}-day plan)</dd>
+          <dd className="tm-pos">
+            {target === null || lv.target === null ? 'Unavailable (no target was stored)' : `₹${inr(target)} (${pctText(lv.target)})`}
+          </dd>
         </dl>
       </div>
       <p className={`op-suggest op-tone-${l.tone}`}>

@@ -12,6 +12,7 @@ import { EvidencePanelLive } from '../beginner/EvidencePanel'
 import { BrainProgressLive, InsightsLive } from '../beginner/InsightsPanel'
 import { SCORE_HINT, scoreLabel, scoreLabelLong, signalScore } from '../scoreText'
 import { EXPERIMENT_LABEL, isResearchSignal } from '../recommendation'
+import { PaperReportCard } from '../PaperReportCard'
 
 const TABS = ['Trade history', "Version 1's picks", 'Strategy results'] as const
 type TabName = (typeof TABS)[number]
@@ -160,6 +161,8 @@ function TradeHistory() {
           Fees and taxes paid on these trades: {money(charges)}.
         </p>
       </Card>
+
+      <PaperReportCard />
 
       <Card
         title={period === 'month' ? 'By month' : 'By year'}

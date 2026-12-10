@@ -12,6 +12,9 @@ import { decisionScore, scorePoints, SCORE_HINT } from './scoreText'
 import { SortTh, useSort, type Sorter } from './sort'
 import { WordTag } from './term'
 import { IdeaFigures } from './stockParts'
+import { useSimilarCases, type SimilarCasesItem } from './beginner/api'
+import { SimilarCasesCompact } from './beginner/SimilarCases'
+import SaveToWatchlistButton from './SaveToWatchlistButton'
 import { oneReason } from './today/answerRules'
 import { halfText, planDays, stopText, targetText } from './tradingRules'
 import { inr, StockLogo } from './ui'
@@ -42,6 +45,7 @@ export function IdeasTable({
   sectorOf,
   withFigures = false,
   withPlan = false,
+  withSimilar = false,
   testId = 'discover-table',
 }: {
   rows: BrainDecision[]
@@ -53,8 +57,12 @@ export function IdeasTable({
   withFigures?: boolean
   /** Discover: a compact plan (buy zone, target, stop) on BUY rows, from the stored decision. */
   withPlan?: boolean
+  /** A short "Similar past cases: N (5-day)" line under the reason, from the run's single batched request. */
+  withSimilar?: boolean
   testId?: string
 }) {
+  const runId = withSimilar ? rows.find((d) => d.kind === 'idea' && d.run_id)?.run_id : undefined
+  const similar = useSimilarCases(runId)
   return (
     <div className="tmn-w2-tablebox tmn-w2-tablebox-tall" role="region" aria-label="Table, scroll to see more" tabIndex={0}>
       <table className="tmn-w2-table" data-testid={testId}>
@@ -83,6 +91,7 @@ export function IdeasTable({
               sector={sectorOf?.[d.symbol.toUpperCase()] ?? null}
               withFigures={withFigures}
               withPlan={withPlan}
+              similar={withSimilar ? { loading: similar.isLoading, items: similar.data?.items } : undefined}
             />
           ))}
         </tbody>
@@ -98,6 +107,7 @@ function IdeaRow({
   sector,
   withFigures,
   withPlan,
+  similar,
 }: {
   d: BrainDecision
   rank: number | null
@@ -105,6 +115,7 @@ function IdeaRow({
   sector: string | null
   withFigures: boolean
   withPlan: boolean
+  similar?: { loading: boolean; items: Record<string, SimilarCasesItem> | undefined }
 }) {
   const stop = whereItStopped(d)
   const pts = scorePoints(decisionScore(d))
@@ -138,7 +149,14 @@ function IdeaRow({
           <IdeaFigures d={d} />
         </td>
       )}
-      <td className="tmn-w2-why">{oneReason(d)}</td>
+      <td className="tmn-w2-why">
+        {oneReason(d)}
+        {similar && d.kind === 'idea' && !similar.loading && (
+          <span className="tmn-w2-sub">
+            <SimilarCasesCompact item={similar.items?.[d.symbol.toUpperCase()]} />
+          </span>
+        )}
+      </td>
       {withPlan && (
         <td>
           <IdeaPlanCell d={d} />
@@ -154,6 +172,11 @@ function IdeaRow({
         <Link to={to} className="tmn-ailink tmn-w2-ai">
           AI analysis →
         </Link>
+        {d.kind === 'idea' && (
+          <span className="tmn-w2-sub">
+            <SaveToWatchlistButton symbol={d.symbol} />
+          </span>
+        )}
       </td>
     </tr>
   )

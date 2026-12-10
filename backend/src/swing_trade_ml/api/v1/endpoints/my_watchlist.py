@@ -70,6 +70,14 @@ def _groww_linked(item: UserWatchlistItem) -> bool:
     return item.source == SOURCE_GROWW or item.groww_isin is not None
 
 
+class RenamedNote(BaseModel):
+    """The stock's symbol changed after this row was saved: the same stock, its history kept."""
+
+    old_symbol: str
+    new_symbol: str
+    changed_on: date
+
+
 class WatchlistItemOut(BaseModel):
     symbol: str
     name: str | None
@@ -81,6 +89,9 @@ class WatchlistItemOut(BaseModel):
     #: What is true about this stock now (services/favourite_state.py): state, plain text, score if any.
     #: Only for stocks on the list now; left out when it could not be worked out. Never a trade word.
     favourite: dict | None = None
+    #: Set when this stock's symbol changed after the row was saved ("ABC is now XYZ"). Read from the stock's
+    #: symbol history by its permanent id; never set for anyone else's row.
+    renamed: RenamedNote | None = None
 
 
 class WatchlistOut(BaseModel):
@@ -145,7 +156,9 @@ def _names(db: DbSession, symbols: list[str]) -> dict[str, str | None]:
     return dict(rows)
 
 
-def _out(item: UserWatchlistItem, name: str | None, favourite: dict | None = None) -> WatchlistItemOut:
+def _out(
+    item: UserWatchlistItem, name: str | None, favourite: dict | None = None, renamed: dict | None = None
+) -> WatchlistItemOut:
     return WatchlistItemOut(
         symbol=item.symbol, name=name, added_at=item.added_at,
         removed_at=item.removed_at,
@@ -153,6 +166,7 @@ def _out(item: UserWatchlistItem, name: str | None, favourite: dict | None = Non
         buy_price=item.buy_price,
         quantity=item.quantity,
         favourite=favourite,
+        renamed=RenamedNote(**renamed) if renamed else None,
     )
 
 
@@ -194,6 +208,16 @@ def _mine(db: DbSession, me: User, symbol: str) -> UserWatchlistItem | None:
     ).scalar_one_or_none()
 
 
+def _renames(db: DbSession, rows: list[UserWatchlistItem]) -> dict[int, dict]:
+    """The "renamed" notes of the list. A failure leaves them out: no note beats a wrong one."""
+    try:
+        return watchlist_identity.renames_for(db, rows)
+    except Exception as exc:  # noqa: BLE001 - display only
+        log.warning("my_watchlist.renames_failed", error=str(exc))
+        db.rollback()
+        return {}
+
+
 @router.get("", response_model=WatchlistOut)
 def my_watchlist(db: DbSession, me: Me) -> WatchlistOut:
     """The caller's own list: stocks on it (newest first), then removed ones."""
@@ -206,7 +230,8 @@ def my_watchlist(db: DbSession, me: Me) -> WatchlistOut:
     )
     names = watchlist_identity.names_for(db, rows)  # by stock id, so a symbol change keeps the company (#476)
     states = _states(db, rows)
-    items = [_out(r, names.get(r.id), states.get(r.symbol)) for r in rows]
+    renames = _renames(db, rows)
+    items = [_out(r, names.get(r.id), states.get(r.symbol), renames.get(r.id)) for r in rows]
     return WatchlistOut(items=items, limit=MAX_ITEMS)
 
 
@@ -376,6 +401,15 @@ def _review_out(review) -> dict:
         "session_date": review.session_date.isoformat(),
         "market_mode": review.market_mode,
     }
+
+
+@router.get("/outcomes")
+def my_saved_idea_outcomes(db: DbSession, me: Me) -> dict:
+    """How the caller's saved ideas turned out (read only, history): the tracker's plan rule on stored closes, with
+    the evidence at save. Only the caller's own list; never why, never a made-up outcome."""
+    from swing_trade_ml.services import saved_idea_outcomes
+
+    return saved_idea_outcomes.build(db, me.id)
 
 
 @router.get("/tracker")

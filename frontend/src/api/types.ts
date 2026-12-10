@@ -250,6 +250,32 @@ export interface BrainScoreTrail {
   score_trail: { date: string; score: number; model_version: string | null }[]
 }
 
+/** C4: where a position stands against its OWN stored stop and target (server: services/position_state.py).
+ *  Percentages are relative to the entry price. `*_basis` is "missing" when the position stored no stop or target: that level is
+ *  null and the screen says "unavailable" (the plan's numbers are never substituted). Absent on an older server. */
+export interface PositionState {
+  state:
+    | 'stop'
+    | 'near_stop'
+    | 'target'
+    | 'near_target'
+    | 'half'
+    | 'near_half'
+    | 'watch'
+    | 'hold'
+    | 'no_stop'
+    | 'no_price'
+  stop_basis: 'stored' | 'missing'
+  target_basis: 'stored' | 'missing'
+  stop_pct: number | null
+  half_pct: number | null
+  target_pct: number | null
+  near_pts: number
+  stop_price?: number | null
+  half_price?: number | null
+  target_price?: number | null
+}
+
 export interface DetailedPosition {
   id: number
   symbol: string
@@ -276,6 +302,8 @@ export interface DetailedPosition {
   day_pnl: number | null
   stop_loss: number | null
   take_profit: number | null
+  /** C4: the state against the position's own stored stop and target. Absent on an older server. */
+  position_state?: PositionState
   entry_at: string
   holding_days: number
   strategy_id: number | null
@@ -726,6 +754,65 @@ export interface FavouriteState {
   identity_pending: boolean
 }
 
+/** A saved stock whose symbol changed afterwards: the same stock under a new symbol (server: symbol history). */
+export interface WatchlistRenamed {
+  old_symbol: string
+  new_symbol: string
+  changed_on: string
+}
+
+/** How a saved idea turned out (GET /me/watchlist/outcomes): what was RECORDED by the tracker's plan rule. */
+export type SavedIdeaOutcomeKind = 'target_hit' | 'stop_hit' | 'time_expired' | 'incomplete' | 'pending'
+
+export interface SavedIdeaEvidence {
+  found: boolean
+  reason: string | null
+  brain: {
+    decision_id: number
+    run_id: string
+    published_at: string | null
+    word: string
+    score: number | null
+    plan: { entry_low: number | null; entry_high: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+    reasons: string[]
+    research_experiment: boolean
+  } | null
+  signal: {
+    signal_id: number
+    published_at: string | null
+    type: string
+    score: number | null
+    plan: { price: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+  } | null
+}
+
+export interface SavedIdeaOutcome {
+  symbol: string
+  security_id: number | null
+  name: string | null
+  saved_on: string
+  removed_on: string | null
+  source: string
+  outcome: SavedIdeaOutcomeKind
+  label: string
+  resolved_on: string | null
+  day_number: number | null
+  return_pct: number | null
+  entry_price: number | null
+  entry_source: string | null
+  missing_days: number | null
+  detail: string | null
+  evidence_at_save: SavedIdeaEvidence
+}
+
+export interface SavedIdeaOutcomes {
+  as_of: string
+  grading_rule: { stop_pct: number; target_pct: number; horizon_days: number; source: string }
+  counts: Record<SavedIdeaOutcomeKind, number>
+  items: SavedIdeaOutcome[]
+  note: string
+}
+
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
@@ -738,6 +825,8 @@ export interface MyWatchlistItem {
   quantity?: number | null
   /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
   favourite?: FavouriteState | null
+  /** Set when the stock's symbol changed after it was saved. Absent on an older server. */
+  renamed?: WatchlistRenamed | null
 }
 
 export interface MyWatchlist {
@@ -1642,6 +1731,9 @@ export interface BrainModules {
 
 export interface BrainWhy {
   run_id: string
+  /** When this live answer was made (IST), and last night's stored word for the stock if it was in today's nightly (INT-06 E4). */
+  answered_as_of?: string | null
+  nightly?: { word: string; run_id: string } | null
   banner: BrainBanner
   decision: BrainDecision | null
   trace: BrainTraceEvent[]
@@ -2616,4 +2708,14 @@ export interface AlertHealth {
   recent: AlertHealthRow[]
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
+}
+
+/** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */
+export interface BlockedIdeasSummary {
+  book: string
+  blocked_total: number
+  by_rule: Record<string, number>
+  example_by_rule: Record<string, string>
+  days: { day: string; blocked: number; by_rule: Record<string, number> }[]
+  note?: string
 }

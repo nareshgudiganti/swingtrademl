@@ -326,6 +326,11 @@ class SignalOut(BaseModel):
     generated_at: datetime
     #: Brain signals only (#697): recommendation or research experiment. None for every other strategy.
     recommendation: dict[str, Any] | None = None
+    #: #536: which model, run and horizon made the signal, from columns already on the row. None = not recorded.
+    model_id: int | None = None
+    model_version: str | None = None
+    run_id: str | None = None
+    horizon_days: int | None = None
 
 
 # ------------------------------------------------------------------ orders --

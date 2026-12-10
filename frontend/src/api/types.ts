@@ -270,6 +270,10 @@ export interface DetailedPosition {
   score_now_session?: string | null
   score_change?: number | null
   score_prev_session?: string | null
+  /** The model of today's score; a change is shown only when it matches the previous reading's model. */
+  score_now_model?: string | null
+  /** 'new_model' = the model changed between the two readings, so no change is given. */
+  score_change_state?: 'ok' | 'no_previous' | 'new_model' | 'no_score'
   id: number
   symbol: string
   /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */

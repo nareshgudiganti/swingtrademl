@@ -511,6 +511,7 @@ function PeriodTable({ rows }: { rows: PeriodRow[] }) {
     { key: 'key', dir: 'desc' },
   )
   return (
+    <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Table, scroll sideways to see more">
     <table className="tm-table">
       <thead>
         <tr>
@@ -533,5 +534,6 @@ function PeriodTable({ rows }: { rows: PeriodRow[] }) {
         ))}
       </tbody>
     </table>
+    </div>
   )
 }

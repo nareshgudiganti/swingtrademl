@@ -103,4 +103,28 @@ describe('member data checks on the stock profile (D16)', () => {
     expect(out).toContain('This stock is not covered.')
     expect(out.toLowerCase()).not.toMatch(/brain|watchlist|scan/)
   })
+
+  it('stale: says the prices are out of date and gives the latest price date', () => {
+    const c = memberChecks('eligible')
+    c.data_quality = { ...c.data_quality!, fresh: false, last_bar_date: '2026-11-20' }
+    const out = draw(detail('member', c))
+    expect(out).toContain('out of date')
+    expect(out).toContain('20 Nov')
+  })
+
+  it('unavailable: no data is "Not available", never a zero score', () => {
+    const out = draw(detail('member', { audience: 'member', session: '2026-11-25', data_quality: null, eligibility: null }))
+    expect(out).toContain('Price data quality: Not available.')
+    expect(out).not.toContain('0 out of 100')
+    expect(out).toContain('Idea check: Not available.')
+  })
+
+  it('failed eligibility: data is there, the stock fails a rule, with a plain reason', () => {
+    const c = memberChecks('not_eligible')
+    c.eligibility = { status: 'not_eligible', reasons: [{ code: 'event_window', text: 'Results are close.' }], details: [] }
+    const out = draw(detail('member', c))
+    expect(out).toContain('not open to new ideas right now')
+    expect(out).toContain('Results are close.')
+    expect(out).toContain('95 out of 100')
+  })
 })

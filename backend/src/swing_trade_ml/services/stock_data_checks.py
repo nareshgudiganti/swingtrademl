@@ -51,8 +51,8 @@ NOT_COVERED = "not_covered"
 
 
 def member_view(checks: dict[str, Any]) -> dict[str, Any]:
-    """The member version (D16): only the named parts and the one-word eligibility result, built from a fixed list
-    of fields. No raw `details[]`, no reason texts, and a stock the brain does not scan is "not covered", with no
+    """The member version (D16): only the named parts, the one-word eligibility result and, when a rule fails, its plain reason, built from a fixed list
+    of fields. No raw `details[]`, and a stock the brain does not scan is "not covered", with no
     hint of how stocks are chosen."""
     q = checks.get("data_quality")
     e = checks.get("eligibility")
@@ -77,6 +77,10 @@ def member_view(checks: dict[str, Any]) -> dict[str, Any]:
     if e:
         status = NOT_COVERED if e.get("status") == "not_followed" else e.get("status")
         out["eligibility"] = {"status": status}
+        if status == "not_eligible":  # data is there but a rule fails: the plain reason, not the raw details
+            out["eligibility"]["reasons"] = [
+                {"code": r.get("code"), "text": r.get("text")} for r in e.get("reasons", [])
+            ]
     return out
 
 

@@ -19024,6 +19024,16 @@
     "open": {
      "type": "number"
     },
+    "security_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "ts": {
      "format": "date-time",
      "type": "string"

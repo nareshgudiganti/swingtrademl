@@ -327,7 +327,11 @@ def run_predictions(
 
 @router.get("/score-trail/{symbol}", response_model=dict)
 def stock_score_trail(
-    db: DbSession, symbol: str, exchange: str = "NSE", limit: int = Query(30, le=120)
+    db: DbSession,
+    principal: PrincipalDep,
+    symbol: str,
+    exchange: str = "NSE",
+    limit: int = Query(30, le=120),
 ) -> dict:
     """Day-by-day strength score for any stock, held or not (oldest first).
 
@@ -343,14 +347,22 @@ def stock_score_trail(
     ).scalar_one_or_none()
     if instrument is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown instrument {exchange}:{symbol.upper()}")
+    from swing_trade_ml.services.identity.consumers import security_for_instrument
+
     trail = score_history.stock_trail(db, instrument.id, limit=limit)
-    return {
+    out = {
         "symbol": instrument.tradingsymbol,
+        "security_id": security_for_instrument(db, instrument.id),  # D25: the permanent identity
         "score_trail": trail,
         "score_band": trail[-1]["band"] if trail else None,
         "last_score": trail[-1]["score"] if trail else None,
-        "exit_confidence": exit_confidence_for(None),
+        # D25: said plainly, so a screen never shows an empty line as a zero.
+        "status": "ok" if trail else "unavailable",
+        "last_date": trail[-1]["date"] if trail else None,
     }
+    if principal.is_owner or principal.is_tester:  # an internal threshold: not for members
+        out["exit_confidence"] = exit_confidence_for(None)
+    return out
 
 
 @router.get("/score-recipes/{symbol}", response_model=dict, dependencies=[Depends(require_owner)])

@@ -480,3 +480,22 @@ def test_monitoring_goes_on_after_the_planned_days_until_stopped(world, monkeypa
     assert fs.active_runs(db) == []
     with pytest.raises(forward.ForwardError):
         forward.stop(db, "no-such-run")
+
+
+def test_every_forward_read_answers_for_a_run_record_with_no_start_session(world):
+    from swing_trade_ml.services import paper_forward_positions as fp
+    from swing_trade_ml.services import paper_forward_view as view
+
+    db = world["db"]
+    run = db.get(SimForwardRun, RUN)
+    run.config = {k: v for k, v in fs.get_config(db, RUN).items() if k != "start_session"}
+    db.flush()
+    assert view.journal(db, RUN)["days"] == []
+    assert view.checks(db, RUN)["checks"] == []
+    assert fp.positions(db, RUN)["positions"] == []
+    with pytest.raises(Exception) as caught:
+        view.journal_day(db, RUN, date.fromisoformat(SESSIONS[0]))
+    assert type(caught.value).__name__ == "NotFoundError"
+    with pytest.raises(Exception) as caught:
+        fp.position_history(db, RUN, "momentum", world["sid"])
+    assert type(caught.value).__name__ == "NotFoundError"

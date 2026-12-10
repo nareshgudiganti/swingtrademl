@@ -50,17 +50,20 @@ class _Positions(fv._Forward):
 def _episodes(stored: dict) -> list[dict]:
     """Every holding of every portfolio: a fill opens (or adds to) it, exits take shares off, zero shares closes it."""
     names = {p["id"]: p for p in stored["portfolios"]}
-    events: list[tuple[date, int, int, str, str, int]] = []  # (day, order, portfolio, kind, symbol, qty), fills first
-    sec: dict[tuple[int, str], int] = {}
+    events: list[tuple[date, int, int, str, str, int, int | None]] = []  # (day, order, portfolio, kind, symbol, qty, security id), fills first
+    # A holding is the same one across a rename: rows are grouped by the stock's permanent security id (each
+    # row carries the id it was stored with), and by symbol only for a row that has no id.
+    sec: dict[tuple, int | None] = {}
     for kind, order, rows in (("buy", 0, stored["fills"]), ("sell", 1, stored["exits"])):
         for r in rows:
-            sec[(r["portfolio_id"], r["symbol"])] = r["security_id"]
-            events.append((r["session_date"], order, r["portfolio_id"], kind, r["symbol"], int(r["qty"])))
-    events.sort()
-    open_: dict[tuple[int, str], dict] = {}
+            sid = r.get("security_id")
+            sec[(r["portfolio_id"], sid if sid is not None else r["symbol"])] = sid
+            events.append((r["session_date"], order, r["portfolio_id"], kind, r["symbol"], int(r["qty"]), sid))
+    events.sort(key=lambda e: e[:6])
+    open_: dict[tuple, dict] = {}
     out: list[dict] = []
-    for day, _order, pid, kind, symbol, qty in events:
-        key = (pid, symbol)
+    for day, _order, pid, kind, symbol, qty, sid in events:
+        key = (pid, sid if sid is not None else symbol)
         if kind == "buy":
             ep = open_.get(key)
             if ep is None:
@@ -76,6 +79,7 @@ def _episodes(stored: dict) -> list[dict]:
                 }
                 out.append(ep)
             ep["shares"] += qty
+            ep["symbol"] = symbol  # the name the stock has now
         else:
             ep = open_.get(key)
             if ep is None:

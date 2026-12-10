@@ -192,3 +192,39 @@ def test_the_stored_run_is_untouched_by_reading(fwd):
     before = db.scalar(select(SimRun.id).limit(1))
     _first(db)
     assert db.scalar(select(SimRun.id).limit(1)) == before
+
+
+def _stored_with(fills, exits):
+    return {"portfolios": [{"id": 1, "persona_key": "momentum", "policy": "p"}], "fills": fills, "exits": exits}
+
+
+def _row(day, symbol, qty, sid=7):
+    return {"portfolio_id": 1, "session_date": day, "symbol": symbol, "security_id": sid, "qty": qty}
+
+
+def test_a_rename_in_the_middle_of_a_position_keeps_it_one_episode():
+    stored = _stored_with(
+        fills=[_row(date(2026, 1, 5), "OLDNAME", 10)],
+        exits=[_row(date(2026, 1, 9), "NEWNAME", 10)],  # the same stock, sold under its new symbol
+    )
+    eps = fp._episodes(stored)
+    assert len(eps) == 1
+    assert eps[0]["security_id"] == 7 and eps[0]["opened_on"] == date(2026, 1, 5) and eps[0]["closed_on"] == date(2026, 1, 9)
+    assert eps[0]["shares"] == 0
+
+
+def test_a_buy_after_a_rename_adds_to_the_same_open_position():
+    stored = _stored_with(
+        fills=[_row(date(2026, 1, 5), "OLDNAME", 10), _row(date(2026, 1, 7), "NEWNAME", 5)], exits=[]
+    )
+    eps = fp._episodes(stored)
+    assert len(eps) == 1 and eps[0]["shares"] == 15
+
+
+def test_two_different_stocks_stay_two_episodes_and_a_row_with_no_id_groups_by_symbol():
+    stored = _stored_with(
+        fills=[_row(date(2026, 1, 5), "AAA", 1, sid=1), _row(date(2026, 1, 5), "BBB", 1, sid=2),
+               _row(date(2026, 1, 6), "NOID", 1, sid=None)],
+        exits=[],
+    )
+    assert len(fp._episodes(stored)) == 3

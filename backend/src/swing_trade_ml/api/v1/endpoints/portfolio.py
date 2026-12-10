@@ -283,6 +283,16 @@ def detailed_positions(
     instrument_ids_held = {p.instrument_id for p, _, _ in rows}
     security_by_instrument = identity_consumers.security_for_instruments(db, instrument_ids_held)
 
+    # M2: the brain's stored decision at entry and today's ledger score, worked out once on the server.
+    from swing_trade_ml.services import position_evidence
+
+    entry_decisions = position_evidence.entry_decisions_for(
+        db, [(p, sym) for p, sym, _ in rows], security_by_instrument
+    )
+    score_now = position_evidence.score_now_for(
+        db, [(p, security_by_instrument.get(p.instrument_id)) for p, _, _ in rows], datetime.now(IST).date()
+    )
+
     result = []
     for position, symbol, name in rows:
         has_price = bool(position.current_price)
@@ -384,6 +394,9 @@ def detailed_positions(
                     else None
                 ),
                 "score_from_trail": is_brain,
+                # What the brain stored when it chose this stock (never re-scored), and today's ledger score.
+                "entry_decision": entry_decisions[position.id],
+                **score_now[position.id],
                 "horizon_days": horizon_days,
                 "action_code": action_code,
                 "action_label": action_label,

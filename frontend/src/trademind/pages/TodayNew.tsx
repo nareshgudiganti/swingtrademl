@@ -17,6 +17,7 @@ import { useSymbolCaps } from '../cap'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
 import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
 import { ideasFrom, useLatestRun } from '../live'
+import { DailyBrief } from '../DailyBrief'
 import { QueryNotice } from '../PageState'
 import { WhyNoIdeas } from '../WhyNoIdeasLine'
 import { scoreRank } from '../scoreText'
@@ -94,6 +95,8 @@ function Answer({ owner }: { owner: boolean }) {
         <Tile n={attention.length} label="Holdings need review" to={owner ? '/trademind/portfolio' : '/trademind/positions'} tone={attention.length ? 'red' : undefined} />
         {owner && <WaitingTile />}
       </div>
+
+      <DailyBrief run={run} owner={owner} />
 
       <TopIdeas run={run} />
 

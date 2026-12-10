@@ -22509,6 +22509,16 @@
      "format": "date-time",
      "type": "string"
     },
+    "horizon_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "id": {
      "type": "integer"
     },
@@ -22517,6 +22527,26 @@
     },
     "mode": {
      "type": "string"
+    },
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model_version": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
     },
     "name": {
      "type": "string"
@@ -22546,6 +22576,16 @@
      ]
     },
     "rejection_reason": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "run_id": {
      "anyOf": [
       {
        "type": "null"

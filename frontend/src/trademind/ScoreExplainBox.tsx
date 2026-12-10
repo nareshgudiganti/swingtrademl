@@ -78,10 +78,10 @@ export function ScoreExplainView({ detail }: { detail: StockIntelligenceDetail }
 }
 
 /** Renders nothing when the read is not available to this account (it is owner-only today). */
-export function ScoreExplainBox({ symbol }: { symbol: string }) {
+export function ScoreExplainBox({ symbol, securityId }: { symbol: string; securityId?: number | null }) {
   const q = useQuery({
     queryKey: ['stockIntelDetail', symbol.toUpperCase()],
-    queryFn: () => fetchIntelDetail(symbol),
+    queryFn: () => fetchIntelDetail(symbol, securityId),
     enabled: !!symbol,
     retry: false,
     staleTime: 60_000,

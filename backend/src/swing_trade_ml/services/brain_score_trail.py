@@ -57,23 +57,22 @@ def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple
     """day -> (run id, score, model) from the append-only score ledger (source `brain`): the newest revision of
     each session, one point per session. When a session has several horizons the one the newest row has wins,
     so a line never zig-zags between two questions. A `missing` or scoreless row is a gap, never a point."""
-    from swing_trade_ml.db.models.identity import LEDGER_SCORED, ScoreLedger
+    from swing_trade_ml.services.identity import ledger
 
-    rows = db.scalars(
-        select(ScoreLedger)
-        .where(ScoreLedger.security_id == security_id, ScoreLedger.source == "brain")
-        .order_by(ScoreLedger.session_date.desc(), ScoreLedger.id.desc())
-        .limit(limit * 12)  # headroom: revisions and horizons share a session
-    ).all()
-    newest: dict[Any, ScoreLedger] = {}
+    rows = sorted(
+        ledger.history(db, security_id, view="all", source="brain"),
+        key=lambda r: (r.session_date, r.id),
+        reverse=True,
+    )
+    newest: dict[Any, Any] = {}
     for row in rows:  # newest first: the first row of a (session, horizon) is its latest revision
         newest.setdefault((row.session_date, row.horizon_days), row)
     if not newest:
         return {}
     wanted = max(newest.values(), key=lambda r: (r.session_date, r.id)).horizon_days
-    by_session: dict[Any, ScoreLedger] = {}
+    by_session: dict[Any, Any] = {}
     for (session, horizon), row in sorted(newest.items(), key=lambda kv: kv[0][0], reverse=True):
-        if row.status != LEDGER_SCORED or row.score is None:
+        if row.status != ledger.LEDGER_SCORED or row.score is None:
             continue
         kept = by_session.get(session)
         if kept is None or (horizon == wanted and kept.horizon_days != wanted):

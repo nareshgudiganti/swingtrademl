@@ -439,7 +439,6 @@ def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None
 
     Per day and model the newest write wins (a re-run replaces, as the old table did); a copy made by the backfill
     only stands in when no live source wrote that day. A `missing` / `stale` / scoreless row is a gap."""
-    from swing_trade_ml.db.models.identity import LEDGER_SCORED, ScoreLedger
     from swing_trade_ml.services.exit_policy import exit_confidence_for
     from swing_trade_ml.services.identity import ledger
 
@@ -447,7 +446,7 @@ def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None
         r
         for r in ledger.history(db, security_id, view="latest")
         if r.source in _TRAIL_SOURCES
-        and r.status == LEDGER_SCORED
+        and r.status == ledger.LEDGER_SCORED
         and r.score is not None
         and r.model_name not in EXCLUDED_TRAIL_MODELS
     ]
@@ -455,7 +454,7 @@ def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None
         return None, {}
     newest = max(r.session_date for r in rows)
     name = min(r.model_name for r in rows if r.session_date == newest)
-    best: dict[date, ScoreLedger] = {}
+    best: dict[date, Any] = {}
     for r in rows:
         if r.model_name != name:
             continue

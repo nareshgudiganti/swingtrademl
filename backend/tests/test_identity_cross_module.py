@@ -36,6 +36,7 @@ KEYED_MODULES = {
     "cli.py",  # `backfill-watchlist-ids` runs the personal list ID backfill (#476); test_watchlist_identity.py
     "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows (#715 G1, test_groww_security_id.py); personal list rows (#476, test_watchlist_identity.py)
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
+    "api/v1/endpoints/paper_observatory.py",  # forward Journal position route takes the security id (E-c); test_ec_position_history.py
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/importer.py",  # report-imported fills carry security_id (#715 G1); test_groww_security_id.py
@@ -43,6 +44,7 @@ KEYED_MODULES = {
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
     "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
     "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
+    "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",
@@ -50,6 +52,8 @@ KEYED_MODULES = {
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
+    "services/paper_forward_positions.py",  # forward Journal positions by security id, scores from the ledger by id (E-c); test_ec_position_history.py
+    "services/paper_forward_view.py",  # read-only helper: one stock's stored pick scores in a forward run, by security id (E-c); test_ec_position_history.py
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
     "services/score_history.py",
     "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)

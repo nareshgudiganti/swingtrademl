@@ -337,6 +337,7 @@ def detail(
     *,
     now: datetime,
     include_research: bool = False,
+    include_data_checks: bool = False,
     horizons: list[int] | None = None,
     since: date | None = None,
     until: date | None = None,
@@ -445,17 +446,20 @@ def detail(
             "limit_per_list": limit,
         },
         "horizons": out_h,
-        "limitations": LIMITATIONS,
+        # A member never reads the Brain's internal notes (the owner's working notes stay owner-only).
+        "limitations": LIMITATIONS if include_research else [x for x in LIMITATIONS if "Brain" not in x],
         "audience": "owner" if include_research else "member",
     }
-    if include_research:
-        # Owner only, display only (item 7): price-data quality by part and the brain's eligibility result, both
-        # as of the same session as this profile. The symbol is the one the stock had on that session.
+    if include_research or include_data_checks:
+        # Display only (item 7): price-data quality by part and the brain's eligibility result, both as of the
+        # same session as this profile. The symbol is the one the stock had on that session. The owner gets all of
+        # it; anyone else with the flag (D16) gets the member version, which is 5D-only by the horizons above.
         from swing_trade_ml.services import identity
-        from swing_trade_ml.services.stock_data_checks import checks_for
+        from swing_trade_ml.services.stock_data_checks import checks_for, member_view
 
         ref = identity.get_ref(db, security_id, on_date=as_of)
-        out["data_checks"] = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        checks = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        out["data_checks"] = checks if include_research else member_view(checks)
     return out
 
 

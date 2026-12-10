@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { BrainDecision, DetailedPosition } from '../api/types'
-import { levelFor } from './pages/positionLevels'
+import { NO_STOP_LEVEL } from './pages/positionLevels'
 import { levelOf, returnText } from './pages/PositionParts'
 import { StockHeader } from './stockParts'
 import { Candles } from './ui'
@@ -96,7 +96,7 @@ describe('a position nobody has priced is not shown as flat', () => {
   it('leaves a priced position exactly as it was', () => {
     const priced = position({ has_price: true, price_status: 'ok', current_price: 103, unrealized_pnl_pct: 0.03 })
     expect(returnText(priced)).toBe('+3.0%')
-    expect(levelOf(priced)).toEqual(levelFor(3, false))
+    expect(levelOf(priced)).toEqual(NO_STOP_LEVEL) // no stored stop in the answer: unavailable, never the plan's
   })
 
   it('treats an answer from an older server (no flag) as priced', () => {

@@ -1,7 +1,7 @@
 # TradeMind master roadmap (authoritative)
 
 The single roadmap for Claude, Codex and the owner. It replaces the local-only roadmap file used until 9 Dec 2026 (that
-file is now history). Kept current by the Claude Feature Manager at each milestone event. This repository is public:
+file is now history). Kept current by the Claude Feature Manager; the owner merges, deploys and starts Codex audits. This repository is public:
 no secrets, addresses, credentials, backup locations or security details go here. Those stay in owner-held notes.
 
 - **Product:** TradeMind, a swing-trading research and paper-trading app (FastAPI + Postgres/TimescaleDB + Redis +
@@ -42,7 +42,7 @@ complete. **Deployed: none since 6 Dec.** Production runs `b6596f2b`; nothing be
 
 ### Milestone counts (10 Dec 2026, qa-f1 count)
 
-Counting rule: each tracked work item counts once, under its milestone. **Implemented** = built and tested (a draft pull
+Counting rule: each tracked work item counts once, under its milestone, by GitHub issue. **Merged** here means the issue itself is closed or Done; many open issues are already part-merged (e.g. M3 #805 #810 #812 #814 #817 #821, M4 #804 #807 #808 #811 #820, M2 #815 #818 #822 #828 are merged), so issue counts understate merged work. **Implemented** = built and tested (a draft pull
 request counts); **Merged** = on `main`; **Verified-prod** = seen working in production; **Pending** = not yet merged
 (Total minus Merged); **Blocked** = waiting for an owner decision, the deploy, or time.
 
@@ -89,7 +89,7 @@ A merged pull request is only the first layer. Nothing below is claimed done on 
 | #840 | paper screens: time-stop rule labels and the production rules not applied (E-d) |
 | #841 | forward paper journal: one position, day by day (E-c) |
 
-#809 (row counts for deploy dumps) is open and ready, and #758 (design note) is a draft.
+**Ready for the owner's merge (10 feature PRs, still flagged draft on GitHub):** #830, #833, #831, #838, #834, #836, #832, #837, #840, #841, in that order (#833 before #831; #831's nightly lookup uses #833's resolved stock). #809 (owner-approved infra) is open and not a draft. #800, #789 (after #800), #824 and #827 wait for the Codex audit. #758 is a design note.
 
 ### M1 exit criteria
 
@@ -109,7 +109,7 @@ A merged pull request is only the first layer. Nothing below is claimed done on 
 
 - **Owner:** decisions, approvals (migrations, trading-sensitive changes, model activation, deploys, production).
 - **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
-  team on dependency-ready milestone work, records progress here and on board 2, and is the integration agent (merges routine gate-passing PRs).
+  team on dependency-ready milestone work, records progress here and on board 2. **The owner merges** (owner, 10 Dec 2026); the team builds.
 - **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
 - **Codex:** independent read-only technical auditor for architecture, milestone completion, critical changes, security,
   data integrity and end-to-end verification (owner, 9 Dec 2026). Codex runs when the owner starts a session; it has no
@@ -128,7 +128,7 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
    the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
    recorded as a follow-up and never blocking.
-3. **Integration:** the Claude Feature Manager is the integration agent. It merges a routine PR (squash) as soon as it
+3. **Integration:** the owner merges every PR that meets the gate (owner, 10 Dec 2026). A routine PR can merge as soon as it
    meets the gate. A PR that changes a migration, authentication or access control, trading-sensitive code (orders,
    sizing, stops, limits, drawdown, Brain decisions) or data integrity also needs a **Codex audit**: it carries the
    label `codex-integration-queue`, is listed under "Codex audit batch" below, and merges only after Codex reports no
@@ -149,7 +149,7 @@ forgotten; each item says what it waits for.
 
 | Item | Waits for |
 |---|---|
-| C4: position state on the positions screen (today it follows the plan percentages, not the position's own stored stop) | **owner decision:** state computed by the server, or the screen reading the stored stop |
+| C4: position state on the positions screen | **built ahead of the decision** as Option 1 (server-computed) in #837; merge only after the owner confirms Option 1 |
 | #536 migration part (provenance stored on records) | **owner approval** of a schema change; the design document is #823 and the no-migration part is #818 |
 | Stale-bar fix: an outcome can be scored from partial price data (found in #773 / #779); the scoring file is frozen | **owner decision** on the options (leave and document, guard outside the frozen file, or a freeze-approved fix) |
 | #464 split/bonus-adjusted prices and #770 universe eligibility: wiring them in touches frozen files | **freeze approval**; the helpers are merged but not wired (#756, #784) |
@@ -167,9 +167,10 @@ forgotten; each item says what it waits for.
 | 9 Dec 2026 | **PENDING owner decision (not approved): stale-bar scoring** | an outcome can be scored from partial price data and then counts toward the go-live gate; the gate reads 0 today because no model is validated. A: leave frozen and document. B: guard outside the frozen file (count only outcomes with enough bars). C: a freeze-approved fix (leave a signal open until enough bars exist), for new outcomes only. Recommended: A now, C approved before the first model is validated. |
 | 9 Dec 2026 | **PENDING owner decision (not approved): #536 migration part** | storing provenance on records needs a schema change; nothing is built until approved. |
 | 9 Dec 2026 | Owner-gate CI check re-enabled (it had been disabled since 5 Dec) | gated PRs (migrations, infra, auth, orders, limits, model files, frozen files) fail until the owner ticks "Owner approval" |
-| 9 Dec 2026 | Approved by name: #801 and #798 (retroactive, merged while owner-gate was off), #809 (infra counts), #800 access-control files | in addition to the capreg01 migration approval |
+| 9 Dec 2026 | Approved by name: #809 (infra counts), #800 access-control files (done: #801 and #798, retroactive, both merged) | in addition to the capreg01 migration approval |
 | 9 Dec 2026 | **Migration `capreg01` (#335, PR #800) approved** | exactly two new, empty tables: `capability_overrides` (capability_id key; state limited to `'off'` by a database CHECK; reason, updated_by, updated_at) and `plan_capabilities` (plan_key + capability_id key; allowed; reason, updated_by, updated_at). No change to any existing table or data; downgrade drops only these two. Admin overrides can only switch a capability off; protected capabilities ignore them. Ships in the same deploy as its code; a migration rollback must go with a code rollback. |
-| 9 Dec 2026 | Integration and Codex roles (above) | Feature Manager merges routine gate-passing PRs; Codex audits critical PRs in batches; no unattended Codex automation |
+| 10 Dec 2026 | Roles updated | the owner merges, starts the Codex audits and deploys; the team builds (supersedes the 9 Dec 'Feature Manager merges' rule) |
+| 9 Dec 2026 | Codex audits critical PRs in batches | no unattended Codex automation |
 | 9 Dec 2026 | Nightly regression runs on `main` (#803, merged) | one line in `nightly.yml` |
 | 9 Dec 2026 | #794 browser-journey failure traces stay OFF | public repository; the #350 trace item is waived |
 | 7 Dec 2026 | Milestones M0–M7 approved; M1 active | every session works the active milestone first |
@@ -183,9 +184,13 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
 
 | PR | Why Codex | State |
 |---|---|---|
-| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; CI green or fix in progress; waits for the audit |
-| #789 | admin screen for #800 (owner-only, step-up) | internal review MERGEABLE; merges after #800 |
-| #824 | authentication dependencies (event-loop fix for #337: database-reading dependencies run in the threadpool) | open, in review |
+| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; CI fixed (395be778); waits for the audit |
+| #824 | authentication dependencies (event-loop fix for #337) | internal review MERGEABLE; waits for the audit |
+| #827 | identity writer (concurrent watchlist add; set_symbol conflict) | internal review MERGEABLE; waits for the audit |
+| #833 | `/brain/why` resolves the stock through identity | ready; audit requested |
+| #834 | score history read from the ledger (C2) | ready; audit requested |
+
+#789 (admin screen for #800) is not in the audit set; it merges right after #800.
 
 ## Verification evidence for Codex
 
@@ -193,7 +198,7 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
   (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
   deploy is waiting on an owner production step.
 - **Merged since production (main):** nothing is deployed since 6 Dec. 9 Dec (IST): #775, #794, #796, #798,
-  #801–#808, #810–#816, #819–#821 (Feature Manager merges, each with its review and CI on the PR). 8 Dec evening
+  #801–#808, #810–#816, #819–#821 (each with its review and CI on the PR); 10 Dec: #817, #818, #825, #826, #828, #829. 8 Dec evening
   (IST): #792, #793, #795, #797. 8 Dec and earlier since production: #737–#766, #774, #776–#791 (dependency bumps,
   ingest and alert work, #390 intelligence, drills). See each PR's handoff comment for review result, head SHA and
   exact test counts. Also merged since: #817, #818, #822, #823. Open and ready: #809. Implemented but not merged: the drafts listed under "Implemented, not merged".

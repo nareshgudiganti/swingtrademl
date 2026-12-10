@@ -2,7 +2,7 @@
 // the profile. Display only: nothing here changes a decision (the brain makes its own). A part the server could not
 // read says "not available"; it is never shown as fine.
 
-import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates } from '../api/stockIntelligence'
+import type { IntelDataChecks, IntelDataQuality, IntelEligibility } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -70,38 +70,14 @@ function EligibilityLines({ e }: { e: IntelEligibility | null | undefined }) {
 
 const MEMBER_NOTE = 'For information only. It describes the price data, not a reason to buy or sell.'
 
-const FRESHNESS_TEXT: Record<IntelProfileStates['freshness'], string> = {
-  fresh: 'Prices are up to date.',
-  stale: 'Prices are out of date.',
-  no_prices: 'There are no prices on file for this stock.',
-}
-
-/** What is on file for this stock, in plain words. Stored facts only; a missing one says so and is never filled in. */
-export function ProfileStates({ states }: { states: IntelProfileStates | undefined }) {
-  if (!states) return null
-  return (
-    <ul style={{ margin: '0.2rem 0', paddingLeft: '1.1rem' }} data-testid="profile-states">
-      <li data-testid="state-resolved">This stock is on the supported list.</li>
-      {states.coverage !== 'unknown' && (
-        <li data-testid="state-coverage">{states.coverage === 'covered' ? 'This stock is covered.' : 'This stock is not covered.'}</li>
-      )}
-      <li data-testid="state-score">
-        {states.score === 'available' ? 'A 5-day score is on file.' : 'No 5-day score is on file for this stock.'}
-      </li>
-      <li data-testid="state-freshness">{FRESHNESS_TEXT[states.freshness]}</li>
-    </ul>
-  )
-}
-
 /** The member version: parts and a plain result only. No reasons, no details, nothing about how stocks are chosen. */
-function MemberChecks({ checks, states }: { checks: IntelDataChecks; states?: IntelProfileStates }) {
+function MemberChecks({ checks }: { checks: IntelDataChecks }) {
   const e = checks.eligibility
   return (
     <section data-testid="intel-data-checks-member" style={{ margin: '0.7rem 0' }}>
       <h4 style={{ margin: 0 }}>
         Data checks{checks.session ? ` (trading day ${shortDate(checks.session)})` : ''}
       </h4>
-      <ProfileStates states={states} />
       <QualityLines q={checks.data_quality} member />
       {!e ? (
         <p className="tm-dim" data-testid="elig-na">Idea check: {NOT_AVAILABLE}</p>
@@ -121,14 +97,8 @@ function MemberChecks({ checks, states }: { checks: IntelDataChecks; states?: In
 }
 
 /** The owner's data checks. `checks` undefined/null = an older server that does not send them: both say "not available". */
-export function StockDataChecks({
-  checks,
-  states,
-}: {
-  checks: IntelDataChecks | null | undefined
-  states?: IntelProfileStates
-}) {
-  if (checks?.audience === 'member') return <MemberChecks checks={checks} states={states} />
+export function StockDataChecks({ checks }: { checks: IntelDataChecks | null | undefined }) {
+  if (checks?.audience === 'member') return <MemberChecks checks={checks} />
   return (
     <section data-testid="intel-data-checks" style={{ margin: '0.7rem 0' }}>
       <h4 style={{ margin: 0 }}>

@@ -330,6 +330,19 @@ def check_why_answers(db: Session) -> dict:
     return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.{skipped_note}")
 
 
+def check_model_drift_row(now: datetime) -> dict:
+    """#526: the weekly drift report of every live model (services/model_drift.py). Reads one small file; an
+    error in it is a warning, never a failed day and never hides another row."""
+    from swing_trade_ml.services import brain_weekly_health as weekly
+    from swing_trade_ml.services import model_drift
+
+    try:
+        return model_drift.check_model_drift(now)
+    except Exception as exc:  # noqa: BLE001
+        detail = f"Could not check ({exc.__class__.__name__})."
+        return weekly._check(model_drift.CHECK_NAME, False, detail, "warn")
+
+
 def _live_models(db: Session) -> list:
     from swing_trade_ml.core.enums import ModelStatus
     from swing_trade_ml.db.models.ml import MLModel
@@ -411,6 +424,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
         (WHY_CHECK, lambda: check_why_answers(db)),
+        ("Model drift (all live models)", lambda: check_model_drift_row(now)),
     ):
         try:
             found = fn()

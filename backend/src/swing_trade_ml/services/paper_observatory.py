@@ -21,6 +21,8 @@ from typing import Any
 
 from sqlalchemy import MetaData, Table, func, inspect, select
 
+from swing_trade_ml.services import paper_rule_labels
+
 # The store's pure helpers (no database code at import): the one block-cause rule and the one limitations list.
 from swing_trade_ml.simulation.store import REPLAY_LIMITATIONS, block_cause
 
@@ -114,6 +116,9 @@ def _run_meta(s: _Schema, run: dict) -> dict:
         "horizon_days": run["horizon_days"],
         "prediction_horizon_days": get("prediction_horizon_days"),
         "holding_period_sessions": get("holding_period_sessions"),
+        # The time-stop rule this run used, and the v1 rule it is never compared with (E-d).
+        "time_stop": paper_rule_labels.sim_rule(run["rule_version"], get("holding_period_sessions")),
+        "v1_time_stop": paper_rule_labels.v1_rule(),
         "model": {
             "id": get("model_id"),
             "name": get("model_name"),

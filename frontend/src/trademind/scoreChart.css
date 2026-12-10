@@ -1,8 +1,8 @@
 /* #390 score chart. Tokens follow progressChain.css (emerald = model, blue dashed = Brain; dash makes it readable without colour). */
 .sc-wrap { margin: 0.3rem 0; max-width: 100%; }
-.sc-svg { width: 100%; height: auto; display: block; max-width: 100%; touch-action: manipulation; }
+.sc-svg { width: 100%; max-width: 420px; height: auto; display: block; touch-action: manipulation; }
 .sc-grid { stroke: var(--tm-line, #d8dbe5); stroke-width: 1; }
-.sc-axis { fill: var(--tm-dim, #7a8099); font-size: 8px; }
+.sc-axis { fill: var(--tm-dim, #7a8099); font-size: 10px; }
 .sc-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .sc-model { stroke: var(--tm-green, #10a37f); fill: var(--tm-green, #10a37f); }
 .sc-brain { stroke: var(--tm-blue, #3b82f6); fill: var(--tm-blue, #3b82f6); }
@@ -11,10 +11,10 @@
 .sc-boundary { stroke: var(--tm-amber, #d4a017); stroke-width: 1; stroke-dasharray: 2 2; }
 .sc-pick { stroke: var(--tm-line-strong, #9aa0b4); stroke-width: 1; }
 .sc-svg rect:focus { outline: none; fill: rgba(128, 128, 128, 0.12); }
-.sc-readout { margin: 0.25rem 0; font-size: 0.9rem; overflow-wrap: anywhere; }
-.sc-legend { list-style: none; margin: 0.2rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.85rem; }
+.sc-readout { margin: 0.25rem 0; font-size: 0.95rem; overflow-wrap: anywhere; }
+.sc-legend { list-style: none; margin: 0.2rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.9rem; }
 .sc-key { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; background: none; }
 .sc-key.sc-brain { border-top-style: dashed; }
-.sc-note { margin: 0.2rem 0; font-size: 0.8rem; overflow-wrap: anywhere; }
+.sc-note { margin: 0.2rem 0; font-size: 0.85rem; overflow-wrap: anywhere; }
 .sc-key.sc-model { border-color: var(--tm-green, #10a37f); }
 .sc-key.sc-brain { border-color: var(--tm-blue, #3b82f6); }

@@ -77,3 +77,21 @@ describe('score chart', () => {
     expect(html).not.toMatch(/<svg[^>]* width="/)
   })
 })
+
+describe('missing trading days are gaps (#856 Major)', () => {
+  it('a weekday with no row between two saved days is a null day and breaks the line', () => {
+    // Mon 7 Dec and Wed 9 Dec saved; Tue 8 Dec has no row.
+    const d = buildChartData([sc('2026-12-07', 0.9, 1), sc('2026-12-09', 0.8, 2)], undefined, [])
+    expect(d.days.map((x) => x.date)).toEqual(['2026-12-07', '2026-12-08', '2026-12-09'])
+    expect(d.days[1]!.model).toBeNull()
+    expect(segments(d.days, 'model').length).toBe(2)
+    const html = renderToString(<ScoreChart horizonLabel="5D" scores={[sc('2026-12-09', 0.8, 2), sc('2026-12-07', 0.9, 1)]} brain={[]} brainShown />)
+    expect(html).not.toContain('sc-line sc-model') // two single days: dots, no joined line
+    expect(html.match(/sc-dot sc-model/g)!.length).toBe(2)
+  })
+  it('weekends and listed holidays are not days', () => {
+    const d = buildChartData([sc('2026-12-04', 0.9, 1), sc('2026-12-10', 0.8, 2)], undefined, ['2026-12-09'])
+    // Fri 4, (Sat/Sun skipped), Mon 7, Tue 8, (Wed 9 holiday skipped), Thu 10
+    expect(d.days.map((x) => x.date)).toEqual(['2026-12-04', '2026-12-07', '2026-12-08', '2026-12-10'])
+  })
+})

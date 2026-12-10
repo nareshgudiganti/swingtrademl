@@ -98,7 +98,10 @@ class Principal:
         return self.user.username.lower() in allowed
 
 
-async def get_principal(
+# get_principal and get_plan_access are plain `def` on purpose (#337): they read the database with a sync
+# Session, and FastAPI runs a plain `def` dependency in its threadpool. As `async def` they blocked the event
+# loop for every request while one waited on the database (100 users: 85% timeouts at 5% CPU).
+def get_principal(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     db: DbSession,
     x_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
@@ -160,7 +163,7 @@ def plan_access_for(db: Session, principal: Principal, preview: str | None = Non
     )
 
 
-async def get_plan_access(
+def get_plan_access(
     principal: Annotated[Principal, Depends(get_principal)],
     db: DbSession,
     x_preview_plan: Annotated[str | None, Header(alias="X-Preview-Plan")] = None,

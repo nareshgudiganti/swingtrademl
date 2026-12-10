@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -274,10 +274,12 @@ def history(
     source: str | None = None,
     since: date | None = None,
     until: date | None = None,
+    max_sessions: int | None = None,
 ) -> list[ScoreLedger]:
     """One stock's rows, oldest session first. `view`: "latest" (the newest revision of each key; what a screen
     shows), "first" (revision 1 of each key; the evidence) or "all" (every revision). Gaps come back as rows
-    with status 'missing'; a session with no row at all is simply absent."""
+    with status 'missing'; a session with no row at all is simply absent. `max_sessions` reads only the rows of
+    the newest N sessions (after the other filters); the rows inside that window are exactly the unbounded ones."""
     if view not in ("latest", "first", "all"):
         raise ValueError("view must be latest, first or all")
     query = select(ScoreLedger).where(ScoreLedger.security_id == security_id)
@@ -289,6 +291,12 @@ def history(
         query = query.where(ScoreLedger.session_date >= since)
     if until is not None:
         query = query.where(ScoreLedger.session_date <= until)
+    if max_sessions is not None:
+        if max_sessions < 1:
+            raise ValueError("max_sessions must be at least 1")
+        days = query.with_only_columns(ScoreLedger.session_date).distinct()
+        days = days.order_by(ScoreLedger.session_date.desc()).limit(max_sessions).subquery()
+        query = query.where(ScoreLedger.session_date >= select(func.min(days.c.session_date)).scalar_subquery())
     rows = list(db.scalars(query.order_by(ScoreLedger.session_date, ScoreLedger.id)))
     if view == "all":
         return rows

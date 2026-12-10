@@ -5,7 +5,9 @@
 import { useState } from 'react'
 
 import type { IntelBrainAssessment, IntelModel, IntelScore } from '../api/stockIntelligence'
+import { expectedSessionsBetween } from './chartSessions'
 import { scorePoints } from './scoreText'
+import { holidays } from './tradingRules'
 import './scoreChart.css'
 
 export type ChartDay = {
@@ -30,10 +32,22 @@ export type ChartData = {
 const modelName = (m: IntelModel | undefined) =>
   m?.name ? (m.version ? `${m.name} ${m.version}` : m.name) : m?.version ?? 'unnamed model'
 
-/** Merge the two series by date (oldest first). A day with no value for a line stays null: that is a gap. */
+/** The server's NSE holiday list. When it is not loaded the weekday calendar is used alone (weekends are never
+ *  trading days; a holiday would then show as a gap, which is the safe way round). */
+function loadedHolidays(): readonly string[] {
+  try {
+    return holidays()
+  } catch {
+    return []
+  }
+}
+
+/** Merge the two series by date (oldest first). Every expected trading day between the first and last saved date
+ *  is a day on the chart: one with no value for a line is null, so that line breaks there (a gap, never a zero). */
 export function buildChartData(
   modelRows: IntelScore[],
   brainRows: IntelBrainAssessment[] | undefined,
+  holidayList: readonly string[] = loadedHolidays(),
 ): ChartData {
   const byDate = new Map<string, ChartDay>()
   const day = (date: string) => {
@@ -52,6 +66,10 @@ export function buildChartData(
     const d = day(b.session_date)
     d.brain = scorePoints(b.score)
     d.brainId = b.provenance?.id
+  }
+  const saved = [...byDate.keys()].sort()
+  if (saved.length > 1) {
+    for (const d of expectedSessionsBetween(saved[0]!, saved[saved.length - 1]!, holidayList)) day(d)
   }
   const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
   const boundaries: VersionBoundary[] = []
@@ -158,7 +176,7 @@ export function ScoreChart({
           return (
             <g key={b.date} data-testid="score-version-boundary">
               <line x1={x(i)} x2={x(i)} y1={PT} y2={H - PB} className="sc-boundary" />
-              <text x={x(i) + 2} y={PT + 6} className="sc-axis">
+              <text x={x(i) > W / 2 ? x(i) - 3 : x(i) + 3} y={PT + 6} textAnchor={x(i) > W / 2 ? 'end' : 'start'} className="sc-axis">
                 new model
               </text>
             </g>

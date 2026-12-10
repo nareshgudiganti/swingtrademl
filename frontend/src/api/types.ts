@@ -186,6 +186,9 @@ export interface PortfolioSummary {
   realized_pnl: number
   unrealized_pnl: number
   total_pnl: number
+  /** Profit measured against everything put into trades (open and every closed one), worked out by the server. Null when nothing was invested. Present for the testing book. */
+  total_pnl_pct?: number | null
+  total_cost?: number
   total_return_pct: number
   /** Money the owner added to the paper account since these figures began (never counted as profit). */
   money_added?: number

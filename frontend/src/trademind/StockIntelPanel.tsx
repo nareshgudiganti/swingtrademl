@@ -16,9 +16,10 @@ import type {
   StockIntelligenceDetail,
   StockIntelligenceRow,
 } from '../api/stockIntelligence'
-import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, recordBadge } from './intelLabels'
+import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
 import { ScoreChart } from './ScoreChart'
 import { scorePoints } from './scoreText'
+import { StockDataChecks } from './StockDataChecks'
 
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
 
@@ -63,6 +64,13 @@ function RecordLines({ r }: { r: IntelRecord }) {
       </p>
       <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-badge">
         {recordBadge(r)}
+      </p>
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-provenance">
+        {provenanceLines(r).map((line) => (
+          <span key={line} style={{ display: 'block' }}>
+            {line}
+          </span>
+        ))}
       </p>
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
         {pts != null ? `Model score ${pts} out of 100 (a ranking number, not a chance of profit). ` : 'No score. '}
@@ -120,6 +128,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
         return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} owner={detail.audience === 'owner'} />
       })}
+      {detail.audience === 'owner' && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>
       )}

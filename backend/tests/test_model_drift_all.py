@@ -8,7 +8,7 @@ called.
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -158,12 +158,33 @@ def test_an_alarm_is_a_warning_naming_the_model_and_the_input(db_session, monkey
     assert "no trading change" in row["detail"].lower()
 
 
-def test_an_old_report_is_not_treated_as_news(db_session, monkeypatch, reports):
+@pytest.mark.parametrize(
+    ("days_old", "level", "ok", "words"),
+    [
+        (9, "ok", True, "No drift above"),  # still this week's report: read as usual
+        (10, "info", True, "not this week"),
+        (14, "info", True, "not this week"),
+        (15, "warn", False, "hasn't run for over two weeks"),
+    ],
+)
+def test_a_report_is_current_to_9_days_then_not_this_week_to_14_then_a_warning(
+    db_session, monkeypatch, reports, days_old, level, ok, words
+):
+    _model(db_session, "mdr_a")
+    _fake_reports(monkeypatch, {"mdr_a": _drift(vix_percentile_rank=0.02)})  # nothing drifted
+    md.run_weekly(db_session, reports, NOW.date() - timedelta(days=days_old))
+    row = md.check_model_drift(NOW)
+    assert (row["level"], row["ok"]) == (level, ok)
+    assert words.lower() in row["detail"].lower()
+
+
+def test_a_three_week_old_report_is_a_warning_not_information(db_session, monkeypatch, reports):
     _model(db_session, "mdr_a")
     _fake_reports(monkeypatch, {"mdr_a": _drift(vix_percentile_rank=0.9)})
     md.run_weekly(db_session, reports, date(2026, 9, 20))  # three weeks before NOW
     row = md.check_model_drift(NOW)
-    assert row["ok"] is True and row["level"] == "info" and "not this week" in row["detail"].lower()
+    assert row["ok"] is False and row["level"] == "warn"
+    assert "hasn't run for over two weeks" in row["detail"] and "2026-09-20" in row["detail"]
 
 
 def test_a_damaged_newest_report_says_so_and_is_a_warning_not_no_report_yet(reports):
@@ -192,6 +213,7 @@ def test_a_check_that_errors_for_every_model_is_a_warning_never_ok(db_session, m
     row = md.check_model_drift(NOW)
     assert row["ok"] is False and row["level"] == "warn"
     assert "mdr_a" in row["detail"] and "mdr_b" in row["detail"] and "failed" in row["detail"]
+    assert "so they are not checked" in row["detail"] and "so it is not checked" not in row["detail"]
     assert "No drift above" not in row["detail"]
 
 
@@ -208,6 +230,7 @@ def test_one_model_failing_is_a_warning_even_when_the_others_are_fine(db_session
     md.run_weekly(db_session, reports, SUNDAY)
     row = md.check_model_drift(NOW)
     assert row["level"] == "warn" and "mdr_bad" in row["detail"] and "mdr_good" not in row["detail"]
+    assert "The drift check failed for mdr_bad, so it is not checked." in row["detail"]  # one model: singular
 
 
 def test_only_no_data_is_information_not_ok(db_session, monkeypatch, reports):

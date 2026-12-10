@@ -13,7 +13,7 @@ import { safetySummary } from './today/answerRules'
 import { GLOSSARY } from './vocab'
 import { fiveDayQuestion, fiveDayQuestionWords, plan, setTradingRules } from './tradingRules'
 import TradingRulesGate, { RulesUnavailable, showsNoRuleNumbers } from './TradingRulesGate'
-import { trialProgress, trialSessionsSoFar, trialStartText } from './wave3Rules'
+import { trialProgress, trialStartText } from './wave3Rules'
 
 // What the server answers today; test-setup.ts loads the same values for every test file.
 const TODAY: TradingRulesDto = {
@@ -72,8 +72,8 @@ describe('the screens say exactly what they said before, now from the server num
   })
 
   it('the trial counter and its text', () => {
-    expect(trialSessionsSoFar('2026-10-23')).toBe(7)
-    expect(trialProgress('2026-10-25').line).toBe('Trading day 7 of 15')
+    setTradingRules({ ...TODAY, trial: { ...TODAY.trial, sessions_so_far: 7 } })
+    expect(trialProgress().line).toBe('Trading day 7 of 15')
     expect(trialStartText()).toBe('14 Oct 2026')
   })
 })
@@ -107,9 +107,14 @@ describe('the numbers follow the server', () => {
     expect(scoreVsPlan(5)).toContain('for a +3% rise within 6 trading days')
   })
 
-  it('a changed holiday list changes the trial count', () => {
-    setTradingRules({ ...TODAY, calendar: { holidays: [] } })
-    expect(trialSessionsSoFar('2026-10-23')).toBe(8)
+  it("the trial day is the server's count, never recounted on the screen (C6)", () => {
+    setTradingRules({ ...TODAY, trial: { ...TODAY.trial, sessions_so_far: 3 } })
+    expect(trialProgress()).toMatchObject({ day: 3, of: 15, finished: false, line: 'Trading day 3 of 15' })
+    // a different holiday list on the screen's side changes nothing: the number is the server's
+    setTradingRules({ ...TODAY, trial: { ...TODAY.trial, sessions_so_far: 3 }, calendar: { holidays: [] } })
+    expect(trialProgress().day).toBe(3)
+    setTradingRules({ ...TODAY, trial: { ...TODAY.trial, sessions_so_far: 400 } })
+    expect(trialProgress()).toMatchObject({ day: 15, finished: true })
   })
 })
 

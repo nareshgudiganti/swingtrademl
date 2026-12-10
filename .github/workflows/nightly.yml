@@ -1,5 +1,5 @@
-# Full regression of the shared integration branch, once a night. Scheduled workflows only start from
-# main, so this calls test.yml for dev-integration. A commit that already passed is not run again.
+# Full regression of main, once a night. Scheduled workflows only start from main, and main is also the
+# branch under test, so this calls test.yml with ref: main. A commit that already passed is not run again.
 name: nightly
 
 on:
@@ -28,6 +28,6 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then echo "::warning::No Telegram secrets; cannot message."; exit 0; fi
-          text=$(printf '🔴 TradeMind nightly full test FAILED on dev-integration. Fix it once there before the next batch merge or deploy.\n%s' "$RUN")
+          text=$(printf '🔴 TradeMind nightly full test FAILED on main. Fix it before the next merge or deploy.\n%s' "$RUN")
           curl -s -m 20 -o /dev/null -w 'telegram %{http_code}\n' "https://api.telegram.org/bot${TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}"

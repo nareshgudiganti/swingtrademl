@@ -643,6 +643,49 @@ def run_trace(run_id: str, db: DbSession) -> dict:
     return {"run_id": run.id, "trace": run.trace}
 
 
+def _why_symbol(db, symbol: str) -> str | None:
+    """The instrument symbol to ask the brain about for `symbol`, or None when the brain cannot look (C8).
+
+    Returns the `instruments.tradingsymbol` (the brain universe is keyed by it), a plain `str | None`.
+    The identity resolver decides which stock this is (today's symbol, dated history, malformed text
+    refused). Of the stock's linked instruments only an ACTIVE row on the identity exchange (NSE) can be in
+    the brain universe; the pick never depends on list order: the row carrying the stock's symbol today
+    first, then the lowest id. None of them qualifies: None, the cautious "not looked at" answer.
+    A stock the identity layer does not know yet keeps the old behaviour (its instruments row), same rule."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.services.identity import DEFAULT_EXCHANGE, get_ref, intelligence_reads, resolve
+
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    sid = resolve(db, symbol=symbol, on_date=today)
+    if sid is not None:
+        ids = intelligence_reads.instrument_ids_for(db, [sid]).get(sid)
+        if not ids:
+            return None
+        rows = db.execute(
+            select(Instrument.id, Instrument.tradingsymbol).where(
+                Instrument.id.in_(ids),
+                Instrument.exchange == DEFAULT_EXCHANGE,
+                Instrument.is_active.is_(True),
+            )
+        ).all()
+        if not rows:
+            return None
+        current = get_ref(db, sid, on_date=today)
+        todays = current.symbol if current is not None else None
+        return min(rows, key=lambda r: (r.tradingsymbol != todays, r.id)).tradingsymbol
+    found = (
+        db.query(Instrument.tradingsymbol)
+        .filter(
+            Instrument.tradingsymbol == symbol.upper(),
+            Instrument.exchange == DEFAULT_EXCHANGE,
+            Instrument.is_active.is_(True),
+        )
+        .first()
+    )
+    return None if found is None else found[0]
+
+
 @router.get("/blocked-ideas")
 def blocked_ideas(
     db: DbSession,
@@ -662,18 +705,18 @@ def why(
     principal: Annotated[Principal, Depends(get_principal)],
     book: str = Query("paper", pattern="^(paper|live)$"),
 ) -> dict:
-    known = db.query(Instrument.id).filter(Instrument.tradingsymbol == symbol.upper()).first()
-    if known is None:
+    target = _why_symbol(db, symbol)
+    if target is None:
         # Not a real stock: answer at once instead of running (and storing) the whole brain.
         return {"run_id": None, "banner": {"mode": None, "headline": None}, "decision": None, "trace": []}
-    _ctx, run_id = service.run_brain(db, kind="why", symbols=[symbol], book=book)
+    _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)
     owner = principal.is_owner
     decision = next(
         (
             d
             for d in service.decisions_for(db, run_id)
-            if d.symbol == symbol.upper() and (owner or d.kind != "holding")
+            if d.symbol == target and (owner or d.kind != "holding")
         ),
         None,
     )

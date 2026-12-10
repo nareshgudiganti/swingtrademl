@@ -56,3 +56,33 @@ export function useInsights(period: InsightsPeriod) {
     queryFn: () => getJson<InsightsData>(`/beginner/insights?period=${period}`),
   })
 }
+
+/** One 5-day similar-case evidence record per idea of a run (backend services/similar_case_evidence.py). Counts
+ *  only: never a rate or a chance of success. One request per run, shared by every card of that run. */
+export type SimilarCasesItem = {
+  horizon_days: number
+  recorded: boolean
+  status: 'enough_cases' | 'insufficient' | 'not_recorded'
+  headline: string
+  min_cases: number
+  model: { name: string | null; version: string | null; note: string }
+  historical: {
+    similar_cases: number | null
+    situation: string | null
+    widened: string[]
+    stock_graded_days: number
+    stock_evidence_range: { from: string | null; to: string | null }
+  }
+  forward: { finished_records: number; ended: Record<string, number>; range: { from: string | null; to: string | null } }
+}
+export type SimilarCases = { run_id: string; horizon_days: number; min_cases: number; items: Record<string, SimilarCasesItem> }
+
+export function useSimilarCases(runId: string | undefined) {
+  return useQuery({
+    queryKey: ['beginner', 'similar-cases', runId],
+    queryFn: () => getJson<SimilarCases>(`/brain/runs/${encodeURIComponent(runId!)}/similar-cases`),
+    enabled: !!runId,
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
+}

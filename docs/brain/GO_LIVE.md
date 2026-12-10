@@ -27,6 +27,23 @@ The brain always starts in Practice. Nothing in the app changes the stage by its
 - In Automatic, ideas that arrive after the market closes also wait for the next open. An order is never sent after the close.
 - While the stage is Practice, Approve is not shown at all.
 
+## What counts toward the 30, and what is only scored
+
+Only an idea the brain wants to **buy**, with a stop and a target, is scored. That means a TRADE idea that has both levels, and, in Practice only, a TRADE that the risk limits turned into WATCH (listed as blocked below). It is recorded and scored once its time is up (target hit, stop hit, or time ran out), so you can see how it did.
+
+**Recorded but never scored:** every other brain decision (WATCH, WAIT, AVOID, a holding verdict, a TRADE with no stop or target, a stock the brain did not look at, or a day with no brain run) is saved as a HOLD note. Scoring looks only at buy ideas with levels, so these have no outcome and never count toward the 30. Pinned by `test_feedback_loop_gaps_773.py`.
+
+Not every scored idea counts toward the 30 finished ideas the gate asks for. Only an idea that **could really have been bought** counts.
+
+**Counted toward the 30:** a finished idea that came from a model on the validated list, that no risk limit refused, and that was the one idea of its day the practice book counts.
+
+**Scored and shown, but not counted:**
+- Ideas refused by a risk limit (the brain wanted to buy, version 1's limits said no, for example the sector cap or market stress). They are listed separately as blocked. One switch, `COUNT_BLOCKED_TOWARD_GATE` in `services/brain_golive/compare.py`, would count them too. It is currently off and changing it is the owner's call.
+- Ideas beyond the one daily slot the practice book counts. They are never counted, even if the switch above is turned on.
+- Research ideas: while no model is on the validated list, every brain idea is a research experiment. They are scored and shown, but the gate reads 0 whatever the outcomes. That list is empty today.
+
+**Known gap, not fixed:** an idea whose price bars are missing can be marked "time ran out" from the last bar found, and such a result would count. The cause is in `ml/predict.py` (frozen); fixing it needs an owner decision (leave and document, guard outside the frozen file, or a freeze-approved fix). It is recorded as an expected failure in `test_feedback_loop_e2e_773.py`.
+
 ## How to go back (rollback)
 
 There is one switch for this.

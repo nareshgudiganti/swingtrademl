@@ -18,7 +18,7 @@ export function WhyNoIdeasView({ b }: { b: BlockedToday }) {
         <ul style={{ margin: '0.3rem 0', paddingLeft: '1.1rem' }}>
           {b.rules.map((r) => (
             <li key={r.key}>
-              {r.count} of {b.total}: {r.words}.{r.example ? <span className="tm-dim"> {r.example}</span> : null}
+              {r.count} of {b.total}: {r.text ?? 'not available'}
             </li>
           ))}
         </ul>

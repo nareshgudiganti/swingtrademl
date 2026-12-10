@@ -3,34 +3,16 @@
 
 import type { BlockedIdeasSummary } from '../api/types'
 
-/** Short reason, in plain words, for each stable rule key the server sends. An unknown key falls back to the server's text. */
-const REASON: Record<string, string> = {
-  market_no_new_trades: 'the market mode is "no new trades"',
-  defensive_limit: 'the careful market only allows the strongest few ideas',
-  defensive_half_size: 'in a careful market each buy is cut to half size, and that is below the minimum',
-  slots_taken_by_stronger: 'the free position slots went to stronger ideas',
-  slots_full: 'every position slot is already in use',
-  one_per_sector_run: 'a stronger idea from the same sector was taken first',
-  one_per_sector_held: 'the account already holds a stock in that sector',
-  sector_cap: 'the sector limit was reached',
-  room_after_stronger: 'there was not enough free room left for the minimum position size',
-  deployable_room: 'there was not enough free room under the market-conditions limit',
-  min_position: 'the position would be smaller than the minimum size',
-  cash_reserve: 'buying would leave too little cash in reserve',
-  cash: 'there was not enough free cash',
-  drawdown: 'the account is too far below its peak',
-  owner_paused: 'new buys are switched off',
-  not_stated: 'a safety limit (the stored reason does not say which)',
-}
-
-export const reasonWords = (key: string, example?: string): string => REASON[key] ?? (example ? `a safety limit: ${example}` : 'a safety limit')
+/** What is shown when the server sent no sentence for a rule: nothing is made up. */
+export const NO_SENTENCE = 'the server did not send the reason for this limit'
 
 export type BlockedToday = {
   total: number
   /** The most common rule today, and how many ideas it held back. */
   topKey: string
   topCount: number
-  rules: { key: string; count: number; words: string; example: string | null }[]
+  /** `text` is the server's own sentence for the rule (the "what would change" wording), shown as sent. */
+  rules: { key: string; count: number; text: string | null }[]
 }
 
 /** Today's blocked ideas for the run of `runDay` (IST date, YYYY-MM-DD). Null when the read has none for that day. */
@@ -39,18 +21,19 @@ export function blockedToday(s: BlockedIdeasSummary | undefined, runDay: string)
   if (!s || !day || day.blocked <= 0) return null
   const rules = Object.entries(day.by_rule)
     .sort((a, b) => b[1] - a[1])
-    .map(([key, count]) => ({ key, count, words: reasonWords(key, s.example_by_rule[key]), example: s.example_by_rule[key] ?? null }))
+    .map(([key, count]) => ({ key, count, text: s.example_by_rule[key] ?? null }))
   if (rules.length === 0) return null
   return { total: day.blocked, topKey: rules[0]!.key, topCount: rules[0]!.count, rules }
 }
 
-/** "No new ideas today: every idea was held back by <reason>". Only when the Brain has no tradeable idea left. */
+/** "No new ideas today: every idea was held back." plus the server's sentence for the most common rule. */
 export function whyNoIdeasLine(b: BlockedToday): string {
-  const only = b.rules.length === 1
   const lead = b.total === 1 ? 'the idea was' : 'every idea was'
-  return only
-    ? `No new ideas today: ${lead} held back because ${b.rules[0]!.words}.`
-    : `No new ideas today: ${lead} held back by safety limits, mostly because ${b.rules[0]!.words} (${b.topCount} of ${b.total}).`
+  const top = b.rules[0]!
+  const sentence = top.text ?? `Not available: ${NO_SENTENCE}.`
+  return b.rules.length === 1
+    ? `No new ideas today: ${lead} held back by a safety limit. ${sentence}`
+    : `No new ideas today: ${lead} held back by safety limits. Most common (${b.topCount} of ${b.total}): ${sentence}`
 }
 
 /** The IST calendar date of a run's as_of, as YYYY-MM-DD. */

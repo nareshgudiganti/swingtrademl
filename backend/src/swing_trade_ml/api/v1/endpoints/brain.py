@@ -437,7 +437,11 @@ def overrule(
 
 @router.get("/health")
 def health(db: DbSession) -> dict:
-    return service.health(db)
+    out = service.health(db)
+    # Read only: whether the strongest-sector gate is on (0 = off). Added here, not in brain/service.py.
+    top_n = int(settings.BRAIN_SECTOR_GATE_TOP_N)
+    out["sector_gate"] = {"top_n": top_n, "on": top_n > 0}
+    return out
 
 
 @router.get("/weekly-health")

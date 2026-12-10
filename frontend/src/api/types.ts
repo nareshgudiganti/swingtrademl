@@ -726,7 +726,6 @@ export interface FavouriteState {
   identity_pending: boolean
 }
 
-/** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 /** A saved stock whose symbol changed afterwards: the same stock under a new symbol (server: symbol history). */
 export interface WatchlistRenamed {
   old_symbol: string
@@ -734,6 +733,7 @@ export interface WatchlistRenamed {
   changed_on: string
 }
 
+/** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
   name: string | null

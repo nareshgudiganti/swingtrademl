@@ -1,17 +1,32 @@
-// A member's plan refuses candles, the score trail, score recipes, strategies, Groww history and the market session,
-// so the stock page must not even ask for them (they only fail with 403). The owner still gets them. Fake backend only.
+// A member's plan decides which stock-page routes may be asked for, as the server's capability registry says
+// (GET /me/capabilities). Routes closed to the plan must not even be requested (they only fail with 403). A plan that
+// grants trademind.view (D25) also gets candles and the model score trail; one that does not gets neither and the
+// page says "Not included in your plan". Fake backend only.
+import type { Page } from '@playwright/test'
+
 import { mockApi } from './support/mockApi'
 import { expect, test } from './support/test'
 
-const REFUSED = [/\/market-data\/candles\//, /\/ml\/score-trail\//, /\/ml\/score-recipes\//, /\/strategies/, /\/groww\/history\//, /\/market\/session/]
+const OWNER_ONLY = [/\/strategies/, /\/groww\/history\//, /\/ml\/score-recipes\//, /\/market\/session/, /\/brain\/score-trail\//]
+const D25 = [/\/market-data\/candles\//, /\/ml\/score-trail\//]
 
-async function stockRequests(page: import('@playwright/test').Page, role: 'owner' | 'member') {
+async function stockRequests(page: Page, role: 'owner' | 'member', granted?: boolean) {
   const asked: string[] = []
   page.on('request', (r) => {
     const u = new URL(r.url())
-    if (u.pathname.startsWith('/api/v1/') && REFUSED.some((re) => re.test(u.pathname))) asked.push(u.pathname)
+    if (u.pathname.startsWith('/api/v1/')) asked.push(u.pathname)
   })
   await mockApi(page, { role })
+  if (granted !== undefined) {
+    // What the server's capability registry says for this plan.
+    await page.route(
+      (u) => u.pathname === '/api/v1/me/capabilities',
+      (r) =>
+        r.fulfill({
+          json: { plan: 'pro', unrestricted: false, previewing: false, capabilities: { 'trademind.view': { allowed: granted, reason: granted ? null : 'plan' } } },
+        }),
+    )
+  }
   await page.addInitScript(() => localStorage.setItem('tm-look', 'new'))
   await page.goto('/trademind/stock/INFY')
   await page.waitForLoadState('networkidle')
@@ -19,11 +34,20 @@ async function stockRequests(page: import('@playwright/test').Page, role: 'owner
   return asked
 }
 
-test('a member opening a stock page asks for none of the routes the plan refuses', async ({ page }) => {
-  expect(await stockRequests(page, 'member')).toEqual([])
+const hit = (asked: string[], res: RegExp[]) => asked.filter((p) => res.some((re) => re.test(p)))
+
+test('a member whose plan grants trademind.view asks for candles, and for none of the owner-only routes', async ({ page }) => {
+  const asked = await stockRequests(page, 'member', true)
+  expect(hit(asked, OWNER_ONLY)).toEqual([])
+  expect(hit(asked, [D25[0]!]).length).toBeGreaterThan(0)
 })
 
-test('the owner still gets them (so the check above can see a request)', async ({ page }) => {
+test('a member whose plan does not grant it asks for none of the six routes', async ({ page }) => {
+  const asked = await stockRequests(page, 'member', false)
+  expect(hit(asked, [...OWNER_ONLY, ...D25])).toEqual([])
+})
+
+test('the owner still gets them (so the checks above can see a request)', async ({ page }) => {
   const asked = await stockRequests(page, 'owner')
   expect(asked.some((p) => p.includes('/market-data/candles/'))).toBe(true)
 })

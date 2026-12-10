@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
-import { useRouteQuery } from '../lib/routeAccess'
+import { useRouteQuery } from '../lib/capabilities'
 import { usePlan } from '../lib/plan'
 import type { BrainDecision, BrainRun, PriceSnapshot } from '../api/types'
 import { useStockBrief } from './beginner/api'
@@ -85,7 +85,7 @@ export function pickTrail(brainTrail: TrailPoint[], dailyTrail: TrailPoint[]) {
 
 /** The brain's own score per day for one stock. */
 export function useBrainTrail(symbol: string) {
-  return useQuery({
+  return useRouteQuery('brain_score_trail', {
     queryKey: ['brain-score-trail', symbol],
     queryFn: () => api.brainScoreTrail(symbol),
     retry: false,

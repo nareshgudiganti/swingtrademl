@@ -15,7 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import { ApiError, api } from '../api/client'
-import { useRouteAccess } from '../lib/routeAccess'
+import { useRouteAccess } from '../lib/capabilities'
 import type { BrainDecision, BrainRun, BrainSituation } from '../api/types'
 
 // ----------------------------------------------------------------- status --

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
-import { useRouteQuery } from '../../lib/routeAccess'
+import { useRouteQuery } from '../../lib/capabilities'
 import type { BrainDecision, IdeaWord } from '../../api/types'
 import { finalWord, ideasFrom, useLatestRun } from '../live'
 import { isBuyIdea, isExperimentTrade } from '../recommendation'

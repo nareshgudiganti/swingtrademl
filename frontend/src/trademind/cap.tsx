@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 
 import { api } from '../api/client'
-import { useRouteQuery } from '../lib/routeAccess'
+import { useRouteQuery } from '../lib/capabilities'
 
 export type CapTier = 'large' | 'midcap' | 'smallcap'
 

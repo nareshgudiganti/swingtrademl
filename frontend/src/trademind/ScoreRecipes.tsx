@@ -3,7 +3,7 @@
 
 
 import { api } from '../api/client'
-import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/routeAccess'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import type { StockScoreRecipes } from '../api/types'
 import { Card } from './ui'
 

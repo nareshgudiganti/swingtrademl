@@ -4,7 +4,7 @@
 
 
 import { api } from '../api/client'
-import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/routeAccess'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import { researchLabel } from './growwResearch'
 import type { GrowwHoldingHistory, GrowwHistorySession } from '../api/types'
 import { formatDate } from '../lib/format'

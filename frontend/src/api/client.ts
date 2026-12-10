@@ -142,6 +142,7 @@ import {
   type StockIntelligenceQuery,
   type StockIntelligenceResolve,
 } from './stockIntelligence'
+import type { MyCapabilities } from '../lib/capabilities'
 import type { AlertSettings, AlertSettingsUpdate } from '../trademind/alerts'
 import type { AdminJobs, IngestStatus } from '../trademind/jobs'
 import type { AuthOptions, InviteForm } from '../auth/authRules'
@@ -449,6 +450,7 @@ export const api = {
 
   // -------------------------------------------------------------- plans --
   myPlan: () => get<MyPlan>('/me/plan'),
+  myCapabilities: () => get<MyCapabilities>('/me/capabilities'),
   planSwitch: () => get<{ enabled: boolean }>('/admin/switch'),
   setPlanSwitch: (enabled: boolean) => put<{ enabled: boolean }>('/admin/switch', { enabled }),
   planCatalogue: () => get<PlanCatalogue>('/admin/features'),

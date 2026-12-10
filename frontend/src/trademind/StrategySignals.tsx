@@ -12,7 +12,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
-import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/routeAccess'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import type { StrategySignal } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { EXPERIMENTAL, withoutScorePercent } from './beginner/cardText'

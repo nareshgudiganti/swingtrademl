@@ -117,3 +117,18 @@ def plan_horizon(db: Session, mode: str, symbol: str) -> dict[str, Any]:
     if len(days) == 1 and None not in days:
         return {"days": days.pop(), "recorded": True}
     return {"days": None, "recorded": False}
+
+
+def scale_out_marks(db: Session, position_ids: list[int]) -> dict[int, float | None]:
+    """The half-sale mark (fraction, 0.05 = +5%) each position stored at entry, for DISPLAY only (C4).
+
+    A position with no record is simply absent: never guessed, never taken from the plan."""
+    if not position_ids:
+        return {}
+    return dict(
+        db.execute(
+            select(PositionPolicy.position_id, PositionPolicy.scale_out_at_pct).where(
+                PositionPolicy.position_id.in_(position_ids)
+            )
+        ).all()
+    )

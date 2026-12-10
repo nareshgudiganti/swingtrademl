@@ -14,6 +14,7 @@ import { WordTag } from './term'
 import { IdeaFigures } from './stockParts'
 import { useSimilarCases, type SimilarCasesItem } from './beginner/api'
 import { SimilarCasesCompact } from './beginner/SimilarCases'
+import SaveToWatchlistButton from './SaveToWatchlistButton'
 import { oneReason } from './today/answerRules'
 import { halfText, planDays, stopText, targetText } from './tradingRules'
 import { inr, StockLogo } from './ui'
@@ -171,6 +172,11 @@ function IdeaRow({
         <Link to={to} className="tmn-ailink tmn-w2-ai">
           AI analysis →
         </Link>
+        {d.kind === 'idea' && (
+          <span className="tmn-w2-sub">
+            <SaveToWatchlistButton symbol={d.symbol} />
+          </span>
+        )}
       </td>
     </tr>
   )

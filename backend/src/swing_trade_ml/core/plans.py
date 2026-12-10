@@ -141,6 +141,9 @@ ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
     ("GET", "/market-data/regime"): ("regime", {}),
     ("GET", "/signals/track-record"): ("track_record", {}),
     ("GET", "/portfolio/trades"): ("bot_performance", {"book": "bot"}),
+    # Features 6 + 7: the same closed trades by period, and the file of them. Same feature, same book rule.
+    ("GET", "/portfolio/paper-report"): ("bot_performance", {"book": "bot"}),
+    ("GET", "/portfolio/paper-report.csv"): ("bot_performance", {"book": "bot"}),
     ("GET", "/portfolio/positions/detailed"): ("bot_portfolio", {"book": "bot"}),
     ("GET", "/portfolio/summary"): ("bot_portfolio", {"book": "bot"}),
     ("GET", "/signals/buy-list"): ("bot_portfolio", {}),
@@ -149,6 +152,9 @@ ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
     # Saved screens' "what changed" notes (#310): a Pro feature. The screen CRUD itself is self-service.
     ("GET", "/me/screens/{screen_id}/digest"): ("screen_digest", {}),
     ("GET", "/me/watchlist/digest"): ("screen_digest", {}),
+    # D16: the stock profile for plans with TradeMind. The service gives members the 5D horizon and the member
+    # data checks only; research rows and the owner's notes never leave `stock_intelligence.detail`.
+    ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),
 }
 
 

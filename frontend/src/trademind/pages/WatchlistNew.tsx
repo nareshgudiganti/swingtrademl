@@ -14,6 +14,7 @@ import ChangesPanel from '../ChangesPanel'
 import { useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { rankText, SCORE_HINT, scorePoints } from '../scoreText'
+import SavedIdeaOutcomesCard from '../SavedIdeaOutcomes'
 import { WordTag } from '../term'
 import { SortTh, useSort } from '../sort'
 import { Icon, StockLogo } from '../ui'
@@ -153,6 +154,8 @@ export default function WatchlistNew() {
         )}
       </section>
 
+      <SavedIdeaOutcomesCard />
+
       {!run && latest.isError && (
         <p className="tm-dim tmn-small">The brain’s last run could not be loaded, so tonight’s words are not shown.</p>
       )}
@@ -182,7 +185,7 @@ export function Row({ r, busy, onRemove, onAddBack }: { r: WatchRow; busy: boole
         <Link to={to} className="tmn-w2-stock">
           <StockLogo symbol={r.item.symbol} />
           <span>
-            <b>{r.item.symbol}</b> <CapFlag tier={caps.get(r.item.symbol.toUpperCase())} />
+            <b>{r.item.symbol}</b> <CapFlag tier={caps.get((r.item.renamed?.new_symbol ?? r.item.symbol).toUpperCase())} />
             {r.item.name && <span className="tm-dim tmn-small tmn-w2-sub">{r.item.name}</span>}
             {r.item.renamed && (
               <span className="tm-dim tmn-small tmn-w2-sub" data-testid="renamed-note">

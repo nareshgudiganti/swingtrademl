@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
-from typing import Any, Literal
+from datetime import UTC, date, datetime
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.sql import Select
 
@@ -48,7 +48,15 @@ from swing_trade_ml.schemas import (
     TesterPaperBuyRequest,
     TradeOut,
 )
-from swing_trade_ml.services import brain_position_score, held_read, real_orders, score_history, sell_labels
+from swing_trade_ml.services import (
+    brain_position_score,
+    held_read,
+    position_policy,
+    position_state,
+    real_orders,
+    score_history,
+    sell_labels,
+)
 from swing_trade_ml.services import capital as capital_service
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.execution import (
@@ -220,7 +228,10 @@ def detailed_positions(
     # this is otherwise always empty. Batched once rather than per-position:
     # position counts here are small, but there is no reason to N+1 anyway.
     latest_pending_exit: dict[tuple[int, int], object] = {}
+    # The half-sale mark each position stored at entry (C4). One query; a position with no record has none.
+    scale_out_at: dict[int, float | None] = {}
     if rows:
+        scale_out_at = position_policy.scale_out_marks(db, [position.id for position, _, _ in rows])
         instrument_ids = {position.instrument_id for position, _, _ in rows}
         strategy_ids = {position.strategy_id for position, _, _ in rows}
         for inst_id, strat_id, generated_at in db.execute(
@@ -342,6 +353,14 @@ def detailed_positions(
             or exit_alert_due(position, get_broker().mode),
         )
 
+        # Day N of the trade, plus one word on what to do (SELL, SELL_PARTIALLY, WATCH, HOLD).
+        held = held_read.describe(
+            position,
+            action_code,
+            action_label,
+            (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
+        )
+
         result.append(
             {
                 "id": position.id,
@@ -398,14 +417,20 @@ def detailed_positions(
                     check_job_ok=check_job_ok,
                 ),
                 "book_label": sell_labels.book_label(position.strategy.name if position.strategy else None),
+                # Where the position stands against its OWN stored stop and target (C4), the same levels the
+                # exit sweep sells at; read only. A level the position did not store is
+                # reported as missing, never filled from the plan.
+                "position_state": position_state.compute(
+                    entry_price=position.entry_price,
+                    price=current,
+                    stop_loss=position.stop_loss,
+                    take_profit=position.take_profit,
+                    scale_out_at_pct=scale_out_at.get(position.id),
+                    watch=held.get("suggestion") == "WATCH",
+                ),
                 # Day N of the trade, plus one word on what to do (SELL / SELL_PARTIALLY /
                 # WATCH / HOLD) for the Testing and My Holdings tabs. Display only.
-                **held_read.describe(
-                    position,
-                    action_code,
-                    action_label,
-                    (current / position.entry_price - 1) if has_price and position.entry_price else 0.0,
-                ),
+                **held,
             }
         )
     return result
@@ -478,6 +503,9 @@ def holdings(db: DbSession) -> list[dict[str, Any]]:
     own paper-mode trades and know nothing about anything bought manually).
     Pure pass-through to Kite; nothing here is generated or predicted.
     """
+    from swing_trade_ml.services.identity.consumers import security_for_symbol
+
+    today = datetime.now(IST).date()
     result = []
     for h in _load_kite_holdings(db):
         qty = _held_quantity(h)
@@ -486,6 +514,8 @@ def holdings(db: DbSession) -> list[dict[str, Any]]:
         result.append(
             {
                 "symbol": h["tradingsymbol"],
+                # INT-02: the permanent stock id as of today (additive; None when the symbol is unknown).
+                "security_id": security_for_symbol(db, h["tradingsymbol"], on=today, exchange=h["exchange"]),
                 "exchange": h["exchange"],
                 "quantity": qty,
                 "average_price": h["average_price"],
@@ -1160,6 +1190,132 @@ def list_trades(
             }
         )
     return result
+
+
+def _paper_report_rows(
+    db: DbSession,
+    principal: Any,
+    access: Any,
+    *,
+    book: BookFilter,
+    since: Any,
+    until: Any,
+    fy: int | None,
+    security_id: list[int] | None,
+    horizon: list[int] | None,
+    calendar_quarter: str | None = None,
+) -> list[Any]:
+    """Closed trades for the report/export: the SAME scope as `/trades` (book, plan history, strategy
+    visibility, and the paper-trial start date), narrowed only by the caller's own filters (features 6 + 7)."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    if fy is not None and calendar_quarter is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "Use either a financial year or a calendar quarter, not both"
+        )
+    if fy is not None or calendar_quarter is not None:
+        if since is not None or until is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Use either a financial year, a calendar quarter or dates, not a mix.",
+            )
+        try:
+            if fy is not None:
+                since, until = pr.fy_bounds(fy)
+            else:
+                since, until = pr.calendar_quarter_bounds(str(calendar_quarter))
+        except pr.ReportError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    book = book_for(principal, book)
+    mode = TradingMode.LIVE if book == "real" else get_broker().mode
+    stmt = (
+        select(Trade, Strategy)
+        .outerjoin(Strategy, Strategy.id == Trade.strategy_id)
+        .where(Trade.mode == mode)
+    )
+    trial = None if book == "tester" else portfolio_service.trial_start(mode)
+    if trial is not None:  # the one trial-start definition /trades uses
+        stmt = stmt.where(Trade.exit_at >= trial)
+    cutoff = history_cutoff(access)
+    if cutoff is not None:
+        stmt = stmt.where(Trade.exit_at >= cutoff)
+    stmt = _scope_to_book(stmt, Trade.strategy_id, book)
+    try:
+        return pr.load_rows(
+            db,
+            stmt,
+            visible=lambda strategy: strategy_visible(strategy, access),
+            since=since,
+            until=until,
+            security_ids=security_id,
+            horizons=horizon,
+        )
+    except pr.ReportError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+
+@router.get("/paper-report", response_model=dict)
+def paper_report(
+    db: DbSession,
+    access: PlanAccessDep,
+    principal: PrincipalDep,
+    period: Literal["day", "month", "quarter", "cquarter", "fy", "custom"] = "month",
+    since: date | None = None,
+    until: date | None = None,
+    fy: Annotated[int | None, Query(ge=2000, le=2100, description="start year: 2025 = FY 2025-26")] = None,
+    calendar_quarter: Annotated[str | None, Query(description="e.g. 2026-Q1 = 1 Jan to 31 Mar 2026")] = None,
+    security_id: Annotated[list[int] | None, Query(description="stock id; repeat for several")] = None,
+    horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
+    book: BookFilter = "all",
+    row_limit: Annotated[int, Query(ge=1, le=2000)] = 500,
+) -> dict[str, Any]:
+    """Closed paper trades by period (day, month, quarter, calendar quarter, financial year or your own
+    dates), with the gross, charges and net of each and of every period, and the latest rows. The file from
+    `/paper-report.csv` holds the same rows and adds up to the same totals. Read only; same visibility
+    as `/trades`."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    rows = _paper_report_rows(
+        db, principal, access, book=book, since=since, until=until, fy=fy,
+        security_id=security_id, horizon=horizon, calendar_quarter=calendar_quarter,
+    )  # fmt: skip
+    try:
+        chosen = bool(since or until or fy is not None or calendar_quarter is not None)
+        out = pr.summarise(rows, period, dates_chosen=chosen)
+    except pr.ReportError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    out["rows"] = [r.as_dict() for r in rows[:row_limit]]
+    out["rows_total"] = len(rows)
+    out["rows_truncated"] = len(rows) > row_limit
+    return out
+
+
+@router.get("/paper-report.csv")
+def paper_report_csv(
+    db: DbSession,
+    access: PlanAccessDep,
+    principal: PrincipalDep,
+    since: date | None = None,
+    until: date | None = None,
+    fy: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    calendar_quarter: Annotated[str | None, Query()] = None,
+    security_id: Annotated[list[int] | None, Query()] = None,
+    horizon: Annotated[list[int] | None, Query()] = None,
+    book: BookFilter = "all",
+) -> Response:
+    """Every row of `/paper-report` for the same filters, as a spreadsheet file (UTF-8 with a BOM). The
+    last line is the total, equal to the screen's total."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    rows = _paper_report_rows(
+        db, principal, access, book=book, since=since, until=until, fy=fy,
+        security_id=security_id, horizon=horizon, calendar_quarter=calendar_quarter,
+    )  # fmt: skip
+    return Response(
+        content=pr.to_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="paper-trades.csv"'},
+    )
 
 
 @router.get("/equity-curve", response_model=list[EquityPoint])

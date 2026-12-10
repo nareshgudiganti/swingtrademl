@@ -285,3 +285,22 @@ def test_signal_stays_open_until_its_fifth_trading_day_has_passed(db_session):
     assert count == 0
     db_session.refresh(sig)
     assert sig.outcome is None
+
+
+def test_536_signal_reads_carry_the_stored_model_run_and_horizon(client, db_session):
+    """#536: the model, run and horizon already on a signal row reach both signal lists; an old row says None."""
+    inst = _instrument(db_session, "PROV536")
+    inst.name = "Provenance Ltd"
+    strat = _strategy(db_session)
+    gen_at = datetime.now(UTC)
+    known = _signal(db_session, strat.id, inst.id, gen_at, price=100.0, stop_loss=96.0, take_profit=108.0)
+    known.model_id, known.model_version, known.run_id, known.horizon_days = 7, "v3", "run-abc", 15
+    old = _signal(db_session, strat.id, inst.id, gen_at, price=100.0, stop_loss=96.0, take_profit=108.0)
+    db_session.commit()
+    headers = {"X-API-Key": "test-api-key"}
+
+    for url in (f"/api/v1/strategies/{strat.id}/signals", "/api/v1/signals?days=2"):
+        rows = {r["id"]: r for r in client.get(url, headers=headers).json()}
+        assert (rows[known.id]["model_id"], rows[known.id]["model_version"]) == (7, "v3")
+        assert (rows[known.id]["run_id"], rows[known.id]["horizon_days"]) == ("run-abc", 15)
+        assert rows[old.id]["model_id"] is None and rows[old.id]["model_version"] is None

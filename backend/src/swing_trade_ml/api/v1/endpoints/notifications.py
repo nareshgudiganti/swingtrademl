@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from swing_trade_ml.api.deps import DbSession, Principal, actor_name, require_owner
@@ -49,7 +50,8 @@ async def telegram_test() -> MessageResponse:
 @router.post("/telegram/daily-summary", response_model=MessageResponse)
 async def send_daily_summary(db: DbSession) -> MessageResponse:
     """Push the end-of-day digest now instead of waiting for 16:00 IST."""
-    stats = portfolio_service.performance_stats(db)
+    # The database read runs in the threadpool: a sync Session on the event loop blocks every request (#337).
+    stats = await run_in_threadpool(portfolio_service.performance_stats, db)
     # Asked for by the owner just now, so it goes out at once whatever the alert settings say.
     sent = await notifier.notify_daily_summary(stats, stats["mode"], kind=None)
     if not sent:

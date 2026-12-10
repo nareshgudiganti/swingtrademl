@@ -141,6 +141,9 @@ ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
     ("GET", "/market-data/regime"): ("regime", {}),
     ("GET", "/signals/track-record"): ("track_record", {}),
     ("GET", "/portfolio/trades"): ("bot_performance", {"book": "bot"}),
+    # Features 6 + 7: the same closed trades by period, and the file of them. Same feature, same book rule.
+    ("GET", "/portfolio/paper-report"): ("bot_performance", {"book": "bot"}),
+    ("GET", "/portfolio/paper-report.csv"): ("bot_performance", {"book": "bot"}),
     ("GET", "/portfolio/positions/detailed"): ("bot_portfolio", {"book": "bot"}),
     ("GET", "/portfolio/summary"): ("bot_portfolio", {"book": "bot"}),
     ("GET", "/signals/buy-list"): ("bot_portfolio", {}),

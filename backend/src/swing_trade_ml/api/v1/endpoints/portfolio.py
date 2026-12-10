@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
-from typing import Any, Literal
+from datetime import UTC, date, datetime
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.sql import Select
 
@@ -1160,6 +1160,114 @@ def list_trades(
             }
         )
     return result
+
+
+def _paper_report_rows(
+    db: DbSession,
+    principal: Any,
+    access: Any,
+    *,
+    book: BookFilter,
+    since: Any,
+    until: Any,
+    fy: int | None,
+    security_id: list[int] | None,
+    horizon: list[int] | None,
+) -> list[Any]:
+    """Closed trades for the report/export: the SAME scope as `/trades` (book, plan history, strategy
+    visibility), all time, narrowed only by the caller's own filters (features 6 + 7)."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    if fy is not None:
+        if since is not None or until is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "Use either a financial year or dates, not both."
+            )
+        since, until = pr.fy_bounds(fy)
+    book = book_for(principal, book)
+    mode = TradingMode.LIVE if book == "real" else get_broker().mode
+    stmt = (
+        select(Trade, Strategy)
+        .outerjoin(Strategy, Strategy.id == Trade.strategy_id)
+        .where(Trade.mode == mode)
+    )
+    cutoff = history_cutoff(access)
+    if cutoff is not None:
+        stmt = stmt.where(Trade.exit_at >= cutoff)
+    stmt = _scope_to_book(stmt, Trade.strategy_id, book)
+    try:
+        return pr.load_rows(
+            db,
+            stmt,
+            visible=lambda strategy: strategy_visible(strategy, access),
+            since=since,
+            until=until,
+            security_ids=security_id,
+            horizons=horizon,
+        )
+    except pr.ReportError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+
+@router.get("/paper-report", response_model=dict)
+def paper_report(
+    db: DbSession,
+    access: PlanAccessDep,
+    principal: PrincipalDep,
+    period: Literal["day", "month", "quarter", "fy", "custom"] = "month",
+    since: date | None = None,
+    until: date | None = None,
+    fy: Annotated[int | None, Query(ge=2000, le=2100, description="start year: 2025 = FY 2025-26")] = None,
+    security_id: Annotated[list[int] | None, Query(description="stock id; repeat for several")] = None,
+    horizon: Annotated[list[int] | None, Query(description="5, 10 or 15; repeat for several")] = None,
+    book: BookFilter = "all",
+    row_limit: Annotated[int, Query(ge=1, le=2000)] = 500,
+) -> dict[str, Any]:
+    """Closed paper trades by period (day, month, quarter, financial year or your own dates), with the
+    gross, charges and net of each and of every period, and the latest rows. The file from
+    `/paper-report.csv` holds the same rows and adds up to the same totals. Read only; same visibility
+    as `/trades`."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    rows = _paper_report_rows(
+        db, principal, access, book=book, since=since, until=until, fy=fy,
+        security_id=security_id, horizon=horizon,
+    )  # fmt: skip
+    try:
+        out = pr.summarise(rows, period)
+    except pr.ReportError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    out["rows"] = [r.as_dict() for r in rows[:row_limit]]
+    out["rows_total"] = len(rows)
+    out["rows_truncated"] = len(rows) > row_limit
+    return out
+
+
+@router.get("/paper-report.csv")
+def paper_report_csv(
+    db: DbSession,
+    access: PlanAccessDep,
+    principal: PrincipalDep,
+    since: date | None = None,
+    until: date | None = None,
+    fy: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    security_id: Annotated[list[int] | None, Query()] = None,
+    horizon: Annotated[list[int] | None, Query()] = None,
+    book: BookFilter = "all",
+) -> Response:
+    """Every row of `/paper-report` for the same filters, as a spreadsheet file (UTF-8 with a BOM). The
+    last line is the total, equal to the screen's total."""
+    from swing_trade_ml.services import paper_reporting as pr
+
+    rows = _paper_report_rows(
+        db, principal, access, book=book, since=since, until=until, fy=fy,
+        security_id=security_id, horizon=horizon,
+    )  # fmt: skip
+    return Response(
+        content=pr.to_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="paper-trades.csv"'},
+    )
 
 
 @router.get("/equity-curve", response_model=list[EquityPoint])

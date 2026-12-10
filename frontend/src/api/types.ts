@@ -1615,6 +1615,9 @@ export interface BrainModules {
 
 export interface BrainWhy {
   run_id: string
+  /** When this live answer was made (IST), and last night's stored word for the stock if it was in today's nightly (INT-06 E4). */
+  answered_as_of?: string | null
+  nightly?: { word: string; run_id: string } | null
   banner: BrainBanner
   decision: BrainDecision | null
   trace: BrainTraceEvent[]

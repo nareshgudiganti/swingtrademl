@@ -5,6 +5,7 @@ import { isActionable, experimentNote, isExperiment } from '../recommendation'
 import { usePlan } from '../../lib/plan'
 import { finalWord, shownWord, ideasFrom, useBrainStatus, useLatestRun, useRunTrace, useWhy } from '../live'
 import { MODULE_PLAIN, STEP_LABEL, moduleName, traceLine, wordClassName, wordTone } from '../vocab'
+import { WhyAsOfLines } from '../WhyAsOfLines'
 import { TrackRecord, chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
 import { IdeaExplain } from '../IdeaExplain'
 import { BrainGate, Card, CheckItem, Icon, NotConnected, Tabs, inr } from '../ui'
@@ -154,6 +155,7 @@ function AIDecisionBody() {
 
           {tab === 'Summary' && (
             <>
+              {!fromRun && <WhyAsOfLines why={why.data} decision={decision} />}
               {note && (
                 <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
                   <div className="tm-strong">{note.label}</div>

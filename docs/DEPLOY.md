@@ -269,6 +269,12 @@ blocked). Only the owner runs it.
 
    If a saved ID **equals** the running one, going "back" would start the same broken version. **Stop
    here** and take the revert path above (revert pull request, then a new deploy run).
+
+   Only the newest three sets of rollback images are on the server (`ROLLBACK_KEEP`, default 3). After a
+   **verified** deploy, `release.sh` removes older sets with a plain `docker rmi`, always keeping the set
+   that deploy just saved. A failed or rolled-back deploy removes nothing. To go back further than three
+   deploys, take the revert path above. Before this (10 Dec 2026) no set was ever removed: 66 had built up
+   and the disk was 95% full.
 3. **Make room if the disk is nearly full.** A full disk is the most likely reason the automatic
    rollback failed (22 Nov), and starting containers on a full disk fails. Check first:
 

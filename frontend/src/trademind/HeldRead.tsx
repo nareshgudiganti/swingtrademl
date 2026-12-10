@@ -6,7 +6,7 @@ import { useState } from 'react'
 
 import type { DetailedPosition, Trade } from '../api/types'
 import StockLink from './StockLink'
-import { scoreMove, scorePoints } from './scoreText'
+import { scorePoints } from './scoreText'
 import { Tag } from './ui'
 
 export type Suggestion = NonNullable<DetailedPosition['suggestion']>
@@ -126,23 +126,20 @@ export function DayCell({ p }: { p: DetailedPosition }) {
   )
 }
 
-/** Today's model score, 0-1: the newest daily reading, else the last one on the position. */
+/** Today's model score, 0-1, exactly as the server serves it from the score ledger (`score_now`). Nothing is picked
+ *  or worked out here: no reading means null, and the screen says "not available". */
 export function scoreNow(p: DetailedPosition): number | null {
-  const trail = p.score_trail ?? []
-  if (trail.length > 0) return trail[trail.length - 1]!.score
-  return p.score_from_trail ? null : p.last_confidence
+  return p.score_now ?? null
 }
 
-/** Change since the previous daily reading, in points out of 100. */
+/** Change since the previous session, in points out of 100, as the server serves it (`score_change`). */
 export function scoreChange(p: DetailedPosition): number | null {
-  const trail = p.score_trail ?? []
-  if (trail.length < 2) return null
-  return scoreMove(trail[trail.length - 2]!.score, trail[trail.length - 1]!.score)
+  return p.score_change ?? null
 }
 
 export function ScoreToday({ p }: { p: DetailedPosition }) {
   const now = scoreNow(p)
-  if (now == null) return <span className="tm-dim">No score yet</span>
+  if (now == null) return <span className="tm-dim">Score not available</span>
   const change = scoreChange(p)
   return (
     <span className="tm-num" title="How strongly the model likes this stock today, out of 100. Change is since the last daily check.">

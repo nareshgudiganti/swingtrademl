@@ -67,52 +67,62 @@ def _latest_flow_day(db: Session, upto) -> date | None:
     ).scalar()
 
 
-def _read(db: Session, run: BrainRun) -> tuple[dict[str, Any], dict[str, date | None]]:
-    values: dict[str, Any] = dict.fromkeys(INPUT_NAMES)
-    latest: dict[str, date | None] = dict.fromkeys(SOURCE_OF)
-    try:
-        reader = DatedReader(db, as_of=run.as_of, live=bool(run.live))
-        frame = pit_breadth.load_breadth(db, pd.Timestamp(run.as_of))
-        breadth = (
-            frame["breadth_pct_above_sma50"].astype(float).reset_index(drop=True)
-            if not frame.empty
-            else pd.Series(dtype=float)
-        )
-        found = judge.MarketInputs(
-            index_close=reader.index_closes(),
-            vix_close=reader.vix_closes(),
-            breadth=breadth,
-            fii_net=reader.fii_net(20),
-        )
-        facts = judge.market_facts(found)
-        closes = found.index_close.dropna()
-        values["index_close"] = float(closes.iloc[-1]) if not closes.empty else None
+def _facts(**found: Any) -> dict[str, Any]:
+    empty = {
+        "index_close": pd.Series(dtype=float),
+        "vix_close": pd.Series(dtype=float),
+        "breadth": pd.Series(dtype=float),
+        "fii_net": [],
+    }
+    return judge.market_facts(judge.MarketInputs(**{**empty, **found}))
+
+
+def _read_feed(db: Session, run: BrainRun, feed: str) -> tuple[dict[str, Any], date | None]:
+    """One feed's inputs and its latest date, as of the run. Raises if the feed cannot be read."""
+    reader = DatedReader(db, as_of=run.as_of, live=bool(run.live))
+    if feed == "nifty":
+        closes = reader.index_closes()
+        facts = _facts(index_close=closes)
+        clean = closes.dropna()
+        values: dict[str, Any] = {"index_close": float(clean.iloc[-1]) if not clean.empty else None}
         for name in ("trend", "volatility"):
             values[name] = None if facts.get(name) in (None, "unknown") else facts[name]
-        for name in ("breadth_pct", "fii_net_5d_cr", "vix"):
-            values[name] = facts.get(name)
-        latest["nifty"] = _latest_candle_day(db, settings.BENCHMARK_INDEX_SYMBOL, run.as_of)
-        latest["vix"] = _latest_candle_day(db, VIX_SYMBOL, run.as_of)
-        latest["fii"] = _latest_flow_day(db, run.as_of)
-        if not frame.empty:
-            latest["breadth"] = pd.Timestamp(frame["ts"].iloc[-1]).date()
-    except Exception:  # noqa: BLE001 - a feed that cannot be read is "not available", never another source
-        return dict.fromkeys(INPUT_NAMES), dict.fromkeys(SOURCE_OF)
-    return values, latest
+        return values, _latest_candle_day(db, settings.BENCHMARK_INDEX_SYMBOL, run.as_of)
+    if feed == "vix":
+        facts = _facts(vix_close=reader.vix_closes())
+        return {"vix": facts.get("vix")}, _latest_candle_day(db, VIX_SYMBOL, run.as_of)
+    if feed == "breadth":
+        frame = pit_breadth.load_breadth(db, pd.Timestamp(run.as_of))
+        if frame.empty:
+            return {"breadth_pct": None}, None
+        series = frame["breadth_pct_above_sma50"].astype(float).reset_index(drop=True)
+        return {"breadth_pct": _facts(breadth=series).get("breadth_pct")}, pd.Timestamp(
+            frame["ts"].iloc[-1]
+        ).date()
+    facts = _facts(fii_net=reader.fii_net(20))
+    return {"fii_net_5d_cr": facts.get("fii_net_5d_cr")}, _latest_flow_day(db, run.as_of)
 
 
 def market_context(db: Session, run: BrainRun) -> dict[str, Any]:
     """Mode, reason and reconstructed key inputs for one run. `reason` is the stored banner headline; the
     caller decides how much of it a viewer may read (the owner's typed pause text is the owner's)."""
     key = (run.id, str(run.finished_at))
-    read = _CACHE.get(key)
-    if read is None:
-        read = {"values": None, "latest": None}
-        read["values"], read["latest"] = _read(db, run)
-        _CACHE[key] = read
-        while len(_CACHE) > _CACHE_SIZE:
-            _CACHE.popitem(last=False)
-    values, latest = read["values"], read["latest"]
+    read = _CACHE.setdefault(key, {})
+    values: dict[str, Any] = dict.fromkeys(INPUT_NAMES)
+    latest: dict[str, date | None] = dict.fromkeys(SOURCE_OF)
+    for feed in SOURCE_OF:
+        got = read.get(feed)
+        if got is None:
+            try:
+                with db.begin_nested():  # a failed read must not poison the session for the other feeds
+                    got = _read_feed(db, run, feed)
+            except Exception:  # noqa: BLE001 - a feed that cannot be read is "not available", never another source
+                continue  # and never cached, so a transient failure is retried on the next read
+            read[feed] = got
+        values.update(got[0])
+        latest[feed] = got[1]
+    while len(_CACHE) > _CACHE_SIZE:
+        _CACHE.popitem(last=False)
     missing = {n: values[n] is None for n in INPUT_NAMES}
     return {
         "run_id": run.id,

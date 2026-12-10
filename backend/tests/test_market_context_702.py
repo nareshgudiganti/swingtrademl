@@ -175,3 +175,30 @@ def test_a_feed_that_stopped_early_shows_its_own_latest_date(db_session):
     rec = market_context.market_context(db_session, _run(db_session, "mc-old"))
     nifty = next(f for f in rec["feeds"] if f["feed"] == "nifty")
     assert nifty["latest_date"] == (RUN_DAY - timedelta(days=3)).isoformat() and nifty["missing"] is False
+
+
+_real_latest_flow_day = market_context._latest_flow_day
+
+
+def test_one_failed_feed_read_keeps_the_others_and_is_not_cached_so_it_recovers(db_session, monkeypatch):
+    _feeds(db_session)
+    run = _run(db_session)
+
+    def broken(db, upto):
+        raise RuntimeError("flow table briefly unreadable")
+
+    monkeypatch.setattr(market_context, "_latest_flow_day", broken)
+    rec = market_context.market_context(db_session, run)
+    # The failed feed reads as unavailable, never as a value; the feeds that read fine stay.
+    assert rec["inputs"]["fii_net_5d_cr"] is None and "fii_net_5d_cr" in rec["not_available"]
+    assert next(f for f in rec["feeds"] if f["feed"] == "fii")["missing"] is True
+    assert rec["inputs"]["vix"] == pytest.approx(14.2)
+    assert rec["inputs"]["trend"] == "up"
+    cached = market_context._CACHE[(run.id, str(run.finished_at))]
+    assert "fii" not in cached and {"nifty", "vix"} <= set(cached)
+
+    monkeypatch.setattr(market_context, "_latest_flow_day", _real_latest_flow_day)
+    again = market_context.market_context(db_session, run)  # the feed recovered: the same run now shows it
+    assert again["inputs"]["fii_net_5d_cr"] == pytest.approx(-500.0)
+    assert "fii_net_5d_cr" not in again["not_available"]
+    assert again["inputs"]["vix"] == pytest.approx(14.2)

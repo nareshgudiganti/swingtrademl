@@ -248,6 +248,7 @@ function DiscoverBody() {
             tierOf={(d) => caps.get(d.symbol.toUpperCase())}
             sectorOf={sectorOf}
             withPlan
+            withSimilar
           />
         )}
       </section>

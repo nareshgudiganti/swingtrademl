@@ -19,7 +19,7 @@ no secrets, addresses, credentials, backup locations or security details go here
 | **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 2 of 9 met; engineering done, the rest is owner production steps |
 | M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link, #822 current symbol in lists, #818 provenance without a migration merged); not deployed |
 | M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) and weekly drift for every live model (#817) merged |
-| M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) in review |
+| M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) merged 10 Dec |
 | M5 | Paper simulation and research validation | a written verdict per horizon vs baselines after costs | simulation deployed, forward run off; 5-day verdict expected late Jan 2027 |
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, then #789) waits for the Codex audit; load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
@@ -32,19 +32,23 @@ complete. **Deployed: none since 6 Dec.** Production runs `b6596f2b`; nothing be
 | Milestone | Required functionality | Completed | Remaining | Integration | Test evidence | Genuine blockers | Agent |
 |---|---|---|---|---|---|---|---|
 | M0 Foundation | nightly green; single alembic head; router protection | single head; router-protection tests (#760, #763, #797) | first green nightly on main | #803 merged; nightly triggered 9 Dec | per-PR CI | none | qa-f1 (watch) |
-| M1 Stabilization | E1–E9 | E4, E5; engineering for E2/E3/E8 (#766, #783, #801, #790, #782); disk warning also in the daily check (#811); nightly on main (#803) | E1 deploy, E2 regression on the deployed commit, E3 fact sheet, E6 production security check, E7 split prices, E8 off-server copy, E9 docs | merged, not deployed; #809 (row counts for deploy dumps) open | per-PR CI; restore-drill tests (#801) | **owner:** production preparation, then deploy; E6/E7/E8 decisions or sign-offs | dev-f1-fixes (#809); qa-f1 (E2); Feature Manager (E9) |
+| M1 Stabilization | E1–E9 | E4, E5; engineering for E2/E3/E8 (#766, #783, #801, #790, #782); disk warning also in the daily check (#811); nightly on main (#803) | E1 deploy, E2 regression on the deployed commit, E3 fact sheet, E6 production security check, E7 split prices, E8 off-server copy, E9 docs | merged, not deployed; #809 (row counts for deploy dumps) merged 10 Dec | per-PR CI; restore-drill tests (#801) | **owner:** production preparation, then deploy; E6/E7/E8 decisions or sign-offs | dev-f1-fixes (#809); qa-f1 (E2); Feature Manager (E9) |
 | M2 Stock intelligence | one `security_id` in every view; profile; provenance | identity S1–S6, watchlist IDs (#780), portfolio line by ID (#798), views agree (#802), stale flag and Reports link (#815), isolation (#795), positions batch (#808) | #536 migration part (owner decision); the design document is #823 (merged) | merged, not deployed | #795/#798/#802/#815 tests; S4 suite | owner: #390 visual spec, Phase 1b migrations (deferred), #536 migration | dev-openapi |
 | M3 Central Brain | switches on with dated approval; one explanation source | modules M01–M15 live in practice mode; M3 verification set (#774); one "why not" source (#805); WHY answers checked against the nightly in the daily check (#814); privacy of the owner's pause reason (#810); score line rule (#812); WHY-check refinement (#821) | switches on; sizing so ideas can pass | #805, #810, #812, #814, #817, #821 merged | per-PR CI (for example #805: 244 backend + 171 frontend tests) | **owner:** POSITION_SIZING_MODE (#776), evidence flag, validated models, WHY-integrity schedule | dev-f1-fixes |
-| M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804), banner reason (#807), alerts UI (#757, #762), positions batch (#808), disk warning (#811), blocked-idea wording (#820) | #824 authentication performance (#337); position state from the stored stop (C4) | #804, #807, #808, #811, #820 merged; #824 open | per-PR CI; load test before/after (#337, #796) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
+| M4 Experience | one implementation per screen; verification closed | "why no ideas" line (#804), banner reason (#807), alerts UI (#757, #762), positions batch (#808), disk warning (#811), blocked-idea wording (#820) | position state from the stored stop (C4) | #804, #807, #808, #811, #820, #824 merged | per-PR CI; load test before/after (#337, #796) | owner: C4 server-state decision | qa-feedback-loop, sizing-analysis |
 | M5 Paper simulation | a verdict per horizon vs baselines after costs | simulation deployed; h05 lane runs; grading fix (#788) | forward paper run; 5D verdict | forward off | h05 daily runs | time (5D verdict ~late Jan 2027); owner: PAPER_FORWARD switch | — (time-gated) |
 | M6 Research expansion | provider decision before new data | — | everything | — | — | owner: provider and terms | — |
-| M7 Hardening | entitlement matrix, tenant isolation, load and journey tests | journeys (#794), load test (#796), isolation (#795), route guards, OpenAPI snapshot test (#775) | capability registry #800, then #789 (Codex audit); #824 (authentication; also in the audit batch) | #800, #789, #824 open | 207 capability tests; 27 admin-tab tests | Codex audit of #800 (owner starts a Codex session) | sizing-analysis, dev-openapi |
+| M7 Hardening | entitlement matrix, tenant isolation, load and journey tests | journeys (#794), load test (#796), isolation (#795), route guards, OpenAPI snapshot test (#775) | capability registry #800, then #789 (Codex audit) | #800, #789 open | 207 capability tests; 27 admin-tab tests | Codex audit of #800 (owner starts a Codex session) | sizing-analysis, dev-openapi |
 
 ### Milestone counts (10 Dec 2026, qa-f1 count)
 
-Counting rule: each tracked work item counts once, under its milestone, by GitHub issue. **Merged** here means the issue itself is closed or Done; many open issues are already part-merged (e.g. M3 #805 #810 #812 #814 #817 #821, M4 #804 #807 #808 #811 #820, M2 #815 #818 #822 #828 are merged), so issue counts understate merged work. **Implemented** = built and tested (a draft pull
-request counts); **Merged** = on `main`; **Verified-prod** = seen working in production; **Pending** = not yet merged
-(Total minus Merged); **Blocked** = waiting for an owner decision, the deploy, or time.
+Counting rule (the only one used in this table): each tracked work item counts once, under its milestone, by GitHub
+issue. **Merged** = the issue is closed or Done. A pull request on `main` does not count by itself: many open issues are
+already part-merged (for example M3 #805 #810 #812 #814 #817 #821, M4 #804 #807 #808 #811 #820, M2 #815 #818 #822 #828),
+so these counts understate merged work. Per-PR state is listed by pull request number below, not here.
+**Implemented** = built and tested (its pull request is open or merged); **Verified-prod** = seen working in
+production; **Pending** = Total minus Merged; **Blocked** = waiting for an owner decision, the deploy, or time.
+Counts are from the qa-f1 count on 10 Dec and were not recomputed after later merges.
 
 | Milestone | Total | Implemented | Merged | Verified-prod | Pending | Blocked |
 |---|---|---|---|---|---|---|
@@ -63,33 +67,35 @@ A merged pull request is only the first layer. Nothing below is claimed done on 
 
 | Layer | What it means | State (10 Dec 2026) |
 |---|---|---|
-| 1. Software | The code is written, reviewed and merged to `main` | most M0 to M4 engineering is merged; the drafts below are implemented but not merged |
+| 1. Software | The code is written, reviewed and merged to `main` | most M0 to M4 engineering is merged; the open pull requests below are implemented but not merged |
 | 2. Integrated verification | One full regression passes on the release candidate (main after the current merges) | not run yet; planned once the current features are merged |
 | 3. Production readiness | Deployed, with the post-deploy smoke list passing and the owner's production steps done | **none since 6 Dec**; production runs `b6596f2b`; waiting on the owner's production preparation |
 | 4. Research validation | A written verdict per horizon against baselines, after costs | no model is validated (`VALIDATED_MODELS_V1` is empty, so the go-live gate reads 0); the 5-day verdict is expected late Jan 2027 |
 
-### Implemented, not merged (draft pull requests, 10 Dec 2026)
+### Implemented, not merged (open pull requests, 10 Dec 2026, checked against GitHub at 15:00 IST)
 
-| PR | What it does |
-|---|---|
-| #800 | capability registry: `require_capability`, `/me/capabilities`, admin endpoints, audit (migration `capreg01` approved; waits for the Codex audit) |
-| #789 | admin screen "Who can use what" for #800 (merges after #800) |
-| #824 | authentication dependencies run in the threadpool (#337) |
-| #827 | concurrent watchlist adds no longer fail on the stock alias (#337 finding) |
-| #830 | drift row: a report older than two weeks is a warning; singular wording for one failed model |
-| #831 | WHY page says when a live answer was made and what last night said (INT-06) |
-| #832 | centralization C5 to C7: server total return, server trial day, plan numbers from the served rules |
-| #833 | centralization C8: `/brain/why` finds the stock through the identity resolver |
-| #834 | score lines read the score ledger as the single history per stock (C2) |
-| #835 | test: DEFENSIVE sizing in the paper simulation agrees with the live risk gate |
-| #836 | owner stock profile shows the data-quality breakdown and the eligibility result |
-| #837 | positions: state from the position's own stored stop and target, on the server (C4) |
-| #838 | one market-context record per run: mode, reason and key inputs (#702) |
-| #839 | diagnostic: which limit blocked each practice idea (read only) |
-| #840 | paper screens: time-stop rule labels and the production rules not applied (E-d) |
-| #841 | forward paper journal: one position, day by day (E-c) |
+None of these is a draft on GitHub. "Open" means not merged; the last column says what stops it. Merged on 10 Dec and
+removed from this list: #830, #847, #839, #832, #827, #840, #836, #824, #817, #818, #828, #829, #826, #809. `main` was
+`38ff50ac` at that time.
 
-**Ready for the owner's merge (10 feature PRs, still flagged draft on GitHub):** #830, #833, #831, #838, #834, #836, #832, #837, #840, #841, in that order (#833 before #831; #831's nightly lookup uses #833's resolved stock). #809 (owner-approved infra) is open and not a draft. #800, #789 (after #800), #824 and #827 wait for the Codex audit. #758 is a design note.
+| PR | What it does | Open, and what stops it |
+|---|---|---|
+| #800 | capability registry: `require_capability`, `/me/capabilities`, admin endpoints, audit (migration `capreg01` approved) | open; owner-gate check red; waits for the Codex audit |
+| #789 | admin screen "Who can use what" for #800 | open; checks clean; merges after #800 |
+| #831 | WHY page says when a live answer was made and what last night said (INT-06) | open; merge conflict with `main`; needs #833 first |
+| #833 | centralization C8: `/brain/why` finds the stock through the identity resolver | open; merge conflict with `main`; waits for the Codex audit |
+| #834 | score lines read the score ledger as the single history per stock (C2) | open; gitleaks check red; waits for the Codex audit |
+| #835 | test: DEFENSIVE sizing in the paper simulation agrees with the live risk gate | open; checks clean |
+| #837 | positions: state from the position's own stored stop and target, on the server (C4) | open; checks clean; merge only after the owner confirms C4 Option 1 |
+| #838 | one market-context record per run: mode, reason and key inputs (#702) | open; checks clean |
+| #841 | forward paper journal: one position, day by day (E-c) | open; gitleaks check red |
+| #758 | design note: M3 DEFENSIVE sizing and M2 integration plan | open; checks clean; design only |
+
+Other open pull requests not described above (#842 this note, #843, #844, #845, #846, #848, #849, #850, #851, #852,
+#853, #854, #855) are tracked on their own pages and the board.
+
+**Order for the owner when merging:** #833 before #831 (#831's nightly lookup uses #833's resolved stock); #800 before
+#789. A pull request with a red check or a conflict is not ready until the check is fixed or `main` is merged in.
 
 ### M1 exit criteria
 
@@ -184,11 +190,9 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
 
 | PR | Why Codex | State |
 |---|---|---|
-| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; CI fixed (395be778); waits for the audit |
-| #824 | authentication dependencies (event-loop fix for #337) | internal review MERGEABLE; waits for the audit |
-| #827 | identity writer (concurrent watchlist add; set_symbol conflict) | internal review MERGEABLE; waits for the audit |
-| #833 | `/brain/why` resolves the stock through identity | ready; audit requested |
-| #834 | score history read from the ledger (C2) | ready; audit requested |
+| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; owner-gate check red; waits for the audit |
+| #833 | `/brain/why` resolves the stock through identity | open; merge conflict with `main`; audit requested |
+| #834 | score history read from the ledger (C2) | open; gitleaks check red; audit requested |
 
 #789 (admin screen for #800) is not in the audit set; it merges right after #800.
 
@@ -198,10 +202,10 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
   (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
   deploy is waiting on an owner production step.
 - **Merged since production (main):** nothing is deployed since 6 Dec. 9 Dec (IST): #775, #794, #796, #798,
-  #801–#808, #810–#816, #819–#821 (each with its review and CI on the PR); 10 Dec: #817, #818, #825, #826, #828, #829. 8 Dec evening
+  #801–#808, #810–#816, #819–#821 (each with its review and CI on the PR); 10 Dec: #809, #817, #818, #824, #825, #826, #827, #828, #829, #830, #832, #836, #839, #840, #847. 8 Dec evening
   (IST): #792, #793, #795, #797. 8 Dec and earlier since production: #737–#766, #774, #776–#791 (dependency bumps,
   ingest and alert work, #390 intelligence, drills). See each PR's handoff comment for review result, head SHA and
-  exact test counts. Also merged since: #817, #818, #822, #823. Open and ready: #809. Implemented but not merged: the drafts listed under "Implemented, not merged".
+  exact test counts. Also merged since: #822, #823. Open, not merged: see "Implemented, not merged" (each with its blocker).
 - **Side feeds lag prices by a day and still pass:** in the 9 Dec production read the latest price day was Tue 8 Dec,
   while the delivery, bulk and block deals, and FII/DII feeds ended on Mon 7 Dec. Their checks read "ok" because a feed
   only counts as stale after 3 trading days. News and fundamentals have no feed at all.

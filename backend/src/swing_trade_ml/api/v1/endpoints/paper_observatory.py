@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.api.deps import require_owner
 from swing_trade_ml.db.session import get_db
+from swing_trade_ml.services import paper_forward_positions as fp
 from swing_trade_ml.services import paper_forward_view as fv
 from swing_trade_ml.services import paper_observatory as po
 from swing_trade_ml.services import paper_review
@@ -81,6 +82,18 @@ def forward_days(run_key: str, db: ReadOnlyDb) -> dict:
 @router.get("/forward/{run_key}/days/{session}")
 def forward_day(run_key: str, session: date, db: ReadOnlyDb) -> dict:
     return _or_404(fv.journal_day, db, run_key, session)
+
+
+@router.get("/forward/{run_key}/positions")
+def forward_positions(run_key: str, db: ReadOnlyDb) -> dict:
+    return _or_404(fp.positions, db, run_key)
+
+
+@router.get("/forward/{run_key}/positions/{portfolio}/{security_id}")
+def forward_position(
+    run_key: str, portfolio: str, security_id: int, db: ReadOnlyDb, opened_on: date | None = None
+) -> dict:
+    return _or_404(fp.position_history, db, run_key, portfolio, security_id, opened_on)
 
 
 @router.get("/forward/{run_key}/checks")

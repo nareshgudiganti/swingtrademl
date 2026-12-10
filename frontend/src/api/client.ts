@@ -150,6 +150,7 @@ import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../tra
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
+import type { PositionHistory, PositionList } from '../trademind/paperForwardPositions'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1'
@@ -966,6 +967,12 @@ export const api = {
   paperDays: (runKey: string) => get<ForwardDays>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days`),
   paperDay: (runKey: string, day: string) =>
     get<ForwardDay>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/days/${day}`),
+  paperPositions: (runKey: string) =>
+    get<PositionList>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/positions`),
+  paperPosition: (runKey: string, portfolio: string, securityId: number, openedOn: string) =>
+    get<PositionHistory>(
+      `/paper/observatory/forward/${encodeURIComponent(runKey)}/positions/${encodeURIComponent(portfolio)}/${securityId}?opened_on=${openedOn}`,
+    ),
   paperChecks: (runKey: string) =>
     get<{ checks: ForwardCheck[] }>(`/paper/observatory/forward/${encodeURIComponent(runKey)}/checks`),
   paperSaveReview: (runKey: string, day: string, review: ForwardReview) =>

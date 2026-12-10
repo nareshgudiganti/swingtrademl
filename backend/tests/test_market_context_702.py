@@ -18,7 +18,7 @@ from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import market_context
 
 OWNER = {"X-API-Key": "test-api-key"}
-RUN_DAY = date(2031, 6, 2)  # a Monday, years from any real stored data
+RUN_DAY = date(1999, 6, 7)  # a Monday long before any stored market data, so no other test or real feed can show
 RUN_AT = datetime.combine(RUN_DAY, time(15, 50), tzinfo=IST)
 TYPED = "Owner paused new buys: my broker is moving my account, ring Sam."
 
@@ -141,7 +141,7 @@ def test_the_record_says_it_is_reconstructed_and_names_the_run_its_time_and_ever
     assert rec["reconstructed"] is True
     assert rec["label"] == "Reconstructed from stored feeds for this run (not stored at decision time)"
     assert rec["run_id"] == "mc-label"
-    assert rec["run_at_ist"] == "2031-06-02T15:50+05:30"  # the run's own time, in IST
+    assert rec["run_at_ist"] == "1999-06-07T15:50+05:30"  # the run's own time, in IST
     feeds = {f["feed"]: f for f in rec["feeds"]}
     assert set(feeds) == {"nifty", "vix", "breadth", "fii"}
     assert feeds["nifty"]["source"] == "NIFTY 50 daily candles"

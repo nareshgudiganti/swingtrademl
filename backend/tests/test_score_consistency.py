@@ -54,24 +54,24 @@ def test_all_three_agree_and_every_comparison_is_made(db_session, models):
     assert out.skipped == ()
 
 
-def test_a_score_line_point_that_differs_from_the_ledger_is_listed(db_session, models):
+def test_the_score_line_follows_the_ledger_so_a_changed_decision_row_cannot_split_them(db_session, models):
+    # Since #834 the score line reads the ledger itself (the decision rows only fill days it lacks), so
+    # ledger_vs_trail cannot be made to differ by editing the stored decision. The comparison stays as a
+    # guard on the horizon the line shows; the real disagreements are tested against the headlines below.
     _, sid, hd = _world(db_session, models)
     db_session.execute(
         BrainDecision.__table__.update().where(BrainDecision.run_id == hd.run_id).values(confidence=0.55)
     )
     db_session.flush()
     out = _check(db_session, sid)
-    assert [(m.kind, m.between, m.ledger_score, m.other_score) for m in out.mismatches] == [
-        (sc.VALUE_DIFFERS, "ledger_vs_trail", SCORE, 0.55)
-    ]
+    assert out.consistent and "ledger_vs_trail" in out.checked
 
 
-def test_a_day_with_no_score_line_point_is_listed(db_session, models):
+def test_a_finished_run_marked_not_live_still_has_its_ledger_point_on_the_score_line(db_session, models):
     _, sid, hd = _world(db_session, models)
-    db_session.get(BrainRun, hd.run_id).live = False  # the score line reads finished live runs only
+    db_session.get(BrainRun, hd.run_id).live = False
     db_session.flush()
-    out = _check(db_session, sid)
-    assert [(m.kind, m.between) for m in out.mismatches] == [(sc.MISSING_TRAIL_POINT, "ledger_vs_trail")]
+    assert _check(db_session, sid).consistent
 
 
 def test_a_brain_headline_that_differs_from_the_ledger_is_listed(db_session, models):

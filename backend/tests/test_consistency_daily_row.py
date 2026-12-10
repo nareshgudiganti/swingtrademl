@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from swing_trade_ml.db.models.brain import BrainDecision
+from swing_trade_ml.db.models.brain import BrainHorizonDecision
 from swing_trade_ml.services import brain_daily_check as daily
 from swing_trade_ml.services import score_consistency as sc
 from test_s4_stock_intelligence import NOW, _models
@@ -27,14 +27,14 @@ def test_agreeing_scores_make_an_ok_row(db_session, models):
 
 
 def test_a_mismatch_is_a_warning_naming_the_stock_and_the_two_places(db_session, models):
+    # The score line now reads the ledger itself (#834), so plant the disagreement where two places still
+    # read separately: the Brain's stored headline against the ledger row.
     inst, _, hd = _world(db_session, models)
-    db_session.execute(
-        BrainDecision.__table__.update().where(BrainDecision.run_id == hd.run_id).values(confidence=0.55)
-    )
+    db_session.get(BrainHorizonDecision, hd.id).score = 0.31
     db_session.flush()
     row = daily.check_score_consistency(db_session, NOW)
     assert row["ok"] is False and row["level"] == "warn"
-    assert inst.tradingsymbol in row["detail"] and "ledger_vs_trail" in row["detail"]
+    assert inst.tradingsymbol in row["detail"] and "ledger_vs_brain_headline" in row["detail"]
 
 
 def test_an_error_is_a_warning_not_a_raise(db_session, models, monkeypatch):

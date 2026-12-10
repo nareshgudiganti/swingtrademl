@@ -20,6 +20,7 @@ import type {
 import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
 import { scorePoints } from './scoreText'
 import { StockDataChecks } from './StockDataChecks'
+import { CorporateActionsBlock, FlowsBlock } from './StockProfileFlows'
 
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
 
@@ -148,6 +149,8 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>
       )}
+      <CorporateActionsBlock ca={detail.corporate_actions} />
+      <FlowsBlock flows={detail.flows} />
       <details>
         <summary>About this data</summary>
         <ul>

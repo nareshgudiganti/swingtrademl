@@ -468,6 +468,12 @@ def detail(
         "limitations": LIMITATIONS if include_research else [x for x in LIMITATIONS if "Brain" not in x],
         "audience": "owner" if include_research else "member",
     }
+    # Market mode and the stock's sector as of the latest brain run: the stored records, same for every screen.
+    from swing_trade_ml.services import stock_profile_context
+
+    out.update(
+        stock_profile_context.context_for(db, refs[security_id].symbol, now=now, owner=include_research)
+    )
     if include_research or include_data_checks:
         # Display only (item 7): price-data quality by part and the brain's eligibility result, both as of the
         # same session as this profile. The symbol is the one the stock had on that session. The owner gets all of

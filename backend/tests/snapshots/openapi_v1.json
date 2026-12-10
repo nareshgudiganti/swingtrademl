@@ -6009,6 +6009,20 @@
        "pattern": "^(paper|live)$",
        "type": "string"
       }
+     },
+     "query:on": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
      }
     },
     "request": null,

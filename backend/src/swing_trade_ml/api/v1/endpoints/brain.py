@@ -700,13 +700,50 @@ def blocked_ideas(
     return blocked_idea_reasons.summary(db, book, days)
 
 
+def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
+    """INT-06: the WHY answer for a past day, read from that day's stored nightly run. The brain is never run
+    "as of now" for a past date: what was said then is what is shown. Read only."""
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    target = _why_symbol(db, symbol)
+    run, decisions = brain_strategy.todays_decisions(db, day, book)
+    out = {
+        "run_id": run.id if run is not None else None,
+        "stored_for": day.isoformat(),
+        "answered_as_of": _answered_as_of(run),
+        "nightly": None,
+        "banner": _banner_out(run, owner) if run is not None else {"mode": None, "headline": None},
+        "decision": None,
+        "trace": run.trace if (run is not None and owner) else [],
+    }
+    if run is None:
+        out["note"] = f"There is no stored brain run for {day.isoformat()}."
+        return out
+    d = decisions.get(target) if target is not None else None
+    if d is None or (d.kind == "holding" and not owner):
+        out["note"] = "The brain's run that day did not name this stock."
+        return out
+    out["nightly"] = {"word": brain_strategy.effective_word(d), "run_id": run.id}
+    out["decision"] = _decision_out(d, _score_evidence(db, run), run=run, owner=owner, db=db)
+    return out
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,
     db: DbSession,
     principal: Annotated[Principal, Depends(get_principal)],
     book: str = Query("paper", pattern="^(paper|live)$"),
+    on: date | None = Query(None, description="A past day (IST): answer from that day's stored nightly run."),
 ) -> dict:
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    if on is not None:
+        today = brain_strategy.today_ist()
+        if on > today:
+            raise HTTPException(422, "That day has not happened yet.")
+        if on < today:
+            return _why_stored(db, symbol, on, book, principal.is_owner)
     target = _why_symbol(db, symbol)
     if target is None:
         # Not a real stock: answer at once instead of running (and storing) the whole brain.

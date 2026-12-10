@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
-import { useRouteQuery } from '../lib/capabilities'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import { usePlan } from '../lib/plan'
 import type { BrainDecision, BrainRun, PriceSnapshot } from '../api/types'
 import { useStockBrief } from './beginner/api'
@@ -283,6 +283,7 @@ export function StockHeader({
   const buyOk = brainAllowsBuy(finalWord(d)) && isActionable(d)
   // Buy is a paper order in the owner's test book: customers analyse here and trade with their own broker.
   const { canManage } = usePlan()
+  const candlesOk = useRouteAccess('candles').allowed
   return (
     <>
       <div className="sp-head">
@@ -299,6 +300,7 @@ export function StockHeader({
           </div>
         </div>
         <div className="sp-actions">
+          {last == null && !snapshot && !candlesOk && <NotInPlan what="Price history" />}
           {last != null && (
             <div className="sp-price">
               <b>₹{inr(last)}</b>
@@ -393,6 +395,7 @@ export function Glance({
   const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
   const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const moved = idea?.placesMoved ?? null
+  const trailOk = useRouteAccess('score_trail').allowed
 
   return (
     <div className="sp-glance" data-testid="stock-glance">
@@ -413,8 +416,10 @@ export function Glance({
               <i key={t.date} style={{ height: `${Math.max(6, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`} />
             ))}
           </div>
-        ) : (
+        ) : trailOk ? (
           <p className="sp-small">The day-by-day list starts with the next daily check.</p>
+        ) : (
+          <NotInPlan what="Score trail" />
         )}
         <div className="sp-between">
           <span>{week.length >= 2 ? `Last ${week.length} days` : ' '}</span>

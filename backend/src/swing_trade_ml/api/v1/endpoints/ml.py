@@ -344,8 +344,11 @@ def stock_score_trail(
     if instrument is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown instrument {exchange}:{symbol.upper()}")
     trail = score_history.stock_trail(db, instrument.id, limit=limit)
+    from swing_trade_ml.services.identity.consumers import security_for_instrument
+
     return {
         "symbol": instrument.tradingsymbol,
+        "security_id": security_for_instrument(db, instrument.id),  # INT-02, additive
         "score_trail": trail,
         "score_band": trail[-1]["band"] if trail else None,
         "last_score": trail[-1]["score"] if trail else None,

@@ -83,3 +83,22 @@ def test_the_owner_reads_a_stored_holding_answer(client, db_session, stock):
     db_session.commit()
     body = _why(client, DAY.isoformat()).json()  # the API key is the owner
     assert body["decision"]["word"] == "HOLD"
+
+
+def test_a_stock_renamed_after_the_day_answers_under_both_names(client, db_session, monkeypatch):
+    from datetime import date
+
+    from identity_fixtures import seed_renamed_stock
+
+    day = date(2026, 11, 2)
+    monkeypatch.setattr(service, "run_brain", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no run")))
+    monkeypatch.setattr(brain_strategy, "today_ist", lambda: date(2026, 11, 20))
+    r = seed_renamed_stock(db_session, renamed_on=date(2026, 11, 10))
+    nightly = make_run(db_session, "past-ren", day)
+    make_decision(db_session, nightly.id, r.old_symbol, "WATCH", kind="idea")  # named OLD on that day
+    db_session.commit()
+    for asked in (r.old_symbol, r.new_symbol):
+        url = f"/api/v1/brain/why/{asked}"
+        body = client.get(url, params={"on": day.isoformat()}, headers=HEADERS).json()
+        assert body["run_id"] == "past-ren", asked
+        assert body["decision"]["word"] == "WATCH", asked

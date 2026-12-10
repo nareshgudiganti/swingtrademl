@@ -700,12 +700,28 @@ def blocked_ideas(
     return blocked_idea_reasons.summary(db, book, days)
 
 
+def _why_symbol_on(db, symbol: str, day: date) -> str | None:
+    """The symbol a stock carried ON `day`: a stored decision is keyed by it, so a stock renamed after `day`
+    must be looked up by its old symbol whichever of its two names was asked for. The stock is known as of
+    `day` first, else as of today (so the new name of a later rename works); an unknown stock keeps its
+    own text. Read only."""
+    from swing_trade_ml.services.identity import get_ref, resolve
+
+    sid = resolve(db, symbol=symbol, on_date=day)
+    if sid is None:
+        sid = resolve(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date())
+    if sid is None:
+        return symbol.strip().upper() or None
+    ref = get_ref(db, sid, on_date=day)
+    return ref.symbol if ref is not None else None
+
+
 def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
     """INT-06: the WHY answer for a past day, read from that day's stored nightly run. The brain is never run
     "as of now" for a past date: what was said then is what is shown. Read only."""
     from swing_trade_ml.strategies import brain as brain_strategy
 
-    target = _why_symbol(db, symbol)
+    target = _why_symbol_on(db, symbol, day)
     run, decisions = brain_strategy.todays_decisions(db, day, book)
     out = {
         "run_id": run.id if run is not None else None,

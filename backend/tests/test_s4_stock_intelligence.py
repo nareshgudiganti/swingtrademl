@@ -514,3 +514,124 @@ def test_collection_by_symbols_returns_exactly_those_stocks_in_constant_statemen
     assert twelve.n == two.n, f"statements grew with the number of symbols: {two.n} -> {twelve.n}"
     with pytest.raises(si.IntelligenceError):
         si.collection(db_session, now=NOW, symbols=[f"S{i}" for i in range(si.MAX_PAGE + 1)])
+
+
+# ---------------------------------------------------------------- D16: member 5D data checks (plans with TradeMind)
+
+
+def _plan_member(db, username, plan):
+    user = User(username=username, hashed_password="x", is_active=True, role="member", plan=plan)
+    db.add(user)
+    db.flush()
+    return {"Authorization": f"Bearer {create_access_token(user.username, {'uid': user.id, 'tv': 0})}"}
+
+
+def test_d16_a_plan_without_trademind_still_gets_403(client, db_session, models):
+    _, sid = _ficto(db_session, models)
+    free = _plan_member(db_session, "d16-free", "free")
+    assert client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=free).status_code == 403
+    assert (
+        client.get("/api/v1/ml/stock-intelligence", headers=free).status_code == 403
+    )  # the list stays closed
+
+
+def test_d16_a_trademind_member_sees_5d_checks_only_and_nothing_of_research(client, db_session, models):
+    inst, sid = _ficto(db_session, models)
+    _brain(db_session, inst, 5)
+    pro = _plan_member(db_session, "d16-pro", "pro")
+    r = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=pro)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["audience"] == "member" and list(body["horizons"]) == ["5"]
+    assert "brain_latest" not in body["horizons"]["5"] and "case_memory" not in body["horizons"]["5"]
+    assert not any("Brain" in x for x in body["limitations"])
+    checks = body["data_checks"]
+    assert checks["audience"] == "member"
+    assert "details" not in str(checks)
+    for c in (checks["data_quality"] or {}).get("components", []):
+        assert set(c) == {"name", "score", "ok"}
+    if checks["eligibility"] is not None:
+        assert set(checks["eligibility"]) <= {"status", "reasons"}
+        assert checks["eligibility"]["status"] in {"eligible", "not_eligible", "not_covered"}
+    # a member asking for the research horizons is refused
+    assert (
+        client.get(f"/api/v1/ml/stock-intelligence/{sid}?horizon=10&horizon=15", headers=pro).status_code
+        == 403
+    )
+
+
+def test_d16_not_followed_is_shown_to_a_member_as_not_covered():
+    from swing_trade_ml.services.stock_data_checks import NOT_FOLLOWED_TEXT, member_view
+
+    full = {
+        "session": "2026-01-02",
+        "data_quality": None,
+        "eligibility": {"status": "not_followed", "reasons": [], "details": [NOT_FOLLOWED_TEXT]},
+    }
+    out = member_view(full)
+    assert out["eligibility"] == {"status": "not_covered"}
+    assert "scan" not in str(out).lower() and "watchlist" not in str(out).lower()
+
+
+def test_d16_the_owner_still_gets_the_full_checks(client, db_session, models):
+    _, sid = _ficto(db_session, models)
+    owner = _as(db_session, "d16-owner", "owner")
+    body = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=owner).json()
+    assert body["audience"] == "owner" and "audience" not in body["data_checks"]
+    assert set(body["horizons"]) == {"5", "10", "15"}
+
+
+def _member_checks(quality, eligibility):
+    from swing_trade_ml.services.stock_data_checks import member_view
+
+    return member_view({"session": "2026-01-02", "data_quality": quality, "eligibility": eligibility})
+
+
+_Q = {
+    "symbol": "X",
+    "as_of": "a",
+    "score": 0.9,
+    "fresh": True,
+    "last_bar_date": "2026-01-02",
+    "components": [
+        {"name": "freshness", "score": 1.0, "penalty": 0.0, "ok": True, "reason": "r", "details": ["raw"]}
+    ],
+}
+
+
+def test_d16_state_failed_eligibility_gives_a_plain_reason_and_no_raw_details():
+    out = _member_checks(
+        _Q,
+        {
+            "status": "not_eligible",
+            "reasons": [{"code": "event_window", "text": "Results are close."}],
+            "details": ["raw gate sentence"],
+        },
+    )
+    assert out["eligibility"] == {
+        "status": "not_eligible",
+        "reasons": [{"code": "event_window", "text": "Results are close."}],
+    }
+    assert "raw" not in str(out)
+
+
+def test_d16_state_stale_keeps_the_stored_date_and_flag():
+    out = _member_checks(
+        {**_Q, "fresh": False, "last_bar_date": "2025-12-24"}, {"status": "eligible", "reasons": []}
+    )
+    assert out["data_quality"]["fresh"] is False and out["data_quality"]["last_bar_date"] == "2025-12-24"
+
+
+def test_d16_state_unavailable_is_null_never_a_zero_score():
+    out = _member_checks(None, None)
+    assert out["data_quality"] is None and out["eligibility"] is None
+    assert "score" not in str(out)
+
+
+def test_d16_unreadable_part_comes_through_as_null_not_zero(db_session):
+    from datetime import date
+
+    from swing_trade_ml.services.stock_data_checks import checks_for, member_view
+
+    out = member_view(checks_for(db_session, None, date(2026, 1, 2)))
+    assert out["data_quality"] is None and out["eligibility"] is None

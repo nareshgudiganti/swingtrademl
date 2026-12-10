@@ -2626,3 +2626,13 @@ export interface AlertHealth {
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
 }
+
+/** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */
+export interface BlockedIdeasSummary {
+  book: string
+  blocked_total: number
+  by_rule: Record<string, number>
+  example_by_rule: Record<string, string>
+  days: { day: string; blocked: number; by_rule: Record<string, number> }[]
+  note?: string
+}

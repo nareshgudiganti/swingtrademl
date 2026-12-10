@@ -282,3 +282,20 @@ def test_no_cause_is_claimed_anywhere_in_the_answer(client, db_session):
     text = client.get(URL, headers=h).text.lower()
     for word in ("because", "caused", "due to", "thanks to"):
         assert word not in text
+
+
+def test_an_account_figure_in_a_reason_never_reaches_the_response(db_session):
+    from swing_trade_ml.services.what_would_change import RISK_PREFIX
+
+    user, _ = _as(db_session, "so-priv")
+    _save(db_session, user, "SOPRIV")
+    _stock(db_session, "SOPRIV", [100] * 20)
+    d = _idea(db_session, "SOPRIV", datetime.combine(SAVED - timedelta(days=1), time(16, 0), tzinfo=IST))
+    d.reasons = [
+        "Strong trend.",
+        RISK_PREFIX + "your Banks sector already holds Rs 1,23,456 of the 25% limit.",
+    ]
+    db_session.flush()
+    brain = svc.build(db_session, user.id)["items"][0]["evidence_at_save"]["brain"]
+    assert "1,23,456" not in str(brain) and "Rs" not in str(brain["reasons"])
+    assert brain["reasons"][0] == "Strong trend."

@@ -29,7 +29,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import watchlist_identity
+from swing_trade_ml.services import public_verdict, watchlist_identity
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import recommendation
 from swing_trade_ml.services.identity.intelligence_reads import instrument_ids_for
@@ -63,11 +63,21 @@ def _decision_evidence(db: Session, decision_id: int) -> dict[str, Any] | None:
         return None
     run = db.get(BrainRun, decision.run_id)
     label = recommendation.research_label(db, decision_id, None)
+    # A saved list is read by any account: show only what a non-owner may see (no account figures).
+    public = public_verdict.public_fields(
+        kind=decision.kind,
+        word=decision.word,
+        downgraded_from=decision.downgraded_from,
+        downgrade_reason=decision.downgrade_reason,
+        reasons=decision.reasons or [],
+        overruled_word=decision.overruled_word,
+        banner_mode=run.banner_mode if run is not None else None,
+    )
     return {
         "decision_id": decision.id,
         "run_id": decision.run_id,
         "published_at": _published(run),
-        "word": decision.word,
+        "word": public["word"],
         "score": decision.confidence,
         "plan": {
             "entry_low": decision.entry_low,
@@ -76,7 +86,7 @@ def _decision_evidence(db: Session, decision_id: int) -> dict[str, Any] | None:
             "stop": decision.stop,
             "horizon_days": decision.horizon_days,
         },
-        "reasons": list(decision.reasons or [])[:2],
+        "reasons": list(public["reasons"])[:2],
         "research_experiment": bool(label["research_experiment"]),
     }
 

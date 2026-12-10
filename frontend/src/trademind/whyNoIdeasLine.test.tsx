@@ -32,6 +32,14 @@ describe('INT-11 why no ideas line', () => {
   it('no wording table is left in the screen code', () => {
     expect(blockedSource).not.toMatch(/the market mode is|smaller than the minimum size|every position slot/)
   })
+  it("uses the run day's own sentence, not the all-days example", () => {
+    const sum = { ...s({ min_position: 5 }), example_by_rule_by_day: { '2026-12-09': { min_position: "Needs about ₹4,000 of room (today ₹1,000)." }, '2026-12-08': { min_position: 'Other day.' } } }
+    expect(whyNoIdeasLine(blockedToday(sum, '2026-12-09')!)).toContain('₹4,000')
+  })
+  it('falls back to the all-days example only when the day has none', () => {
+    const sum = { ...s({ min_position: 5 }), example_by_rule_by_day: { '2026-12-08': { min_position: 'Other day.' } } }
+    expect(whyNoIdeasLine(blockedToday(sum, '2026-12-09')!)).toContain('₹5,000')
+  })
   it('nothing blocked for the run day, or no data, gives no line', () => {
     expect(blockedToday(s({ min_position: 3 }, '2026-12-08'), '2026-12-09')).toBeNull()
     expect(blockedToday(undefined, '2026-12-09')).toBeNull()

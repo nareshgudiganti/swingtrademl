@@ -19,9 +19,11 @@ export type BlockedToday = {
 export function blockedToday(s: BlockedIdeasSummary | undefined, runDay: string): BlockedToday | null {
   const day = s?.days.find((d) => d.day === runDay)
   if (!s || !day || day.blocked <= 0) return null
+  // That day's own sentence first (its numbers match the run shown); the all-days example only when the day has none.
+  const dayText = s.example_by_rule_by_day?.[runDay] ?? day.example_by_rule ?? {}
   const rules = Object.entries(day.by_rule)
     .sort((a, b) => b[1] - a[1])
-    .map(([key, count]) => ({ key, count, text: s.example_by_rule[key] ?? null }))
+    .map(([key, count]) => ({ key, count, text: dayText[key] ?? s.example_by_rule[key] ?? null }))
   if (rules.length === 0) return null
   return { total: day.blocked, topKey: rules[0]!.key, topCount: rules[0]!.count, rules }
 }

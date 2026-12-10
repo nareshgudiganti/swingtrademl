@@ -137,6 +137,23 @@ def test_health_reports_the_last_run_and_data_problems(client, stock, db_session
     assert body["data"]["fresh"] is False and body["data"]["issues"]
 
 
+def test_health_shows_the_strongest_sector_gate_setting(client, db_session, monkeypatch):
+    """Read only, replaces #858: the route adds the setting; brain/service.py is untouched."""
+    from swing_trade_ml.core.config import settings
+
+    monkeypatch.setattr(settings, "BRAIN_SECTOR_GATE_TOP_N", 0)
+    off = client.get("/api/v1/brain/health", headers=HEADERS).json()
+    assert off["sector_gate"] == {"top_n": 0, "on": False}
+    monkeypatch.setattr(settings, "BRAIN_SECTOR_GATE_TOP_N", 5)
+    on = client.get("/api/v1/brain/health", headers=HEADERS).json()
+    assert on["sector_gate"] == {"top_n": 5, "on": True}
+
+
+def test_service_health_itself_is_unchanged(db_session):
+    """The frozen service.health() does not carry the setting; only the route adds it."""
+    assert "sector_gate" not in service.health(db_session)
+
+
 def test_decision_rows_keep_overrule_columns(db_session):
     assert {"overruled_word", "overrule_reason", "overruled_by", "overruled_at"} <= set(
         BrainDecision.__table__.columns.keys()

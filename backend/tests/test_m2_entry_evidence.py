@@ -215,49 +215,83 @@ def _link(db, inst):
     return inst.security_id
 
 
-def test_score_now_and_change_come_from_the_ledger_for_a_brain_position(client, db_session):
+def _put(db, sid, back, score, *, source, model="swing_classifier", version="v7", status="scored"):
+    today = datetime.now(IST).date()
+    ledger.append_score(
+        db,
+        security_id=sid,
+        session_date=today - timedelta(days=back),
+        source=source,
+        score=score,
+        model_name=model,
+        model_version=version,
+        status=status,
+    )
+
+
+def test_score_now_and_change_come_from_the_stock_trail_for_a_brain_position(client, db_session):
     inst = instrument(db_session, "M2SCORE")
     sid = _link(db_session, inst)
     _position(db_session, inst, entry_at=_entry_at(date(2026, 11, 3)))
-    today = datetime.now(IST).date()
-    for back, score in ((3, 0.60), (2, 0.70), (1, 0.64)):
-        ledger.append_score(
-            db_session,
-            security_id=sid,
-            session_date=today - timedelta(days=back),
-            source="brain",
-            score=score,
-        )
-    # a daily-check row and a gap must not leak into the brain position's answer
-    ledger.append_score(db_session, security_id=sid, session_date=today, source="v1_scan", score=0.99)
-    ledger.append_score(
-        db_session, security_id=sid, session_date=today, source="brain", score=None, status="missing"
-    )
+    for back, score in ((4, 0.60), (3, 0.70), (2, 0.64)):
+        _put(db_session, sid, back, score, source="brain")
+    _put(db_session, sid, 1, None, source="brain", status="missing")  # a gap, never a zero
+    _put(db_session, sid, 0, 0.99, source="v1_scan")  # the daily check is another line
     db_session.commit()
     row = _row(client, "M2SCORE")
-    assert row["score_now"] == 0.64 and row["score_change"] == -6
-    assert row["score_now_session"] == (today - timedelta(days=1)).isoformat()
-    assert row["score_prev_session"] == (today - timedelta(days=2)).isoformat()
+    today = datetime.now(IST).date()
+    assert row["score_now"] == 0.64 and row["score_change"] == -6 and row["score_change_state"] == "ok"
+    assert row["score_now_session"] == (today - timedelta(days=2)).isoformat()
+    assert row["score_prev_session"] == (today - timedelta(days=3)).isoformat()
 
 
-def test_no_ledger_score_is_none_never_zero(client, db_session):
+def test_a_model_switch_between_two_days_is_never_shown_as_a_change(client, db_session):
+    inst = instrument(db_session, "M2SWITCH")
+    sid = _link(db_session, inst)
+    _position(db_session, inst, entry_at=_entry_at(date(2026, 11, 3)))
+    _put(db_session, sid, 3, 0.60, source="brain", version="v7")
+    _put(db_session, sid, 2, 0.70, source="brain", version="v7")
+    _put(db_session, sid, 1, 0.30, source="brain", version="v8")  # a new model scores very differently
+    db_session.commit()
+    row = _row(client, "M2SWITCH")
+    assert (
+        row["score_now"] == 0.30 and row["score_change"] is None and row["score_change_state"] == "new_model"
+    )
+    assert row["score_prev_session"] is None
+
+
+def test_the_daily_line_is_one_model_so_a_switch_leaves_no_cross_model_delta(client, db_session):
+    inst = instrument(db_session, "M2DAILY")
+    sid = _link(db_session, inst)
+    _position(db_session, inst, strategy_type="ml_swing", entry_at=_entry_at(date(2026, 11, 3)))
+    _put(db_session, sid, 3, 0.80, source="v1_scan", model="model_a", version="1")
+    _put(db_session, sid, 2, 0.82, source="v1_scan", model="model_a", version="1")
+    _put(db_session, sid, 1, 0.20, source="tracker", model="model_b", version="1")
+    db_session.commit()
+    row = _row(client, "M2DAILY")
+    assert (
+        row["score_now"] == 0.20 and row["score_change"] is None
+    )  # model_a's days are not on model_b's line
+    assert row["score_change_state"] == "no_previous"
+
+
+def test_a_daily_check_position_reads_the_daily_line_with_its_change(client, db_session):
+    inst = instrument(db_session, "M2DAILY2")
+    sid = _link(db_session, inst)
+    _position(db_session, inst, strategy_type="ml_swing", entry_at=_entry_at(date(2026, 11, 3)))
+    _put(db_session, sid, 1, 0.50, source="v1_scan", model="model_a", version="1")
+    _put(db_session, sid, 0, 0.55, source="tracker", model="model_a", version="1")
+    _put(db_session, sid, 0, 0.99, source="brain")
+    db_session.commit()
+    row = _row(client, "M2DAILY2")
+    assert row["score_now"] == 0.55 and row["score_change"] == 5 and row["score_change_state"] == "ok"
+
+
+def test_no_score_is_none_never_zero(client, db_session):
     inst = instrument(db_session, "M2NOLED")
     _link(db_session, inst)
     _position(db_session, inst, strategy_type="ml_swing", entry_at=_entry_at(date(2026, 11, 3)))
     row = _row(client, "M2NOLED")
-    assert row["score_now"] is None and row["score_change"] is None and row["score_now_session"] is None
-
-
-def test_a_daily_check_position_reads_the_daily_family(client, db_session):
-    inst = instrument(db_session, "M2DAILY")
-    sid = _link(db_session, inst)
-    _position(db_session, inst, strategy_type="ml_swing", entry_at=_entry_at(date(2026, 11, 3)))
-    today = datetime.now(IST).date()
-    ledger.append_score(
-        db_session, security_id=sid, session_date=today - timedelta(days=1), source="v1_scan", score=0.50
+    assert (
+        row["score_now"] is None and row["score_change"] is None and row["score_change_state"] == "no_score"
     )
-    ledger.append_score(db_session, security_id=sid, session_date=today, source="tracker", score=0.55)
-    ledger.append_score(db_session, security_id=sid, session_date=today, source="brain", score=0.99)
-    db_session.commit()
-    row = _row(client, "M2DAILY")
-    assert row["score_now"] == 0.55 and row["score_change"] == 5

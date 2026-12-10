@@ -94,6 +94,9 @@ export interface IntelBrainAssessment {
   outcome: Record<string, unknown> | null
   actionable: false
   label: string
+  /** Same rule as a record: sessions since this assessment's session, and stale once more than its own horizon. */
+  age_sessions?: number
+  stale?: boolean
   [key: string]: unknown
 }
 

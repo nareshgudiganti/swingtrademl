@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 import type { IntelRecord, StockIntelligenceCollection, StockIntelligenceRow } from '../api/stockIntelligence'
 import HoldingIntelLine, { type HeldIntel } from './HoldingIntelLine'
 import ResearchOutcomes from './ResearchOutcomes'
+import { BrainRow } from './ObservatoryStockTrace'
+import { IntelDetailView } from './StockIntelPanel'
 import { recordBadge } from './intelLabels'
 
 const rec = (h: 5 | 10 | 15, over: Partial<IntelRecord> = {}): IntelRecord => ({
@@ -106,5 +108,39 @@ describe('Reports links a finished result by the symbol valid today', () => {
     const out = draw(finished({ symbol: 'KEI' }))
     expect(out).toContain('old result')
     expect(out).not.toContain('Recommendation')
+  })
+})
+
+describe('the Brain assessment lines on a stale assessment', () => {
+  const brain = (over: Record<string, unknown> = {}) =>
+    ({
+      source: 'brain_horizon_decision', provenance: { table: 'brain_horizon_decisions', id: 3, run_id: 'r' }, session_date: '2026-10-20',
+      horizon_days: 5, state: 'decided', word: 'WATCH', score: 0.7, model: { id: 1, name: 'm', version: 'v1' },
+      evidence_status: 'unvalidated', outcome: null, actionable: false, label: 'The Brain assessment.', age_sessions: 0, stale: false, ...over,
+    }) as never
+
+  const detail = (b: unknown) =>
+    ({
+      identity: { security_id: 7, symbol: 'KEI', name: 'KEI', status: 'active' },
+      context: { state: 'fresh', latest_bar_date: '2026-12-04', latest_close: 1, latest_closed_session: '2026-12-04', source: 'candles' },
+      horizons: { '5': { horizon_days: 5, research_only: true, status: 'no_record', latest: null, record_history: [], score_history: [], brain_history: [], brain_latest: b, outcomes: {}, latest_is_latest_session: false } },
+      limitations: [],
+    }) as never
+
+  it('the Stock page line says "old result" with the date for a stale assessment', () => {
+    const out = html(<IntelDetailView detail={detail(brain({ stale: true }))} />)
+    const line = out.split('intel-brain')[1]!.split('</p>')[0]!
+    expect(line).toContain('20 Oct · old result')
+  })
+
+  it('a live assessment keeps its normal badge', () => {
+    const out = html(<IntelDetailView detail={detail(brain())} />)
+    const line = out.split('intel-brain')[1]!.split('</p>')[0]!
+    expect(line).not.toContain('old result')
+  })
+
+  it('the Observatory trace marks a stale assessment as an old result', () => {
+    expect(html(<BrainRow b={brain({ stale: true })} />)).toContain('old result')
+    expect(html(<BrainRow b={brain()} />)).not.toContain('old result')
   })
 })

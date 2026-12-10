@@ -1371,6 +1371,18 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:“What changed on my saved screens” isn't included in the free plan."
    },
+   "GET /me/watchlist/outcomes": {
+    "api_key": "403:Sign in with your own account to use your watchlist.",
+    "key_read_all": "403:This key is not allowed to use this route.",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "ok",
+    "member_free_plans_off": "ok",
+    "member_pro": "ok",
+    "owner": "ok",
+    "owner_preview_free": "ok",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "ok"
+   },
    "GET /me/watchlist/search": {
     "api_key": "403:Sign in with your own account to use your watchlist.",
     "key_read_all": "403:This key is not allowed to use this route.",
@@ -1886,6 +1898,30 @@
     "owner_preview_free": "403:This part of the app isn't included in your plan.",
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
+   },
+   "GET /portfolio/paper-report": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_free_plans_off": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_pro": "403:This view isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:“Bot's closed trades” isn't included in the free plan."
+   },
+   "GET /portfolio/paper-report.csv": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_free_plans_off": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_pro": "403:This view isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:“Bot's closed trades” isn't included in the free plan."
    },
    "GET /portfolio/positions": {
     "api_key": "ok",
@@ -4773,6 +4809,18 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:“What changed on my saved screens” isn't included in the free plan."
    },
+   "GET /me/watchlist/outcomes": {
+    "api_key": "403:Sign in with your own account to use your watchlist.",
+    "key_read_all": "403:This key is not allowed to use this route.",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "ok",
+    "member_free_plans_off": "ok",
+    "member_pro": "ok",
+    "owner": "ok",
+    "owner_preview_free": "ok",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "ok"
+   },
    "GET /me/watchlist/search": {
     "api_key": "403:Sign in with your own account to use your watchlist.",
     "key_read_all": "403:This key is not allowed to use this route.",
@@ -5288,6 +5336,30 @@
     "owner_preview_free": "403:This part of the app isn't included in your plan.",
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
+   },
+   "GET /portfolio/paper-report": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_free_plans_off": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_pro": "403:This view isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:“Bot's closed trades” isn't included in the free plan."
+   },
+   "GET /portfolio/paper-report.csv": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_free_plans_off": "403:“Bot's closed trades” isn't included in the free plan.",
+    "member_pro": "403:This view isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:“Bot's closed trades” isn't included in the free plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:“Bot's closed trades” isn't included in the free plan."
    },
    "GET /portfolio/positions": {
     "api_key": "ok",

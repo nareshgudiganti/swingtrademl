@@ -54,7 +54,8 @@ def summary(db: Session, book: str, days: int = 14, today: date | None = None) -
     today = today or datetime.now(IST).date()
     out_days: list[dict] = []
     total: Counter[str] = Counter()
-    examples: dict[str, str] = {}
+    examples: dict[str, str] = {}  # first seen across the days (newest first); kept for compatibility
+    by_day: dict[str, dict[str, str]] = {}  # day -> rule -> example from that day's run
     for back in range(days):
         day = today - timedelta(days=back)
         if day.weekday() >= 5:
@@ -63,17 +64,28 @@ def summary(db: Session, book: str, days: int = 14, today: date | None = None) -
         if not found:
             continue
         by_rule: Counter[str] = Counter()
+        day_examples: dict[str, str] = {}
         for d in found:
             c = classify(d, banner)
             by_rule[c["key"]] += 1
+            day_examples.setdefault(c["key"], c["text"])
             examples.setdefault(c["key"], c["text"])
         total.update(by_rule)
-        out_days.append({"day": day.isoformat(), "blocked": len(found), "by_rule": dict(by_rule.most_common())})
+        by_day[day.isoformat()] = day_examples
+        out_days.append(
+            {
+                "day": day.isoformat(),
+                "blocked": len(found),
+                "by_rule": dict(by_rule.most_common()),
+                "example_by_rule": day_examples,  # this day's own wording and numbers
+            }
+        )
     return {
         "book": book,
         "blocked_total": sum(total.values()),
         "by_rule": dict(total.most_common()),
         "example_by_rule": examples,
+        "example_by_rule_by_day": by_day,
         "days": out_days,
         "note": (
             "Blocked ideas are recorded and scored like any idea, but never count toward the 30 finished ideas "

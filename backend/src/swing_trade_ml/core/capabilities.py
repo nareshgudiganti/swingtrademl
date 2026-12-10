@@ -97,7 +97,16 @@ REGISTRY: tuple[Capability, ...] = (
     _plan_cap("picks.sizing", "sizing", routes=(_get("/signals/top-picks"),)),
     _plan_cap("market.regime", "regime", routes=(_get("/market-data/regime"),)),
     _plan_cap("results.track_record", "track_record", routes=(_get("/signals/track-record"),)),
-    _plan_cap("results.bot_trades", "bot_performance", routes=(_get("/portfolio/trades", book="bot"),)),
+    _plan_cap(
+        "results.bot_trades",
+        "bot_performance",
+        routes=(
+            _get("/portfolio/trades", book="bot"),
+            # Features 6 + 7 (main, 10 Dec): the same closed trades by period, and the file of them.
+            _get("/portfolio/paper-report", book="bot"),
+            _get("/portfolio/paper-report.csv", book="bot"),
+        ),
+    ),
     _plan_cap(
         "results.bot_positions",
         "bot_portfolio",

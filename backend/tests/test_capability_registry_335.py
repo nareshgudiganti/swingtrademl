@@ -77,6 +77,8 @@ OLD_ROUTE_RULES = {
     ("GET", "/ml/calibration"): ("model_lab", {}),
     ("GET", "/me/screens/{screen_id}/digest"): ("screen_digest", {}),
     ("GET", "/me/watchlist/digest"): ("screen_digest", {}),
+    ("GET", "/portfolio/paper-report"): ("bot_performance", {"book": "bot"}),  # features 6 + 7, main 10 Dec
+    ("GET", "/portfolio/paper-report.csv"): ("bot_performance", {"book": "bot"}),
     ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),  # D16, added on main 10 Dec
 }
 

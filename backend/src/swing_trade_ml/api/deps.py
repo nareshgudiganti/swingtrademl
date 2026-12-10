@@ -208,6 +208,7 @@ SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("PATCH", "/me/watchlist/{symbol}"),
         ("GET", "/me/watchlist/tracker"),
         ("GET", "/me/watchlist/sold"),
+        ("GET", "/me/watchlist/outcomes"),
         ("POST", "/me/watchlist/{symbol}/sold"),
         # Saved screens (#310): a person's own named filters. The digests are NOT here: they are plan-gated.
         ("GET", "/me/screens"),

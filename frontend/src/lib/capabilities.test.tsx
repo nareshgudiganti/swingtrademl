@@ -3,6 +3,8 @@ import type { ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
+import briefApiSource from '../trademind/beginner/api.ts?raw'
+import stockPartsSource from '../trademind/stockParts.tsx?raw'
 import { GrowwHoldingHistoryCard } from '../trademind/GrowwHoldingHistory'
 import { ScoreRecipes } from '../trademind/ScoreRecipes'
 import { NOT_IN_PLAN, ROUTE_CAPABILITY, RouteGate, capabilityAllowed, type MyCapabilities, type RouteId } from './capabilities'
@@ -74,5 +76,20 @@ describe('owner-only sections say the neutral text to a member', () => {
   it('wording says nothing about the future', () => {
     expect(NOT_IN_PLAN).toBe('Not included in your plan')
     expect(NOT_IN_PLAN).not.toMatch(/soon|yet|coming|upgrade/i)
+  })
+})
+
+describe('the market snapshot and the plain-words stock brief are owner-only requests', () => {
+  it('no plan capability opens them, so a member (even with trademind.view) asks for neither', () => {
+    for (const id of ['market_snapshot', 'beginner_stock'] as const) {
+      expect(ROUTE_CAPABILITY[id]).toBeNull()
+      expect(capabilityAllowed(caps(['trademind.view']), ROUTE_CAPABILITY[id], false)).toBe(false)
+      expect(capabilityAllowed(caps([], true), ROUTE_CAPABILITY[id], true)).toBe(true)
+    }
+  })
+  it('the two requests are gated where they are made', () => {
+    expect(stockPartsSource).toContain("useRouteQuery('market_snapshot'")
+    expect(briefApiSource).toContain("useRouteAccess('beginner_stock')")
+    expect(briefApiSource).toContain('symbol.length > 0 && allowed')
   })
 })

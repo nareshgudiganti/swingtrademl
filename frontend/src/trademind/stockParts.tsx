@@ -107,7 +107,7 @@ export function useStockData(decision: BrainDecision, run: BrainRun) {
 
   // The current price is its own, separately timestamped read. The brain's decision stays frozen
   // to its run; only this number moves. Without a snapshot we fall back to the stored closes.
-  const snap = useQuery({
+  const snap = useRouteQuery('market_snapshot', {
     queryKey: ['price-snapshot', symbol],
     queryFn: () => api.priceSnapshot(symbol),
     refetchInterval: 60_000,

@@ -297,6 +297,17 @@ def summarise(rows: list[PaperRow], kind: str, *, dates_chosen: bool = False) ->
 # ------------------------------------------------------------------------------------------------ CSV
 
 
+_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _text_cell(value: str | None) -> str:
+    """A TEXT cell (symbol, strategy, exit reason) that starts like a spreadsheet formula gets a leading single quote,
+    so a spreadsheet shows it as text and never runs it (standard CSV-injection guidance). Number cells are never
+    passed through here: a negative amount ("-12.50") must stay a number."""
+    text = value or ""
+    return "'" + text if text.startswith(_FORMULA_STARTS) else text
+
+
 def to_csv(rows: list[PaperRow]) -> str:
     """The same rows as the screen, newest first, then one TOTAL row built from the same integers. UTF-8 with a BOM
     (like the tax export) so a spreadsheet opens it cleanly."""
@@ -305,9 +316,9 @@ def to_csv(rows: list[PaperRow]) -> str:
     w.writerow(CSV_HEAD)
     for r in rows:
         w.writerow(
-            [r.exit_day.isoformat(), r.symbol, r.security_id if r.security_id is not None else "", r.strategy or "",
+            [r.exit_day.isoformat(), _text_cell(r.symbol), r.security_id if r.security_id is not None else "", _text_cell(r.strategy),
              r.horizon_days if r.horizon_days is not None else "", r.shares, r.buy_price, r.sell_price,
-             inr(r.gross_p), inr(r.charges_p), inr(r.net_p), f"{r.return_pct:.4f}", r.exit_reason or "", NOT_RECORDED]
+             inr(r.gross_p), inr(r.charges_p), inr(r.net_p), f"{r.return_pct:.4f}", _text_cell(r.exit_reason), NOT_RECORDED]
         )  # fmt: skip
     t = _totals(rows)
     w.writerow(["TOTAL", f"{t['trades']} {'trade' if t['trades'] == 1 else 'trades'}", "", "", "", "", "", "", t["gross_inr"], t["charges_inr"], t["net_inr"], "", "", ""])

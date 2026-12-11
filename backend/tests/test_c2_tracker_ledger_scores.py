@@ -196,3 +196,50 @@ def test_the_tracker_endpoint_draws_the_score_line_from_the_ledger(client, db_se
         (d2.isoformat(), 55),
         (d3.isoformat(), 64),
     ]
+
+
+def test_many_stocks_in_one_call_give_each_stock_its_own_single_stock_answer_with_fewer_reads(db_session):
+    from sqlalchemy import event
+
+    a, a_sid = _stock(db_session, "C2MANY1")  # ledger only
+    b, _ = _stock(db_session, "C2MANY2")  # old table only
+    c, c_sid = _stock(db_session, "C2MANY3")  # ledger wins a day; the old table fills another with the same model
+    d, _ = _stock(db_session, "C2MANY4")  # no score anywhere
+    e, e_sid = _stock(db_session, "C2MANY5")  # another model's old row is never mixed in
+    _ledger(db_session, a_sid, D1, 0.61)
+    _ledger(db_session, a_sid, D3, 0.64)
+    _legacy(db_session, b, D2, 0.30)
+    _ledger(db_session, c_sid, D2, 0.52)
+    _legacy(db_session, c, D2, 0.99)
+    _legacy(db_session, c, D1, 0.31)
+    _ledger(db_session, e_sid, D3, 0.70)
+    _legacy(db_session, e, D2, 0.10, name="other_model", version="v1")
+    ids = [a.id, b.id, c.id, d.id, e.id]
+    seen: list[str] = []
+
+    def count(conn, cursor, statement, *rest):
+        seen.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        many = sh.stock_day_scores_many(db_session, ids, D1, D4)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    batched_reads = len(seen)
+    assert many[a.id] == [sh.DayScore(D1, 0.61, "swing_classifier", "swing_classifier:v2", "ledger"),
+                          sh.DayScore(D3, 0.64, "swing_classifier", "swing_classifier:v2", "ledger")]
+    assert [(x.as_of, x.score, x.source) for x in many[b.id]] == [(D2, 0.30, "stock_scores")]
+    assert [(x.as_of, x.score, x.source) for x in many[c.id]] == [(D1, 0.31, "stock_scores"), (D2, 0.52, "ledger")]
+    assert d.id not in many
+    assert [(x.as_of, x.score, x.source) for x in many[e.id]] == [(D3, 0.70, "ledger")]
+    for inst in (a, b, c, d, e):  # every stock: the same as its own single-stock call
+        assert many.get(inst.id, []) == sh.stock_day_scores(db_session, inst.id, D1, D4)
+    seen.clear()
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        for inst in (a, b, c, d, e):
+            sh.stock_day_scores(db_session, inst.id, D1, D4)
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert batched_reads < len(seen)

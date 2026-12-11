@@ -440,6 +440,7 @@ def check_score_consistency(db: Session, now: datetime) -> dict:
         chosen = sorted(horizons, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())
         chosen = sorted(chosen[: validation.WHY_SAMPLE])
         problems: list[str] = []
+        bad_symbols: set[str] = set()
         compared: list[str] = []
         for symbol in chosen:
             sid = identity.resolve(db, symbol=symbol, on_date=session)
@@ -450,6 +451,7 @@ def check_score_consistency(db: Session, now: datetime) -> dict:
                 found = score_consistency.check_stock_session(db, sid, session, horizon, now=now)
                 for m in found.mismatches:
                     problems.append(f"{symbol} {horizon}D {m.between}: {m.detail}.")
+                    bad_symbols.add(symbol)
     except Exception as exc:  # noqa: BLE001 - this row must not hide the others or fail the day
         return weekly._check(CONSISTENCY_CHECK, False, f"Could not check ({exc.__class__.__name__}).", "warn")
     if not compared:
@@ -457,7 +459,9 @@ def check_score_consistency(db: Session, now: datetime) -> dict:
             CONSISTENCY_CHECK, True, "None of the sampled stocks could be identified.", "info"
         )
     if problems:
-        return weekly._check(CONSISTENCY_CHECK, False, f"Scores disagree. {' '.join(problems)}", "warn")
+        row = weekly._check(CONSISTENCY_CHECK, False, f"Scores disagree. {' '.join(problems)}", "warn")
+        row["symbols"] = sorted(bad_symbols)  # lets the job send one alert naming them (why_mismatch_alert)
+        return row
     names = ", ".join(compared)
     return weekly._check(CONSISTENCY_CHECK, True, f"Scores agree in every place for {names}.")
 

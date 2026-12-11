@@ -190,12 +190,8 @@ describe('Portfolio: money, held stocks, room and the safety net', () => {
     expect(moneyFigures({ ...SUMMARY, total_value: 0 }).investedPct).toBeNull()
   })
 
-  it('held rows join positions with tonight’s word; the score change only when two readings exist', () => {
-    const trail = [
-      { date: '2026-10-21', score: 0.74, band: 'strong' as const, model_version: null },
-      { date: '2026-10-22', score: 0.7, band: 'strong' as const, model_version: null },
-    ]
-    const rows = heldRows([pos('HELDCO', { score_trail: trail }), pos('KEPTCO'), pos('OTHER')], RUN)
+  it('held rows join positions with tonight’s word; score and change are the served ledger values', () => {
+    const rows = heldRows([pos('HELDCO', { score_now: 0.7, score_change: -4 }), pos('KEPTCO'), pos('OTHER')], RUN)
     expect(rows.map((r) => [r.symbol, r.word, r.score, r.change])).toEqual([
       ['HELDCO', 'EXIT', 70, -4],
       ['KEPTCO', 'HOLD', null, null],

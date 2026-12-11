@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import type { BrainRun } from '../api/types'
-import { MarketTodayLine, WhyNotLine, whyNotText } from './RunIntel'
+import { EntryDecisionLine, MarketTodayLine, WhyNotLine, whyNotText } from './RunIntel'
 
 const run = (decisions: unknown[], banner: unknown = { mode: 'DEFENSIVE', headline: 'The market is shaky.' }) =>
   ({ decisions, banner }) as unknown as BrainRun
@@ -33,5 +33,14 @@ describe('RunIntel (Portfolio / Reports)', () => {
   it('says not available when the run has no answer for the stock, and nothing for a TRADE', () => {
     expect(renderToStaticMarkup(<WhyNotLine run={run([])} symbol="ZZZ" />)).toContain('not available')
     expect(renderToStaticMarkup(<WhyNotLine run={run([idea({ word: 'TRADE' })])} symbol="AAA" securityId={7} />)).toBe('')
+  })
+})
+
+describe('EntryDecisionLine', () => {
+  it('shows the stored entry decision, and says not recorded when it is not', () => {
+    const a = renderToStaticMarkup(<EntryDecisionLine entry={{ recorded: true, word: 'TRADE', score: 0.845, model_version: 'v1', why_not: [], session: '2026-12-01' }} />)
+    expect(a).toContain('When chosen (2026-12-01): TRADE, score 84, model v1.')
+    expect(renderToStaticMarkup(<EntryDecisionLine entry={{ recorded: false, word: null, score: null, model_version: null, why_not: [], session: null }} />)).toContain('not recorded')
+    expect(renderToStaticMarkup(<EntryDecisionLine entry={undefined} />)).toBe('')
   })
 })

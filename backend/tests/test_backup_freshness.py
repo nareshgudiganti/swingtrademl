@@ -259,9 +259,14 @@ def test_the_job_is_registered_daily_at_0745_ist_with_a_plain_name():
     assert "backup_freshness" in job_runs.JOB_LABELS
 
 
-def test_compose_mounts_the_backup_folder_read_only_for_api_and_worker():
+def test_compose_mounts_only_the_status_subfolder_read_only_never_the_dumps():
     compose = (Path(__file__).resolve().parents[2] / "docker-compose.prod.yml").read_text(encoding="utf-8")
-    api = compose.split("\n  api:", 1)[1].split("\n  worker:", 1)[0]
-    worker = compose.split("\n  worker:", 1)[1].split("\n  frontend:", 1)[0]
-    for section in (api, worker):
-        assert "- /root/backups:/host-backups:ro" in section and "BACKUP_STATUS_DIR: /host-backups" in section
+    api = compose.split(chr(10) + "  api:", 1)[1].split(chr(10) + "  worker:", 1)[0]
+    worker = compose.split(chr(10) + "  worker:", 1)[1].split(chr(10) + "  frontend:", 1)[0]
+    for section in (
+        api,
+        worker,
+    ):  # the two services that read it: the digest (api) and the daily job (worker)
+        assert "- /root/backups/status:/host-backups:ro" in section
+        assert "BACKUP_STATUS_DIR: /host-backups" in section
+    assert "/root/backups:" not in compose  # never the whole backup folder (the database dumps)

@@ -369,14 +369,24 @@ def test_a_good_off_server_copy_records_its_time(tmp_path):
     done, _record, _remote = run_backup(tmp_path, release_folder=False, offsite=True)
 
     assert done.returncode == 0, done.stdout + done.stderr
-    stamp = (tmp_path / "backups" / "offsite-last-ok.txt").read_text(encoding="utf-8").strip()
+    stamp = (tmp_path / "backups" / "status" / "offsite-last-ok.txt").read_text(encoding="utf-8").strip()
     assert len(stamp) == 20 and stamp.endswith("Z") and stamp[10] == "T"  # 2026-12-10T17:30:15Z
 
 
 def test_a_failed_upload_or_no_off_server_setup_records_no_off_server_time(tmp_path):
     run_backup(tmp_path, release_folder=False, offsite=True, fail="copy")
-    assert not (tmp_path / "backups" / "offsite-last-ok.txt").exists()
+    assert not (tmp_path / "backups" / "status" / "offsite-last-ok.txt").exists()
     other = tmp_path / "second"
     other.mkdir()
     run_backup(other, release_folder=False)
-    assert not (other / "backups" / "offsite-last-ok.txt").exists()
+    assert not (other / "backups" / "status" / "offsite-last-ok.txt").exists()
+
+
+def test_the_status_folder_holds_a_copy_of_the_record_and_never_a_dump(tmp_path):
+    done, record, _remote = run_backup(tmp_path, release_folder=False, offsite=True)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    status = tmp_path / "backups" / "status"
+    assert sorted(p.name for p in status.iterdir()) == ["daily-last.txt", "offsite-last-ok.txt"]
+    assert (status / "daily-last.txt").read_text(encoding="utf-8").strip() == (record or "").strip()
+    assert not list(status.rglob("*.gz")) and not list(status.rglob("*.sql"))

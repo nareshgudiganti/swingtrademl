@@ -222,12 +222,13 @@ def alert_if_needed(
     now: datetime | None = None,
     result: dict[str, Any] | None = None,
     send: Callable[[str], object] | None = None,
-    client_factory: Callable[[], Any] = _redis_client,
+    client_factory: Callable[[], Any] | None = None,
 ) -> str | None:
     """Send ONE Telegram message for a missed run or an overdue off-server copy, once per condition per IST day.
     Returns the condition alerted, or None (all well, already sent today, or any error). Never raises."""
     try:
         now = now or datetime.now(UTC)
+        client_factory = client_factory or _redis_client  # looked up now, so a test can swap it
         result = result or evaluate(now)
         condition = result["status"]
         if condition not in ALERT_CONDITIONS:

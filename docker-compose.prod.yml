@@ -41,11 +41,11 @@ services:
       # Model promotion evidence (#328): the image has no docs/ folder, so the audit files the owner
       # cites are mounted read-only from the server's checkout and re-hashed from here.
       EVIDENCE_ROOT: /app/evidence
-      # D27: the owner's ops view reads the nightly backup record (daily-last.txt) from here, read-only.
+      # D27: the owner's ops view reads the two small backup status files from here, read-only (never the dumps).
       BACKUP_STATUS_DIR: /host-backups
     volumes:
       - ./docs/model-audit:/app/evidence/docs/model-audit:ro
-      - /root/backups:/host-backups:ro
+      - /root/backups/status:/host-backups:ro
 
   worker:
     environment:
@@ -62,7 +62,7 @@ services:
     volumes:
       - model_backups:/app/data/model_backups
       - reliability_reports:/app/data/reliability
-      - /root/backups:/host-backups:ro
+      - /root/backups/status:/host-backups:ro
 
   frontend:
     build:

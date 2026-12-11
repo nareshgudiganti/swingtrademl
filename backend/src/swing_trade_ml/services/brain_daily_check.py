@@ -491,6 +491,18 @@ def check_run_health_row(db: Session, now: datetime) -> dict:
         return weekly._check(run_health.CHECK_NAME, False, f"Could not check ({exc.__class__.__name__}).", "warn")
 
 
+def check_daily_chain_row(db: Session, now: datetime) -> dict:
+    """#266: did today's chain (prices, scores, scan, Brain run, summary, grading) run? Read only; an error is a
+    warning, never a failed day and never hides another row."""
+    from swing_trade_ml.services import brain_weekly_health as weekly
+    from swing_trade_ml.services import run_health
+
+    try:
+        return run_health.check_daily_chain(db, now)
+    except Exception as exc:  # noqa: BLE001
+        return weekly._check(run_health.CHAIN_CHECK_NAME, False, f"Could not check ({exc.__class__.__name__}).", "warn")
+
+
 def _live_models(db: Session) -> list:
     from swing_trade_ml.core.enums import ModelStatus
     from swing_trade_ml.db.models.ml import MLModel
@@ -575,6 +587,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         (WHY_CHECK, lambda: check_why_answers(db)),
         (CONSISTENCY_CHECK, lambda: check_score_consistency(db, now)),
         ("Model drift (all live models)", lambda: check_model_drift_row(now)),
+        ("Daily run health", lambda: check_daily_chain_row(db, now)),
         ("Research and paper runs", lambda: check_run_health_row(db, now)),
     ):
         try:

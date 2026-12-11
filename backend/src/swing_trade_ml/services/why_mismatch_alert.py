@@ -42,8 +42,18 @@ def reset_dedupe() -> None:
         _sent.clear()
 
 
+#: (what is counted, verb for one, verb for many). Default: stocks that do not match.
+STOCK_WORDS = ("stock", "does not match", "do not match")
+STEP_WORDS = ("step", "needs a look", "need a look")
+
+
 def build_message(
-    check: str, mismatches: int, samples: Iterable[str], where: str, run_key: str | None = None
+    check: str,
+    mismatches: int,
+    samples: Iterable[str],
+    where: str,
+    run_key: str | None = None,
+    words: tuple[str, str, str] = STOCK_WORDS,
 ) -> str:
     names = sorted({str(s) for s in samples if s})
     n = max(int(mismatches), len(names))
@@ -51,9 +61,10 @@ def build_message(
     hidden = n - min(len(names), MAX_SYMBOLS_SHOWN)
     more = f" and {hidden} more" if hidden > 0 else ""
     when = f" ({run_key})" if run_key else ""
-    count = "1 stock does" if n == 1 else f"{n} stocks do"
+    noun, one, many = words
+    count = f"1 {noun} {one}" if n == 1 else f"{n} {noun}s {many}"
     listed = f": {shown}{more}" if shown else ""
-    return f"Check '{check}'{when}: {count} not match{listed}. {where}"
+    return f"Check '{check}'{when}: {count}{listed}. {where}"
 
 
 def alert_consistency(
@@ -63,6 +74,7 @@ def alert_consistency(
     where: str = "",
     run_key: str = "",
     send: Callable[[str], object] | None = None,
+    words: tuple[str, str, str] = STOCK_WORDS,
 ) -> bool:
     """Send ONE alert for this check in this run. True only when Telegram accepted it. Zero mismatches,
     a repeat of the same (check, run_key) or any error sends nothing and never raises."""
@@ -73,7 +85,7 @@ def alert_consistency(
         with _lock:
             if run_key and key in _sent:
                 return False
-        text = build_message(check, mismatches, samples, where, run_key or None)
+        text = build_message(check, mismatches, samples, where, run_key or None, words)
         if send is None:
             from swing_trade_ml.notifications import notifier
 
@@ -91,19 +103,33 @@ def alert_consistency(
 
 # Daily-check rows that list mismatched stocks in `symbols`: row name -> where to look.
 ROWS = {
-    WHY_CHECK_NAME: WHY_WHERE,
-    "Scores agree across places": "Open the brain daily check (row 'Scores agree across places') to see the detail.",
+    WHY_CHECK_NAME: (WHY_WHERE, STOCK_WORDS),
+    "Scores agree across places": (
+        "Open the brain daily check (row 'Scores agree across places') to see the detail.",
+        STOCK_WORDS,
+    ),
+    "Daily run health": (
+        "Open the brain daily check (row 'Daily run health') to see each step.",
+        STEP_WORDS,
+    ),
 }
 
 
 def alert_for_result(result: dict, send: Callable[[str], object] | None = None) -> bool:
-    """Alert once per row (WHY answers, scores across places) that lists mismatched stocks in a computed
-    daily-check result. True when at least one alert was sent."""
+    """Alert once per row (WHY answers, scores across places, daily run health) that lists what needs a look in
+    its `symbols` in a computed daily-check result. True when at least one alert was sent."""
     sent = False
     for c in result.get("checks") or []:
-        where = ROWS.get(c.get("name"))
-        if where and not c.get("ok") and c.get("symbols"):
+        found = ROWS.get(c.get("name"))
+        if found and not c.get("ok") and c.get("symbols"):
+            where, words = found
             sent |= alert_consistency(
-                c["name"], len(c["symbols"]), c["symbols"], where, run_key=result.get("day") or "", send=send
+                c["name"],
+                len(c["symbols"]),
+                c["symbols"],
+                where,
+                run_key=result.get("day") or "",
+                send=send,
+                words=words,
             )
     return sent

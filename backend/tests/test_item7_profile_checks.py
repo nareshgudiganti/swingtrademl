@@ -109,7 +109,8 @@ def test_a_part_that_cannot_be_read_is_none_and_the_other_part_and_profile_survi
 
 def test_a_stock_with_no_symbol_on_that_session_has_nothing_to_check():
     out = sdc.checks_for(None, None, SESSION)  # no database needed: there is nothing to look up
-    assert out == {"session": "2026-11-25", "data_quality": None, "eligibility": None}
+    unknown = {"state": "unknown", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
+    assert out == {"session": "2026-11-25", "data_quality": None, "eligibility": None, "split_note": unknown}
 
 
 def test_a_later_price_is_never_seen(db_session):

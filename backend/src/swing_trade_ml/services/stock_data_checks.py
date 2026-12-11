@@ -51,6 +51,33 @@ def _eligibility(db: Session, symbol: str, moment: datetime) -> dict[str, Any]:
     }
 
 
+def _split_note(db: Session, symbol: str, moment: datetime) -> dict[str, Any]:
+    """Whether the stored price history still carries a split or bonus step nobody adjusted for (#464 Part A
+    detector, read only). Display only: nothing here changes a score, a decision or an order.
+
+    state: "unadjusted_split" (a recorded split or bonus whose step is still in the stored prices and inside the
+    longest input window: recent score changes around it may not be real) | "ok" (no recorded split or bonus is
+    in that state) | "unknown" (one was recorded but could not be checked: no prices on both sides, or the move
+    does not match the ratio). A read that fails is "unknown" too, never "ok"."""
+    from swing_trade_ml.services import split_adjustment as sa
+
+    findings = sa.find_split_steps(db, moment.astimezone(IST).date(), symbol_only=symbol)
+    live = [f for f in findings if f.status == sa.UNADJUSTED and f.in_window]
+    if live:
+        f = max(live, key=lambda x: x.ex_date)
+        return {
+            "state": "unadjusted_split",
+            "ex_date": f.ex_date.isoformat(),
+            "ratio": f.ratio.label,
+            "sessions_left": f.sessions_left,
+            "text": f.message,
+        }
+    if any(f.status in (sa.UNCLEAR, sa.NO_PRICES) for f in findings):
+        return {"state": "unknown", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
+    return {"state": "ok", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
+
+
+UNKNOWN_SPLIT_NOTE = {"state": "unknown", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
 NOT_COVERED = "not_covered"
 
 
@@ -65,6 +92,7 @@ def member_view(checks: dict[str, Any]) -> dict[str, Any]:
         "audience": "member",
         "data_quality": None,
         "eligibility": None,
+        "split_note": checks.get("split_note"),
     }
     if q:
         out["data_quality"] = {
@@ -89,12 +117,18 @@ def member_view(checks: dict[str, Any]) -> dict[str, Any]:
 
 
 def checks_for(db: Session, symbol: str | None, session: date) -> dict[str, Any]:
-    """{session, data_quality, eligibility}: each part None when it could not be read (nothing is guessed)."""
-    out: dict[str, Any] = {"session": session.isoformat(), "data_quality": None, "eligibility": None}
+    """{session, data_quality, eligibility, split_note}: each part None (the split note: "unknown") when it
+    could not be read (nothing is guessed, and a failed read is never "ok")."""
+    out: dict[str, Any] = {
+        "session": session.isoformat(),
+        "data_quality": None,
+        "eligibility": None,
+        "split_note": dict(UNKNOWN_SPLIT_NOTE),
+    }
     if not symbol:
         return out
     moment = _moment(session)
-    for key, fn in (("data_quality", _quality), ("eligibility", _eligibility)):
+    for key, fn in (("data_quality", _quality), ("eligibility", _eligibility), ("split_note", _split_note)):
         try:
             with db.begin_nested():
                 out[key] = fn(db, symbol.upper(), moment)

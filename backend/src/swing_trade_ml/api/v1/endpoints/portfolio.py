@@ -74,6 +74,7 @@ from swing_trade_ml.services.holdings_sync import (
 from swing_trade_ml.services.holdings_sync import (
     held_symbols as _held_symbols,
 )
+from swing_trade_ml.services.identity import consumers as identity_consumers
 from swing_trade_ml.services.plans import history_cutoff, strategy_visible
 from swing_trade_ml.services.portfolio import REAL_TRADING_STRATEGY_NAME
 from swing_trade_ml.strategies.tier import cap_tier
@@ -289,10 +290,16 @@ def detailed_positions(
     exits_enabled, check_job_ok = sell_labels.exit_check_health(db)
 
     # The permanent stock id of each position's instrument (INT-02): screens match by id, not symbol.
-    from swing_trade_ml.services.identity import consumers as identity_consumers
-
     instrument_ids_held = {p.instrument_id for p, _, _ in rows}
     security_by_instrument = identity_consumers.security_for_instruments(db, instrument_ids_held)
+
+    # M2: the brain's stored decision at entry and today's ledger score, worked out once on the server.
+    from swing_trade_ml.services import position_evidence
+
+    entry_decisions = position_evidence.entry_decisions_for(
+        db, [(p, sym) for p, sym, _ in rows], security_by_instrument
+    )
+    score_now = position_evidence.score_now_for(db, [(p, sym) for p, sym, _ in rows])
 
     result = []
     for position, symbol, name in rows:
@@ -403,6 +410,9 @@ def detailed_positions(
                     else None
                 ),
                 "score_from_trail": is_brain,
+                # What the brain stored when it chose this stock (never re-scored), and today's ledger score.
+                "entry_decision": entry_decisions[position.id],
+                **score_now[position.id],
                 "horizon_days": horizon_days,
                 "action_code": action_code,
                 "action_label": action_label,
@@ -842,7 +852,7 @@ def create_manual_position(payload: ManualEntryRequest, db: DbSession) -> Positi
 @router.post("/positions/{position_id}/manual-close", response_model=TradeOut)
 def close_manual_position(
     position_id: int, payload: ManualExitRequest, db: DbSession, principal: PrincipalDep
-) -> Trade:
+) -> TradeOut:
     """Record the exit fill for a position closed outside the app."""
     position = db.get(Position, position_id)
     if position is None:
@@ -856,9 +866,10 @@ def close_manual_position(
     except ValueError:
         reason = ExitReason.MANUAL
 
-    return manual_close_position(
-        db, position, payload.exit_price, reason, payload.brokerage, payload.taxes
-    )
+    trade = manual_close_position(db, position, payload.exit_price, reason, payload.brokerage, payload.taxes)
+    out = TradeOut.model_validate(trade)
+    out.security_id = identity_consumers.security_for_instrument(db, trade.instrument_id)  # INT-02
+    return out
 
 
 # ---------------------------------------- real orders from My Holdings --
@@ -1153,6 +1164,8 @@ def list_trades(
 
     triples = [row for row in db.execute(stmt).all() if strategy_visible(row[2], access)]
     post_exit = _post_exit_moves(db, [trade for trade, _, _ in triples])
+    # INT-02: the permanent stock id of each trade's instrument (the trade's own `symbol` stays as traded).
+    stock_ids = identity_consumers.security_for_instruments(db, {t.instrument_id for t, _, _ in triples})
 
     result = []
     for trade, position, strategy in triples:
@@ -1160,6 +1173,7 @@ def list_trades(
             {
                 "id": trade.id,
                 "symbol": trade.symbol,
+                "security_id": stock_ids.get(trade.instrument_id),
                 "mode": trade.mode,
                 "quantity": trade.quantity,
                 "entry_price": trade.entry_price,

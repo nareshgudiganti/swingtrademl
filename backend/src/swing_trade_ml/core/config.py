@@ -343,6 +343,13 @@ class Settings(BaseSettings):
     MODEL_BACKUP_DIR: str | None = None
     # Where the weekly prediction-reliability report (Sunday job) saves its dated files.
     RELIABILITY_REPORT_DIR: str = "./data/reliability"
+    # Training-basis drift (#526 R2): how recent served inputs may differ from what a model's saved scaler remembers.
+    # Proposals from design section 5.3, to be calibrated on the read-only back-test; OWNER TO CONFIRM (D-O2).
+    MODEL_BASIS_SHIFT_SD: float = 1.0  # a stock-level input whose recent average moved this many scaler SDs
+    MODEL_BASIS_RATIO_LOW: float = 0.5  # recent spread / training spread outside [low, high]
+    MODEL_BASIS_RATIO_HIGH: float = 2.0
+    MODEL_BASIS_WINDOW_DAYS: int = 20  # recent bar dates compared
+    MODEL_BASIS_MIN_DAYS: int = 15  # fewer distinct dates than this: "not enough days", never fine
     # The trade the system actually takes: +8% before -4%, within 15 trading
     # days. These three move together — changing one without the others
     # recreates the mismatch this replaced, where the model scored a 5-day

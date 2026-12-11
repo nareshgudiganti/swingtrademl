@@ -479,6 +479,19 @@ def check_model_drift_row(now: datetime) -> dict:
         return weekly._check(model_drift.CHECK_NAME, False, detail, "warn")
 
 
+def check_model_basis_drift_row(now: datetime) -> dict:
+    """#526 R2: the weekly check of recent inputs against what each live model learnt
+    (services/model_basis_drift.py). Reads one small file; an error is a warning, never a failed day."""
+    from swing_trade_ml.services import brain_weekly_health as weekly
+    from swing_trade_ml.services import model_basis_drift
+
+    try:
+        return model_basis_drift.check_model_basis_drift(now)
+    except Exception as exc:  # noqa: BLE001
+        detail = f"Could not check ({exc.__class__.__name__})."
+        return weekly._check(model_basis_drift.CHECK_NAME, False, detail, "warn")
+
+
 def _live_models(db: Session) -> list:
     from swing_trade_ml.core.enums import ModelStatus
     from swing_trade_ml.db.models.ml import MLModel
@@ -563,6 +576,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         (WHY_CHECK, lambda: check_why_answers(db)),
         (CONSISTENCY_CHECK, lambda: check_score_consistency(db, now)),
         ("Model drift (all live models)", lambda: check_model_drift_row(now)),
+        ("Training vs serving", lambda: check_model_basis_drift_row(now)),
     ):
         try:
             found = fn()

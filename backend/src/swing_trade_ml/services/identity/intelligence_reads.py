@@ -258,6 +258,22 @@ def brain_assessments(
     return out
 
 
+def decided_horizons_for_run(db: Session, run_id: str) -> dict[str, list[int]]:
+    """Symbol -> the horizons (5, 10, 15) the run judged and scored, for one run. One statement, read only; used by
+    the daily brain check's score-consistency row (#865) so that check never reads the horizon table itself."""
+    rows = db.execute(
+        select(BrainHorizonDecision.symbol, BrainHorizonDecision.horizon_days).where(
+            BrainHorizonDecision.run_id == run_id,
+            BrainHorizonDecision.state == "decided",
+            BrainHorizonDecision.score.is_not(None),
+        )
+    )
+    found: dict[str, list[int]] = {}
+    for symbol, horizon in rows:
+        found.setdefault(symbol, []).append(horizon)
+    return found
+
+
 def experience_counts(
     db: Session, security_ids: Iterable[int], horizons: Iterable[int], *, as_of: date
 ) -> dict[tuple[int, int], int]:

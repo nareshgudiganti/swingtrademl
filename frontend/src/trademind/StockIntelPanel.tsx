@@ -20,6 +20,7 @@ import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvail
 import { ScoreChart } from './ScoreChart'
 import { scorePoints } from './scoreText'
 import { StockDataChecks } from './StockDataChecks'
+import { StockProfileContext } from './StockProfileContext'
 import { CorporateActionsBlock, FlowsBlock } from './StockProfileFlows'
 
 export type IntelResult<T> = { state: 'ok'; data: T } | { state: 'unavailable' }
@@ -134,6 +135,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
         return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} owner={detail.audience === 'owner'} />
       })}
+      <StockProfileContext market={detail.market_context} sector={detail.sector} />
       {(detail.audience === 'owner' || detail.data_checks?.audience === 'member') && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (
         <p className="tm-dim">Prices for this stock are out of date, so treat the readings with care.</p>

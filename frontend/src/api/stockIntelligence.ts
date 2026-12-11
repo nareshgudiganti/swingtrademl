@@ -178,6 +178,31 @@ export interface IntelDataChecks {
   eligibility: IntelEligibility | null
 }
 
+export interface IntelMarketContext {
+  status: 'available' | 'no_run'
+  run_id: number | null
+  run_date: string | null
+  mode: 'NORMAL' | 'DEFENSIVE' | 'NO_NEW_TRADES' | null
+  reason: string | null
+  inputs_status?: 'available' | 'unavailable'
+  [key: string]: unknown
+}
+
+export interface IntelSectorContext {
+  status: 'ranked' | 'no_sector' | 'not_ranked' | 'no_run'
+  sector: string | null
+  name?: string | null
+  rank: number | null
+  of_total?: number | null
+  rotation?: 'leading' | 'improving' | 'weakening' | 'lagging' | null
+  top_n?: number
+  gate_on?: boolean
+  in_top_sectors: boolean | null
+  run_date?: string | null
+  note?: string | null
+  [key: string]: unknown
+}
+
 export interface IntelCorporateActions {
   as_of: string
   status: 'listed' | 'none_known' | 'no_symbol'
@@ -226,6 +251,9 @@ export interface StockIntelligenceDetail {
   audience: 'owner' | 'member'
   /** Owner only. Absent on an older server: the screen then says "not available". */
   data_checks?: IntelDataChecks | null
+  /** Absent on an older server: the lines are then left out, not guessed. */
+  market_context?: IntelMarketContext | null
+  sector?: IntelSectorContext | null
   /** Absent on an older server: the block then says "not available". */
   corporate_actions?: IntelCorporateActions | null
   flows?: IntelFlows | null

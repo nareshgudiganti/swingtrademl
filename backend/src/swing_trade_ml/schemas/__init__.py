@@ -309,6 +309,8 @@ class SignalOut(BaseModel):
     id: int
     strategy_id: int
     instrument_id: int
+    #: INT-02: the permanent stock id of the instrument (a rename keeps it); None when it cannot be told.
+    security_id: int | None = None
     tradingsymbol: str
     name: str
     signal_type: str

@@ -177,4 +177,4 @@ def test_adding_a_module_is_one_declaration_and_nothing_else():
 def test_the_admin_inventory_row_names_what_a_module_owns_and_needs():
     row = admin_modules._row(modules.switches.module("brain"))
     assert row["route_prefixes"] == ["/brain"] and "brain_nightly" in row["jobs"]
-    assert row["capabilities"] == ["trademind"] and row["packages"] and row["depends_on"] == []
+    assert row["capabilities"] == ["trademind.view"] and row["packages"] and row["depends_on"] == []

@@ -12,6 +12,7 @@ import { EvidencePanelLive } from '../beginner/EvidencePanel'
 import { BrainProgressLive, InsightsLive } from '../beginner/InsightsPanel'
 import { SCORE_HINT, scoreLabel, scoreLabelLong, signalScore } from '../scoreText'
 import { EXPERIMENT_LABEL, isResearchSignal } from '../recommendation'
+import { PaperReportCard } from '../PaperReportCard'
 
 const TABS = ['Trade history', "Version 1's picks", 'Strategy results'] as const
 type TabName = (typeof TABS)[number]
@@ -70,7 +71,7 @@ export function scanScoreLine(r: { confidence: number | null; model_score?: numb
   return scoreLabelLong(signalScore(r))
 }
 
-function TradeHistory() {
+function TradeHistory({ paperReport = true }: { paperReport?: boolean }) {
   const [period, setPeriod] = useState<'month' | 'year'>('month')
   // Same call the old Reports page makes: the bot's own book, up to the
   // API's ceiling of 1000, newest first.
@@ -160,6 +161,8 @@ function TradeHistory() {
           Fees and taxes paid on these trades: {money(charges)}.
         </p>
       </Card>
+
+      {paperReport && <PaperReportCard />}
 
       <Card
         title={period === 'month' ? 'By month' : 'By year'}
@@ -543,7 +546,7 @@ function Insights() {
   )
 }
 
-export default function Records() {
+export default function Records({ paperReport = true }: { /** False where the page shows the finished-trades report itself (the new-look History page). */ paperReport?: boolean } = {}) {
   const [tab, setTab] = useState<TabName>('Trade history')
   return (
     <div className="tm-page tm-grid">
@@ -551,7 +554,7 @@ export default function Records() {
       <Evidence />
       <Insights />
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
-      {tab === 'Trade history' && <TradeHistory />}
+      {tab === 'Trade history' && <TradeHistory paperReport={paperReport} />}
       {tab === "Version 1's picks" && <Picks />}
       {tab === 'Strategy results' && <StrategyResults />}
     </div>

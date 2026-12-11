@@ -407,6 +407,22 @@ def list_runs(
     return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
 
 
+@router.get("/runs/{run_id}/market")
+def get_run_market(
+    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]
+) -> dict:
+    """One market-context record for a run: its stored mode and reason, and the key inputs as read for that
+    run (services/market_context.py). A non-owner reads the reason the way the run banner shows it."""
+    from swing_trade_ml.services import market_context
+
+    run = db.get(BrainRun, run_id)
+    if run is None:
+        raise HTTPException(404, "No such run.")
+    out = market_context.market_context(db, run)
+    out["reason"] = _banner_out(run, principal.is_owner)["headline"]
+    return out
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     run = db.get(BrainRun, run_id)
@@ -437,7 +453,11 @@ def overrule(
 
 @router.get("/health")
 def health(db: DbSession) -> dict:
-    return service.health(db)
+    out = service.health(db)
+    # Read only: whether the strongest-sector gate is on (0 = off). Added here, not in brain/service.py.
+    top_n = int(settings.BRAIN_SECTOR_GATE_TOP_N)
+    out["sector_gate"] = {"top_n": top_n, "on": top_n > 0}
+    return out
 
 
 @router.get("/weekly-health")
@@ -464,7 +484,12 @@ def data_quality_breakdown(
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
     reader = DatedReader(db, as_of=moment, live=as_of is None)
-    return dq.breakdown_at(reader, symbol.upper(), moment).as_dict()
+    found = dq.breakdown_at(reader, symbol.upper(), moment)
+    if found.no_bars:  # no bars at all is "not available" (null), never a score of 0 (same rule as the stock profile)
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(content=None)  # type: ignore[return-value]
+    return found.as_dict()
 
 
 @router.get("/daily-checks")
@@ -534,8 +559,15 @@ def brain_score_trail(symbol: str, db: DbSession, limit: int = Query(30, ge=1, l
     different model for mid- and small-size stocks."""
     from swing_trade_ml.services.brain_score_trail import brain_trail
 
+    from swing_trade_ml.services.identity import resolve as _resolve_stock
+
     symbol = symbol.strip().upper()
-    return {"symbol": symbol, "score_trail": brain_trail(db, symbol, limit=limit)}
+    return {
+        "symbol": symbol,
+        # INT-02: the permanent stock id of the symbol as typed today (additive; None when unknown).
+        "security_id": _resolve_stock(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date()),
+        "score_trail": brain_trail(db, symbol, limit=limit),
+    }
 
 
 @router.get("/track/{symbol}")
@@ -627,6 +659,24 @@ def run_trace(run_id: str, db: DbSession) -> dict:
     return {"run_id": run.id, "trace": run.trace}
 
 
+def _nightly_word(db, symbol: str, book: str, owner: bool) -> dict | None:
+    """The word of last night's stored decision for this stock, if it was in today's nightly run (INT-06 E4).
+    Read only: a stock the nightly run did not name has none."""
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    run, decisions = brain_strategy.todays_decisions(db, brain_strategy.today_ist(), book)
+    d = decisions.get(symbol.upper())
+    if run is None or d is None or (d.kind == "holding" and not owner):
+        return None
+    return {"word": brain_strategy.effective_word(d), "run_id": run.id}
+
+
+def _answered_as_of(run: BrainRun | None) -> str | None:
+    """When this live answer was made, in IST."""
+    when = (run.finished_at or run.started_at) if run is not None else None
+    return when.astimezone(ZoneInfo("Asia/Kolkata")).isoformat() if when is not None else None
+
+
 def _why_symbol(db, symbol: str) -> str | None:
     """The instrument symbol to ask the brain about for `symbol`, or None when the brain cannot look (C8).
 
@@ -682,17 +732,77 @@ def blocked_ideas(
     return blocked_idea_reasons.summary(db, book, days)
 
 
+def _why_symbol_on(db, symbol: str, day: date) -> str | None:
+    """The symbol a stock carried ON `day`: a stored decision is keyed by it, so a stock renamed after `day`
+    must be looked up by its old symbol whichever of its two names was asked for. The stock is known as of
+    `day` first, else as of today (so the new name of a later rename works); an unknown stock keeps its
+    own text. Read only."""
+    from swing_trade_ml.services.identity import get_ref, resolve
+
+    sid = resolve(db, symbol=symbol, on_date=day)
+    if sid is None:
+        sid = resolve(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date())
+    if sid is None:
+        return symbol.strip().upper() or None
+    ref = get_ref(db, sid, on_date=day)
+    return ref.symbol if ref is not None else None
+
+
+def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
+    """INT-06: the WHY answer for a past day, read from that day's stored nightly run. The brain is never run
+    "as of now" for a past date: what was said then is what is shown. Read only."""
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    target = _why_symbol_on(db, symbol, day)
+    run, decisions = brain_strategy.todays_decisions(db, day, book)
+    out = {
+        "run_id": run.id if run is not None else None,
+        "stored_for": day.isoformat(),
+        "answered_as_of": _answered_as_of(run),
+        "nightly": None,
+        "banner": _banner_out(run, owner) if run is not None else {"mode": None, "headline": None},
+        "decision": None,
+        "trace": run.trace if (run is not None and owner) else [],
+    }
+    if run is None:
+        out["note"] = f"There is no stored brain run for {day.isoformat()}."
+        return out
+    d = decisions.get(target) if target is not None else None
+    if d is None or (d.kind == "holding" and not owner):
+        out["note"] = "The brain's run that day did not name this stock."
+        return out
+    out["nightly"] = {"word": brain_strategy.effective_word(d), "run_id": run.id}
+    out["decision"] = _decision_out(d, _score_evidence(db, run), run=run, owner=owner, db=db)
+    return out
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,
     db: DbSession,
     principal: Annotated[Principal, Depends(get_principal)],
     book: str = Query("paper", pattern="^(paper|live)$"),
+    on: date | None = Query(None, description="A past day (IST): answer from that day's stored nightly run."),
 ) -> dict:
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    if on is not None:
+        today = brain_strategy.today_ist()
+        if on > today:
+            raise HTTPException(422, "That day has not happened yet.")
+        if on < today:
+            return _why_stored(db, symbol, on, book, principal.is_owner)
     target = _why_symbol(db, symbol)
     if target is None:
         # Not a real stock: answer at once instead of running (and storing) the whole brain.
-        return {"run_id": None, "banner": {"mode": None, "headline": None}, "decision": None, "trace": []}
+        return {
+            "run_id": None,
+            "answered_as_of": None,
+            "nightly": None,
+            "banner": {"mode": None, "headline": None},
+            "decision": None,
+            "trace": [],
+        }
     _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)
     owner = principal.is_owner
@@ -706,6 +816,9 @@ def why(
     )
     return {
         "run_id": run_id,
+        # This answer is a fresh live run, so it can differ from last night's stored decision (INT-06 E4).
+        "answered_as_of": _answered_as_of(run),
+        "nightly": _nightly_word(db, target, book, owner),
         "banner": _banner_out(run, owner),
         "decision": (
             _decision_out(decision, _score_evidence(db, run), run=run, owner=owner, db=db)

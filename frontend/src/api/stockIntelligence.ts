@@ -151,7 +151,7 @@ export interface IntelQualityComponent {
   score: number
   penalty: number
   ok: boolean
-  reason: string
+  reason?: string
   details?: string[]
 }
 
@@ -165,15 +165,81 @@ export interface IntelDataQuality {
 }
 
 export interface IntelEligibility {
-  status: 'eligible' | 'not_eligible' | 'not_followed'
+  status: 'eligible' | 'not_eligible' | 'not_followed' | 'not_covered'
   reasons: { code: string; text: string }[]
   details: string[]
 }
 
 export interface IntelDataChecks {
+  /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
+  audience?: 'member'
   session: string
   data_quality: IntelDataQuality | null
   eligibility: IntelEligibility | null
+}
+
+export interface IntelMarketContext {
+  status: 'available' | 'no_run'
+  run_id: number | null
+  run_date: string | null
+  mode: 'NORMAL' | 'DEFENSIVE' | 'NO_NEW_TRADES' | null
+  reason: string | null
+  inputs_status?: 'available' | 'unavailable'
+  [key: string]: unknown
+}
+
+export interface IntelSectorContext {
+  status: 'ranked' | 'no_sector' | 'not_ranked' | 'no_run'
+  sector: string | null
+  name?: string | null
+  rank: number | null
+  of_total?: number | null
+  rotation?: 'leading' | 'improving' | 'weakening' | 'lagging' | null
+  top_n?: number
+  gate_on?: boolean
+  in_top_sectors: boolean | null
+  run_date?: string | null
+  note?: string | null
+  [key: string]: unknown
+}
+
+export interface IntelCorporateActions {
+  as_of: string
+  status: 'listed' | 'none_known' | 'no_symbol'
+  dividend_note: string
+  items: {
+    kind: string
+    ex_date: string
+    when: 'upcoming' | 'recent'
+    ratio_label: string | null
+    detail: string | null
+    source: string
+    verified: boolean | null
+  }[]
+  price_history_flags: { kind: string; ex_date: string; text: string; note: string }[]
+  price_history_status: 'not_adjusted' | 'no_open_split' | 'unknown'
+}
+
+export interface IntelFlows {
+  as_of: string
+  delivery: {
+    status: 'available' | 'stale' | 'missing' | 'no_symbol'
+    latest?: { date: string; delivery_pct: number } | null
+    average_pct?: number | null
+    sessions?: { date: string; delivery_pct: number }[]
+  }
+  deals: {
+    status: 'available' | 'none_in_window' | 'no_symbol'
+    feed_status?: 'available' | 'stale' | 'missing'
+    window_days?: number
+    count?: number
+    net_quantity?: number
+    deals?: { date: string; kind: string; client: string | null; side: string; quantity: number; price: number }[]
+  }
+  institutional: {
+    status: 'available' | 'stale' | 'missing'
+    days: { date: string; fii_net_cr: number | null; dii_net_cr: number | null }[]
+  }
 }
 
 export interface StockIntelligenceDetail {
@@ -185,11 +251,30 @@ export interface StockIntelligenceDetail {
   audience: 'owner' | 'member'
   /** Owner only. Absent on an older server: the screen then says "not available". */
   data_checks?: IntelDataChecks | null
+  /** Absent on an older server: the lines are then left out, not guessed. */
+  market_context?: IntelMarketContext | null
+  sector?: IntelSectorContext | null
+  /** Absent on an older server: the block then says "not available". */
+  corporate_actions?: IntelCorporateActions | null
+  flows?: IntelFlows | null
+}
+
+/** The stored M11 sector ranking of one stock, as of the latest finished brain run (never recomputed, never a guess). */
+export interface StoredSector {
+  status: 'ranked' | 'not_ranked' | 'no_sector' | 'no_run' | string
+  sector: string | null
+  name?: string | null
+  rank: number | null
+  of_total?: number | null
+  rotation?: string | null
+  in_top_sectors: boolean | null
 }
 
 export interface StockIntelligenceRow {
   identity: IntelIdentity
   context: IntelContext
+  /** Added to the collection read: the stock's stored sector and rank. Absent on an older server. */
+  sector?: StoredSector | null
   horizons: IntelHorizonMap<{
     horizon_days: IntelHorizon
     research_only: boolean

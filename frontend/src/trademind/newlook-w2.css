@@ -885,3 +885,57 @@
   display: grid;
   gap: 0.4rem;
 }
+
+/* Saved-idea outcomes: the long "when you saved it" text wraps inside its own column, so the table fits a desktop
+   screen without sideways scrolling; on a phone each row becomes a stacked card with its column names. */
+.tm-new .tmn-saved-table {
+  min-width: 0;
+  table-layout: auto;
+}
+.tm-new .tmn-saved-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.tm-new .tmn-saved-table td[data-label='When you saved it'] {
+  min-width: 16rem;
+  width: 42%;
+}
+@media (max-width: 700px) {
+  .tm-new .tmn-saved-table,
+  .tm-new .tmn-saved-table tbody,
+  .tm-new .tmn-saved-table tr,
+  .tm-new .tmn-saved-table td {
+    display: block;
+    width: 100%;
+  }
+  .tm-new .tmn-saved-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tm-new .tmn-saved-table tr {
+    padding: 0.6rem 0.2rem;
+    border-bottom: 1px solid var(--tm-line);
+  }
+  .tm-new .tmn-saved-table td {
+    border-bottom: 0;
+    padding: 0.2rem 0.5rem;
+  }
+  .tm-new .tmn-saved-table td[data-label='When you saved it'] {
+    min-width: 0;
+    width: 100%;
+  }
+  .tm-new .tmn-saved-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--tm-muted, #6b7280);
+  }
+  .tm-new .tmn-saved-table td[data-label='Stock']::before {
+    display: none;
+  }
+}

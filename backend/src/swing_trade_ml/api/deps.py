@@ -11,9 +11,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core import capabilities as caps
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.plan_access import PlanAccess  # moved to core; re-exported here for every caller
-from swing_trade_ml.core.plans import DEFAULT_PLAN, FEATURES, PLAN_KEYS, ROUTE_RULES, brain_route_access
+from swing_trade_ml.core.plans import DEFAULT_PLAN, FEATURES, PLAN_KEYS
 from swing_trade_ml.core.security import decode_access_token
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.session import get_db
@@ -138,6 +139,7 @@ def get_principal(
 
 
 def plan_access_for(db: Session, principal: Principal, preview: str | None = None) -> PlanAccess:
+    from swing_trade_ml.services.capabilities import access_sets
     from swing_trade_ml.services.plans import get_plan, plans_enabled
 
     if principal.is_owner and preview in PLAN_KEYS:
@@ -146,7 +148,9 @@ def plan_access_for(db: Session, principal: Principal, preview: str | None = Non
         # Owners see everything. A tester keeps today's view (the whole app
         # while plans are off) until their own member account exists (release C).
         # A member never: "plans off" no longer means "everyone sees the house book" (S1).
-        return PlanAccess(unrestricted=True, plan=None)
+        # Only the capability registry's deployment layer and admin overrides limit them (#335).
+        allowed, blocked = access_sets(db, plan_key=None, unrestricted=True)
+        return PlanAccess(unrestricted=True, plan=None, capabilities=allowed, blocked=blocked)
     else:
         from swing_trade_ml.services.billing.entitlement import effective_plan_for_user
 
@@ -154,12 +158,18 @@ def plan_access_for(db: Session, principal: Principal, preview: str | None = Non
         user_plan = effective_plan_for_user(db, principal.user) if principal.user else None
         key, previewing = (user_plan if user_plan in PLAN_KEYS else DEFAULT_PLAN), False
     plan = get_plan(db, key)
+    allowed, blocked = access_sets(db, plan_key=key, unrestricted=False)
     return PlanAccess(
         unrestricted=False,
         plan=key,
-        features=frozenset(k for k, on in plan["features"].items() if on),
+        # The plan's features, narrowed by the registry's deployment layer and admin overrides.
+        features=frozenset(
+            k for k, on in plan["features"].items() if on and caps.by_legacy_feature(k).id in allowed
+        ),
         limits=plan["limits"],
         previewing=previewing,
+        capabilities=allowed,
+        blocked=blocked,
     )
 
 
@@ -198,6 +208,7 @@ SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("PATCH", "/me/watchlist/{symbol}"),
         ("GET", "/me/watchlist/tracker"),
         ("GET", "/me/watchlist/sold"),
+        ("GET", "/me/watchlist/outcomes"),
         ("POST", "/me/watchlist/{symbol}/sold"),
         # Saved screens (#310): a person's own named filters. The digests are NOT here: they are plan-gated.
         ("GET", "/me/screens"),
@@ -234,6 +245,7 @@ TESTER_PRIVATE_PREFIXES: tuple[str, ...] = (
     "/admin",
 )
 PRIVATE_AREA = "This is a private part of the app. You don't have access."
+SWITCHED_OFF = "This part of the app is switched off."
 
 
 def _route_path(request: Request) -> str:
@@ -260,7 +272,7 @@ async def require_auth(
     the owner passes, as does a tester while plans are switched off (never
     a member: "plans off" no longer opens the house book, S1); anyone else
     passes only a route that
-    core/plans.py::ROUTE_RULES opens with a feature their plan includes.
+    the capability registry (core/capabilities.py) opens with a capability their plan includes.
     Everything else — every write, the real account, safety, finance — is
     owner-only by default, so a new endpoint is never accidentally public.
 
@@ -270,6 +282,16 @@ async def require_auth(
     safety switch, which it silently allowed before (audit F-17).
     """
     path = _route_path(request)
+    # The capability this route belongs to, from the registry (core/capabilities.py, #335).
+    brain_gate = caps.brain_route_gate(request.method, path)
+    rule = caps.route_table().get((request.method, path))
+    # A rule that is limited to a view (e.g. ?book=bot) applies to that view only: another view of the same path
+    # (?book=tester) belongs to no capability and is not switched off with it.
+    rule_applies = rule is not None and all(request.query_params.get(k) == v for k, v in rule[1].items())
+    cap_id = brain_gate if brain_gate not in (None, "owner") else (rule[0] if rule_applies else None)
+    # Switched off for everyone (deployment layer or an admin override): owner and service keys too.
+    if cap_id is not None and cap_id in access.blocked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCHED_OFF)
     # A scoped service key: only the GET routes its scope names, nothing else, whatever plans say.
     if principal.service_scope is not None:
         if not service_keys.scope_allows(principal.service_scope, request.method, path):
@@ -293,10 +315,9 @@ async def require_auth(
     if access.unrestricted:
         return
 
-    brain_gate = brain_route_access(request.method, path)
     if brain_gate == "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This part of the app isn't included in your plan.")
-    if brain_gate == "trademind":
+    if brain_gate == "trademind.view":
         if not access.has("trademind"):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
@@ -304,10 +325,9 @@ async def require_auth(
             )
         return
 
-    rule = ROUTE_RULES.get((request.method, path))
     if rule is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This part of the app isn't included in your plan.")
-    feature, required_query = rule
+    feature, required_query = caps.get(rule[0]).legacy_feature, rule[1]
     if not access.has(feature):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,

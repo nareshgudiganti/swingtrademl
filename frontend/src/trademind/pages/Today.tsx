@@ -16,6 +16,7 @@ import { HoldingsNeedsYou } from '../today/HoldingsNeedsYou'
 import { NeedsYou } from '../today/NeedsYou'
 import { StatusStrip } from '../today/StatusStrip'
 import { HowItWorks, SwingPicksList } from '../today/SwingPicks'
+import { DailyBrief } from '../DailyBrief'
 import { TodayChanges, TodayIdeas, TodayInsights } from '../today/TodayIdeas'
 import { BrainGate } from '../ui'
 import TodayNew from './TodayNew'
@@ -51,6 +52,7 @@ function ClassicToday({ owner, focus, initialHorizon }: { owner: boolean; focus?
   return (
     <div className="tm-page tm-grid tm-today" data-page="today" data-focus={focus}>
       <StatusStrip owner={owner} />
+      {owner && latest.data && <DailyBrief run={latest.data} owner />}
       <NeedsYou owner={owner} holdings={<HoldingsNeedsYou run={latest.data} />} />
       <BrainGate inline>
         <TodayFromRun win={win} onWin={setWin} />

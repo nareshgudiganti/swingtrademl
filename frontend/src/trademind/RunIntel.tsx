@@ -3,7 +3,8 @@
 // "why not a TRADE" text is the server's `why_not` list read through `whyNotTrade`. Nothing is worked out
 // here, and a missing answer says "not available" instead of a made-up number.
 
-import type { BrainDecision, BrainRun } from '../api/types'
+import type { BrainDecision, BrainRun, PositionEntryDecision } from '../api/types'
+import { scorePoints } from './scoreText'
 import { bannerReason } from './bannerReason'
 import { finalWord } from './live'
 import { MARKET_LABEL } from './vocab'
@@ -61,6 +62,27 @@ export function WhyNotLine({ run, symbol, securityId }: { run: BrainRun | undefi
   return (
     <div className="tm-dim tmn-small" data-testid={`whynot-${symbol}`}>
       Why not a buy tonight: {text ?? 'not available'}
+    </div>
+  )
+}
+
+/** The decision as the brain stored it when it chose the stock: word, score, model and WHY at that time. It is a past
+ *  record and never replaced by today's score (that is shown separately as "today"). Older server: nothing shown. */
+export function EntryDecisionLine({ entry }: { entry: PositionEntryDecision | undefined }) {
+  if (!entry) return null
+  if (!entry.recorded) {
+    return (
+      <div className="tm-dim tmn-small" data-testid="entry-decision">
+        When chosen: not recorded
+      </div>
+    )
+  }
+  const pts = scorePoints(entry.score)
+  const why = entry.why_not.map((w) => w.text).join(' ')
+  return (
+    <div className="tm-dim tmn-small" data-testid="entry-decision">
+      When chosen{entry.session ? ` (${entry.session})` : ''}: {entry.word ?? 'word not recorded'}, score {pts ?? 'not available'}, model{' '}
+      {entry.model_version ?? 'not recorded'}.{why ? ` Why: ${why}` : ''}
     </div>
   )
 }

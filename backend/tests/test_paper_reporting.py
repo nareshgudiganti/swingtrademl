@@ -469,3 +469,22 @@ def test_calendar_quarter_cannot_be_mixed_with_dates_or_a_year_or_be_misspelt(cl
     assert client.get(URL, params={"calendar_quarter": "2026-Q9"}, headers=HEADERS).status_code == 422
     assert client.get(CSV_URL, params={"calendar_quarter": "nope"}, headers=HEADERS).status_code == 422
     assert client.get(URL, params={"period": "cquarter"}, headers=HEADERS).status_code == 200
+
+
+def test_csv_text_cells_that_look_like_formulas_are_quoted_and_numbers_are_untouched():
+    from datetime import datetime
+
+    row = pr.PaperRow(
+        trade_id=1, exit_day=date(2026, 1, 5), exit_at=datetime(2026, 1, 5, 10, 0), symbol="=RPTINJ", security_id=None,
+        strategy="=rpt-evil", horizon_days=5, shares=1, buy_price=100.0, sell_price=87.5, gross_p=-1250,
+        charges_p=50, net_p=-1300, return_pct=-0.125, exit_reason="@sneaky", is_win=False, net_differs_from_stored=False,
+    )  # fmt: skip
+    parsed = list(csv.reader(io.StringIO(pr.to_csv([row]).lstrip(pr.BOM))))
+    body, total = parsed[1], parsed[-1]
+    assert body[1] == "'=RPTINJ" and body[3] == "'=rpt-evil" and body[12] == "'@sneaky"  # shown as text, never run
+    assert body[8:11] == ["-12.50", "0.50", "-13.00"]  # amounts unchanged: a negative number stays a number
+    assert body[11] == "-0.1250" and body[5] == "1"
+    for lead in ("+x", "-x", "@x", "\tx", "\rx"):
+        assert pr._text_cell(lead) == "'" + lead
+    assert pr._text_cell("TCS") == "TCS" and pr._text_cell(None) == ""
+    assert total[0] == "TOTAL" and total[8:11] == ["-12.50", "0.50", "-13.00"]  # paise-exact totals unchanged

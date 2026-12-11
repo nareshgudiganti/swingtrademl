@@ -111,3 +111,12 @@ def test_horizon_decisions_alone_never_change_the_models_tab(client, db_session)
         "label": "not recorded",
         "last_session": None,
     }
+
+
+def test_a_members_response_does_not_carry_the_research_settings_but_the_owners_does(db_session, models):
+    _, sid = s4._ficto(db_session, models)
+    for owner in (True, False):
+        got = si.collection(db_session, now=s4.NOW, include_research=owner, security_ids=[sid])["stocks"][0]
+        prov = got["horizons"]["5"]["latest"]["provenance"]
+        assert prov["table"] == "horizon_records" and prov["scored_at"] is not None
+        assert ("research_config" in prov) is owner and ("research_config_sha256" in prov) is owner

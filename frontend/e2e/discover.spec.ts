@@ -44,7 +44,7 @@ async function setup(page: Page, o: Opts = {}) {
       const symbols = new URL(r.request().url()).searchParams.getAll('symbol')
       if (symbols.length === 0) return r.fallback()
       if (o.sectors === 'refused') return r.fulfill(json({ detail: 'Not in your plan.' }, 403))
-      const map = o.sectors ?? discoverSectors
+      const map: Record<string, string | null> = o.sectors ?? discoverSectors
       const stocks = symbols.map((symbol, i) => {
         const name = map[symbol] ?? null
         return {

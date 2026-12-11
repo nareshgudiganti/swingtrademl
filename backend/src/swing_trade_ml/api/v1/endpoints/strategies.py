@@ -32,6 +32,7 @@ from swing_trade_ml.schemas import (
 )
 from swing_trade_ml.services import engine, recommendation_status
 from swing_trade_ml.services import portfolio as portfolio_service
+from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.strategies import STRATEGY_REGISTRY
 from swing_trade_ml.strategies.tier import cap_tier
 from swing_trade_ml.workers import jobs as scan_jobs
@@ -391,11 +392,13 @@ def strategy_signals(
         .limit(limit)
     ).all()
     cache: dict = {}
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
     return [
         {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
             "instrument_id": signal.instrument_id,
+            "security_id": stock_ids.get(signal.instrument_id),
             "tradingsymbol": tradingsymbol,
             "name": name,
             "signal_type": signal.signal_type,

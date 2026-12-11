@@ -43,6 +43,7 @@ export function IdeasTable({
   rankOf,
   tierOf,
   sectorOf,
+  sectorNote,
   withFigures = false,
   withPlan = false,
   withSimilar = false,
@@ -53,6 +54,8 @@ export function IdeasTable({
   rankOf: (d: BrainDecision) => number | null
   tierOf: (d: BrainDecision) => string | undefined
   sectorOf?: Record<string, string | null> | undefined
+  /** SYMBOL -> the line under the stock (stored sector and rank, or "No sector"). Without it only the sector name shows. */
+  sectorNote?: Record<string, string> | undefined
   /** Today: add the last close and the score's last days (two small reads per row, so only for a short list). */
   withFigures?: boolean
   /** Discover: a compact plan (buy zone, target, stop) on BUY rows, from the stored decision. */
@@ -88,7 +91,7 @@ export function IdeasTable({
               d={d}
               rank={rankOf(d)}
               tier={tierOf(d)}
-              sector={sectorOf?.[d.symbol.toUpperCase()] ?? null}
+              sector={sectorNote?.[d.symbol.toUpperCase()] ?? sectorOf?.[d.symbol.toUpperCase()] ?? null}
               withFigures={withFigures}
               withPlan={withPlan}
               similar={withSimilar ? { loading: similar.isLoading, items: similar.data?.items } : undefined}

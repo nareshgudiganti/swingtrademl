@@ -24,7 +24,7 @@ def require_module_capability(module_id: str) -> Callable[..., None]:
         # A scoped service key has no plan: require_auth already checked its scope for this exact route.
         if principal.service_scope is not None or access.unrestricted:
             return
-        if not capabilities.plan_may_use_module(module, access.features):
+        if not capabilities.plan_may_use_module(module, access.capabilities - access.blocked):
             raise HTTPException(status.HTTP_403_FORBIDDEN, NOT_IN_PLAN)
 
     _guard.module_id = module_id  # type: ignore[attr-defined]  # the marker the route sweep reads

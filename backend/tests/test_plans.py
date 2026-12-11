@@ -215,24 +215,52 @@ def test_editing_a_plan_changes_access_at_once(client, db_session, book, plans_o
     free = _user(db_session, "free6")
     assert client.get("/api/v1/ml/models", headers=free).status_code == 403
 
-    plans = {p["key"]: p for p in client.get("/api/v1/admin/plans", headers=API_KEY).json()}
+    owner = _owner_with_two_step(client, db_session)
+    plans = {p["key"]: p for p in client.get("/api/v1/admin/plans", headers=owner).json()}
     features = {**plans["free"]["features"], "model_lab": True}
     limits = {**plans["free"]["limits"], "picks_per_day": 2}
     body = {"features": features, "limits": limits}
-    resp = client.put("/api/v1/admin/plans/free", json=body, headers=API_KEY)
+    resp = client.put("/api/v1/admin/plans/free", json=body, headers=owner)
     assert resp.status_code == 200, resp.text
 
     assert client.get("/api/v1/ml/models", headers=free).status_code == 200
     assert len(client.get("/api/v1/signals/picks", headers=free).json()) == 2
 
 
-def test_unknown_plan_keys_are_refused(client, plans_on):
+def test_unknown_plan_keys_are_refused(client, db_session, plans_on):
     resp = client.put(
         "/api/v1/admin/plans/free",
         json={"features": {"teleport": True}, "limits": {}},
-        headers=API_KEY,
+        headers=_owner_with_two_step(client, db_session),
     )
     assert resp.status_code == 422
+
+
+def test_plan_toggles_need_a_signed_in_owner_with_two_step(client, plans_on):
+    """Since #335 the toggles are capability plan grants: same always-on second step as Admin > Capabilities.
+    The shared API key has no person behind it to type a code."""
+    resp = client.put("/api/v1/admin/plans/free", json={"features": {}, "limits": {}}, headers=API_KEY)
+    assert resp.status_code == 403
+
+
+def _owner_with_two_step(client, db):
+    import pyotp
+
+    u = User(
+        username="plans-owner-mfa",
+        hashed_password="x",
+        is_active=True,
+        role="owner",
+        plan="pro",
+        is_superuser=True,
+    )
+    db.add(u)
+    db.flush()
+    hdr = {"Authorization": f"Bearer {create_access_token(u.username, {'uid': u.id})}"}
+    secret = client.post("/api/v1/admin/mfa/setup", headers=hdr).json()["secret"]
+    r = client.post("/api/v1/admin/mfa/enable", json={"code": pyotp.TOTP(secret).now()}, headers=hdr)
+    assert r.status_code == 200, r.text
+    return {**hdr, "X-Admin-Mfa": r.json()["step_up_token"]}
 
 
 def test_assigning_a_user_to_a_plan(client, db_session, book, plans_on):

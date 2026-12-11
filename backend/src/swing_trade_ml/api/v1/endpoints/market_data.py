@@ -52,7 +52,7 @@ def get_candles(
     interval: str = "day",
     limit: int = Query(500, le=5000),
     exchange: str = "NSE",
-) -> list[Candle]:
+) -> list[CandleOut]:
     """Stored candles, newest last — the order charts and indicators expect."""
     instrument = _resolve(db, symbol, exchange)
     rows = list(
@@ -65,7 +65,15 @@ def get_candles(
         .scalars()
         .all()
     )
-    return list(reversed(rows))
+    from swing_trade_ml.services.identity.consumers import security_for_instrument
+
+    security_id = security_for_instrument(db, instrument.id)  # D25: the permanent identity
+    return [
+        CandleOut(
+            security_id=security_id, ts=r.ts, open=r.open, high=r.high, low=r.low, close=r.close, volume=r.volume
+        )
+        for r in reversed(rows)
+    ]
 
 
 @router.get("/quote/{symbol}", response_model=QuoteOut)

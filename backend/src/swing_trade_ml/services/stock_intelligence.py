@@ -338,6 +338,24 @@ def _newest_first(items: list[dict[str, Any]], limit: int) -> tuple[list[dict[st
     return ordered[:limit], len(ordered) > limit
 
 
+def profile_states(out: dict[str, Any]) -> dict[str, str]:
+    """The profile's plain states, read ONLY from what the profile already holds (stored records and checks); nothing
+    is computed or filled in. `resolved` is always true (an unknown stock is a 404, never a profile).
+    coverage: "covered" | "not_covered" (the brain does not follow the stock) | "unknown" (no check was served).
+    score: "available" (a stored 5-day score) | "unavailable". freshness: "fresh" | "stale" | "no_prices"."""
+    eligibility = ((out.get("data_checks") or {}).get("eligibility")) or {}
+    status = eligibility.get("status")
+    coverage = "unknown" if not status else "not_covered" if status in ("not_covered", "not_followed") else "covered"
+    five = (out.get("horizons") or {}).get("5") or {}
+    latest = five.get("latest") or {}
+    return {
+        "resolved": "yes",
+        "coverage": coverage,
+        "score": "available" if latest.get("score") is not None else "unavailable",
+        "freshness": (out.get("context") or {}).get("state") or "no_prices",
+    }
+
+
 def detail(
     db: Session,
     security_id: int,
@@ -475,6 +493,7 @@ def detail(
         ref = identity.get_ref(db, security_id, on_date=as_of)
         checks = checks_for(db, ref.symbol if ref is not None else None, as_of)
         out["data_checks"] = checks if include_research else member_view(checks)
+    out["states"] = profile_states(out)
     return out
 
 

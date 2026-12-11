@@ -635,3 +635,83 @@ def test_d16_unreadable_part_comes_through_as_null_not_zero(db_session):
 
     out = member_view(checks_for(db_session, None, date(2026, 1, 2)))
     assert out["data_quality"] is None and out["eligibility"] is None
+
+
+# ------------------------------------------------------------ D24: lookup for plan members, and the profile's states
+
+
+def test_d24_resolve_is_open_to_a_trademind_member_and_closed_to_other_plans(client, db_session, models):
+    inst, sid = _ficto(db_session, models)
+    pro = _plant_member(db_session, "d24-pro", "pro")
+    free = _plant_member(db_session, "d24-free", "free")
+    owner = _as(db_session, "d24-owner", "owner")
+    path = f"/api/v1/ml/stock-intelligence/resolve/{inst.tradingsymbol}"
+    got = client.get(path, headers=pro)
+    assert got.status_code == 200 and got.json() == {"symbol": inst.tradingsymbol, "security_id": sid}
+    assert client.get(path, headers=owner).json() == got.json()  # the same answer the owner gets
+    assert client.get(path, headers=free).status_code == 403
+    # an unknown symbol behaves as for the owner: 404, for both
+    unknown = "/api/v1/ml/stock-intelligence/resolve/NOSUCHFX9"
+    assert client.get(unknown, headers=owner).status_code == 404
+    assert client.get(unknown, headers=pro).status_code == 404
+    assert client.get(unknown, headers=free).status_code == 403
+
+
+def test_d24_a_member_profile_does_not_need_any_brain_run(client, db_session, models):
+    from swing_trade_ml.db.models.brain import BrainRun
+
+    _, sid = _ficto(db_session, models)
+    assert db_session.query(BrainRun).count() == 0
+    pro = _plant_member(db_session, "d24-nobrain", "pro")
+    r = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=pro)
+    assert r.status_code == 200 and r.json()["audience"] == "member"
+    assert r.json()["states"]["resolved"] == "yes"
+
+
+def test_d24_state_score_available_and_unavailable(client, db_session, models):
+    _, with_score = _ficto(db_session, models)
+    _, no_five_day = _ficto(db_session, models, horizons=(10,))  # only a research horizon is recorded
+    pro = _plant_member(db_session, "d24-score", "pro")
+    assert (
+        client.get(f"/api/v1/ml/stock-intelligence/{with_score}", headers=pro).json()["states"]["score"]
+        == "available"
+    )
+    body = client.get(f"/api/v1/ml/stock-intelligence/{no_five_day}", headers=pro).json()
+    assert body["states"]["score"] == "unavailable"
+    assert body["horizons"]["5"]["latest"] is None  # nothing is filled in
+
+
+def test_d24_state_prices_fresh_stale_and_missing():
+    from swing_trade_ml.services.stock_intelligence import profile_states
+
+    def out(state, score=0.6):
+        return {"context": {"state": state}, "horizons": {"5": {"latest": {"score": score}}}}
+
+    assert profile_states(out("fresh"))["freshness"] == "fresh"
+    assert profile_states(out("stale"))["freshness"] == "stale"
+    assert profile_states(out("no_prices"))["freshness"] == "no_prices"
+    assert profile_states({})["freshness"] == "no_prices"  # never "fresh" by default
+
+
+def test_d24_state_coverage_covered_not_covered_and_unknown():
+    from swing_trade_ml.services.stock_data_checks import member_view
+    from swing_trade_ml.services.stock_intelligence import profile_states
+
+    def covered(status):
+        checks = member_view(
+            {
+                "session": "2026-01-02",
+                "data_quality": None,
+                "eligibility": {"status": status, "reasons": [], "details": []},
+            }
+        )
+        return profile_states({"data_checks": checks})["coverage"]
+
+    assert covered("eligible") == "covered"
+    assert covered("not_eligible") == "covered"  # followed, but a rule fails: still covered
+    assert covered("not_followed") == "not_covered"  # same word the member sees (#876)
+    assert profile_states({})["coverage"] == "unknown"  # no check served: nothing is guessed
+
+
+def _plant_member(db, username, plan):
+    return _plan_member(db, username, plan)

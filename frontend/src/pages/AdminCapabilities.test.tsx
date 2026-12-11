@@ -332,7 +332,9 @@ describe('the undo preview shows the access that comes back (#789, #800 before.e
     expect(undoPreview(grant({ allowed: null, source: 'legacy_plan', effective: false }), LIST)).toBe(
       'Undoing this puts Free: Suggested quantity and ₹ amount back to the normal setting, which is off for Free.',
     )
-    expect(changeText(grant({ allowed: null, source: 'legacy_plan', effective: true }), LIST)).toContain('(was on, from the Plans Manager)')
+    const line = changeText(grant({ allowed: null, source: 'legacy_plan', effective: true }), LIST)
+    expect(line).toContain('(was on, from the Plans Manager).') // one closing bracket, then the full stop
+    expect(line).not.toContain('))')
   })
   it('an older server without effective claims nothing; an explicit earlier grant says on or off', () => {
     expect(undoPreview(grant({ allowed: null, source: 'default' }), LIST)).toContain('back to the normal setting.')

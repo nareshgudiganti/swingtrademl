@@ -63,6 +63,19 @@ case "$1" in
       *) echo "sha256:stubimage"; exit 0;;
     esac;;
   tag) if fail tag; then echo "stub docker: cannot tag" >&2; exit 1; fi; exit 0;;
+  image)
+    # the saved rollback images: STUB_ROLLBACK_TAGS is "tag:created ..." (created is any sortable stamp)
+    if fail imagels; then echo "stub docker: cannot list images" >&2; exit 1; fi
+    for pair in ${STUB_ROLLBACK_TAGS:-}; do
+      case "$*" in
+        *CreatedAt*) printf '%s\t%s\n' "${pair#*:}" "${pair%%:*}";;
+        *) printf '%s\n' "${pair%%:*}";;
+      esac
+    done
+    exit 0;;
+  rmi)
+    case ",${STUB_RMI_REFUSE:-}," in *",${2##*:},"*) echo "stub docker: image is in use" >&2; exit 1;; esac
+    exit 0;;
   commit) if fail commit; then echo "stub docker: cannot commit" >&2; exit 1; fi; exit 0;;
   info)
     if fail dockerinfo; then echo "Cannot connect to the Docker daemon" >&2; exit 1; fi
@@ -829,6 +842,88 @@ def test_a_finished_dump_is_kept_when_a_later_step_fails(tmp_path):
     assert r.code == 8
     assert len(r.dumps) == 1
     assert set(_seen_dumps(r, "git checkout", "rollback.json")) == {"1"}
+
+
+# ---- retention of the rollback images (10 Dec: 66 sets had filled the disk to 95%) -----------------------
+
+CURRENT = SHA[:12]  # the tag this deploy saves: the images that were running before it
+
+
+def _removed(r) -> list[str]:
+    return [c.split()[-1] for c in r.calls if c.startswith("docker rmi ")]
+
+
+def _tags(*names: str) -> str:
+    """Tags with creation stamps: the first name is the newest."""
+    return " ".join(f"{n}:2026-12-{30 - i:02d}" for i, n in enumerate(names))
+
+
+def test_a_good_deploy_keeps_the_three_newest_sets_and_removes_the_rest(tmp_path):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "new2", "new3", "old4", "old5"))
+    assert r.code == 0, r.err
+    assert sorted(_removed(r)) == sorted(
+        f"stml-rollback-{s}:{t}" for s in ("api", "worker", "frontend") for t in ("old4", "old5")
+    )
+    rmi_at = min(i for i, c in enumerate(r.calls) if c.startswith("docker rmi "))
+    verify_at = max(i for i, c in enumerate(r.calls) if c.startswith("curl "))
+    assert rmi_at > verify_at, "nothing is removed before the deploy is verified"
+    assert not any(" -f " in c for c in r.calls if c.startswith("docker rmi")), "never forced"
+
+
+def test_the_set_this_deploy_saved_is_kept_even_when_it_is_not_among_the_newest(tmp_path):
+    """A redeploy of an old commit, or a commit fallback with an odd date: the way back always stays."""
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags("n1", "n2", "n3", "n4", CURRENT))
+    assert r.code == 0, r.err
+    assert not any(t.endswith(CURRENT) for t in _removed(r))
+    assert {t.split(":")[1] for t in _removed(r)} == {"n4"}
+
+
+def test_one_image_with_two_tags_counts_once(tmp_path):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=f"{CURRENT}:9 {CURRENT}:9 n2:8 n3:7 n4:6")
+    assert {t.split(":")[1] for t in _removed(r)} == {"n4"}
+
+
+def test_with_three_sets_or_fewer_nothing_is_removed(tmp_path):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "n2", "n3"))
+    assert r.code == 0, r.err
+    assert _removed(r) == []
+
+
+@pytest.mark.parametrize("keep,left", [("1", {CURRENT}), ("5", {CURRENT, "n2", "n3", "n4", "n5"})])
+def test_the_number_kept_can_be_changed(tmp_path, keep, left):
+    names = (CURRENT, "n2", "n3", "n4", "n5", "n6")
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(*names), ROLLBACK_KEEP=keep)
+    assert {t.split(":")[1] for t in _removed(r)} == set(names) - left
+
+
+@pytest.mark.parametrize("keep", ["0", "", "abc", "-2"])
+def test_a_nonsense_keep_count_falls_back_to_three(tmp_path, keep):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "n2", "n3", "n4"), ROLLBACK_KEEP=keep)
+    assert {t.split(":")[1] for t in _removed(r)} == {"n4"}
+
+
+def test_an_image_that_cannot_be_removed_only_warns_and_the_deploy_succeeds(tmp_path):
+    r = run_release(
+        tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "n2", "n3", "n4", "n5"), STUB_RMI_REFUSE="n4"
+    )
+    assert r.code == 0, r.err
+    assert "could not remove stml-rollback-api:n4" in r.err
+    assert "stml-rollback-api:n5" in _removed(r), "one refusal does not stop the rest"
+    assert not _has(r, "git checkout"), "no rollback because of the clean-up"
+
+
+def test_images_that_cannot_be_listed_remove_nothing_and_the_deploy_succeeds(tmp_path):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "n2", "n3", "n4"), fail="imagels")
+    assert r.code == 0, r.err
+    assert _removed(r) == [] and "none were removed" in r.err
+    assert not _has(r, "git checkout")
+
+
+@pytest.mark.parametrize("fail", ["build", "dump", "migrate", "verify"])
+def test_a_failed_deploy_removes_no_rollback_image(tmp_path, fail):
+    r = run_release(tmp_path, STUB_ROLLBACK_TAGS=_tags(CURRENT, "n2", "n3", "n4", "n5"), fail=fail)
+    assert r.code != 0
+    assert _removed(r) == []
 
 
 def test_a_failed_dump_with_a_failing_checkout_still_restarts_the_worker(tmp_path):

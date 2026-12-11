@@ -155,3 +155,30 @@ def test_an_unreadable_context_never_breaks_the_profile(db_session, monkeypatch)
     assert (mc["status"], mc["mode"]) == ("available", "DEFENSIVE")
     assert mc["inputs"] is None and mc["inputs_status"] == "unavailable"
     assert got["sector"]["status"] == "ranked"  # the sector comes from the stored table, not the feeds
+
+
+def test_collection_carries_each_stocks_stored_sector_from_one_run_read(db_session, monkeypatch):
+    """Discover reads the stored sector and rank from the collection: mapped -> ranked, unmapped -> no_sector."""
+    monkeypatch.setattr(settings, "BRAIN_SECTOR_GATE_TOP_N", 0)
+    _run(db_session)
+    _stock(db_session, "TCS")
+    _stock(db_session, "ZZNOSEC")
+    got = si.collection(db_session, now=NOW, symbols=["TCS", "ZZNOSEC"])
+    by = {s["identity"]["symbol"]: s["sector"] for s in got["stocks"]}
+    assert by["TCS"]["status"] == "ranked" and (
+        by["TCS"]["name"],
+        by["TCS"]["rank"],
+        by["TCS"]["of_total"],
+    ) == ("IT", 2, 15)
+    assert (
+        by["ZZNOSEC"]["status"] == "no_sector"
+        and by["ZZNOSEC"]["rank"] is None
+        and by["ZZNOSEC"]["name"] is None
+    )
+    assert got["audience"] == "member"  # the same block for a member; no owner-only field
+
+
+def test_collection_sector_without_a_run_is_no_run_never_a_guess(db_session):
+    _stock(db_session, "TCS")
+    got = si.collection(db_session, now=NOW, symbols=["TCS"])
+    assert got["stocks"][0]["sector"]["status"] == "no_run" and got["stocks"][0]["sector"]["rank"] is None

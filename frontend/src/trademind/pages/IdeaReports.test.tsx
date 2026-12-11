@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { IdeaReport, IdeaReportRow } from '../../api/types'
-import IdeaReports from './IdeaReports'
+import IdeaReports, { reportLinkSymbol, reportRowKey } from './IdeaReports'
 import { ACTIONABLE } from '../recommendationFixtures'
 
 const row = (over: Partial<IdeaReportRow> = {}): IdeaReportRow => ({
@@ -92,5 +92,22 @@ describe('IdeaReports', () => {
     expect(html).toContain('data-testid="report-filters"')
     expect((html.match(/<select/g) ?? []).length).toBe(4) // score, horizon, market mood, outcome (Decision is a button group)
     expect(html).toContain('aria-pressed="true">Watch') // Decision starts on Watch
+  })
+})
+
+describe('Reports row identity survives a rename', () => {
+  it('one stock under its old and new symbol is the same row key; no id falls back to the symbol', () => {
+    const base = { word: 'WATCH', entry_day: '2026-12-01' }
+    expect(reportRowKey({ ...base, symbol: 'OLDCO', security_id: 7 })).toBe(reportRowKey({ ...base, symbol: 'NEWCO', security_id: 7 }))
+    expect(reportRowKey({ ...base, symbol: 'AAA', security_id: 7 })).not.toBe(reportRowKey({ ...base, symbol: 'AAA', security_id: 8 }))
+    expect(reportRowKey({ ...base, symbol: 'AAA', security_id: null })).toBe('AAA-WATCH-2026-12-01')
+  })
+})
+
+describe('Reports link symbol', () => {
+  it("uses today's symbol after a rename, and the stored symbol when none is sent", () => {
+    expect(reportLinkSymbol({ symbol: 'OLDCO', current_symbol: 'NEWCO' })).toBe('NEWCO')
+    expect(reportLinkSymbol({ symbol: 'OLDCO', current_symbol: null })).toBe('OLDCO')
+    expect(reportLinkSymbol({ symbol: 'OLDCO' })).toBe('OLDCO')
   })
 })

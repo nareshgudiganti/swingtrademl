@@ -5,6 +5,7 @@ import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
 import { useIsOwner } from '../lib/plan'
 import AdminModules from './AdminModules'
+import AdminCapabilities, { firstDetail } from './AdminCapabilities'
 import AdminCandles from './AdminCandles'
 import AdminSplitSteps from './AdminSplitSteps'
 import AdminModels from './AdminModels'
@@ -30,7 +31,7 @@ export type AdminUserRow = {
 }
 type AuditRow = { id: number; ts: string; actor: string; action: string; target_id: string | null }
 type Switch = { key: string; label: string; enabled: boolean }
-type Tab = 'users' | 'audit' | 'switches' | 'modules' | 'models' | 'prices' | 'splits'
+type Tab = 'users' | 'audit' | 'switches' | 'modules' | 'access' | 'models' | 'prices' | 'splits'
 
 class AdminError extends Error {
   code: string | null
@@ -56,7 +57,8 @@ async function adminCall<T>(path: string, init: RequestInit = {}, stepUp = ''): 
     let code: string | null = null
     try {
       const body = await response.json()
-      if (typeof body.detail === 'string') message = body.detail
+      const listed = firstDetail(body.detail)
+      if (listed) message = listed
       else if (body.detail?.message) {
         message = body.detail.message
         code = body.detail.code ?? null
@@ -409,10 +411,10 @@ export default function AdminUsers() {
   return (
     <div>
       <h1>Admin</h1>
-      <div role="tablist" style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
-        {(['users', 'audit', 'switches', 'modules', 'models', 'prices', 'splits'] as Tab[]).map((t) => (
+      <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+        {(['users', 'audit', 'switches', 'modules', 'access', 'models', 'prices', 'splits'] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn' : 'btn-link'} onClick={() => setTab(t)}>
-            {t === 'users' ? 'People' : t === 'audit' ? 'Change log' : t === 'switches' ? 'Release switches' : t === 'models' ? 'Models' : t === 'prices' ? 'Late prices' : t === 'splits' ? 'Split prices' : 'Parts of the app'}
+            {t === 'users' ? 'People' : t === 'audit' ? 'Change log' : t === 'switches' ? 'Release switches' : t === 'models' ? 'Models' : t === 'prices' ? 'Late prices' : t === 'splits' ? 'Split prices' : t === 'access' ? 'Who can use what' : 'Parts of the app'}
           </button>
         ))}
       </div>
@@ -420,6 +422,7 @@ export default function AdminUsers() {
       {tab === 'audit' && <Audit token={token} onExpired={expired} />}
       {tab === 'switches' && <Switches token={token} onExpired={expired} />}
       {tab === 'modules' && <AdminModules call={moduleCall} onExpired={expired} />}
+      {tab === 'access' && <AdminCapabilities call={moduleCall} onExpired={expired} />}
       {tab === 'models' && <AdminModels call={moduleCall} onExpired={expired} />}
       {tab === 'prices' && <AdminCandles call={moduleCall} onExpired={expired} />}
       {tab === 'splits' && <AdminSplitSteps call={moduleCall} onExpired={expired} />}

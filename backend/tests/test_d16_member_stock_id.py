@@ -1,4 +1,4 @@
-"""D16: a TradeMind member cannot call the resolve route.
+"""D16: the stock page takes the stock id from the brain decision (a fast path; resolve now also works).
 
 So the stock page takes the stock's permanent id from a response the member CAN read: the latest brain run's
 decisions (`security_id` on each). Fictional stocks.
@@ -25,7 +25,7 @@ def _member(db, plan):
     return {"Authorization": f"Bearer {create_access_token(user.username, {'uid': user.id, 'tv': 0})}"}
 
 
-def test_a_trademind_member_gets_the_stock_id_from_the_latest_run_but_not_from_resolve(
+def test_a_trademind_member_gets_the_stock_id_from_the_latest_run_and_may_resolve(
     client, db_session, monkeypatch
 ):
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
@@ -53,7 +53,9 @@ def test_a_trademind_member_gets_the_stock_id_from_the_latest_run_but_not_from_r
     assert got.status_code == 200
     row = next(d for d in got.json()["decisions"] if d["symbol"] == r.new_symbol)
     assert row["security_id"] == r.security_id
-    # the resolve route stays closed to members (the owner's access rule is unchanged), and a plan without
+    # D24 opened the resolve route to TradeMind plans (the id above needs no resolve call); a plan without
     # TradeMind reads neither
-    assert client.get(f"/api/v1/ml/stock-intelligence/resolve/{r.new_symbol}", headers=pro).status_code == 403
+    resolve = f"/api/v1/ml/stock-intelligence/resolve/{r.new_symbol}"
+    assert client.get(resolve, headers=pro).status_code == 200
+    assert client.get(resolve, headers=free).status_code == 403
     assert client.get("/api/v1/brain/runs/latest?kind=nightly", headers=free).status_code == 403

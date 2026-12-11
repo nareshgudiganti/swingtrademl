@@ -51,3 +51,30 @@ def test_an_error_is_a_warning_not_a_raise(db_session, models, monkeypatch):
 def test_no_nightly_run_is_only_information(db_session):
     row = daily.check_score_consistency(db_session, NOW)
     assert row["ok"] is True and row["level"] == "info"
+
+
+def test_a_mismatch_sends_one_alert_a_clean_run_none_and_a_repeat_none(db_session, models):
+    """The row feeds the shared consistency alert (services/why_mismatch_alert.py): one per run."""
+    from swing_trade_ml.services import why_mismatch_alert as alert
+
+    alert.reset_dedupe()
+    inst, _, hd = _world(db_session, models)
+    sent: list[str] = []
+
+    def send(text):
+        sent.append(text)
+        return True
+
+    clean = daily.check_score_consistency(db_session, NOW)
+    assert clean["ok"] and alert.alert_for_result({"day": "2026-12-10", "checks": [clean]}, send=send) is False
+    assert sent == []
+
+    db_session.get(BrainHorizonDecision, hd.id).score = 0.31
+    db_session.flush()
+    bad = daily.check_score_consistency(db_session, NOW)
+    assert bad["symbols"] == [inst.tradingsymbol]
+    result = {"day": "2026-12-10", "checks": [bad]}
+    assert alert.alert_for_result(result, send=send) is True
+    assert len(sent) == 1 and inst.tradingsymbol in sent[0] and "Scores agree across places" in sent[0]
+    assert alert.alert_for_result(result, send=send) is False  # the same run again: nothing more
+    assert len(sent) == 1

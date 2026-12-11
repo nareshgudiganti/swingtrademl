@@ -142,6 +142,7 @@ import {
   type StockIntelligenceQuery,
   type StockIntelligenceResolve,
 } from './stockIntelligence'
+import type { MyCapabilities } from '../lib/capabilities'
 import type { AlertSettings, AlertSettingsUpdate } from '../trademind/alerts'
 import type { AdminJobs, IngestStatus } from '../trademind/jobs'
 import type { AuthOptions, InviteForm } from '../auth/authRules'
@@ -341,7 +342,7 @@ async function requestForm<T>(path: string, form: FormData): Promise<T> {
 }
 
 /** A GET whose answer is a file (CSV), not JSON. Same credentials and errors as request<T>(). */
-async function requestText(path: string): Promise<string> {
+async function requestFile(path: string): Promise<Response> {
   const token = getToken()
   const response = await fetch(`${BASE_URL}${path}`, { headers: authHeaders(token) })
   if (!response.ok) {
@@ -355,7 +356,17 @@ async function requestText(path: string): Promise<string> {
     }
     throw new ApiError(detail, response.status)
   }
-  return response.text()
+  return response
+}
+
+async function requestText(path: string): Promise<string> {
+  return (await requestFile(path)).text()
+}
+
+/** The file exactly as the server sent it (byte for byte), for a download. Reading it as text would drop the
+ *  byte-order mark that spreadsheet programs use to open the file with the right accents and symbols. */
+async function requestBlob(path: string): Promise<Blob> {
+  return (await requestFile(path)).blob()
 }
 
 /** Builds a `?a=1&b=2` suffix from a params object, dropping empty/undefined
@@ -449,6 +460,7 @@ export const api = {
 
   // -------------------------------------------------------------- plans --
   myPlan: () => get<MyPlan>('/me/plan'),
+  myCapabilities: () => get<MyCapabilities>('/me/capabilities'),
   planSwitch: () => get<{ enabled: boolean }>('/admin/switch'),
   setPlanSwitch: (enabled: boolean) => put<{ enabled: boolean }>('/admin/switch', { enabled }),
   planCatalogue: () => get<PlanCatalogue>('/admin/features'),
@@ -558,7 +570,7 @@ export const api = {
   // features 6 + 7: closed paper trades by period, and the same rows as a spreadsheet file
   paperReport: (period: string, params: Record<string, string | number>) =>
     get<PaperReport>(`/portfolio/paper-report${qs({ period, ...params })}`),
-  paperReportCsv: (params: Record<string, string | number>) => requestText(`/portfolio/paper-report.csv${qs(params)}`),
+  paperReportCsv: (params: Record<string, string | number>) => requestBlob(`/portfolio/paper-report.csv${qs(params)}`),
   // Every sale recorded in the owner's real book (My Holdings), all time. Refused by the server for non-owners.
   realTrades: (limit = 1000) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=real&all_time=true`),
   testerSummary: () => get<PortfolioSummary>('/portfolio/summary?book=tester'),

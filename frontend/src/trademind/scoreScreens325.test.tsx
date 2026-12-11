@@ -124,15 +124,15 @@ describe('new-look Positions (Brain decision)', () => {
   })
 })
 
-describe('new-look Portfolio held card (Brain decision fallback)', () => {
-  const page = (d: BrainDecision) =>
-    text(wrap(<PortfolioNew />, (c) => { c.setQueryData(['brainLatest', 'nightly'], runOf(d)); c.setQueryData(['positions'], [position({ entry_confidence: null, last_confidence: null })]) }))
-  it('shows the brain score when sourced', () => {
-    expect(page(holding({ score_source: 'model' }))).toContain('72 today')
-  })
-  it('says "No score yet" when the source is empty', () => {
-    const t = page(holding({ score_source: null }))
+describe('new-look Portfolio held card (score is the server ledger value only)', () => {
+  const page = (d: BrainDecision, over: Record<string, unknown> = {}) =>
+    text(wrap(<PortfolioNew />, (c) => { c.setQueryData(['brainLatest', 'nightly'], runOf(d)); c.setQueryData(['positions'], [position({ entry_confidence: null, last_confidence: null, ...over })]) }))
+  it("never borrows the brain's last-run score when the ledger has none", () => {
+    const t = page(holding({ score_source: 'model' }))
     expect(t).not.toContain('72 today')
-    expect(t).toContain('No score yet')
+    expect(t).toContain('Score not available')
+  })
+  it("shows the server's score_now", () => {
+    expect(page(holding({ score_source: null }), { score_now: 0.66 })).toContain('66')
   })
 })

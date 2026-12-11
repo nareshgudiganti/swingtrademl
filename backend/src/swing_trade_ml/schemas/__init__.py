@@ -309,6 +309,8 @@ class SignalOut(BaseModel):
     id: int
     strategy_id: int
     instrument_id: int
+    #: INT-02: the permanent stock id of the instrument (a rename keeps it); None when it cannot be told.
+    security_id: int | None = None
     tradingsymbol: str
     name: str
     signal_type: str
@@ -406,6 +408,8 @@ class TradeOut(BaseModel):
     model_config = ORM
     id: int
     symbol: str
+    #: INT-02: the permanent stock id of the trade's instrument (a rename keeps it; `symbol` stays as traded).
+    security_id: int | None = None
     mode: str
     quantity: int
     entry_price: float

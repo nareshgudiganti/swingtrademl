@@ -1,85 +1,91 @@
 # ruff: noqa: E501  (long plain-English test text)
-"""#464 step 0 (interim): the stock profile's data checks carry `split_note`.
+"""#464 step 0 (interim): the data checks' `split_note` IS the profile's corporate-actions flag, said once.
 
-`ok` | `unadjusted_split` | `unknown`, read from the existing Part A detector. Display only: no score, decision or order
-reads it. Unknown is never shown as ok. Fictional stocks only."""
+`split_note` is derived from the same `corporate_actions` block (#860) the profile already carries, with its own
+wording, so the two cannot disagree. `ok` | `unadjusted_split` | `unknown`; unknown is never shown as ok. Display
+only. Fictional stocks only."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, date, datetime
 
-from swing_trade_ml.services import split_adjustment as sa
+import pytest
+
 from swing_trade_ml.services import stock_data_checks as sdc
-from test_split_adjustment import AS_OF, _bars, _event, _stock
+from swing_trade_ml.services import stock_intelligence, stock_profile_corp_actions
 
-SPLIT = "Stock Split From Rs.10/- To Rs.5/-"
-
-
-def _note(db, symbol):
-    return sdc.checks_for(db, symbol, AS_OF)["split_note"]
-
-
-def test_an_unadjusted_split_in_the_window_says_so_with_its_date_and_ratio(db_session):
-    raw = _bars(AS_OF, 120, step_at=100)
-    _stock(db_session, "SNOTERAW", 947001, raw)
-    _event(db_session, "SNOTERAW", raw[100][0], SPLIT)
-    n = _note(db_session, "SNOTERAW")
-    assert n["state"] == "unadjusted_split" and n["ex_date"] == raw[100][0].isoformat()
-    assert n["ratio"] == "2-for-1 split" and n["sessions_left"] == 232
-    assert "not adjusted" in n["text"]
+UNKNOWN = {"state": "unknown", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
+FLAG = {
+    "kind": "split",
+    "ex_date": "2026-10-20",
+    "ratio_label": "2-for-1 split",
+    "sessions_left_in_window": 232,
+    "text": "Price history not yet adjusted for a split on 2026-10-20.",
+    "note": "x",
+}
 
 
-def test_a_clean_stock_and_an_adjusted_split_are_ok(db_session):
-    _stock(db_session, "SNOTECLEAN", 947002, _bars(AS_OF, 120))  # nothing recorded
-    adj = _bars(AS_OF, 120)
-    _stock(db_session, "SNOTEADJ", 947003, adj)
-    _event(db_session, "SNOTEADJ", adj[100][0], SPLIT)  # recorded, and the stored history was restated
-    for sym in ("SNOTECLEAN", "SNOTEADJ"):
-        n = _note(db_session, sym)
-        assert n["state"] == "ok" and n["ex_date"] is None and n["text"] is None
+def test_an_open_split_flag_becomes_unadjusted_split_with_the_blocks_own_wording():
+    n = sdc.split_note_from_block({"price_history_status": "not_adjusted", "price_history_flags": [FLAG]})
+    assert n == {
+        "state": "unadjusted_split", "ex_date": "2026-10-20", "ratio": "2-for-1 split",
+        "sessions_left": 232, "text": FLAG["text"],
+    }  # fmt: skip
 
 
-def test_a_split_that_cannot_be_checked_is_unknown_never_ok(db_session):
-    unclear = _bars(AS_OF, 120)
-    unclear = [(d, c * (1.6 if i >= 100 else 1.0)) for i, (d, c) in enumerate(unclear)]  # a move that matches no ratio
-    _stock(db_session, "SNOTEODD", 947004, unclear)
-    _event(db_session, "SNOTEODD", unclear[100][0], SPLIT)
-    assert _note(db_session, "SNOTEODD")["state"] == "unknown"
-    _stock(db_session, "SNOTENOPX", 947005, [])  # no prices at all around the ex-date
-    _event(db_session, "SNOTENOPX", AS_OF - timedelta(days=10), SPLIT)
-    assert _note(db_session, "SNOTENOPX")["state"] == "unknown"
+def test_the_most_recent_of_several_open_flags_is_the_one_named():
+    older = {**FLAG, "ex_date": "2026-03-02", "text": "older"}
+    n = sdc.split_note_from_block({"price_history_status": "not_adjusted", "price_history_flags": [older, FLAG]})
+    assert n["ex_date"] == "2026-10-20" and n["text"] == FLAG["text"]
 
 
-def test_a_split_older_than_every_input_window_is_ok(db_session):
-    old = _bars(AS_OF, 300, step_at=20)  # the step is ~280 sessions back
-    _stock(db_session, "SNOTEOLD", 947006, old)
-    _event(db_session, "SNOTEOLD", old[20][0], SPLIT)
-    assert _note(db_session, "SNOTEOLD")["state"] == "ok"
-
-
-def test_a_failed_read_or_no_symbol_is_unknown_not_ok(db_session, monkeypatch):
-    assert sdc.checks_for(db_session, None, AS_OF)["split_note"]["state"] == "unknown"
-
-    def boom(*_a, **_k):
-        raise RuntimeError("detector exploded")
-
-    monkeypatch.setattr(sa, "find_split_steps", boom)
-    assert sdc.checks_for(db_session, "ANYSTOCK", AS_OF)["split_note"]["state"] == "unknown"
-
-
-def test_one_stock_is_not_affected_by_another_stocks_split(db_session):
-    raw = _bars(AS_OF, 120, step_at=100)
-    _stock(db_session, "SNOTEA", 947007, raw)
-    _event(db_session, "SNOTEA", raw[100][0], SPLIT)
-    _stock(db_session, "SNOTEB", 947008, _bars(AS_OF, 120))
-    assert _note(db_session, "SNOTEA")["state"] == "unadjusted_split"
-    assert _note(db_session, "SNOTEB")["state"] == "ok"
+def test_no_open_split_is_ok_and_everything_else_is_unknown_never_ok():
+    assert sdc.split_note_from_block({"price_history_status": "no_open_split", "price_history_flags": []})["state"] == "ok"
+    for block in (
+        {"price_history_status": "unknown", "price_history_flags": []},
+        {"price_history_status": "not_adjusted", "price_history_flags": []},  # a status with no flag to name
+        {"price_history_status": "something_new"},
+        {},
+        None,
+    ):
+        assert sdc.split_note_from_block(block) == UNKNOWN, block
 
 
 def test_members_see_the_same_note(db_session):
-    raw = _bars(AS_OF, 120, step_at=100)
-    _stock(db_session, "SNOTEM", 947009, raw)
-    _event(db_session, "SNOTEM", raw[100][0], SPLIT)
-    full = sdc.checks_for(db_session, "SNOTEM", AS_OF)
+    full = {"session": "2026-11-25", "split_note": sdc.split_note_from_block({"price_history_status": "no_open_split"})}
     assert sdc.member_view(full)["split_note"] == full["split_note"]
-    assert sdc.member_view({"session": "2026-01-02"})["split_note"] is None  # nothing served, nothing invented
+    assert sdc.member_view({"session": "2026-11-25"})["split_note"] is None  # nothing served, nothing invented
+    assert sdc.checks_for(None, None, date(2026, 11, 25))["split_note"] == UNKNOWN
+
+
+# ---- the two on one profile cannot disagree: they are the same read ---------------------------------------
+
+
+@pytest.mark.parametrize("situation", ["open_split", "none_open", "read_failed"])
+def test_the_profile_carries_one_answer_in_both_places(db_session, monkeypatch, situation):
+    from test_s4_stock_intelligence import _ficto, _models
+
+    models = _models(db_session)
+    _, sid = _ficto(db_session, models)
+
+    if situation == "open_split":
+        monkeypatch.setattr(stock_profile_corp_actions, "_flags", lambda *a, **k: [FLAG])
+    elif situation == "none_open":
+        monkeypatch.setattr(stock_profile_corp_actions, "_flags", lambda *a, **k: [])
+    else:
+
+        def boom(*_a, **_k):
+            raise RuntimeError("detector exploded")
+
+        monkeypatch.setattr(stock_profile_corp_actions, "_flags", boom)
+
+    out = stock_intelligence.detail(db_session, sid, now=datetime.now(UTC), include_research=True)
+    block, note = out["corporate_actions"], out["data_checks"]["split_note"]
+    expected = {"open_split": ("not_adjusted", "unadjusted_split"), "none_open": ("no_open_split", "ok"), "read_failed": ("unknown", "unknown")}[situation]
+    assert (block["price_history_status"], note["state"]) == expected
+    if situation == "open_split":
+        flag = block["price_history_flags"][0]
+        assert note["ex_date"] == flag["ex_date"] and note["text"] == flag["text"] and note["ratio"] == flag["ratio_label"]
+    # a member's profile carries the same note
+    member = stock_intelligence.detail(db_session, sid, now=datetime.now(UTC), include_data_checks=True)
+    assert member["data_checks"]["split_note"] == note

@@ -268,13 +268,10 @@ def _closes(db: Session, instrument_id: int, since: date, as_of: date) -> list[t
     return [(ts.astimezone(IST).date(), float(close)) for ts, close in rows if close is not None]
 
 
-def find_split_steps(
-    db: Session, as_of: date, lookback: int = LOOKBACK_SESSIONS, *, symbol_only: str | None = None
-) -> list[StepFinding]:
-    """Every recorded split/bonus with an ex-date in the last ~400 days, checked against stored candles.
-    `symbol_only` narrows it to one stock (the stock page's note); that stock's answer is the same."""
+def find_split_steps(db: Session, as_of: date, lookback: int = LOOKBACK_SESSIONS) -> list[StepFinding]:
+    """Every recorded split/bonus with an ex-date in the last ~400 days, checked against stored candles."""
     findings: list[StepFinding] = []
-    for symbol, instrument_id, ex_date, ratio, source in _events(db, as_of, symbol=symbol_only):
+    for symbol, instrument_id, ex_date, ratio, source in _events(db, as_of):
         if instrument_id is None:
             instrument_id = db.execute(
                 select(Instrument.id).where(

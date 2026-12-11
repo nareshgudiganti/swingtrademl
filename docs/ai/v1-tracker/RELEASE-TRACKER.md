@@ -76,7 +76,7 @@ Code gate weights: artifact 20, tests 20, independent review 10, merged 15, depl
 - [ ] **E4 — Model registry matches artifacts** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
 - [ ] **E5 — Market data fresh** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
 - [ ] **E6 — Production role/security check** (unknown): Owner-run sanitized result; no public access-log details.
-- [ ] **E7 — Corporate-action gap decision** (reported): Board says limitation recorded; attach actual dated sign-off or fix evidence.
+- [x] **E7 — Corporate-action gap decision** (confirmed): Owner decision dated 11 Dec 2026 for RC `a4536ef3` only, accepting the unadjusted split/bonus price limitation with a dated fix plan ([#464 comment](https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439)). Fix pending; #464 stays open. Steps 1–3 need separate owner freeze approval (step 3 also a risk review). Re-sign if the RC SHA changes.
 - [ ] **E8 — Off-server backup plus recovery** (unknown): Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement.
 - [ ] **E9 — Deployed state and board reconcile** (unknown): Update canonical roadmap/board after deployment.
 

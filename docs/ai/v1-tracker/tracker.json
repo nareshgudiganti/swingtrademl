@@ -1730,8 +1730,10 @@
       "id": "E7",
       "release": "R01",
       "title": "Corporate-action gap decision",
-      "state": "reported",
-      "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence"
+      "state": "confirmed",
+      "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439",
+      "evidence_note": "Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes."
     },
     {
       "id": "E8",

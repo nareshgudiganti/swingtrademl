@@ -38,6 +38,7 @@ from swing_trade_ml.schemas import (
     TrainRequest,
 )
 from swing_trade_ml.services import stock_intelligence, watchlist_prediction
+from swing_trade_ml.services.score_change import change_from_trail, trend_from_trail
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 log = get_logger(__name__)
@@ -354,6 +355,8 @@ def stock_score_trail(
         "symbol": instrument.tradingsymbol,
         "security_id": security_for_instrument(db, instrument.id),  # D25: the permanent identity
         "score_trail": trail,
+        "change": change_from_trail(trail),  # post-release item 2: never across a model switch
+        "trend": trend_from_trail(trail),
         "score_band": trail[-1]["band"] if trail else None,
         "last_score": trail[-1]["score"] if trail else None,
         # D25: said plainly, so a screen never shows an empty line as a zero.

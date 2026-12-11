@@ -343,6 +343,9 @@ class Settings(BaseSettings):
     MODEL_BACKUP_DIR: str | None = None
     # Where the weekly prediction-reliability report (Sunday job) saves its dated files.
     RELIABILITY_REPORT_DIR: str = "./data/reliability"
+    # Weekly train/serve parity (#526 R1): seconds the weekly job may spend rebuilding training data before it
+    # stops and says "not checked: time budget". A proposal (design section 5.2); OWNER TO CONFIRM.
+    MODEL_PARITY_BUDGET_SECONDS: int = 600
     # The trade the system actually takes: +8% before -4%, within 15 trading
     # days. These three move together — changing one without the others
     # recreates the mismatch this replaced, where the model scored a 5-day

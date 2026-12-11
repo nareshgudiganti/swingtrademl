@@ -23580,6 +23580,16 @@
     "return_pct": {
      "type": "number"
     },
+    "security_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "stop_loss": {
      "anyOf": [
       {

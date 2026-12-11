@@ -37,6 +37,7 @@ KEYED_MODULES = {
     "api/v1/endpoints/my_watchlist.py",  # Groww Tracker rows (#715 G1, test_groww_security_id.py); personal list rows (#476, test_watchlist_identity.py)
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "api/v1/endpoints/portfolio.py",  # paper report filter takes the permanent security id (features 6+7); test_paper_reporting.py
+    "api/v1/endpoints/portfolio.py",  # trades and positions carry the permanent stock id (INT-02); test_int02_trades_security_id.py, test_positions_security_id_batch.py
     "api/v1/endpoints/paper_observatory.py",  # forward Journal position route takes the security id (E-c); test_ec_position_history.py
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py

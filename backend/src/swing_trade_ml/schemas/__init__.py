@@ -408,6 +408,8 @@ class TradeOut(BaseModel):
     model_config = ORM
     id: int
     symbol: str
+    #: INT-02: the permanent stock id of the trade's instrument (a rename keeps it; `symbol` stays as traded).
+    security_id: int | None = None
     mode: str
     quantity: int
     entry_price: float

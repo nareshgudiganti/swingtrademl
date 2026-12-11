@@ -36,13 +36,12 @@ import { holdingsNeedingAttention } from '../today/HoldingsNeedsYou'
 import { stoppedByRoom } from '../today/answerRules'
 import { ideaCounts } from '../today/TodayIdeas'
 import { isExperimentTrade } from '../recommendation'
-import { decisionScore, scorePoints } from '../scoreText'
 import { useSort } from '../sort'
 import { SellList } from '../HeldRead'
 import { GlowArea, inr, StockLogo, Tag } from '../ui'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
 import HoldingIntelLine, { useHeldIntel } from '../HoldingIntelLine'
-import { MarketTodayLine, WhyNotLine } from '../RunIntel'
+import { EntryDecisionLine, MarketTodayLine, WhyNotLine } from '../RunIntel'
 import '../newlook-w2.css'
 
 /** A server refusal for this account (not a failure): said once, quietly. */
@@ -297,26 +296,20 @@ function HeldTable({
                   </span>
                 )}
                 <span className="tmn-w2-hcard-why">{r.why ?? <span className="tm-dim">—</span>}</span>
+                {p && <EntryDecisionLine entry={p.entry_decision} />}
                 <HoldingIntelLine symbol={r.symbol} securityId={heldSecurityId(r)} intel={intel} />
                 <WhyNotLine run={run} symbol={r.symbol} securityId={heldSecurityId(r)} />
                 {positionsLoaded && (
                   <span className="tmn-w2-hcard-score" title="How strongly the model likes the stock today, out of 100. A ranking number, not a chance of profit.">
                     {r.score == null ? (
-                      // No stored day-by-day reading yet: show the brain's own last-run score, labelled as that.
-                      scorePoints(r.decision ? decisionScore(r.decision) : null) != null ? (
-                        <span title="The brain's score for this stock on its last run. The day-by-day list starts with the next daily check.">
-                          <b>{scorePoints(r.decision ? decisionScore(r.decision) : null)}</b>
-                          <span className="tm-dim tmn-small"> today</span>
-                        </span>
-                      ) : (
-                        <span className="tm-dim tmn-small">No score yet</span>
-                      )
+                      <span className="tm-dim tmn-small">Score not available</span>
                     ) : (
                       <>
                         <span className="tmn-w2-meter">
                           <span style={{ width: `${Math.min(100, Math.max(0, r.score))}%` }} />
                         </span>
                         <b>{r.score}</b>
+                        {r.newModel && <span className="tm-dim tmn-small" title="The score now comes from a newer model, so it is not compared with yesterday's.">new model</span>}
                         {r.change != null && r.change !== 0 && (
                           <span className={`tmn-small ${r.change > 0 ? 'tm-pos' : 'tm-neg'}`}>
                             {r.change > 0 ? '▲' : '▼'}

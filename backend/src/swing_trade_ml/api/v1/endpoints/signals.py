@@ -64,11 +64,14 @@ def list_signals(
     if executed_only:
         stmt = stmt.where(Signal.was_executed.is_(True))
     cache: dict = {}
+    found = db.execute(stmt).all()
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in found})  # INT-02, additive
     return [
         {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
             "instrument_id": signal.instrument_id,
+            "security_id": stock_ids.get(signal.instrument_id),
             "tradingsymbol": tradingsymbol,
             "name": name,
             "signal_type": signal.signal_type,
@@ -89,7 +92,7 @@ def list_signals(
             "run_id": signal.run_id,
             "horizon_days": signal.horizon_days,
         }
-        for signal, tradingsymbol, name in db.execute(stmt).all()
+        for signal, tradingsymbol, name in found
     ]
 
 

@@ -18,6 +18,7 @@ import { useLearning, useMarketSession, useProposals } from '../live'
 import { QueryNotice } from '../PageState'
 import { istToday } from '../pricesAge'
 import { SortTh, useSort } from '../sort'
+import { PaperReportCard } from '../PaperReportCard'
 import StockLink from '../StockLink'
 import { inr } from '../ui'
 import {
@@ -61,7 +62,7 @@ const PERIODS: { id: HistoryPeriod; label: string }[] = [
 ]
 
 export default function HistoryNew({ owner = false }: { owner?: boolean }) {
-  const { canSeeRealAccount } = usePlan()
+  const { canSeeRealAccount, seesAll, has } = usePlan()
   const real = owner && canSeeRealAccount
   const [tab, setTab] = useState<HistoryTab>('all')
   const [period, setPeriod] = useState<HistoryPeriod>('all')
@@ -207,9 +208,13 @@ export default function HistoryNew({ owner = false }: { owner?: boolean }) {
         {!owner && ' Trades only the owner can see are not listed.'}
       </p>
 
+      {/* The finished-trades report and its file: the same card the older Records page has, for whoever the plan
+          lets read /portfolio/paper-report (the server checks it again). */}
+      {(seesAll || has('bot_performance')) && <PaperReportCard />}
+
       <details className="tmn-more">
         <summary>More detail: totals by month, each strategy&apos;s results and version 1&apos;s picks</summary>
-        <Records />
+        <Records paperReport={false} />
       </details>
     </div>
   )

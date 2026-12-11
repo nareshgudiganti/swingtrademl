@@ -80,9 +80,8 @@ so any fix that has to change prod behaviour must be a **code** change.
    ```
 
    `main` takes pull requests only (required check: **ci-gate**, which passes only when every part the change needed
-   (backend, frontend, e2e) has passed, plus gitleaks and **owner-gate**; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
-   use a pull request. owner-gate passes only when the owner has ticked the "Owner approval" box in
-   the PR description. Only the owner ticks it: an agent never ticks, pre-ticks or edits that box, and
+   (backend, frontend, e2e) has passed, plus gitleaks; admins are bound by the rule), so a direct `git push origin HEAD:main` is refused:
+   use a pull request. The owner merges (there is no owner-tick check since 10 Dec 2026). An agent
    never merges with `--admin`. An agent may turn on auto-merge (`gh pr merge <n> --auto --squash`)
    when the owner asks for a merge; the PR then merges by itself once the box is ticked and the
    checks are green. These settings live in GitHub, not in the repo, so the owner confirms them.
@@ -269,6 +268,12 @@ blocked). Only the owner runs it.
 
    If a saved ID **equals** the running one, going "back" would start the same broken version. **Stop
    here** and take the revert path above (revert pull request, then a new deploy run).
+
+   Only the newest three sets of rollback images are on the server (`ROLLBACK_KEEP`, default 3). After a
+   **verified** deploy, `release.sh` removes older sets with a plain `docker rmi`, always keeping the set
+   that deploy just saved. A failed or rolled-back deploy removes nothing. To go back further than three
+   deploys, take the revert path above. Before this (10 Dec 2026) no set was ever removed: 66 had built up
+   and the disk was 95% full.
 3. **Make room if the disk is nearly full.** A full disk is the most likely reason the automatic
    rollback failed (22 Nov), and starting containers on a full disk fails. Check first:
 

@@ -231,6 +231,36 @@ def check_learning(db: Session, now: datetime) -> dict:
     return _check("Learning and drift", True, f"Checked {when}. No drift noted.", "info")
 
 
+def check_score_evidence(db: Session, evidence: dict | None = ...) -> dict:  # type: ignore[assignment]
+    """#700: was the stored score evidence measured on the model that is active now? One plain line,
+    information only: it never fails the week and never changes a score or a decision."""
+    from swing_trade_ml.brain import score_evidence
+    from swing_trade_ml.brain.reader import FALLBACK_MODEL_NAME
+    from swing_trade_ml.ml.registry import get_active_model
+
+    name = "Score evidence"
+    if evidence is ...:
+        evidence = score_evidence.load()
+    if evidence is None:
+        return _check(name, True, "No score evidence is on file.", "info")
+    measured = evidence.get("measured_on")
+    if not isinstance(measured, dict) or any(measured.get(k) is None for k in score_evidence.IDENTITY_KEYS):
+        return _check(name, True, "The score evidence does not say which model it was measured on.", "info")
+    active = get_active_model(db, FALLBACK_MODEL_NAME)
+    if active is None:
+        return _check(name, True, "No active model is set, so the score evidence cannot be matched.", "info")
+    identity = score_evidence.model_identity(active)
+    now_label = f"{active.name} {active.version}"
+    if score_evidence.choose(identity, evidence).status == "match":
+        return _check(name, True, f"Evidence matches the active model ({now_label}).", "info")
+    then = f"{measured['name']} {measured['version']}"
+    if all(identity.get(k) == measured[k] for k in score_evidence.IDENTITY_KEYS):
+        return _check(
+            name, True, f"Evidence names the active model ({now_label}) but its file details differ.", "info"
+        )
+    return _check(name, True, f"Evidence is from an older model ({then}); active is {now_label}.", "info")
+
+
 def check_backup(backup_dir: str | None = None, now: datetime | None = None) -> dict:
     """The newest file's change time in the backup folder. No backup run is
     recorded anywhere, so this is the closest honest answer: on the server the
@@ -318,6 +348,7 @@ def compute_checks(db: Session, now: datetime | None = None, backup_dir: str | N
     run("Counted ideas", _counted_ideas, db, today)
     run("Learning and drift", check_learning, db, now)
     run("Scoring coverage", _scoring_coverage, db, now)
+    run("Score evidence", check_score_evidence, db)
     run("Model backup", check_backup, backup_dir, now)
     run("Risk rules", _risk_rules, db)
 

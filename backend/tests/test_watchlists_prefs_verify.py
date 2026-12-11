@@ -140,8 +140,9 @@ def test_the_only_routes_open_to_every_person_are_the_watchlist_and_saved_screen
     watchlist = {r for r in SELF_SERVICE_ROUTES if r[1].startswith("/me/watchlist")}
     screens = {r for r in SELF_SERVICE_ROUTES if r[1].startswith("/me/screens")}
     assert {path for _method, path in watchlist} <= {
-        "/me/watchlist", "/me/watchlist/search", "/me/watchlist/{symbol}", "/me/watchlist/tracker", "/me/watchlist/sold", "/me/watchlist/{symbol}/sold"
-    } and len(watchlist) == 8
+        "/me/watchlist", "/me/watchlist/search", "/me/watchlist/{symbol}", "/me/watchlist/tracker", "/me/watchlist/sold", "/me/watchlist/{symbol}/sold",
+        "/me/watchlist/outcomes",  # how my saved ideas turned out: read only, own rows (test_tenant_isolation.py)
+    } and len(watchlist) == 9
     # Saved screens (#310): a person's own filters; the two digests are plan-gated, not self-service.
     assert len(screens) == 5 and watchlist | screens == set(SELF_SERVICE_ROUTES)
 

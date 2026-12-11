@@ -67,12 +67,16 @@ export function provenanceLines(
     model = `Model: ${named} · ${validated ? 'validated' : 'research model, not validated'} · registry role: ${m.role}`
   }
   const p = r.provenance
+  // A member's response carries no research settings at all (the keys are absent): then the line is not shown.
+  // The owner's record with nothing stored says "not recorded".
   const settings =
-    p.research_config && p.research_config_sha256
-      ? `Research settings: ${p.research_config} (${p.research_config_sha256.slice(0, 8)})`
-      : 'Research settings: not recorded'
+    !('research_config' in p) && !('research_config_sha256' in p)
+      ? null
+      : p.research_config && p.research_config_sha256
+        ? `Research settings: ${p.research_config} (${p.research_config_sha256.slice(0, 8)})`
+        : 'Research settings: not recorded'
   const scored = p.scored_at ? `Scored ${istStamp(p.scored_at)}` : 'Scored: time not recorded'
-  return [model, settings, scored]
+  return [model, ...(settings ? [settings] : []), scored]
 }
 
 /** The read is owner-only today: a 403 means "not available to you", never an error banner. */

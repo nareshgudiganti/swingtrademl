@@ -2,6 +2,7 @@
 
 import type {
   AlertHealth,
+  BlockedIdeasSummary,
   BillingCheckout,
   BillingMe,
   BillingPlans,
@@ -94,6 +95,7 @@ import type {
   Holding,
   Instrument,
   MyWatchlist,
+  SavedIdeaOutcomes,
   MyWatchlistItem,
   WatchlistHit,
   SoldRecord,
@@ -107,6 +109,7 @@ import type {
   KiteLoginResponse,
   LatestSignal,
   HorizonAccuracy,
+  MarketContext,
   MarketRegime,
   MlThresholds,
   MLModel,
@@ -139,6 +142,7 @@ import {
   type StockIntelligenceQuery,
   type StockIntelligenceResolve,
 } from './stockIntelligence'
+import type { MyCapabilities } from '../lib/capabilities'
 import type { AlertSettings, AlertSettingsUpdate } from '../trademind/alerts'
 import type { AdminJobs, IngestStatus } from '../trademind/jobs'
 import type { AuthOptions, InviteForm } from '../auth/authRules'
@@ -148,6 +152,7 @@ import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
+import type { PaperReport } from '../trademind/paperReport'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
 import type { PositionHistory, PositionList } from '../trademind/paperForwardPositions'
 import type { GrowwTrade, ImportResult } from '../trademind/growwTradeTypes'
@@ -337,7 +342,7 @@ async function requestForm<T>(path: string, form: FormData): Promise<T> {
 }
 
 /** A GET whose answer is a file (CSV), not JSON. Same credentials and errors as request<T>(). */
-async function requestText(path: string): Promise<string> {
+async function requestFile(path: string): Promise<Response> {
   const token = getToken()
   const response = await fetch(`${BASE_URL}${path}`, { headers: authHeaders(token) })
   if (!response.ok) {
@@ -351,7 +356,17 @@ async function requestText(path: string): Promise<string> {
     }
     throw new ApiError(detail, response.status)
   }
-  return response.text()
+  return response
+}
+
+async function requestText(path: string): Promise<string> {
+  return (await requestFile(path)).text()
+}
+
+/** The file exactly as the server sent it (byte for byte), for a download. Reading it as text would drop the
+ *  byte-order mark that spreadsheet programs use to open the file with the right accents and symbols. */
+async function requestBlob(path: string): Promise<Blob> {
+  return (await requestFile(path)).blob()
 }
 
 /** Builds a `?a=1&b=2` suffix from a params object, dropping empty/undefined
@@ -445,6 +460,7 @@ export const api = {
 
   // -------------------------------------------------------------- plans --
   myPlan: () => get<MyPlan>('/me/plan'),
+  myCapabilities: () => get<MyCapabilities>('/me/capabilities'),
   planSwitch: () => get<{ enabled: boolean }>('/admin/switch'),
   setPlanSwitch: (enabled: boolean) => put<{ enabled: boolean }>('/admin/switch', { enabled }),
   planCatalogue: () => get<PlanCatalogue>('/admin/features'),
@@ -551,6 +567,10 @@ export const api = {
   realSell: (id: number, quantity?: number) =>
     post<RealOrder>(`/portfolio/real/positions/${id}/sell`, quantity ? { quantity } : {}),
   trades: (limit = 100) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=bot`),
+  // features 6 + 7: closed paper trades by period, and the same rows as a spreadsheet file
+  paperReport: (period: string, params: Record<string, string | number>) =>
+    get<PaperReport>(`/portfolio/paper-report${qs({ period, ...params })}`),
+  paperReportCsv: (params: Record<string, string | number>) => requestBlob(`/portfolio/paper-report.csv${qs(params)}`),
   // Every sale recorded in the owner's real book (My Holdings), all time. Refused by the server for non-owners.
   realTrades: (limit = 1000) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=real&all_time=true`),
   testerSummary: () => get<PortfolioSummary>('/portfolio/summary?book=tester'),
@@ -662,6 +682,7 @@ export const api = {
   myWatchlist: () => get<MyWatchlist>('/me/watchlist'),
   myWatchlistSearch: (q: string) => get<WatchlistHit[]>(`/me/watchlist/search?q=${encodeURIComponent(q)}`),
   myWatchlistAdd: (symbol: string, note?: string) => post<MyWatchlistItem>('/me/watchlist', { symbol, note }),
+  myWatchlistOutcomes: () => get<SavedIdeaOutcomes>('/me/watchlist/outcomes'),
   myWatchlistRemove: (symbol: string) => del<MyWatchlistItem>(`/me/watchlist/${encodeURIComponent(symbol)}`),
   /** Record a sale made in Groww: the stock leaves the tracker and its result is kept in Sold records. */
   myWatchlistSold: (symbol: string, body: { sell_price: number; sold_on?: string; quantity?: number; pending_qty?: number }) =>
@@ -864,6 +885,7 @@ export const api = {
     put<{ module_id: string; mode: string }>(`/brain/modules/${id}`, { mode }),
   brainHealth: () => get<BrainHealth>('/brain/health'),
   // ux11: today's nightly ideas next to the previous trading day's (read only).
+  brainBlockedIdeas: (days = 3) => get<BlockedIdeasSummary>(`/brain/blocked-ideas?days=${days}`),
   brainChanges: (runId: string) => get<BrainChanges>(`/brain/changes?run_id=${encodeURIComponent(runId)}`),
   brainEpisodes: () => get<BrainEpisode[]>('/brain/episodes'),
   brainTrack: (symbol: string) => get<BrainTrack>(`/brain/track/${encodeURIComponent(symbol)}`),
@@ -876,6 +898,7 @@ export const api = {
   tradingRules: () => get<TradingRulesDto>('/config/trading-rules'),
   brainRuns: (limit = 10) => get<BrainRunSummary[]>(`/brain/runs?limit=${limit}`),
   brainLatestRun: (kind = 'nightly') => get<BrainRun>(`/brain/runs/latest?kind=${kind}`),
+  brainRunMarket: (runId: string) => get<MarketContext>(`/brain/runs/${encodeURIComponent(runId)}/market`),
   // Queues a run and answers at once; poll brainRunGet until done/failed.
   brainRunNow: () => post<BrainRunQueued>('/brain/runs', { kind: 'nightly' }),
   brainRunGet: (runId: string) => get<BrainRun>(`/brain/runs/${encodeURIComponent(runId)}`),

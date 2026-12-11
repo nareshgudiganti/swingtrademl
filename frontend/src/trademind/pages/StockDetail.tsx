@@ -1,14 +1,17 @@
+import { ScoreExplainBox } from '../ScoreExplainBox'
 import { StockIntelPanel } from '../StockIntelPanel'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
+import { RouteGate, useRouteQuery } from '../../lib/capabilities'
 import type { BrainDecision } from '../../api/types'
 import type { Action } from '../types'
 import { barsFrom } from '../live-stock'
 import { finalWord, shownWord, stockSituations, useBrainStatus, useLatestRun, useWhy } from '../live'
 import { wordClassName, wordTone } from '../vocab'
+import { WhyAsOfLines } from '../WhyAsOfLines'
 import { Term, TermIf, WordTag } from '../term'
 import ScoreTrail from '../ScoreTrail'
 import { ScoreRecipes } from '../ScoreRecipes'
@@ -147,12 +150,12 @@ function StockDetailBody() {
 
   const [tab, setTab] = useState<TabId>('Overview')
   const [range, setRange] = useState<Range>('3M')
-  const candlesQ = useQuery({
+  const candlesQ = useRouteQuery('candles', {
     queryKey: ['candles', symbol, RANGE_DAYS[range]],
     queryFn: () => api.candles(symbol, RANGE_DAYS[range]),
     enabled: !!symbol,
   })
-  const trailQ = useQuery({
+  const trailQ = useRouteQuery('score_trail', {
     queryKey: ['stock-score-trail', symbol],
     queryFn: () => api.stockScoreTrail(symbol),
     enabled: !!symbol,
@@ -215,8 +218,9 @@ function StockDetailBody() {
   const targetPct = decision.target != null && refPrice != null ? ((decision.target - refPrice) / refPrice) * 100 : undefined
   const stopPct = decision.stop != null && refPrice != null ? ((decision.stop - refPrice) / refPrice) * 100 : undefined
 
-  const chart =
-    candlesQ.isError && candlesQ.data === undefined ? (
+  const chart = (
+    <RouteGate id="candles" what="Price history">
+    {candlesQ.isError && candlesQ.data === undefined ? (
       <Card className="tm-span-2" title="Price chart">
         <QueryNotice q={candlesQ} what="the price history" />
       </Card>
@@ -237,7 +241,9 @@ function StockDetailBody() {
           </>
         )}
       </Card>
-    )
+    )}
+    </RouteGate>
+  )
 
   return (
     <div className="tm-page">
@@ -285,6 +291,7 @@ function StockDetailBody() {
           <div className="tm-grid tm-cols-3">
             {chart}
             <Card glow title={experiment ? 'Research experiment' : 'TradeMind Decision'}>
+              {!fromRun && <WhyAsOfLines why={why.data} decision={decision} />}
               {note && (
                 <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
                   <div className="tm-strong">{note.label}</div>
@@ -368,6 +375,7 @@ function StockDetailBody() {
           <IdeaExplain decision={decision} runId={fromRun ? run?.run_id : undefined} />
 
           <Card title="Strength score, day by day" sub="How strongly the model liked this stock each day it was checked">
+            <RouteGate id="score_trail" what="Score trail">
             {trailQ.data === undefined ? (
               <QueryNotice
                 q={trailQ}
@@ -389,6 +397,7 @@ function StockDetailBody() {
                 }}
               />
             )}
+            </RouteGate>
           </Card>
 
           <GrowwHoldingHistoryCard symbol={symbol} />
@@ -497,7 +506,8 @@ function StockDetailBody() {
         <NotConnected what="Options" reason="Options data is not connected yet — the brain does not read the options chain." />
       )}
 
-      <StockIntelPanel symbol={symbol} />
+      <StockIntelPanel symbol={symbol} securityId={decision.security_id} />
+      <ScoreExplainBox symbol={symbol} securityId={decision.security_id} />
     </div>
   )
 }

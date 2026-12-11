@@ -136,10 +136,17 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         "provenance": {
             "table": "horizon_records",
             "id": row.id,
-            "research_config": row.research_config_version,
-            # #536: which exact research settings produced it, and when it was scored (stored on the row).
-            "research_config_sha256": row.research_config_sha256,
             "scored_at": row.scored_at,
+            # #536: which exact research settings produced it (stored on the row). Owner only: a member's
+            # response does not carry the research settings at all.
+            **(
+                {
+                    "research_config": row.research_config_version,
+                    "research_config_sha256": row.research_config_sha256,
+                }
+                if owner
+                else {}
+            ),
         },
         "session_date": row.session_date,
         # Age on read, never stored. STALE = more sessions have passed than the record's own horizon, i.e. its
@@ -331,12 +338,31 @@ def _newest_first(items: list[dict[str, Any]], limit: int) -> tuple[list[dict[st
     return ordered[:limit], len(ordered) > limit
 
 
+def profile_states(out: dict[str, Any]) -> dict[str, str]:
+    """The profile's plain states, read ONLY from what the profile already holds (stored records and checks); nothing
+    is computed or filled in. `resolved` is always true (an unknown stock is a 404, never a profile).
+    coverage: "covered" | "not_covered" (the brain does not follow the stock) | "unknown" (no check was served).
+    score: "available" (a stored 5-day score) | "unavailable". freshness: "fresh" | "stale" | "no_prices"."""
+    eligibility = ((out.get("data_checks") or {}).get("eligibility")) or {}
+    status = eligibility.get("status")
+    coverage = "unknown" if not status else "not_covered" if status in ("not_covered", "not_followed") else "covered"
+    five = (out.get("horizons") or {}).get("5") or {}
+    latest = five.get("latest") or {}
+    return {
+        "resolved": "yes",
+        "coverage": coverage,
+        "score": "available" if latest.get("score") is not None else "unavailable",
+        "freshness": (out.get("context") or {}).get("state") or "no_prices",
+    }
+
+
 def detail(
     db: Session,
     security_id: int,
     *,
     now: datetime,
     include_research: bool = False,
+    include_data_checks: bool = False,
     horizons: list[int] | None = None,
     since: date | None = None,
     until: date | None = None,
@@ -445,17 +471,29 @@ def detail(
             "limit_per_list": limit,
         },
         "horizons": out_h,
-        "limitations": LIMITATIONS,
+        # A member never reads the Brain's internal notes (the owner's working notes stay owner-only).
+        "limitations": LIMITATIONS if include_research else [x for x in LIMITATIONS if "Brain" not in x],
         "audience": "owner" if include_research else "member",
     }
-    if include_research:
-        # Owner only, display only (item 7): price-data quality by part and the brain's eligibility result, both
-        # as of the same session as this profile. The symbol is the one the stock had on that session.
+    # Market mode and the stock's sector as of the latest brain run: the stored records, same for every screen.
+    from swing_trade_ml.services import stock_profile_context, stock_profile_corp_actions, stock_profile_flows
+
+    out.update(
+        stock_profile_context.context_for(db, refs[security_id].symbol, now=now, owner=include_research)
+    )
+    out["corporate_actions"] = stock_profile_corp_actions.block_for(db, refs[security_id].symbol, now=now, as_of=as_of)
+    out["flows"] = stock_profile_flows.block_for(db, refs[security_id].symbol, now=now, as_of=as_of)
+    if include_research or include_data_checks:
+        # Display only (item 7): price-data quality by part and the brain's eligibility result, both as of the
+        # same session as this profile. The symbol is the one the stock had on that session. The owner gets all of
+        # it; anyone else with the flag (D16) gets the member version, which is 5D-only by the horizons above.
         from swing_trade_ml.services import identity
-        from swing_trade_ml.services.stock_data_checks import checks_for
+        from swing_trade_ml.services.stock_data_checks import checks_for, member_view
 
         ref = identity.get_ref(db, security_id, on_date=as_of)
-        out["data_checks"] = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        checks = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        out["data_checks"] = checks if include_research else member_view(checks)
+    out["states"] = profile_states(out)
     return out
 
 
@@ -535,6 +573,13 @@ def collection(
     refs = intelligence_reads.refs_for(db, page, as_of)
     today_refs = intelligence_reads.refs_for(db, page, now.astimezone(IST).date())
     fresh = _freshness(db, page, as_of)
+    # The stored M11 sector ranking of every stock on the page, from ONE read of the latest run (additive: Discover
+    # reads its sector and strength rank here instead of a separate sector map). Same for owner and member.
+    from swing_trade_ml.services import stock_profile_context
+
+    sectors = stock_profile_context.sectors_for(
+        db, [refs[s].symbol if refs.get(s) is not None else None for s in page], now=now
+    )
     scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
     brain = (
         intelligence_reads.brain_assessments(
@@ -568,6 +613,7 @@ def collection(
             {
                 "identity": _identity(refs.get(sid), today_refs.get(sid)),
                 "context": fresh[sid],
+                "sector": sectors.get(refs[sid].symbol) if refs.get(sid) is not None else None,
                 "horizons": per_h,
             }
         )

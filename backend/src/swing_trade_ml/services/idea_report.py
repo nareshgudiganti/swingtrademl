@@ -68,6 +68,9 @@ class Obs:
     # `recommendation`). None = not classified, which is shown as a research experiment (the cautious read).
     prediction_horizon_days: int | None = None
     recommendation: dict | None = None
+    # M2: what the brain stored with the decision (never re-derived): its model and its WHY lines.
+    model_version: str | None = None
+    why: tuple[str, ...] = ()
 
 
 def band_of(score: float | None) -> str | None:
@@ -151,6 +154,9 @@ def _row(first: Obs, streak_end: date, latest: Obs, last_day: date, overrule: Ob
         "plan_horizon_days": first.horizon_days,
         "prediction_horizon_days": first.prediction_horizon_days,
         "recommendation": first.recommendation or recommendation_status.unclassified().as_dict(),
+        # The model and WHY lines as saved with the first day's decision. None = not recorded.
+        "entry_model_version": first.model_version,
+        "entry_why": list(first.why) if first.why else None,
         "days_done": min(done, first.horizon_days),
         "days_left": max(0, first.horizon_days - done),
         "regime": first.regime,
@@ -263,6 +269,7 @@ def _raw_score_of(d) -> float | None:
 def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs], list[date]]:
     """Idea decisions of live nightly runs in [start, end] (IST days); a later run of the same day wins."""
     from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+    from swing_trade_ml.services.brain_score_trail import model_from_reasons
 
     lo = datetime.combine(start, time(0, 0), tzinfo=IST)
     hi = datetime.combine(end + timedelta(days=1), time(0, 0), tzinfo=IST)
@@ -306,6 +313,8 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                     overrule_reason=d.overrule_reason,
                     prediction_horizon_days=d.prediction_horizon_days,
                     recommendation=recommendation_status.classify_in_run(d, run).as_dict(),
+                    model_version=d.model_version or model_from_reasons(d.reasons),
+                    why=tuple(str(x) for x in (d.reasons or []) if isinstance(x, str)),
                 )
             )
     return obs, sorted(latest)
@@ -365,6 +374,28 @@ def held_or_sold_symbols(db, mode: str, groww_user_ids: Sequence[int] = ()) -> s
     return out
 
 
+def _add_security_ids(db, rows: Sequence[dict]) -> None:
+    """The permanent stock id of each row, read as of the row's entry day, so a rename keeps one id, and the
+    symbol that stock has TODAY (`current_symbol`, for linking a renamed stock to its current page). The row's
+    own `symbol` stays the one saved at entry. Both None when the symbol is unknown (never guessed)."""
+    from swing_trade_ml.services import identity
+    from swing_trade_ml.services.identity.consumers import security_for_symbol
+
+    today = datetime.now(IST).date()
+    seen: dict[tuple[str, str], int | None] = {}
+    current: dict[int, str | None] = {}
+    for r in rows:
+        key = (r["symbol"], r["entry_day"])
+        if key not in seen:
+            seen[key] = security_for_symbol(db, r["symbol"], on=date.fromisoformat(r["entry_day"]))
+        sid = seen[key]
+        r["security_id"] = sid
+        if sid is not None and sid not in current:
+            ref = identity.get_ref(db, sid, on_date=today)
+            current[sid] = ref.symbol if ref is not None else None
+        r["current_symbol"] = current.get(sid) if sid is not None else None
+
+
 def build(
     db,
     start: date,
@@ -392,6 +423,7 @@ def build(
         current_only=current_only,
         only_symbols=held_or_sold_symbols(db, book, groww_users) if mine_only else None,
     )
+    _add_security_ids(db, rows)
     sealed_touched = any(r["sealed"] for r in all_rows)
     return {
         "from": start.isoformat(),

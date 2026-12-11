@@ -155,6 +155,19 @@ function answer(role: Role, method: string, path: string, query: URLSearchParams
   if (path === '/auth/options') return { body: authOptions }
   if (path === '/auth/me') return { body: owner ? meOwner : role === 'tester' ? meTester : meMember }
   if (path === '/me/plan') return { body: owner ? planOwner : role === 'tester' ? planTester : planMember }
+  // What the plan may use, as the server's capability registry says (GET /me/capabilities). A plan with the trademind
+  // feature holds trademind.view (the stock profile, candles and the model score trail, D25). The owner and a tester
+  // (plans off) are unrestricted.
+  if (path === '/me/capabilities') {
+    const unrestricted = owner || role === 'tester'
+    const features: string[] = unrestricted ? [] : planMember.features
+    return {
+      body: {
+        plan: unrestricted ? 'owner' : 'pro', unrestricted, previewing: false,
+        capabilities: { 'trademind.view': { allowed: features.includes('trademind'), reason: null } },
+      },
+    }
+  }
 
   // Account status is owner-only on the real server too.
   if (path === '/status') return owner ? { body: status } : { status: 403, body: { detail: 'Owner only.' } }
@@ -176,6 +189,29 @@ function answer(role: Role, method: string, path: string, query: URLSearchParams
 
   // Brain (practice mode) and the market clock.
   if (path === '/brain/runs/latest') return { body: brainLatestRun }
+  // One market-context record per run (#702): the run's mode and reason plus its key inputs, fictional numbers.
+  if (/^\/brain\/runs\/[^/]+\/market$/.test(path)) {
+    return {
+      body: {
+        run_id: brainLatestRun.run_id,
+        as_of: brainLatestRun.as_of,
+        mode: brainLatestRun.banner.mode,
+        reason: brainLatestRun.banner.headline,
+        label: 'Reconstructed from stored feeds for this run (not stored at decision time)',
+        reconstructed: true,
+        run_at_ist: '2026-10-16T18:00+05:30',
+        inputs: { index_close: 24512, trend: 'up', volatility: 'normal', breadth_pct: 0.52, fii_net_5d_cr: -820, vix: 13.8 },
+        missing: { index_close: false, trend: false, volatility: false, breadth_pct: false, fii_net_5d_cr: false, vix: false },
+        feeds: [
+          { feed: 'nifty', source: 'NIFTY 50 daily candles', latest_date: '2026-10-16', missing: false, inputs: ['index_close'] },
+          { feed: 'vix', source: 'INDIA VIX daily candles', latest_date: '2026-10-16', missing: false, inputs: ['vix'] },
+          { feed: 'breadth', source: 'watchlist daily candles', latest_date: '2026-10-16', missing: false, inputs: ['breadth_pct'] },
+          { feed: 'fii', source: 'institutional flows (FII net buying)', latest_date: '2026-10-15', missing: false, inputs: ['fii_net_5d_cr'] },
+        ],
+        not_available: [],
+      },
+    }
+  }
   if (path === '/brain/health') return { body: brainHealth }
   if (path === '/brain/changes') return { body: brainChanges }
   if (path === '/brain/learning') return { body: brainLearning }

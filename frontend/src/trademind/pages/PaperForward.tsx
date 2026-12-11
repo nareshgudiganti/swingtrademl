@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
 import { Card } from '../ui'
+import { PositionTrailCard } from '../PaperPositionTrail'
 import { QueryNotice } from '../PageState'
 import { RuleLabels } from '../PaperRuleLabels'
 import { EXIT_LABEL, inrText, pctText } from '../paperObservatory'
@@ -177,6 +178,7 @@ export function JournalTab({ runKey }: { runKey: string }) {
       </Card>
       {chosen && <QueryNotice q={day} what="this day" notFound="This day is not stored." />}
       {day.data && <DayView key={`${runKey}-${day.data.date}`} runKey={runKey} d={day.data} />}
+      <PositionTrailCard runKey={runKey} />
     </>
   )
 }

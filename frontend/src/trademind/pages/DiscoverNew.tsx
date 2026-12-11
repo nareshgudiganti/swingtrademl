@@ -33,6 +33,7 @@ import { decisionScore, scoreRank } from '../scoreText'
 import { StockRail, type RailCard } from '../StockRail'
 import { BrainGate, Icon } from '../ui'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
+import { useStoredSectors } from '../storedSectors'
 import { EXPERIMENT_LABEL, isExperimentTrade } from '../recommendation'
 import { StockIntelCollectionPanel } from '../StockIntelPanel'
 import { wordLabel } from '../vocab'
@@ -83,16 +84,11 @@ function DiscoverBody() {
   // The table is the default (owner, 2026-11-03); slides (swipe through rows of cards) stay one tap away.
   const [layout, setLayout] = useState<'slides' | 'table'>(params.get('layout') === 'slides' ? 'slides' : 'table')
 
-  // The sector map (ml/sector_map.py). Not every account may read it; without it the sector filter is hidden.
+  // The sector the brain STORED on its last run (stock-intelligence collection). Until it loads, the sector filter is hidden.
   const symbols = useMemo(() => ideas.map((d) => d.symbol.toUpperCase()).sort(), [ideas])
-  const sectors = useQuery({
-    queryKey: ['sectors', symbols.join(',')],
-    queryFn: () => api.sectors(symbols),
-    enabled: symbols.length > 0,
-    retry: false,
-    staleTime: 60 * 60_000,
-  })
-  const sectorOf = sectors.data
+  const sectors = useStoredSectors(symbols)
+  const sectorOf = sectors.data?.sectorOf
+  const sectorNote = sectors.data?.noteOf
   const sectorList = sectorsIn(ideas, sectorOf)
 
   const counts = discoverCounts(ideas)
@@ -247,7 +243,9 @@ function DiscoverBody() {
             rankOf={(d) => scoreRank(decisionScore(d), dayScores)?.rank ?? null}
             tierOf={(d) => caps.get(d.symbol.toUpperCase())}
             sectorOf={sectorOf}
+            sectorNote={sectorNote}
             withPlan
+            withSimilar
           />
         )}
       </section>

@@ -13,6 +13,9 @@ feature, so the Plans Manager cannot hand them to a plan.
 
 Pro users get TradeMind (brain *outputs*) via the `trademind` feature and
 `brain_route_access()` — not the M17 `/brain` console machinery.
+
+Since #335 each feature here is a plan capability in core/capabilities.py (the registry), which also holds the
+routes each one opens. This file keeps the catalogue labels, the limits and the default plans.
 """
 
 from __future__ import annotations
@@ -130,53 +133,22 @@ DEFAULT_PLANS: dict[str, dict[str, Any]] = {
     },
 }
 
-# (method, route path as FastAPI declares it, without the /api/v1 prefix)
-# -> (feature, required query values). A route not listed here is
-# owner-only unless `brain_route_access` says otherwise. Query constraints
-# keep the bot's own book apart from the owner's real one on endpoints that
-# serve both.
-ROUTE_RULES: dict[tuple[str, str], tuple[str, dict[str, str]]] = {
-    ("GET", "/signals/picks"): ("picks", {}),
-    ("GET", "/signals/top-picks"): ("sizing", {}),
-    ("GET", "/market-data/regime"): ("regime", {}),
-    ("GET", "/signals/track-record"): ("track_record", {}),
-    ("GET", "/portfolio/trades"): ("bot_performance", {"book": "bot"}),
-    ("GET", "/portfolio/positions/detailed"): ("bot_portfolio", {"book": "bot"}),
-    ("GET", "/portfolio/summary"): ("bot_portfolio", {"book": "bot"}),
-    ("GET", "/signals/buy-list"): ("bot_portfolio", {}),
-    ("GET", "/ml/models"): ("model_lab", {}),
-    ("GET", "/ml/calibration"): ("model_lab", {}),
-    # Saved screens' "what changed" notes (#310): a Pro feature. The screen CRUD itself is self-service.
-    ("GET", "/me/screens/{screen_id}/digest"): ("screen_digest", {}),
-    ("GET", "/me/watchlist/digest"): ("screen_digest", {}),
-}
-
-
+# ROUTE_RULES and brain_route_access moved into the capability registry (core/capabilities.py, #335). The old
+# names still answer, derived from it: ROUTE_RULES[(method, path)] -> (feature key, required query values).
 def brain_route_access(method: str, path: str) -> Literal["owner", "trademind"] | None:
-    """How a /brain path is gated for plan users. None = not a brain path.
+    """How a /brain path is gated for plan users (old name; see core/capabilities.py::brain_route_gate)."""
+    from swing_trade_ml.core.capabilities import brain_route_gate
 
-    Owner and API key bypass plan checks in require_auth. Pro with `trademind`
-    may call GET consumer routes only — no module list, trace, or go-live."""
-    if not path.startswith("/brain"):
-        return None
-    if method != "GET":
-        return "owner"
-    if path in {
-        "/brain/runs/latest",
-        "/brain/health",
-        "/brain/learning",
-        "/brain/changes",
-    }:
-        return "trademind"
-    if path.startswith("/brain/why/"):
-        return "trademind"
-    if path.startswith("/brain/track/"):
-        return "trademind"
-    if path.startswith("/brain/runs/"):
-        if path.endswith("/trace") or path.endswith("/alerts"):
-            return "owner"
-        return "trademind"
-    return "owner"
+    gate = brain_route_gate(method, path)
+    return "trademind" if gate == "trademind.view" else gate
+
+
+def __getattr__(name: str) -> Any:
+    if name == "ROUTE_RULES":
+        from swing_trade_ml.core.capabilities import legacy_route_rules
+
+        return legacy_route_rules()
+    raise AttributeError(name)
 
 
 def clean_plan(features: dict[str, Any] | None, limits: dict[str, Any] | None) -> tuple[dict, dict]:

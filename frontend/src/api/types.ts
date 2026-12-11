@@ -250,7 +250,56 @@ export interface BrainScoreTrail {
   score_trail: { date: string; score: number; model_version: string | null }[]
 }
 
+/** M2: what the brain stored when it chose the stock. `recorded: false` = not recorded (never re-derived). */
+export interface PositionEntryDecision {
+  recorded: boolean
+  word: string | null
+  /** 0-1; null when the stored number was not a real score. */
+  score: number | null
+  model_version: string | null
+  why_not: { kind: string; text: string; detail: string | null }[]
+  /** The brain run's day (YYYY-MM-DD) the decision was stored on. */
+  session: string | null
+}
+
+/** C4: where a position stands against its OWN stored stop and target (server: services/position_state.py).
+ *  Percentages are relative to the entry price. `*_basis` is "missing" when the position stored no stop or target: that level is
+ *  null and the screen says "unavailable" (the plan's numbers are never substituted). Absent on an older server. */
+export interface PositionState {
+  state:
+    | 'stop'
+    | 'near_stop'
+    | 'target'
+    | 'near_target'
+    | 'half'
+    | 'near_half'
+    | 'watch'
+    | 'hold'
+    | 'no_stop'
+    | 'no_price'
+  stop_basis: 'stored' | 'missing'
+  target_basis: 'stored' | 'missing'
+  stop_pct: number | null
+  half_pct: number | null
+  target_pct: number | null
+  near_pts: number
+  stop_price?: number | null
+  half_price?: number | null
+  target_price?: number | null
+}
+
 export interface DetailedPosition {
+  /** M2: the decision stored at entry. Absent on an older server. */
+  entry_decision?: PositionEntryDecision
+  /** M2: today's ledger score (0-1), its session, and the change in points since the previous session. */
+  score_now?: number | null
+  score_now_session?: string | null
+  score_change?: number | null
+  score_prev_session?: string | null
+  /** The model of today's score; a change is shown only when it matches the previous reading's model. */
+  score_now_model?: string | null
+  /** 'new_model' = the model changed between the two readings, so no change is given. */
+  score_change_state?: 'ok' | 'no_previous' | 'new_model' | 'no_score'
   id: number
   symbol: string
   /** The permanent stock id of the position's instrument; null when not linked. Absent from an older server. */
@@ -276,6 +325,8 @@ export interface DetailedPosition {
   day_pnl: number | null
   stop_loss: number | null
   take_profit: number | null
+  /** C4: the state against the position's own stored stop and target. Absent on an older server. */
+  position_state?: PositionState
   entry_at: string
   holding_days: number
   strategy_id: number | null
@@ -726,6 +777,65 @@ export interface FavouriteState {
   identity_pending: boolean
 }
 
+/** A saved stock whose symbol changed afterwards: the same stock under a new symbol (server: symbol history). */
+export interface WatchlistRenamed {
+  old_symbol: string
+  new_symbol: string
+  changed_on: string
+}
+
+/** How a saved idea turned out (GET /me/watchlist/outcomes): what was RECORDED by the tracker's plan rule. */
+export type SavedIdeaOutcomeKind = 'target_hit' | 'stop_hit' | 'time_expired' | 'incomplete' | 'pending'
+
+export interface SavedIdeaEvidence {
+  found: boolean
+  reason: string | null
+  brain: {
+    decision_id: number
+    run_id: string
+    published_at: string | null
+    word: string
+    score: number | null
+    plan: { entry_low: number | null; entry_high: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+    reasons: string[]
+    research_experiment: boolean
+  } | null
+  signal: {
+    signal_id: number
+    published_at: string | null
+    type: string
+    score: number | null
+    plan: { price: number | null; target: number | null; stop: number | null; horizon_days: number | null }
+  } | null
+}
+
+export interface SavedIdeaOutcome {
+  symbol: string
+  security_id: number | null
+  name: string | null
+  saved_on: string
+  removed_on: string | null
+  source: string
+  outcome: SavedIdeaOutcomeKind
+  label: string
+  resolved_on: string | null
+  day_number: number | null
+  return_pct: number | null
+  entry_price: number | null
+  entry_source: string | null
+  missing_days: number | null
+  detail: string | null
+  evidence_at_save: SavedIdeaEvidence
+}
+
+export interface SavedIdeaOutcomes {
+  as_of: string
+  grading_rule: { stop_pct: number; target_pct: number; horizon_days: number; source: string }
+  counts: Record<SavedIdeaOutcomeKind, number>
+  items: SavedIdeaOutcome[]
+  note: string
+}
+
 /** One stock on a person's own watchlist (GET /me/watchlist). Not the bot's global watchlist. */
 export interface MyWatchlistItem {
   symbol: string
@@ -738,6 +848,8 @@ export interface MyWatchlistItem {
   quantity?: number | null
   /** Only for stocks on the list now. Older servers, or a failed read, omit it or send null. */
   favourite?: FavouriteState | null
+  /** Set when the stock's symbol changed after it was saved. Absent on an older server. */
+  renamed?: WatchlistRenamed | null
 }
 
 export interface MyWatchlist {
@@ -1482,6 +1594,30 @@ export interface BrainDecision {
   stock_verdict_restored?: boolean
 }
 
+/** One market-context record for a run (GET /brain/runs/{id}/market): the stored mode and reason, and the key
+ *  inputs as read for THAT run (point in time). An input the feeds could not give is null and named in `not_available`. */
+export interface MarketContext {
+  run_id: string
+  as_of: string
+  mode: MarketMode | null
+  reason: string | null
+  /** "Reconstructed from stored feeds for this run (not stored at decision time)": never the exact decision inputs. */
+  label: string
+  reconstructed: boolean
+  run_at_ist: string
+  missing: Record<string, boolean>
+  feeds: { feed: string; source: string; latest_date: string | null; missing: boolean; inputs: string[] }[]
+  inputs: {
+    index_close: number | null
+    trend: 'up' | 'down' | 'sideways' | null
+    volatility: 'low' | 'normal' | 'elevated' | null
+    breadth_pct: number | null
+    fii_net_5d_cr: number | null
+    vix: number | null
+  }
+  not_available: string[]
+}
+
 export interface BrainBanner {
   mode: MarketMode | null
   headline: string | null
@@ -1618,6 +1754,9 @@ export interface BrainModules {
 
 export interface BrainWhy {
   run_id: string
+  /** When this live answer was made (IST), and last night's stored word for the stock if it was in today's nightly (INT-06 E4). */
+  answered_as_of?: string | null
+  nightly?: { word: string; run_id: string } | null
   banner: BrainBanner
   decision: BrainDecision | null
   trace: BrainTraceEvent[]
@@ -2360,6 +2499,14 @@ export interface LanePickRow {
 
 // ---- Portfolio > Reports: brain ideas by word / score / horizon / market mood (owner, read-only) ----
 export interface IdeaReportRow {
+  /** M2: the permanent stock id, read as of the entry day (a rename keeps it); null when unknown. Absent on an older backend. */
+  security_id?: number | null
+  /** M2: the symbol this stock has today (for linking a renamed stock); `symbol` stays the entry-time one. */
+  current_symbol?: string | null
+  /** M2: the model saved with the first day's decision; null = not recorded. */
+  entry_model_version?: string | null
+  /** M2: the WHY lines saved with the first day's decision; null = not recorded. */
+  entry_why?: string[] | null
   /** #697: the first day's score horizon and recommendation answer. Absent on an older backend. */
   prediction_horizon_days?: number | null
   recommendation?: IdeaRecommendation | null
@@ -2592,4 +2739,16 @@ export interface AlertHealth {
   recent: AlertHealthRow[]
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
+}
+
+/** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */
+export interface BlockedIdeasSummary {
+  book: string
+  blocked_total: number
+  by_rule: Record<string, number>
+  example_by_rule: Record<string, string>
+  /** The sentence of each rule on each day (YYYY-MM-DD), so the numbers match the run shown. Absent on an older server. */
+  example_by_rule_by_day?: Record<string, Record<string, string>>
+  days: { day: string; blocked: number; by_rule: Record<string, number>; example_by_rule?: Record<string, string> }[]
+  note?: string
 }

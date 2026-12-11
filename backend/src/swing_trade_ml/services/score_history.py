@@ -1,3 +1,4 @@
+# ruff: noqa: E501 (long explanatory lines)
 """Day-by-day strength score for held positions.
 
 The score is the model's current read on the stock (0-100%), re-asked every
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -413,8 +414,13 @@ def one_model_rows(rows: list[StockScore]) -> list[StockScore]:
     return [r for r in rows if r.model_name == name]
 
 
-def stock_trail(db: Session, instrument_id: int, limit: int = 30) -> list[dict[str, Any]]:
-    """Oldest-first {date, score, band, model_version} for one stock, from ONE model; gaps stay gaps."""
+# Ledger sources that feed the daily-check line: the scan, the Groww tracker's own scoring, the catch-up run and the
+# copy of the old table. The brain ("brain") and horizon research ("prediction") are other questions, other lines.
+_TRAIL_SOURCES = ("v1_scan", "tracker", "catch_up", "backfill")
+
+
+def _legacy_trail_rows(db: Session, instrument_id: int, limit: int, model: str | None) -> list[StockScore]:
+    """The old table's rows: the model the ledger line uses when there is one, else the usual one-model choice."""
     rows = list(
         db.execute(
             select(StockScore)
@@ -423,8 +429,147 @@ def stock_trail(db: Session, instrument_id: int, limit: int = 30) -> list[dict[s
             .limit(limit * 4)  # headroom: other models' rows share the same days
         ).scalars()
     )
-    kept = one_model_rows(rows)[:limit]
-    return [
-        {"date": r.as_of.isoformat(), "score": r.score, "band": r.band, "model_version": r.model_version}
-        for r in reversed(kept)
+    if model is not None:
+        return [r for r in rows if r.model_name == model]
+    return one_model_rows(rows)
+
+
+def bounded_ledger_history(db: Session, security_id: int, limit: int, **kwargs: Any) -> list[Any]:
+    """The ledger rows a score line of `limit` points needs, without reading a long history in full: first only
+    the last `limit * 4` calendar days (about 3x headroom for weekends, holidays and gap days); if those hold
+    fewer than `limit * 2` sessions (a stock scored rarely or not lately) the full history is read, so what
+    the line shows never depends on the cut-off."""
+    from swing_trade_ml.services.identity import ledger
+
+    since = datetime.now(IST).date() - timedelta(days=limit * 4)
+    rows = ledger.history(db, security_id, since=since, **kwargs)
+    if len({r.session_date for r in rows}) >= limit * 2:
+        return rows
+    return ledger.history(db, security_id, **kwargs)
+
+
+def _ledger_trail(db: Session, security_id: int, limit: int) -> tuple[str | None, dict[date, dict[str, Any]]]:
+    """(model name, day -> point) from the score ledger, from ONE model like `one_model_rows`.
+
+    Per day and model the newest write wins (a re-run replaces, as the old table did); a copy made by the backfill
+    only stands in when no live source wrote that day. A `missing` / `stale` / scoreless row is a gap."""
+    from swing_trade_ml.services.exit_policy import exit_confidence_for
+    from swing_trade_ml.services.identity import ledger
+
+    rows = [
+        r
+        for r in bounded_ledger_history(db, security_id, limit, view="latest")
+        if r.source in _TRAIL_SOURCES
+        and r.status == ledger.LEDGER_SCORED
+        and r.score is not None
+        and r.model_name not in EXCLUDED_TRAIL_MODELS
     ]
+    if not rows:
+        return None, {}
+    newest = max(r.session_date for r in rows)
+    name = min(r.model_name for r in rows if r.session_date == newest)
+    best: dict[date, Any] = {}
+    for r in rows:
+        if r.model_name != name:
+            continue
+        kept = best.get(r.session_date)
+        live, kept_live = r.source != "backfill", kept is not None and kept.source != "backfill"
+        if kept is None or (live and not kept_live) or (live == kept_live and r.id > kept.id):
+            best[r.session_date] = r
+    exit_confidence = exit_confidence_for(None)
+    points = {
+        day: {
+            "date": day.isoformat(),
+            "score": r.score,
+            "band": score_band(r.score, exit_confidence),
+            "model_version": f"{r.model_name}:{r.model_version}" if r.model_version else r.model_name or None,
+            "model_name": r.model_name or None,
+        }
+        for day, r in best.items()
+    }
+    return name, points
+
+
+def stock_trail(db: Session, instrument_id: int, limit: int = 30) -> list[dict[str, Any]]:
+    """Oldest-first {date, score, band, model_version} for one stock, from ONE model; gaps stay gaps.
+
+    The score ledger (keyed by the stock's `security_id`) is the source. `stock_scores` only fills days the ledger
+    has no row for yet (the ledger backfill runs after a deploy), and only with the same model, so the line never
+    mixes two models."""
+    from swing_trade_ml.services.identity.consumers import security_for_instrument
+
+    security_id = security_for_instrument(db, instrument_id)
+    ledger_model, points = _ledger_trail(db, security_id, limit) if security_id is not None else (None, {})
+    legacy = _legacy_trail_rows(db, instrument_id, limit, ledger_model)
+    for r in legacy:  # a ledger row has no band column: where the old table stored one for the same score, it wins
+        point = points.get(r.as_of)
+        if point is not None and r.band and point["score"] == r.score:
+            point["band"] = r.band
+    for r in legacy:  # days the ledger lacks, same model only
+        points.setdefault(
+            r.as_of,
+            {"date": r.as_of.isoformat(), "score": r.score, "band": r.band, "model_version": r.model_version},
+        )
+    return [points[day] for day in sorted(points)[-limit:]]
+
+
+@dataclass(frozen=True, slots=True)
+class DayScore:
+    """One day's model score for one stock, with the model it came from and where it was read (`source`)."""
+
+    as_of: date
+    score: float
+    model_name: str | None
+    model_version: str | None  # "name:version", the way the old table stores it (the ledger row is written the same way)
+    source: str  # "ledger" | "stock_scores"
+
+
+def stock_day_scores_many(
+    db: Session, instrument_ids: Iterable[int], since: date, until: date | None = None
+) -> dict[int, list[DayScore]]:
+    """`stock_day_scores` for many stocks: instrument id -> its days (a stock with none is absent). The stock
+    ids and the old table's rows are read once for all of them; the ledger is read once per stock, because its
+    read API (`ledger.history`) is per stock and pinned."""
+    from swing_trade_ml.services.identity.consumers import security_for_instruments
+
+    ids = sorted(set(instrument_ids))
+    if not ids:
+        return {}
+    security_of = security_for_instruments(db, ids)
+    query = select(StockScore).where(StockScore.instrument_id.in_(ids), StockScore.as_of >= since)
+    if until is not None:
+        query = query.where(StockScore.as_of <= until)
+    legacy_of: dict[int, list[StockScore]] = {}
+    for r in db.execute(query.order_by(StockScore.as_of)).scalars():
+        legacy_of.setdefault(r.instrument_id, []).append(r)
+    out: dict[int, list[DayScore]] = {}
+    for instrument_id in ids:
+        security_id = security_of.get(instrument_id)
+        ledger_model, points = _ledger_trail(db, security_id, 10_000) if security_id is not None else (None, {})
+        found: dict[date, DayScore] = {
+            day: DayScore(day, p["score"], p.get("model_name"), p.get("model_version"), "ledger")
+            for day, p in points.items()
+            if day >= since and (until is None or day <= until)
+        }
+        legacy = legacy_of.get(instrument_id, [])
+        rows = (
+            [r for r in legacy if r.model_name == ledger_model]
+            if ledger_model is not None
+            else one_model_rows(legacy)
+        )
+        for r in rows:
+            found.setdefault(r.as_of, DayScore(r.as_of, r.score, r.model_name, r.model_version, "stock_scores"))
+        if found:
+            out[instrument_id] = [found[day] for day in sorted(found)]
+    return out
+
+
+def stock_day_scores(db: Session, instrument_id: int, since: date, until: date | None = None) -> list[DayScore]:
+    """The days in [since, until] on which the stock has a model score, oldest first, from ONE model.
+
+    ONE history per stock: the score ledger (keyed by the stock's `security_id`) is the source. The old
+    `stock_scores` table only fills a day the ledger has no row for yet, and only with the SAME model, so a line
+    never mixes two models. A day with no score in either place is absent: it is never filled from a neighbouring
+    day or from today's score. Used by the Groww tracker and its history (the same rows as `stock_trail`, windowed
+    by date instead of by count)."""
+    return stock_day_scores_many(db, [instrument_id], since, until).get(instrument_id, [])

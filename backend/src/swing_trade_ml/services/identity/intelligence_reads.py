@@ -58,6 +58,29 @@ def refs_for(db: Session, security_ids: Iterable[int], on_date: date) -> dict[in
     }
 
 
+def symbol_history(
+    db: Session, security_ids: Iterable[int], exchange: str = DEFAULT_EXCHANGE
+) -> dict[int, list[tuple[str, date, date | None]]]:
+    """Every symbol each stock has carried on `exchange`, as (symbol, valid_from, valid_to), oldest first. One
+    statement; a stock with no symbol rows is absent. Read-only (the watchlist rename note, #476)."""
+    ids = sorted(set(security_ids))
+    if not ids:
+        return {}
+    out: dict[int, list[tuple[str, date, date | None]]] = {}
+    for sid, symbol, valid_from, valid_to in db.execute(
+        select(
+            SecuritySymbol.security_id,
+            SecuritySymbol.symbol,
+            SecuritySymbol.valid_from,
+            SecuritySymbol.valid_to,
+        )
+        .where(SecuritySymbol.security_id.in_(ids), SecuritySymbol.exchange == exchange)
+        .order_by(SecuritySymbol.security_id, SecuritySymbol.valid_from)
+    ):
+        out.setdefault(sid, []).append((symbol, valid_from, valid_to))
+    return out
+
+
 def instrument_ids_for(db: Session, security_ids: Iterable[int]) -> dict[int, list[int]]:
     """security id -> its `instruments` rows: the stored link, else the symbol the stock carries (three statements
     at most). A stock with neither is absent from the answer."""
@@ -233,6 +256,22 @@ def brain_assessments(
             )
         )
     return out
+
+
+def decided_horizons_for_run(db: Session, run_id: str) -> dict[str, list[int]]:
+    """Symbol -> the horizons (5, 10, 15) the run judged and scored, for one run. One statement, read only; used by
+    the daily brain check's score-consistency row (#865) so that check never reads the horizon table itself."""
+    rows = db.execute(
+        select(BrainHorizonDecision.symbol, BrainHorizonDecision.horizon_days).where(
+            BrainHorizonDecision.run_id == run_id,
+            BrainHorizonDecision.state == "decided",
+            BrainHorizonDecision.score.is_not(None),
+        )
+    )
+    found: dict[str, list[int]] = {}
+    for symbol, horizon in rows:
+        found.setdefault(symbol, []).append(horizon)
+    return found
 
 
 def experience_counts(

@@ -572,6 +572,7 @@ export const api = {
   // Every sale recorded in the owner's real book (My Holdings), all time. Refused by the server for non-owners.
   realTrades: (limit = 1000) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=real&all_time=true`),
   testerSummary: () => get<PortfolioSummary>('/portfolio/summary?book=tester'),
+  realSummary: () => get<PortfolioSummary>('/portfolio/summary?book=real'),
   testerPositions: () => get<DetailedPosition[]>('/portfolio/positions/detailed?book=tester'),
   testerTrades: (limit = 500) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=tester&all_time=true`),
   testerPaperBuy: (body: { symbol: string; quantity: number; cap_tier: string; exchange?: string }) =>

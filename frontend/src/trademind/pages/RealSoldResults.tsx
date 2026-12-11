@@ -7,12 +7,12 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 
 import { api } from '../../api/client'
-import type { Trade } from '../../api/types'
+import type { ClosedBlock, Trade } from '../../api/types'
 import { PageState, QueryNotice } from '../PageState'
 import { SortTh, useSort } from '../sort'
 import StockLink from '../StockLink'
 import { Card, inr, signed, toneClass } from '../ui'
-import { closedSummary } from './portfolioViews'
+import { closedFromServer, winRateText } from './portfolioViews'
 
 const rupees = (n: number) => `₹${inr(Math.abs(n), 0)}`
 const signedRupees = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${rupees(n)}`
@@ -105,8 +105,11 @@ export function SoldTable({ trades }: { trades: Trade[] }) {
 }
 
 /** The numbers above the table. Exported so it can be tested without the network. */
-export function SoldScoreboard({ trades }: { trades: Trade[] }) {
-  const s = closedSummary(trades)
+export function SoldScoreboard({ trades, closed }: { trades: Trade[]; closed: ClosedBlock | null | undefined }) {
+  // Wins, losses, win rate, totals, best and worst come from the server's `closed` block; only the stock count and the
+  // days held (not a win rate) are read off the rows.
+  const s = closedFromServer(closed)
+  if (!s) return <p className="tm-dim" data-testid="real-sold-scoreboard-na">Sales results: Not available.</p>
   const stocks = new Set(trades.map((t) => t.symbol)).size
   const days = trades.map((t) => t.holding_days)
   const avgDays = days.reduce((a, b) => a + b, 0) / days.length
@@ -115,7 +118,7 @@ export function SoldScoreboard({ trades }: { trades: Trade[] }) {
     <div data-testid="real-sold-scoreboard" style={{ marginBottom: '0.8rem' }}>
       <div className="tm-grid tm-cols-4">
         <Stat label="Sales" value={String(s.count)} note={`${stocks} different stock${stocks === 1 ? '' : 's'}`} />
-        <Stat label="Made money / lost money" value={`${s.wins} / ${s.losses}`} note={s.winRate === null ? undefined : `${s.winRate.toFixed(0)}% of sales made money`} />
+        <Stat label="Made money / lost money" value={`${s.wins} / ${s.losses}`} note={s.winRate === null ? winRateText(null) : `${winRateText(s.winRate)} of sales made money`} />
         <Stat label="Total profit or loss" value={signedRupees(s.net)} tone={toneClass(s.net)} note="after charges" />
         <Stat label="Held for, on average" value={`${Math.round(avgDays)} days`} note={`longest ${longest.symbol}, ${longest.holding_days} days`} />
       </div>
@@ -132,6 +135,7 @@ export function SoldScoreboard({ trades }: { trades: Trade[] }) {
 export default function RealSoldResults() {
   const q = useQuery({ queryKey: ['realTrades'], queryFn: () => api.realTrades(), retry: false })
   const trades = q.data ?? []
+  const summary = useQuery({ queryKey: ['realSummary'], queryFn: api.realSummary, retry: false })
   return (
     <Card
       title="Shares you sold: results"
@@ -148,7 +152,7 @@ export default function RealSoldResults() {
       )}
       {trades.length > 0 && (
         <>
-          <SoldScoreboard trades={trades} />
+          <SoldScoreboard trades={trades} closed={summary.data?.closed} />
           <SoldTable trades={trades} />
         </>
       )}

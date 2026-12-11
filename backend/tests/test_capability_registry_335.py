@@ -80,6 +80,7 @@ OLD_ROUTE_RULES = {
     ("GET", "/portfolio/paper-report"): ("bot_performance", {"book": "bot"}),  # features 6 + 7, main 10 Dec
     ("GET", "/portfolio/paper-report.csv"): ("bot_performance", {"book": "bot"}),
     ("GET", "/ml/stock-intelligence/{security_id}"): ("trademind", {}),  # D16, added on main 10 Dec
+    ("GET", "/ml/stock-intelligence/resolve/{symbol}"): ("trademind", {}),  # D24 (owner-approved): the stock page's lookup
 }
 
 

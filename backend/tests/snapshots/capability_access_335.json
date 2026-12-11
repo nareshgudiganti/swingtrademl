@@ -1555,13 +1555,13 @@
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
-    "member_free": "403:This part of the app isn't included in your plan.",
-    "member_free_plans_off": "403:This part of the app isn't included in your plan.",
-    "member_pro": "403:This part of the app isn't included in your plan.",
+    "member_free": "403:“TradeMind” isn't included in the free plan.",
+    "member_free_plans_off": "403:“TradeMind” isn't included in the free plan.",
+    "member_pro": "ok",
     "owner": "ok",
-    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "owner_preview_free": "403:“TradeMind” isn't included in the free plan.",
     "tester_plans_off": "ok",
-    "tester_plans_on": "403:This part of the app isn't included in your plan."
+    "tester_plans_on": "403:“TradeMind” isn't included in the free plan."
    },
    "GET /ml/stock-intelligence/{security_id}": {
     "api_key": "ok",
@@ -5017,13 +5017,13 @@
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
-    "member_free": "403:This part of the app isn't included in your plan.",
-    "member_free_plans_off": "403:This part of the app isn't included in your plan.",
-    "member_pro": "403:This part of the app isn't included in your plan.",
+    "member_free": "403:“TradeMind” isn't included in the free plan.",
+    "member_free_plans_off": "403:“TradeMind” isn't included in the free plan.",
+    "member_pro": "ok",
     "owner": "ok",
-    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "owner_preview_free": "403:“TradeMind” isn't included in the free plan.",
     "tester_plans_off": "ok",
-    "tester_plans_on": "403:This part of the app isn't included in your plan."
+    "tester_plans_on": "403:“TradeMind” isn't included in the free plan."
    },
    "GET /ml/stock-intelligence/{security_id}": {
     "api_key": "ok",

@@ -128,7 +128,8 @@ REGISTRY: tuple[Capability, ...] = (
         "trademind",
         module="brain",
         # D16 (main, 10 Dec): the stock profile for plans with TradeMind; the service limits what a member sees.
-        routes=(_get("/ml/stock-intelligence/{security_id}"),),
+        # D24: the stock page asks the resolve route first (symbol -> permanent id); read-only.
+        routes=(_get("/ml/stock-intelligence/{security_id}"), _get("/ml/stock-intelligence/resolve/{symbol}")),
         notes=(
             "GET " + ", ".join(sorted(_BRAIN_EXACT)),
             "GET /brain/why/*, GET /brain/track/*",

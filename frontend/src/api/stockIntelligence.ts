@@ -203,6 +203,45 @@ export interface IntelSectorContext {
   [key: string]: unknown
 }
 
+export interface IntelCorporateActions {
+  as_of: string
+  status: 'listed' | 'none_known' | 'no_symbol'
+  dividend_note: string
+  items: {
+    kind: string
+    ex_date: string
+    when: 'upcoming' | 'recent'
+    ratio_label: string | null
+    detail: string | null
+    source: string
+    verified: boolean | null
+  }[]
+  price_history_flags: { kind: string; ex_date: string; text: string; note: string }[]
+  price_history_status: 'not_adjusted' | 'no_open_split' | 'unknown'
+}
+
+export interface IntelFlows {
+  as_of: string
+  delivery: {
+    status: 'available' | 'stale' | 'missing' | 'no_symbol'
+    latest?: { date: string; delivery_pct: number } | null
+    average_pct?: number | null
+    sessions?: { date: string; delivery_pct: number }[]
+  }
+  deals: {
+    status: 'available' | 'none_in_window' | 'no_symbol'
+    feed_status?: 'available' | 'stale' | 'missing'
+    window_days?: number
+    count?: number
+    net_quantity?: number
+    deals?: { date: string; kind: string; client: string | null; side: string; quantity: number; price: number }[]
+  }
+  institutional: {
+    status: 'available' | 'stale' | 'missing'
+    days: { date: string; fii_net_cr: number | null; dii_net_cr: number | null }[]
+  }
+}
+
 export interface StockIntelligenceDetail {
   identity: IntelIdentity
   context: IntelContext
@@ -215,6 +254,9 @@ export interface StockIntelligenceDetail {
   /** Absent on an older server: the lines are then left out, not guessed. */
   market_context?: IntelMarketContext | null
   sector?: IntelSectorContext | null
+  /** Absent on an older server: the block then says "not available". */
+  corporate_actions?: IntelCorporateActions | null
+  flows?: IntelFlows | null
 }
 
 /** The stored M11 sector ranking of one stock, as of the latest finished brain run (never recomputed, never a guess). */

@@ -28,6 +28,16 @@ export function reportWord(word: string, rec: IdeaRecommendation | null | undefi
   return rec?.status === 'recommendation' ? 'Buy' : 'Research'
 }
 
+/** A row's identity: the permanent stock id (a renamed stock keeps it), the symbol only when the server sent no id. */
+export function reportRowKey(r: Pick<IdeaReportRow, 'security_id' | 'symbol' | 'word' | 'entry_day'>): string {
+  return `${r.security_id ?? r.symbol}-${r.word}-${r.entry_day}`
+}
+
+/** The symbol a row links to: today's symbol of the stock when the server sent it (a renamed stock), else the stored one. */
+export function reportLinkSymbol(r: Pick<IdeaReportRow, 'current_symbol' | 'symbol'>): string {
+  return r.current_symbol ?? r.symbol
+}
+
 /** The one score horizon every row shares, or null when they differ or it was not recorded. */
 export function sharedScoreHorizon(rows: { prediction_horizon_days?: number | null }[]): number | null {
   const first = rows[0]?.prediction_horizon_days
@@ -324,13 +334,16 @@ export default function IdeaReports() {
             </thead>
             <tbody>
               {d.rows.map((r) => (
-                <tr key={`${r.symbol}-${r.word}-${r.entry_day}`}>
+                <tr key={reportRowKey(r)}>
                   <td>
-                    <StockLink symbol={r.symbol} />
+                    <StockLink symbol={reportLinkSymbol(r)} />
                   </td>
                   <td>
                     <Tag tone={reportWord(r.word, r.recommendation) === 'Research' ? 'amber' : (WORD_TONE[r.word] ?? 'blue')}>{reportWord(r.word, r.recommendation)}</Tag>
                     {!r.still_this_word && <div className="tm-dim">now {WORD_NAME[r.latest_word] ?? r.latest_word}</div>}
+                    <div className="tm-dim" data-testid="entry-why">
+                      Why then: {r.entry_why == null ? 'not recorded' : r.entry_why.length === 0 ? 'no reason saved' : r.entry_why.join(' ')}
+                    </div>
                   </td>
                   <td data-testid="overrule-cell">
                     {r.overruled_word ? (
@@ -351,6 +364,7 @@ export default function IdeaReports() {
                   </td>
                   <td className="tm-num">
                     {r.entry_score ?? '—'} → {r.latest_score ?? '—'}
+                    <div className="tm-dim">model then: {r.entry_model_version ?? 'not recorded'}</div>
                     <div className="tm-dim">{r.score_band ? `score group ${r.score_band}` : 'group not available'}</div>
                   </td>
                   <td>{r.regime ? (MOOD_NAME[r.regime] ?? r.regime) : '—'}</td>

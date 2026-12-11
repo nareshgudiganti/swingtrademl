@@ -47,6 +47,8 @@ KEYED_MODULES = {
     "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
     "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "schemas/__init__.py",  # SignalOut carries the permanent stock id (INT-02); test_int02_strategy_signals_security_id.py (rename keeps one id)
+    "services/idea_report.py",  # Reports rows carry the stock id and today's symbol, read as of the entry day (M2); test_m2_entry_evidence.py (rename keeps one id)
+    "services/position_evidence.py",  # entry decision found by the stock's symbol on the run's day, score line by id (M2); test_m2_entry_evidence.py (rename, re-score)
     "services/horizon_nightly.py",
     "services/horizon_research_nightly.py",  # 10D/15D research records by resolved security id; test_horizon_research_nightly.py
     "services/horizon_records.py",

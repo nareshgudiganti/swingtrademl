@@ -6061,6 +6061,20 @@
        "pattern": "^(paper|live)$",
        "type": "string"
       }
+     },
+     "query:on": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
      }
     },
     "request": null,
@@ -14476,6 +14490,317 @@
     }
    }
   },
+  "/api/v1/portfolio/paper-report": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:book": {
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "bot",
+        "real",
+        "tester"
+       ],
+       "type": "string"
+      }
+     },
+     "query:calendar_quarter": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:fy": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:horizon": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:period": {
+      "required": false,
+      "schema": {
+       "enum": [
+        "cquarter",
+        "custom",
+        "day",
+        "fy",
+        "month",
+        "quarter"
+       ],
+       "type": "string"
+      }
+     },
+     "query:row_limit": {
+      "required": false,
+      "schema": {
+       "maximum": 2000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     "query:security_id": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:since": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:until": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/portfolio/paper-report.csv": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:book": {
+      "required": false,
+      "schema": {
+       "enum": [
+        "all",
+        "bot",
+        "real",
+        "tester"
+       ],
+       "type": "string"
+      }
+     },
+     "query:calendar_quarter": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:fy": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:horizon": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:security_id": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:since": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:until": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {}
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/portfolio/positions": {
    "get": {
     "parameters": {
@@ -22106,6 +22431,16 @@
      "format": "date-time",
      "type": "string"
     },
+    "horizon_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "id": {
      "type": "integer"
     },
@@ -22114,6 +22449,26 @@
     },
     "mode": {
      "type": "string"
+    },
+    "model_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model_version": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
     },
     "name": {
      "type": "string"
@@ -22143,6 +22498,16 @@
      ]
     },
     "rejection_reason": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "run_id": {
      "anyOf": [
       {
        "type": "null"

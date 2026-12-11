@@ -55,7 +55,7 @@ test.describe('2. Today', () => {
     await mockApi(page)
     await openPage(page, '/trademind')
     await expect(page.getByText('Market Mode')).toBeVisible()
-    await expect(page.getByText('The market is steady. New trades are allowed within the usual limits.')).toBeVisible()
+    await expect(page.getByText('The market is steady. New trades are allowed within the usual limits.', { exact: true })).toBeVisible()
     for (const title of ["Today's Ideas", 'Holdings Needing Attention', 'Top Ideas', "Today's Insights"]) {
       await expect(page.getByText(title, { exact: true })).toBeVisible()
     }

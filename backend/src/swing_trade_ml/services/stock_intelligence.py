@@ -136,10 +136,17 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         "provenance": {
             "table": "horizon_records",
             "id": row.id,
-            "research_config": row.research_config_version,
-            # #536: which exact research settings produced it, and when it was scored (stored on the row).
-            "research_config_sha256": row.research_config_sha256,
             "scored_at": row.scored_at,
+            # #536: which exact research settings produced it (stored on the row). Owner only: a member's
+            # response does not carry the research settings at all.
+            **(
+                {
+                    "research_config": row.research_config_version,
+                    "research_config_sha256": row.research_config_sha256,
+                }
+                if owner
+                else {}
+            ),
         },
         "session_date": row.session_date,
         # Age on read, never stored. STALE = more sessions have passed than the record's own horizon, i.e. its

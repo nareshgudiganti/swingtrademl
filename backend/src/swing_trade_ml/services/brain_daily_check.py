@@ -414,6 +414,58 @@ def check_why_answers(db: Session) -> dict:
     return weekly._check(WHY_CHECK, True, f"WHY agrees with the nightly run for {names}.{skipped_note}")
 
 
+CONSISTENCY_CHECK = "Scores agree across places"
+
+
+def check_score_consistency(db: Session, now: datetime) -> dict:
+    """INT-06: for a small fixed-hash sample of the night's stocks, does each horizon's score read the same
+    in the ledger, on the score line and in the stock read? Read only (services/score_consistency.py): it
+    lists disagreements and repairs nothing. A mismatch is a warning naming the stock and the two places;
+    an error is also a warning, never a failed day."""
+    import hashlib
+
+    from swing_trade_ml.brain import service, validation
+    from swing_trade_ml.services import brain_weekly_health as weekly
+    from swing_trade_ml.services import identity, score_consistency
+    from swing_trade_ml.services.identity import intelligence_reads
+
+    try:
+        run = service.latest_run(db, "nightly")
+        if run is None:
+            return weekly._check(CONSISTENCY_CHECK, True, "No live nightly run to check scores for.", "info")
+        session = run.as_of.astimezone(IST).date()
+        horizons = intelligence_reads.decided_horizons_for_run(db, run.id)
+        if not horizons:
+            return weekly._check(CONSISTENCY_CHECK, True, "The nightly run stored no horizon scores.", "info")
+        chosen = sorted(horizons, key=lambda s: hashlib.sha256(f"{run.id}:{s}".encode()).hexdigest())
+        chosen = sorted(chosen[: validation.WHY_SAMPLE])
+        problems: list[str] = []
+        bad_symbols: set[str] = set()
+        compared: list[str] = []
+        for symbol in chosen:
+            sid = identity.resolve(db, symbol=symbol, on_date=session)
+            if sid is None:
+                continue
+            compared.append(symbol)
+            for horizon in sorted(horizons[symbol]):
+                found = score_consistency.check_stock_session(db, sid, session, horizon, now=now)
+                for m in found.mismatches:
+                    problems.append(f"{symbol} {horizon}D {m.between}: {m.detail}.")
+                    bad_symbols.add(symbol)
+    except Exception as exc:  # noqa: BLE001 - this row must not hide the others or fail the day
+        return weekly._check(CONSISTENCY_CHECK, False, f"Could not check ({exc.__class__.__name__}).", "warn")
+    if not compared:
+        return weekly._check(
+            CONSISTENCY_CHECK, True, "None of the sampled stocks could be identified.", "info"
+        )
+    if problems:
+        row = weekly._check(CONSISTENCY_CHECK, False, f"Scores disagree. {' '.join(problems)}", "warn")
+        row["symbols"] = sorted(bad_symbols)  # lets the job send one alert naming them (why_mismatch_alert)
+        return row
+    names = ", ".join(compared)
+    return weekly._check(CONSISTENCY_CHECK, True, f"Scores agree in every place for {names}.")
+
+
 def check_model_drift_row(now: datetime) -> dict:
     """#526: the weekly drift report of every live model (services/model_drift.py). Reads one small file; an
     error in it is a warning, never a failed day and never hides another row."""
@@ -509,6 +561,7 @@ def compute(db: Session, now: datetime | None = None, backup_dir: str | None = N
         ("Score matches the trade plan", lambda: check_model_question(_live_models(db))),
         ("Decision flips", lambda: check_decision_stability(stability)),
         (WHY_CHECK, lambda: check_why_answers(db)),
+        (CONSISTENCY_CHECK, lambda: check_score_consistency(db, now)),
         ("Model drift (all live models)", lambda: check_model_drift_row(now)),
     ):
         try:

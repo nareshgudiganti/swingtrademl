@@ -196,8 +196,41 @@ def test_results_and_corporate_action_dates(db_session):
     rows = _by_key(sf.evaluate(db_session, now))
     assert rows["results"]["state"] == sf.OK and rows["results"]["dates_ahead"] == 1
     assert rows["corporate_actions"]["state"] == sf.OK
-    later = _by_key(sf.evaluate(db_session, at(WED + timedelta(days=3), 11)))
+    later = _by_key(sf.evaluate(db_session, at(WED + timedelta(days=3), 11), runs={}))
     assert later["corporate_actions"]["state"] == sf.STALE  # nothing new for more than 3 trading days
+
+
+def _morning_run(day: date, status: str = "ok") -> dict:
+    return {
+        "daily_market_feeds_morning": {
+            "job_id": "daily_market_feeds_morning",
+            "last_finished_at": at(day, 8, 31).astimezone(UTC).isoformat(),
+            "last_status": status,
+        }
+    }
+
+
+def test_a_feed_that_ran_with_nothing_new_is_ok_quiet_not_stale(db_session):
+    _event(db_session, "corporate_action", WED + timedelta(days=9), FRI)  # newest arrival is 6 trading days old
+    now = at(WED + timedelta(days=3), 11)  # Sat 12 Dec: judged as of Fri 11 Dec
+    expected, _ = sf.expected_and_due(now, morning=True)
+    row = _by_key(sf.evaluate(db_session, now, runs=_morning_run(expected)))["corporate_actions"]
+    assert row["state"] == sf.OK_QUIET and "found nothing new" in row["detail"]
+    assert sf.OK_QUIET not in sf.NEEDS_A_LOOK
+    check = {c["name"]: c for c in sf.checks(db_session, now, runs=_morning_run(expected))}["Feed: corporate actions"]
+    assert check["ok"] is True
+
+
+def test_a_failed_or_missing_feed_run_is_still_stale_and_says_why(db_session):
+    _event(db_session, "corporate_action", WED + timedelta(days=9), FRI)
+    now = at(WED + timedelta(days=3), 11)
+    expected, _ = sf.expected_and_due(now, morning=True)
+    failed = _by_key(sf.evaluate(db_session, now, runs=_morning_run(expected, "failed")))["corporate_actions"]
+    assert failed["state"] == sf.STALE and "failed" in failed["detail"]
+    old = _by_key(sf.evaluate(db_session, now, runs=_morning_run(FRI)))["corporate_actions"]
+    assert old["state"] == sf.STALE and "last ran" in old["detail"]
+    none = _by_key(sf.evaluate(db_session, now, runs={}))["corporate_actions"]
+    assert none["state"] == sf.STALE and "no record" in none["detail"]
 
 
 def test_a_calendar_with_nothing_ahead_is_incomplete(db_session):

@@ -4,6 +4,7 @@ Each source publishes at its own time, so "a day behind prices" is sometimes nor
 fault. Every source is classified as one of:
 
 * `ok`            as new as the newest closed session (or this morning's load);
+* `ok_quiet`      the feed ran and had nothing new (results dates, corporate actions): fine, not a fault;
 * `expected_lag`  behind, but the day it lacks is not due yet: the normal publication delay, NOT a failure;
 * `stale`         the day it lacks is already overdue;
 * `incomplete`    the newest day is there but is missing parts (too few rows, one of two lists);
@@ -41,17 +42,20 @@ from swing_trade_ml.db.models.feeds import (
 from swing_trade_ml.db.models.market import Candle
 
 OK = "ok"
+OK_QUIET = "ok_quiet"
 EXPECTED_LAG = "expected_lag"
 STALE = "stale"
 INCOMPLETE = "incomplete"
 UNAVAILABLE = "unavailable"
-STATES = (OK, EXPECTED_LAG, STALE, INCOMPLETE, UNAVAILABLE)
+STATES = (OK, OK_QUIET, EXPECTED_LAG, STALE, INCOMPLETE, UNAVAILABLE)
 #: States that need a look. An expected publication lag does not.
 NEEDS_A_LOOK = frozenset({STALE, INCOMPLETE, UNAVAILABLE})
 
 #: The morning load of the exchange's watch lists and results calendar (job daily_market_feeds_morning).
 MORNING_LOAD = time(8, 30)
 MORNING_GRACE = time(9, 30)
+#: The scheduled job that loads the results calendar and corporate actions (workers/job_runs.py records its last run).
+MORNING_JOB = "daily_market_feeds_morning"
 #: A day with fewer rows than this share of the recent median is incomplete.
 MIN_ROW_SHARE = 0.5
 #: Price coverage of the stocks the scan scores, below which the newest day is incomplete.
@@ -256,9 +260,37 @@ def _restrictions(db: Session, now: datetime) -> dict[str, Any]:
     return _row("restrictions", state, latest, expected, detail)
 
 
-def _events(db: Session, now: datetime, kind: str, key: str) -> dict[str, Any]:
+def _morning_run(runs: dict[str, dict[str, Any]] | None) -> dict[str, Any] | None:
+    """The last recorded run of the morning feed job, or None when it is not known (no record, or the record
+    store could not be read: then nothing is assumed)."""
+    if runs is None:
+        from swing_trade_ml.workers import job_runs
+
+        runs, _available = job_runs.read_runs()
+    return runs.get(MORNING_JOB)
+
+
+def _feed_ran_since(run: dict[str, Any] | None, expected: date) -> tuple[bool, str | None]:
+    """(ran fine on or after `expected`, plain note when it did not): the feed's own run record, not the dates."""
+    if not run or not run.get("last_finished_at"):
+        return False, "no record of the morning load running"
+    try:
+        finished = datetime.fromisoformat(str(run["last_finished_at"])).astimezone(ms.IST)
+    except ValueError:
+        return False, "the record of the morning load cannot be read"
+    if run.get("last_status") != "ok":
+        return False, f"the morning load failed on {_day(finished.date())}"
+    if finished.date() < expected:
+        return False, f"the morning load last ran on {_day(finished.date())}"
+    return True, None
+
+
+def _events(
+    db: Session, now: datetime, kind: str, key: str, runs: dict[str, dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Results dates / corporate actions: forward-looking dates, topped up each morning. Judged by when
-    a new date last arrived and whether any date still lies ahead."""
+    a new date last arrived and whether any date still lies ahead. A long quiet spell is only a fault when
+    the morning load did not run (or failed): a load that ran and found nothing new is `ok_quiet`."""
     expected, _ = expected_and_due(now, morning=True)
     created = db.execute(
         select(func.max(UpcomingEvent.created_at)).where(UpcomingEvent.kind == kind)
@@ -272,16 +304,20 @@ def _events(db: Session, now: datetime, kind: str, key: str) -> dict[str, Any]:
         .where(UpcomingEvent.kind == kind, UpcomingEvent.event_date >= expected)
     ).scalar_one()
     quiet = ms.trading_days_between(arrived, expected) if arrived < expected else 0
+    quiet_but_ran = False
     if quiet > EVENT_MAX_QUIET_TRADING_DAYS:
-        return _row(
-            key,
-            STALE,
-            arrived,
-            expected,
-            f"No new date has arrived since {_day(arrived)} ({quiet} trading days): "
-            "the morning load may have stopped.",
-            dates_ahead=int(ahead),
-        )
+        ran, why_not = _feed_ran_since(_morning_run(runs), expected)
+        if not ran:
+            return _row(
+                key,
+                STALE,
+                arrived,
+                expected,
+                f"No new date has arrived since {_day(arrived)} ({quiet} trading days) and {why_not}: "
+                "the morning load may have stopped.",
+                dates_ahead=int(ahead),
+            )
+        quiet_but_ran = True
     if not ahead:
         return _row(
             key,
@@ -290,6 +326,16 @@ def _events(db: Session, now: datetime, kind: str, key: str) -> dict[str, Any]:
             expected,
             "Dates are stored, but none lies ahead: the calendar looks empty from today on.",
             dates_ahead=0,
+        )
+    if quiet_but_ran:
+        return _row(
+            key,
+            OK_QUIET,
+            arrived,
+            expected,
+            f"The morning load ran and found nothing new since {_day(arrived)} ({quiet} trading days); "
+            f"{int(ahead)} date(s) ahead.",
+            dates_ahead=int(ahead),
         )
     return _row(
         key,
@@ -301,7 +347,9 @@ def _events(db: Session, now: datetime, kind: str, key: str) -> dict[str, Any]:
     )
 
 
-def evaluate(db: Session, now: datetime | None = None) -> list[dict[str, Any]]:
+def evaluate(
+    db: Session, now: datetime | None = None, runs: dict[str, dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """Every source, classified. Read only; one source failing to read says so and never hides the others."""
     now = now or datetime.now(ms.IST)
     out: list[dict[str, Any]] = []
@@ -311,8 +359,8 @@ def evaluate(db: Session, now: datetime | None = None) -> list[dict[str, Any]]:
         ("bulk_deals", lambda: _bulk_deals(db, now)),
         ("fii_dii", lambda: _fii_dii(db, now)),
         ("restrictions", lambda: _restrictions(db, now)),
-        ("results", lambda: _events(db, now, "results", "results")),
-        ("corporate_actions", lambda: _events(db, now, "corporate_action", "corporate_actions")),
+        ("results", lambda: _events(db, now, "results", "results", runs)),
+        ("corporate_actions", lambda: _events(db, now, "corporate_action", "corporate_actions", runs)),
     ):
         try:
             with db.begin_nested():  # a database error here must not abort the transaction for the rest
@@ -335,18 +383,20 @@ CHECK_NAMES = {
 }
 
 
-def checks(db: Session, now: datetime | None = None) -> list[dict[str, Any]]:
+def checks(
+    db: Session, now: datetime | None = None, runs: dict[str, dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """One daily-check row per side source (prices have their own rows). An expected lag is information;
     stale and unavailable fail the row; incomplete is a warning."""
     from swing_trade_ml.services.brain_weekly_health import _check
 
     rows = []
-    for src in evaluate(db, now):
+    for src in evaluate(db, now, runs):
         if src["key"] not in CHECK_NAMES:
             continue
         name, state = CHECK_NAMES[src["key"]], src["state"]
         detail = src["detail"]
-        if state == OK:
+        if state in (OK, OK_QUIET):
             rows.append(_check(name, True, detail))
         elif state == EXPECTED_LAG:
             rows.append(_check(name, True, detail, "info"))
@@ -374,6 +424,7 @@ __all__ = [
     "INCOMPLETE",
     "NEEDS_A_LOOK",
     "OK",
+    "OK_QUIET",
     "STALE",
     "STATES",
     "UNAVAILABLE",

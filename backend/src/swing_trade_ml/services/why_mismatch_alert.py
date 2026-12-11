@@ -89,16 +89,21 @@ def alert_consistency(
         return False
 
 
+# Daily-check rows that list mismatched stocks in `symbols`: row name -> where to look.
+ROWS = {
+    WHY_CHECK_NAME: WHY_WHERE,
+    "Scores agree across places": "Open the brain daily check (row 'Scores agree across places') to see the detail.",
+}
+
+
 def alert_for_result(result: dict, send: Callable[[str], object] | None = None) -> bool:
-    """The WHY check: alert once if its row in a computed daily-check result lists mismatched stocks."""
+    """Alert once per row (WHY answers, scores across places) that lists mismatched stocks in a computed
+    daily-check result. True when at least one alert was sent."""
+    sent = False
     for c in result.get("checks") or []:
-        if c.get("name") == WHY_CHECK_NAME and not c.get("ok") and c.get("symbols"):
-            return alert_consistency(
-                WHY_CHECK_NAME,
-                len(c["symbols"]),
-                c["symbols"],
-                WHY_WHERE,
-                run_key=result.get("day") or "",
-                send=send,
+        where = ROWS.get(c.get("name"))
+        if where and not c.get("ok") and c.get("symbols"):
+            sent |= alert_consistency(
+                c["name"], len(c["symbols"]), c["symbols"], where, run_key=result.get("day") or "", send=send
             )
-    return False
+    return sent

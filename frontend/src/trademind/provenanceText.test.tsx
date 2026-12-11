@@ -59,8 +59,16 @@ describe('provenanceLines', () => {
   })
 
   it('says what is not recorded for the settings and the time', () => {
-    const lines = provenanceLines(rec({ provenance: { table: 'horizon_records', id: 1 } }))
+    const lines = provenanceLines(
+      rec({ provenance: { table: 'horizon_records', id: 1, research_config: null, research_config_sha256: null } as unknown as IntelRecord['provenance'] }),
+    )
     expect(lines.slice(1)).toEqual(['Research settings: not recorded', 'Scored: time not recorded'])
+  })
+
+  it('leaves the settings line out when the response carries no research settings (a member)', () => {
+    const lines = provenanceLines(rec({ provenance: { table: 'horizon_records', id: 1, scored_at: '2026-12-04T11:30:00Z' } }))
+    expect(lines).toHaveLength(2)
+    expect(lines.some((l) => l.startsWith('Research settings'))).toBe(false)
   })
 })
 
@@ -82,6 +90,18 @@ describe('the Stock page shows it under each horizon score', () => {
     ).replace(/<!-- -->/g, '')
     expect(out).toContain('research model, not validated')
     expect(out).toContain('Research settings: hz-rules-v1 (a3f9c2d4)')
+    expect(out).toContain('Scored 4 Dec 2026, 5:00 pm IST')
+  })
+
+  it('does not print the settings line for a member record', () => {
+    const qc = new QueryClient()
+    const member = rec({ provenance: { table: 'horizon_records', id: 1, scored_at: '2026-12-04T11:30:00Z' } })
+    const out = renderToString(
+      <QueryClientProvider client={qc}>
+        <IntelDetailView detail={detail(member)} />
+      </QueryClientProvider>,
+    ).replace(/<!-- -->/g, '')
+    expect(out).not.toContain('Research settings')
     expect(out).toContain('Scored 4 Dec 2026, 5:00 pm IST')
   })
 })

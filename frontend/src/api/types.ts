@@ -2747,6 +2747,8 @@ export interface BlockedIdeasSummary {
   blocked_total: number
   by_rule: Record<string, number>
   example_by_rule: Record<string, string>
-  days: { day: string; blocked: number; by_rule: Record<string, number> }[]
+  /** The sentence of each rule on each day (YYYY-MM-DD), so the numbers match the run shown. Absent on an older server. */
+  example_by_rule_by_day?: Record<string, Record<string, string>>
+  days: { day: string; blocked: number; by_rule: Record<string, number>; example_by_rule?: Record<string, string> }[]
   note?: string
 }

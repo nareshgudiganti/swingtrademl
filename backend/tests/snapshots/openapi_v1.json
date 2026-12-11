@@ -6061,6 +6061,20 @@
        "pattern": "^(paper|live)$",
        "type": "string"
       }
+     },
+     "query:on": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
      }
     },
     "request": null,
@@ -22503,6 +22517,16 @@
       }
      ]
     },
+    "security_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "signal_type": {
      "type": "string"
     },
@@ -23555,6 +23579,16 @@
     },
     "return_pct": {
      "type": "number"
+    },
+    "security_id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "stop_loss": {
      "anyOf": [

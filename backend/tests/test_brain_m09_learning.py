@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 import pytest
+from sqlalchemy.orm import Session
 
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain import service
@@ -1309,6 +1310,22 @@ def test_learning_report_since_uses_the_ist_day_at_the_boundary(db_session):
 
 
 def test_api_accepting_a_module_mode_proposal_for_an_unknown_module_is_a_plain_422(client, db_session):
+    # store.accept calls db.rollback() when the module is unknown. Every request now reads the capability
+    # registry first (#335), which starts the session's transaction, and a rollback on the shared test session
+    # would then undo the whole test transaction, proposal included. A savepoint session keeps the rollback
+    # where production has it: it undoes only what the failed accept did.
+    from swing_trade_ml.db.session import get_db
+    from swing_trade_ml.main import app
+
+    session = Session(
+        bind=db_session.connection(), join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
+
+    def _session_db():
+        yield session
+
+    app.dependency_overrides[get_db] = _session_db
+    db_session = session
     proposal = store.create(
         db_session,
         Draft(kind="module_mode", title="t", evidence="e", change={"module": "M99", "mode": "shadow"}),

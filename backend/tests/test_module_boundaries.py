@@ -86,6 +86,8 @@ PUBLIC_ROUTERS: dict[str, str] = {
     "service_keys.admin": "owner-only router (require_owner on the router)",
     "admin_modules.admin": "owner-only router (require_owner on the router)",
     "alert_health.admin": "owner-only router (require_owner on the router)",
+    "capabilities.router": "/me/capabilities answers every signed-in person; get_plan_access already needs a credential",
+    "capabilities.admin": "owner-only router (require_owner on the router; writes also need the two-step code)",
     "billing.router": "404 unless BILLING_ENABLED; each route checks its own caller",
     "billing.admin": "each admin route checks for the owner itself",
     "account_deletion.router": "404 unless enabled; each route checks its own caller or token",

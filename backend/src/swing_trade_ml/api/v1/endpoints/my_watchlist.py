@@ -445,10 +445,8 @@ def my_tracker(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     # One history per stock: the score ledger (the old table only fills a day the ledger lacks), from ONE
     # model per stock so another model's score never reads as this stock's own change.
     scores: dict[int, list[tuple[date, float]]] = {}
-    for iid in ids:
-        days = score_history.stock_day_scores(db, iid, since)
-        if days:
-            scores[iid] = [(d.as_of, tracker.points(d.score)) for d in days]
+    for iid, days in score_history.stock_day_scores_many(db, ids, since).items():
+        scores[iid] = [(d.as_of, tracker.points(d.score)) for d in days]
     items = []
     states = _states(db, rows)
     reviews = _brain_reviews(db, principal, rows)

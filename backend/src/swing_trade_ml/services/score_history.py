@@ -524,6 +524,46 @@ class DayScore:
     source: str  # "ledger" | "stock_scores"
 
 
+def stock_day_scores_many(
+    db: Session, instrument_ids: Iterable[int], since: date, until: date | None = None
+) -> dict[int, list[DayScore]]:
+    """`stock_day_scores` for many stocks: instrument id -> its days (a stock with none is absent). The stock
+    ids and the old table's rows are read once for all of them; the ledger is read once per stock, because its
+    read API (`ledger.history`) is per stock and pinned."""
+    from swing_trade_ml.services.identity.consumers import security_for_instruments
+
+    ids = sorted(set(instrument_ids))
+    if not ids:
+        return {}
+    security_of = security_for_instruments(db, ids)
+    query = select(StockScore).where(StockScore.instrument_id.in_(ids), StockScore.as_of >= since)
+    if until is not None:
+        query = query.where(StockScore.as_of <= until)
+    legacy_of: dict[int, list[StockScore]] = {}
+    for r in db.execute(query.order_by(StockScore.as_of)).scalars():
+        legacy_of.setdefault(r.instrument_id, []).append(r)
+    out: dict[int, list[DayScore]] = {}
+    for instrument_id in ids:
+        security_id = security_of.get(instrument_id)
+        ledger_model, points = _ledger_trail(db, security_id, 10_000) if security_id is not None else (None, {})
+        found: dict[date, DayScore] = {
+            day: DayScore(day, p["score"], p.get("model_name"), p.get("model_version"), "ledger")
+            for day, p in points.items()
+            if day >= since and (until is None or day <= until)
+        }
+        legacy = legacy_of.get(instrument_id, [])
+        rows = (
+            [r for r in legacy if r.model_name == ledger_model]
+            if ledger_model is not None
+            else one_model_rows(legacy)
+        )
+        for r in rows:
+            found.setdefault(r.as_of, DayScore(r.as_of, r.score, r.model_name, r.model_version, "stock_scores"))
+        if found:
+            out[instrument_id] = [found[day] for day in sorted(found)]
+    return out
+
+
 def stock_day_scores(db: Session, instrument_id: int, since: date, until: date | None = None) -> list[DayScore]:
     """The days in [since, until] on which the stock has a model score, oldest first, from ONE model.
 
@@ -532,20 +572,4 @@ def stock_day_scores(db: Session, instrument_id: int, since: date, until: date |
     never mixes two models. A day with no score in either place is absent: it is never filled from a neighbouring
     day or from today's score. Used by the Groww tracker and its history (the same rows as `stock_trail`, windowed
     by date instead of by count)."""
-    from swing_trade_ml.services.identity.consumers import security_for_instrument
-
-    security_id = security_for_instrument(db, instrument_id)
-    ledger_model, points = _ledger_trail(db, security_id, 10_000) if security_id is not None else (None, {})
-    found: dict[date, DayScore] = {
-        day: DayScore(day, p["score"], p.get("model_name"), p.get("model_version"), "ledger")
-        for day, p in points.items()
-        if day >= since and (until is None or day <= until)
-    }
-    query = select(StockScore).where(StockScore.instrument_id == instrument_id, StockScore.as_of >= since)
-    if until is not None:
-        query = query.where(StockScore.as_of <= until)
-    legacy = list(db.execute(query.order_by(StockScore.as_of)).scalars())
-    rows = [r for r in legacy if r.model_name == ledger_model] if ledger_model is not None else one_model_rows(legacy)
-    for r in rows:
-        found.setdefault(r.as_of, DayScore(r.as_of, r.score, r.model_name, r.model_version, "stock_scores"))
-    return [found[day] for day in sorted(found)]
+    return stock_day_scores_many(db, [instrument_id], since, until).get(instrument_id, [])

@@ -32,7 +32,7 @@ def _quality(db: Session, symbol: str, moment: datetime) -> dict[str, Any] | Non
     from swing_trade_ml.services import data_quality_breakdown as dq
 
     found = dq.breakdown_at(DatedReader(db, as_of=moment, live=False), symbol, moment)
-    if found.last_bar_date is None:
+    if found.no_bars:
         # No price bar at all is a missing read, never a score of 0 (a stale stock still has its real score).
         return None
     return found.as_dict()

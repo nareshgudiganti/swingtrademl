@@ -30,7 +30,7 @@ from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import source_freshness, trial_seal
 
 log = get_logger(__name__)
 
@@ -302,6 +302,9 @@ def _freshness_section(db: Session, now_ist: datetime) -> dict[str, Any]:
         "stale": latest is None or latest < expected,
         "trading_days_behind": behind,
         "calendar_warning": market_session.calendar_warning(now_ist.date()),
+        # #259: every source judged at its own publication time: ok / expected_lag / stale / incomplete /
+        # unavailable. An expected one-day lag is not a failure and adds no attention line.
+        "sources": source_freshness.evaluate(db, now_ist),
     }
 
 
@@ -402,6 +405,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
             attention.append(f"Scheduled job {j['id']} last ended as {j['last_status']}.")
     if fresh.get("stale"):
         attention.append("Market data is behind where it should be.")
+    attention.extend(source_freshness.attention_lines(fresh.get("sources") or []))
     if risk_.get("new_entries_halted"):
         attention.append("The drawdown limit is reached: new entries are halted.")
     attention.extend(_telegram_attention(telegram))

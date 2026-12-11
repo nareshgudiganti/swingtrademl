@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import { usePlan } from '../lib/plan'
 import type { BrainDecision, BrainRun, PriceSnapshot } from '../api/types'
 import { useStockBrief } from './beginner/api'
@@ -84,7 +85,7 @@ export function pickTrail(brainTrail: TrailPoint[], dailyTrail: TrailPoint[]) {
 
 /** The brain's own score per day for one stock. */
 export function useBrainTrail(symbol: string) {
-  return useQuery({
+  return useRouteQuery('brain_score_trail', {
     queryKey: ['brain-score-trail', symbol],
     queryFn: () => api.brainScoreTrail(symbol),
     retry: false,
@@ -94,8 +95,8 @@ export function useBrainTrail(symbol: string) {
 /** Everything the two pages read for one stock, in one place (same query keys as the rest of the app). */
 export function useStockData(decision: BrainDecision, run: BrainRun) {
   const symbol = decision.symbol
-  const candles = useQuery({ queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
-  const trail = useQuery({
+  const candles = useRouteQuery('candles', { queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
+  const trail = useRouteQuery('score_trail', {
     queryKey: ['stock-score-trail', symbol],
     queryFn: () => api.stockScoreTrail(symbol),
     retry: false,
@@ -282,6 +283,7 @@ export function StockHeader({
   const buyOk = brainAllowsBuy(finalWord(d)) && isActionable(d)
   // Buy is a paper order in the owner's test book: customers analyse here and trade with their own broker.
   const { canManage } = usePlan()
+  const candlesOk = useRouteAccess('candles').allowed
   return (
     <>
       <div className="sp-head">
@@ -298,6 +300,7 @@ export function StockHeader({
           </div>
         </div>
         <div className="sp-actions">
+          {last == null && !snapshot && !candlesOk && <NotInPlan what="Price history" />}
           {last != null && (
             <div className="sp-price">
               <b>₹{inr(last)}</b>
@@ -392,6 +395,7 @@ export function Glance({
   const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
   const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const moved = idea?.placesMoved ?? null
+  const trailOk = useRouteAccess('score_trail').allowed
 
   return (
     <div className="sp-glance" data-testid="stock-glance">
@@ -412,8 +416,10 @@ export function Glance({
               <i key={t.date} style={{ height: `${Math.max(6, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`} />
             ))}
           </div>
-        ) : (
+        ) : trailOk ? (
           <p className="sp-small">The day-by-day list starts with the next daily check.</p>
+        ) : (
+          <NotInPlan what="Score trail" />
         )}
         <div className="sp-between">
           <span>{week.length >= 2 ? `Last ${week.length} days` : ' '}</span>
@@ -1016,7 +1022,7 @@ export function trendText(week: TrailPoint[]): string | null {
 
 /** Score (with its last-5-days bars) and price for one idea row, so a row says more than name and rank. */
 export function IdeaFigures({ d }: { d: BrainDecision }) {
-  const candles = useQuery({ queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
+  const candles = useRouteQuery('candles', { queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
   const brainTrailQ = useBrainTrail(d.symbol)
   const rows = candles.data ?? []
   const last = rows.at(-1)?.close

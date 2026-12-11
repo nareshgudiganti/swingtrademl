@@ -178,6 +178,14 @@ export interface IntelDataChecks {
   eligibility: IntelEligibility | null
 }
 
+/** D24: the profile's plain states, read from stored data only (never computed to fill a gap). */
+export interface IntelProfileStates {
+  resolved: 'yes'
+  coverage: 'covered' | 'not_covered' | 'unknown'
+  score: 'available' | 'unavailable'
+  freshness: 'fresh' | 'stale' | 'no_prices'
+}
+
 export interface IntelMarketContext {
   status: 'available' | 'no_run'
   run_id: number | null
@@ -243,6 +251,8 @@ export interface IntelFlows {
 }
 
 export interface StockIntelligenceDetail {
+  /** Absent on an older server. */
+  states?: IntelProfileStates
   identity: IntelIdentity
   context: IntelContext
   window: { since: string; until: string; max_sessions: number; limit_per_list: number }

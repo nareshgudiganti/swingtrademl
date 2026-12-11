@@ -128,10 +128,12 @@ REGISTRY: tuple[Capability, ...] = (
         "trademind",
         module="brain",
         # D16 (main, 10 Dec): the stock profile for plans with TradeMind; the service limits what a member sees.
+        # D24: the stock page asks the resolve route first (symbol -> permanent id); read-only.
         # D25 (owner-approved): the same plans also read historical price candles and the model's score trail.
         # /brain/score-trail (the Brain's own scores) stays owner-only.
         routes=(
             _get("/ml/stock-intelligence/{security_id}"),
+            _get("/ml/stock-intelligence/resolve/{symbol}"),
             _get("/market-data/candles/{symbol}"),
             _get("/ml/score-trail/{symbol}"),
         ),

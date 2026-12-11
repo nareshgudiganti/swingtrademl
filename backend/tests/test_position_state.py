@@ -116,6 +116,14 @@ def test_the_screen_and_the_sweep_agree_on_a_full_exit(case):
 # --- the endpoint -----------------------------------------------------------------------------------------
 
 
+def _market_closed(monkeypatch) -> None:
+    """The fixture position is bought through the paper broker, which refuses a BUY with no live quote while
+    the market is open. Pin the session to closed so the test passes at any hour (only the clock is controlled)."""
+    from swing_trade_ml.core import market_session
+
+    monkeypatch.setattr(market_session, "is_open", lambda *a, **k: False)
+
+
 def test_the_detailed_positions_carry_the_state_from_the_stored_stop(client, db_session, monkeypatch):
     """A tester position with an ATR-style stop at -2.6% reads "stop" at -3% (the old screen said Hold)."""
     from swing_trade_ml.core.config import settings
@@ -125,6 +133,7 @@ def test_the_detailed_positions_carry_the_state_from_the_stored_stop(client, db_
     monkeypatch.setattr(settings, "PAPER_TESTER_ENABLED", True)
     monkeypatch.setattr(settings, "PAPER_TESTER_STARTING_CAPITAL", 1_000_000.0)
     monkeypatch.setattr(settings, "TRADING_MODE", "paper")
+    _market_closed(monkeypatch)
     pos = _tester_position(db_session, "C4API", 990_204)
     pos: Position
     pos.stop_loss = round(pos.entry_price * 0.974, 2)
@@ -150,6 +159,7 @@ def test_a_position_without_a_stored_stop_is_unavailable_over_the_api(client, db
     monkeypatch.setattr(settings, "PAPER_TESTER_ENABLED", True)
     monkeypatch.setattr(settings, "PAPER_TESTER_STARTING_CAPITAL", 1_000_000.0)
     monkeypatch.setattr(settings, "TRADING_MODE", "paper")
+    _market_closed(monkeypatch)
     pos = _tester_position(db_session, "C4PLAN", 990_205)
     pos.stop_loss = None
     pos.take_profit = None

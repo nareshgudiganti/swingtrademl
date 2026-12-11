@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "snapshots": [
+    {
+      "date": "2026-12-11",
+      "source": "GitHub connector PR metadata + owner-reported board; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "1712199d",
+      "release_prs_merged": 11,
+      "held_prs_open": 8,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 28.7,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 0,
+      "release_gates_reported": 3,
+      "notes": "Initial snapshot only; no historical percentage invented. Older owner-reported counts 54 morning and 69 at 15:18 are not comparable to gate-credit percentages."
+    }
+  ]
+}

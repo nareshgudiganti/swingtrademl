@@ -16,6 +16,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position, Signal, Strategy, Trade
 from swing_trade_ml.schemas import SignalOut
 from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.services.plans import history_cutoff, owner_private_strategy_ids, strategy_visible
 from swing_trade_ml.strategies.brain import BLOCKED_BY_RISK_KEY
 from swing_trade_ml.strategies.tier import cap_tier
@@ -63,11 +64,14 @@ def list_signals(
     if executed_only:
         stmt = stmt.where(Signal.was_executed.is_(True))
     cache: dict = {}
+    found = db.execute(stmt).all()
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in found})  # INT-02, additive
     return [
         {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
             "instrument_id": signal.instrument_id,
+            "security_id": stock_ids.get(signal.instrument_id),
             "tradingsymbol": tradingsymbol,
             "name": name,
             "signal_type": signal.signal_type,
@@ -82,8 +86,13 @@ def list_signals(
             "rejection_reason": signal.rejection_reason,
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
+            # #536 provenance already stored on the row; None = not recorded (never guessed).
+            "model_id": signal.model_id,
+            "model_version": signal.model_version,
+            "run_id": signal.run_id,
+            "horizon_days": signal.horizon_days,
         }
-        for signal, tradingsymbol, name in db.execute(stmt).all()
+        for signal, tradingsymbol, name in found
     ]
 
 
@@ -123,10 +132,13 @@ def latest_actionable(
     if not symbol:  # the cross-strategy feed lists BUYs to act on: a research experiment is not one (#697)
         rows = [r for r in rows if not (r[0].signal_type == "BUY" and _brain_not_actionable(db, r[0], cache))]
 
+    # INT-02: the permanent stock id of each row's instrument, one bulk read (additive).
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})
     return [
         {
             "id": signal.id,
             "symbol": symbol,
+            "security_id": stock_ids.get(signal.instrument_id),
             "name": name,
             "signal": signal.signal_type,
             "recommendation": _status_dict(db, signal, cache),
@@ -199,6 +211,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
 
     best: dict[str, dict] = {}
     cache: dict = {}
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
     for sig, symbol, name, strategy in rows:
         if _practice_evidence(sig) or _brain_not_actionable(db, sig, cache):
             continue
@@ -206,6 +219,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
             continue
         best[symbol] = {
             "symbol": symbol,
+            "security_id": stock_ids.get(sig.instrument_id),
             "name": name,
             "cap_tier": cap_tier(strategy.params.get("model_name") if strategy.params else None),
             "strategy_name": strategy.name,
@@ -292,6 +306,7 @@ def top_picks(
 
     candidates: list[dict] = []
     cache: dict = {}
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
     for sig, symbol, name, strategy in rows:
         if _practice_evidence(sig) or _brain_not_actionable(db, sig, cache):
             continue
@@ -317,6 +332,7 @@ def top_picks(
         candidates.append(
             {
                 "symbol": symbol,
+                "security_id": stock_ids.get(sig.instrument_id),
                 "name": name,
                 "cap_tier": tier,
                 "strategy_name": strategy.name,
@@ -424,9 +440,11 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
     seen: set[int] = set()
     rows = [r for r in rows if not (r[0].instrument_id in seen or seen.add(r[0].instrument_id))]
 
+    stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
     return [
         {
             "symbol": symbol,
+            "security_id": stock_ids.get(sig.instrument_id),
             "name": name,
             "strategy_name": strategy.name,
             "price": sig.price,

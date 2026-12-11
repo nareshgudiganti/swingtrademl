@@ -22,8 +22,10 @@ export const rupees = (s: string) => {
   return `${neg ? '−' : ''}₹${grouped}.${frac ?? '00'}`
 }
 
-export function saveCsv(text: string, name = 'paper-trades.csv') {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+export function saveCsv(file: Blob | string, name = 'paper-trades.csv') {
+  // A Blob from the server is saved as it came (byte-order mark included); only a plain string is wrapped.
+  const blob = typeof file === 'string' ? new Blob([file], { type: 'text/csv;charset=utf-8' }) : file
+  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = name

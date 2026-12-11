@@ -19,6 +19,34 @@ async function setup(page: Page, seed: Screen[] = []) {
   let nextId = 100
   await page.route((u) => u.pathname === '/api/v1/brain/runs/latest', (r) => r.fulfill(json(discoverRun)))
   await page.route((u) => u.pathname === '/api/v1/market-data/sectors', (r) => r.fulfill(json(discoverSectors)))
+  // Discover reads each stock's STORED sector from the stock-intelligence collection (it names its stocks). Built from the
+  // same sector fixture as discover.spec.ts; a stock with no sector entry is served as "no_sector". The panel that asks for
+  // the whole list without symbols keeps its own answer.
+  const sectorMap: Record<string, string | null> = discoverSectors
+  await page.route(
+    (u) => u.pathname === '/api/v1/ml/stock-intelligence',
+    (r) => {
+      const symbols = new URL(r.request().url()).searchParams.getAll('symbol')
+      if (symbols.length === 0) return r.fallback()
+      const stocks = symbols.map((symbol, i) => {
+        const name = sectorMap[symbol] ?? null
+        return {
+          identity: { security_id: 9000 + i, symbol, current_symbol: symbol, name: null, status: 'ok' },
+          context: { state: 'fresh', latest_bar_date: null, latest_close: null, latest_closed_session: null },
+          sector: name
+            ? { status: 'ranked', sector: `NIFTY ${name.toUpperCase()}`, name, rank: 1 + (i % 5), of_total: 15, rotation: null, in_top_sectors: true }
+            : { status: 'no_sector', sector: null, name: null, rank: null, of_total: null, rotation: null, in_top_sectors: null },
+          horizons: {},
+        }
+      })
+      return r.fulfill(
+        json({
+          as_of: '2026-12-09', filters: { horizons: [5], session: null, state: null }, total: stocks.length, limit: 200, offset: 0,
+          next_offset: null, universe_capped: false, unresolved_symbols: [], stocks, limitations: [], audience: 'member',
+        }),
+      )
+    },
+  )
   await page.route(
     (u) => u.pathname.startsWith('/api/v1/me/screens'),
     async (route) => {

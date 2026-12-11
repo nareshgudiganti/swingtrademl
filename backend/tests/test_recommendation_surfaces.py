@@ -600,3 +600,46 @@ def test_shadow_test_ideas_carry_the_recommendation(db_session):
     make_decision(db_session, run, "SHDW1")
     ideas = [i for i in shadow_test._load_ideas(db_session) if i.symbol == "SHDW1"]
     assert ideas and ideas[0].recommendation["status"] == "research_experiment"
+
+
+def test_find_many_answers_each_request_as_the_single_lookups_did(db_session):
+    """`find_many` (two reads for any number of buys) against the original rule built from `_latest_idea` /
+    `_latest_signal`: linked, older than the window, published after the buy, and nothing at all."""
+    from datetime import timedelta
+
+    from brain_m18_fixtures import v1_strategy
+    from swing_trade_ml.services.groww import recommendation as grec
+
+    run_in, run_old, run_after = (make_run(db_session, DAY + timedelta(days=d)) for d in (-1, -30, 2))
+    for run in (run_in, run_old, run_after):
+        run.finished_at = run.started_at
+    make_decision(db_session, run_in, "FMLINK")
+    make_decision(db_session, run_old, "FMOLD")
+    make_decision(db_session, run_after, "FMAFTER")
+    inst = instrument(db_session, "FMSIG", 951_001)
+    buy_signal = signal(db_session, v1_strategy(db_session), inst, DAY - timedelta(days=1))
+    buy_signal.created_at = at(DAY - timedelta(days=1), 15, 55)  # a BUY signal inside the window
+    db_session.flush()
+    buy = at(DAY, 11, 0)
+    symbols = ["FMLINK", "FMOLD", "FMAFTER", "FMNONE", "FMSIG", "fmsig"]
+    got = grec.find_many(db_session, [(i, s, buy, True) for i, s in enumerate(symbols)])
+
+    def original(symbol):
+        stop = grec.cutoff(buy, True)
+        start, _ = grec.window(stop.date())
+        idea, sig = grec._latest_idea(db_session, symbol, start, stop), grec._latest_signal(db_session, symbol, start, stop)
+        if idea is not None or sig is not None:
+            return grec.Found(grec.REC_LINKED, None, idea, sig)
+        far_past = datetime(2000, 1, 1, tzinfo=stop.tzinfo)
+        if grec._latest_idea(db_session, symbol, far_past, start) or grec._latest_signal(db_session, symbol, far_past, start):
+            return grec.Found(grec.REC_UNLINKED, grec.R_EXPIRED)
+        far_future = stop + timedelta(days=366)
+        if grec._latest_idea(db_session, symbol, stop, far_future) or grec._latest_signal(db_session, symbol, stop, far_future):
+            return grec.Found(grec.REC_UNLINKED, grec.R_AFTER)
+        return grec.Found(grec.REC_UNLINKED, grec.R_NONE)
+
+    for i, s in enumerate(symbols):
+        assert got[i] == original(s) == grec.find(db_session, s, buy, True), s
+    assert [got[i].reason for i in range(4)] == [None, grec.R_EXPIRED, grec.R_AFTER, grec.R_NONE]
+    assert got[4].signal_id is not None and got[5].signal_id == got[4].signal_id
+    assert grec.find_many(db_session, []) == {}

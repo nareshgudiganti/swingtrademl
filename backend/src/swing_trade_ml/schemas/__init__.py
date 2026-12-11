@@ -311,6 +311,8 @@ class SignalOut(BaseModel):
     id: int
     strategy_id: int
     instrument_id: int
+    #: INT-02: the permanent stock id of the instrument (a rename keeps it); None when it cannot be told.
+    security_id: int | None = None
     tradingsymbol: str
     name: str
     signal_type: str
@@ -328,6 +330,11 @@ class SignalOut(BaseModel):
     generated_at: datetime
     #: Brain signals only (#697): recommendation or research experiment. None for every other strategy.
     recommendation: dict[str, Any] | None = None
+    #: #536: which model, run and horizon made the signal, from columns already on the row. None = not recorded.
+    model_id: int | None = None
+    model_version: str | None = None
+    run_id: str | None = None
+    horizon_days: int | None = None
 
 
 # ------------------------------------------------------------------ orders --
@@ -403,6 +410,8 @@ class TradeOut(BaseModel):
     model_config = ORM
     id: int
     symbol: str
+    #: INT-02: the permanent stock id of the trade's instrument (a rename keeps it; `symbol` stays as traded).
+    security_id: int | None = None
     mode: str
     quantity: int
     entry_price: float

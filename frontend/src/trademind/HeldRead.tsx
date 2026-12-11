@@ -6,7 +6,7 @@ import { useState } from 'react'
 
 import type { DetailedPosition, Trade } from '../api/types'
 import StockLink from './StockLink'
-import { scoreMove, scorePoints } from './scoreText'
+import { scorePoints } from './scoreText'
 import { Tag } from './ui'
 
 export type Suggestion = NonNullable<DetailedPosition['suggestion']>
@@ -126,23 +126,28 @@ export function DayCell({ p }: { p: DetailedPosition }) {
   )
 }
 
-/** Today's model score, 0-1: the newest daily reading, else the last one on the position. */
+/** Today's model score, 0-1, exactly as the server serves it from the score ledger (`score_now`). Nothing is picked
+ *  or worked out here: no reading means null, and the screen says "not available". */
 export function scoreNow(p: DetailedPosition): number | null {
-  const trail = p.score_trail ?? []
-  if (trail.length > 0) return trail[trail.length - 1]!.score
-  return p.score_from_trail ? null : p.last_confidence
+  return p.score_now ?? null
 }
 
-/** Change since the previous daily reading, in points out of 100. */
+/** Change since the previous session, in points out of 100, as the server serves it (`score_change`). Only when the
+ *  server says the two days are comparable (`score_change_state` "ok"); an older server without the state sends the
+ *  number as before. A different model, no earlier day or no score shows no change. */
 export function scoreChange(p: DetailedPosition): number | null {
-  const trail = p.score_trail ?? []
-  if (trail.length < 2) return null
-  return scoreMove(trail[trail.length - 2]!.score, trail[trail.length - 1]!.score)
+  const state = p.score_change_state
+  return state === undefined || state === 'ok' ? (p.score_change ?? null) : null
+}
+
+/** True when today's score comes from a different model than the previous day's: no change is shown, only this label. */
+export function isNewModel(p: DetailedPosition): boolean {
+  return p.score_change_state === 'new_model'
 }
 
 export function ScoreToday({ p }: { p: DetailedPosition }) {
   const now = scoreNow(p)
-  if (now == null) return <span className="tm-dim">No score yet</span>
+  if (now == null) return <span className="tm-dim">Score not available</span>
   const change = scoreChange(p)
   return (
     <span className="tm-num" title="How strongly the model likes this stock today, out of 100. Change is since the last daily check.">
@@ -151,6 +156,11 @@ export function ScoreToday({ p }: { p: DetailedPosition }) {
         <span className={change > 0 ? 'tm-pos' : 'tm-neg'} style={{ marginLeft: '0.35rem' }}>
           {change > 0 ? '▲' : '▼'}
           {Math.abs(change)}
+        </span>
+      )}
+      {isNewModel(p) && (
+        <span className="tm-dim" style={{ marginLeft: '0.35rem' }} title="The score now comes from a newer model, so it is not compared with yesterday's.">
+          new model
         </span>
       )}
     </span>

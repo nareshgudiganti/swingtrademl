@@ -20,7 +20,7 @@ import type {
   SystemState,
   SystemStatus,
 } from '../api/types'
-import { scoreChange, scoreNow } from './HeldRead'
+import { isNewModel, scoreChange, scoreNow } from './HeldRead'
 import { finalWord, holdingsFrom } from './live'
 import { scorePoints, withoutScorePercent } from './scoreText'
 import {
@@ -51,6 +51,8 @@ export type HeldRow = {
   /** Today's model score out of 100 and the change since the previous daily reading, only when stored. */
   score: number | null
   change: number | null
+  /** True when today's score is from a newer model than yesterday's: a "new model" label instead of a change. */
+  newModel: boolean
 }
 
 /** The permanent stock id of a held row: the position's own link first, else the brain decision's. Null when neither knows it. */
@@ -73,6 +75,7 @@ export function heldRows(positions: DetailedPosition[] | undefined, run: BrainRu
       why: d?.reasons[0] ? withoutScorePercent(d.reasons[0]) : null,
       score: scorePoints(now),
       change: p ? scoreChange(p) : null,
+      newModel: p ? isNewModel(p) : false,
     }
   }
   if (positions) return positions.map((p) => row(p.symbol, p))

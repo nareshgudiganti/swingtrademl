@@ -118,7 +118,7 @@ def test_the_screen_and_the_sweep_agree_on_a_full_exit(case):
 
 def _market_closed(monkeypatch) -> None:
     """The test position is bought through the paper broker, which refuses a BUY with no live quote while the
-    market is open. Pin the session to closed so the test passes at any hour (only the clock is controlled)."""
+    market is open. Pin the session to closed so the test passes at any hour."""
     from swing_trade_ml.core import market_session
 
     monkeypatch.setattr(market_session, "is_open", lambda *a, **k: False)

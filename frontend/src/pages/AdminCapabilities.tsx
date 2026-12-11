@@ -164,7 +164,7 @@ function whatChanged(target: string, before: Record<string, unknown> | null, aft
       typeof was === 'boolean'
         ? was ? 'on' : 'off'
         : typeof before?.effective === 'boolean'
-          ? `${before.effective ? 'on' : 'off'}, ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'})`
+          ? `${before.effective ? 'on' : 'off'}, ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'}`
           : `the ${SOURCE_WORDS[String(before?.source ?? 'default')] ?? 'normal setting'}`
     return `${plan}: ${label} turned ${allowed ? 'on' : 'off'} (was ${wasText})`
   }

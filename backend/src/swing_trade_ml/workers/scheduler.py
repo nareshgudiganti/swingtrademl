@@ -256,6 +256,13 @@ def start_scheduler() -> None:
         replace_existing=True,
     )
     scheduler.add_job(
+        jobs.job_backup_freshness,
+        # Every day, after the 23:00 IST nightly backup has had its whole night: one look, one alert at most.
+        CronTrigger(hour=7, minute=45, timezone=IST),
+        id="backup_freshness",
+        replace_existing=True,
+    )
+    scheduler.add_job(
         jobs.job_backup_models,
         # After evaluation, before the evening feed jobs - by 16:30 any model
         # trained today is registered, and the run is cheap when nothing changed.

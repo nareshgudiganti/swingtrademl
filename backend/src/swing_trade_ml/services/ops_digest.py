@@ -359,6 +359,14 @@ def _disk_section() -> dict[str, Any]:
         }
 
 
+def _backup_section(now: datetime) -> dict[str, Any]:
+    """D27: is the nightly backup running and the off-server copy recent? (services/backup_freshness.py)"""
+    from swing_trade_ml.services import backup_freshness
+
+    result = backup_freshness.evaluate(now)
+    return {**result, "attention": backup_freshness.attention_line(result)}
+
+
 def _safe(name: str, fn, *args) -> dict[str, Any]:
     try:
         return fn(*args)
@@ -378,6 +386,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     risk_ = _safe("risk", _risk_section, db)
     telegram = _safe("telegram", _telegram_section)
     disk = _disk_section()
+    backup = _safe("backup", _backup_section, now)
 
     attention: list[str] = []
     for section in (brain, jobs, fresh, risk_, telegram):
@@ -409,6 +418,10 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
         attention.append(disk["plain"])
     elif disk["status"] == "unknown":
         attention.append(f"{disk['plain']} Check free space before the next deploy.")
+    if "error" in backup:
+        attention.append(backup["error"])
+    elif backup.get("attention"):
+        attention.append(backup["attention"])
 
     return {
         "generated_at": _iso_ist(now),
@@ -428,4 +441,5 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
         "risk": risk_,
         "telegram": telegram,
         "server_disk": disk,
+        "backup": backup,
     }

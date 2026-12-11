@@ -74,6 +74,10 @@ JOB_LABELS: dict[str, tuple[str, str]] = {
     "evaluate_signals": ("Check old signals", "Marks past signals right or wrong"),
     "brain_daily_check": ("Brain: daily check", "Checks the brain's run and reports problems"),
     "backup_models": ("Model backup", "Copies trained models to the backup folder"),
+    "backup_freshness": (
+        "Backup freshness check",
+        "Morning check that the nightly database backup ran and the off-server copy is recent",
+    ),
     "daily_market_feeds": ("NSE evening files", "Delivery %, bulk deals, FII/DII"),
     "company_filings": ("Company filings", "Saves what tracked companies filed: announcements, shareholding"),
     "capture_fills_evening": ("Save today's trades (evening)", "Second try, in case Zerodha was logged out"),

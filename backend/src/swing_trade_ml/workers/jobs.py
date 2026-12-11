@@ -1401,6 +1401,23 @@ def _write_prediction(record: dict[str, Any], prediction: dict[str, Any]) -> Non
     heartbeat.write_last_scan({**record, "prediction": prediction})
 
 
+def job_backup_freshness() -> None:
+    """D27: alert (once per condition per day) when the nightly database backup did not run or its
+    off-server copy is overdue. Reads the backup record only; never makes a backup. A no-op until
+    BACKUP_STATUS_DIR is set."""
+    try:
+        from swing_trade_ml.services import backup_freshness
+
+        if not settings.BACKUP_STATUS_DIR:
+            return
+        result = backup_freshness.evaluate()
+        log.info("jobs.backup_freshness", status=result["status"])
+        backup_freshness.alert_if_needed(result=result)
+    except Exception as exc:  # noqa: BLE001 - a failed check must not stop the scheduler
+        log.error("jobs.backup_freshness.failed", error=str(exc))
+        job_runs.note_failure(exc)
+
+
 def job_backup_models() -> None:
     """Copy every trained artifact to the configured backup directory.
 

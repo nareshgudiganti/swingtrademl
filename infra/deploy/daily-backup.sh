@@ -129,4 +129,10 @@ if [ "$required" = 1 ] && [ "$offsite" = "not set up" ]; then
 fi
 if [ "${offsite_missing:-0}" = 1 ] || [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
 note ok "$offsite"
+# D27: when an off-server copy was made AND checked, remember the time (the app reads it to flag an overdue copy;
+# best effort: a failure to write it never changes the result).
+if [ "$offsite" = ok ]; then
+  printf '%s
+' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$BACKUP_ROOT/offsite-last-ok.txt" 2>/dev/null     || echo "WARNING: could not write $BACKUP_ROOT/offsite-last-ok.txt (the backup result above stands)." >&2
+fi
 echo "DAILY BACKUP OK (off-server: $offsite)"

@@ -34,9 +34,33 @@ async function setup(page: Page, o: Opts = {}) {
     (u) => u.pathname === '/api/v1/brain/runs/latest',
     (r) => r.fulfill(json(o.run ?? discoverRun)),
   )
+  // Discover reads each stock's STORED sector (and rank) from the stock-intelligence collection. Built from the same
+  // sector fixture: a stock with no sector entry is served as "no_sector".
   await page.route(
-    (u) => u.pathname === '/api/v1/market-data/sectors',
-    (r) => (o.sectors === 'refused' ? r.fulfill(json({ detail: 'Not in your plan.' }, 403)) : r.fulfill(json(o.sectors ?? discoverSectors))),
+    (u) => u.pathname === '/api/v1/ml/stock-intelligence',
+    (r) => {
+      // Only Discover's own sector read (it names its stocks). The "Model readings by horizon" panel asks for the whole
+      // list without symbols: it keeps the answer it had before.
+      const symbols = new URL(r.request().url()).searchParams.getAll('symbol')
+      if (symbols.length === 0) return r.fallback()
+      if (o.sectors === 'refused') return r.fulfill(json({ detail: 'Not in your plan.' }, 403))
+      const map = o.sectors ?? discoverSectors
+      const stocks = symbols.map((symbol, i) => {
+        const name = map[symbol] ?? null
+        return {
+          identity: { security_id: 9000 + i, symbol, current_symbol: symbol, name: null, status: 'ok' },
+          context: { state: 'fresh', latest_bar_date: null, latest_close: null, latest_closed_session: null },
+          sector: name
+            ? { status: 'ranked', sector: `NIFTY ${name.toUpperCase()}`, name, rank: 1 + (i % 5), of_total: 15, rotation: null, in_top_sectors: true }
+            : { status: 'no_sector', sector: null, name: null, rank: null, of_total: null, rotation: null, in_top_sectors: null },
+          horizons: {},
+        }
+      })
+      return r.fulfill(json({
+        as_of: '2026-12-09', filters: { horizons: [5], session: null, state: null }, total: stocks.length, limit: 200, offset: 0,
+        next_offset: null, universe_capped: false, unresolved_symbols: [], stocks, limitations: [], audience: 'member',
+      }))
+    },
   )
   if (o.health) await page.route((u) => u.pathname === '/api/v1/brain/health', (r) => r.fulfill(json(o.health)))
   if (o.rules) await page.route((u) => u.pathname === '/api/v1/config/trading-rules', (r) => r.fulfill(json(o.rules)))

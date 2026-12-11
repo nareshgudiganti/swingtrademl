@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long plain-English text)
 """One daily row for the research and paper lanes: did each run, how did it end, how old is it (#266, Phase B R4).
 
 Read only. It reads each lane's last-run record (workers/job_runs.py, Redis) and the newest row the lane itself

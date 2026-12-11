@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long plain-English text)
 """Phase B R4 (#266): one daily row for the h05 lane, the shadow lane and the paper forward job. Read only."""
 
 from __future__ import annotations

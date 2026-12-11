@@ -480,27 +480,30 @@ def check_model_drift_row(now: datetime) -> dict:
 
 
 def check_run_health_row(db: Session, now: datetime) -> dict:
-    """#266: did the h05 lane, the shadow lane and the paper forward job run (services/run_health.py). Read only;
-    an error is a warning, never a failed day and never hides another row."""
+    """#266: did the h05 lane, the shadow lane and the paper forward job run
+    (services/run_health.py). Read only; an error is a warning, never a failed day and
+    never hides another row."""
     from swing_trade_ml.services import brain_weekly_health as weekly
     from swing_trade_ml.services import run_health
 
     try:
         return run_health.check_run_health(db, now)
     except Exception as exc:  # noqa: BLE001
-        return weekly._check(run_health.CHECK_NAME, False, f"Could not check ({exc.__class__.__name__}).", "warn")
+        detail = f"Could not check ({exc.__class__.__name__})."
+        return weekly._check(run_health.CHECK_NAME, False, detail, "warn")
 
 
 def check_daily_chain_row(db: Session, now: datetime) -> dict:
-    """#266: did today's chain (prices, scores, scan, Brain run, summary, grading) run? Read only; an error is a
-    warning, never a failed day and never hides another row."""
+    """#266: did today's chain (prices, scores, scan, Brain run, summary, grading) run?
+    Read only; an error is a warning, never a failed day and never hides another row."""
     from swing_trade_ml.services import brain_weekly_health as weekly
     from swing_trade_ml.services import run_health
 
     try:
         return run_health.check_daily_chain(db, now)
     except Exception as exc:  # noqa: BLE001
-        return weekly._check(run_health.CHAIN_CHECK_NAME, False, f"Could not check ({exc.__class__.__name__}).", "warn")
+        detail = f"Could not check ({exc.__class__.__name__})."
+        return weekly._check(run_health.CHAIN_CHECK_NAME, False, detail, "warn")
 
 
 def _live_models(db: Session) -> list:

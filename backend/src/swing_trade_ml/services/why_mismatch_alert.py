@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long plain-English text)
 """Shared consistency alert (D17): one Telegram message per nightly check per run.
 
 Any nightly consistency check calls `alert_consistency(...)` with its name, how many items

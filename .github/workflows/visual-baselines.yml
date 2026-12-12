@@ -1,0 +1,30 @@
+# #953: remakes the Linux screenshot baselines for frontend/e2e/visual-regression.spec.ts on the same kind of runner
+# the e2e job uses (fonts differ between machines, so the images must come from CI). Run it by hand (Actions >
+# "Visual baselines" > Run workflow) on your branch, download the "visual-baselines" artifact (fictional screens only),
+# copy the PNGs into frontend/e2e/visual-regression.spec.ts-snapshots/ and commit them. It changes nothing else.
+name: Visual baselines
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baselines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npx playwright test e2e/visual-regression.spec.ts --update-snapshots --retries=0
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines
+          path: frontend/e2e/visual-regression.spec.ts-snapshots/*.png
+          retention-days: 7

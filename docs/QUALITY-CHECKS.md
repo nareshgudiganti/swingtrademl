@@ -186,6 +186,10 @@ and what to do if it goes red.
   `frontend/e2e/support/mockApi.ts` from the JSON in `frontend/e2e/fixtures/` (paper mode, made-up
   values). Anything not in the fixtures gets a 404, and every change request (buy, sell, halt, …)
   gets a 403, so a test can never place or change anything, and nothing can reach production.
+- **Visual regression (#953, `visual-regression.spec.ts`):** the 5 key screens at desktop and phone width are
+  compared with Linux baseline PNGs (Google Fonts blocked, fallback font). To update them after an intended change run
+  `gh workflow run visual-baselines.yml --ref <branch>`, download the artifact and commit the PNGs; steps are in the
+  spec header.
 - **Journeys (qa1, `journeys.spec.ts`):**
   1. Sign in with username and password (and a wrong password, and logging out).
   2. Today: market mode, idea counts, holdings needing attention, top ideas, insights.

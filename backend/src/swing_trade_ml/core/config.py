@@ -346,6 +346,13 @@ class Settings(BaseSettings):
     # Weekly train/serve parity (#526 R1): seconds the weekly job may spend rebuilding training data before it
     # stops and says "not checked: time budget". A proposal (design section 5.2); OWNER TO CONFIRM.
     MODEL_PARITY_BUDGET_SECONDS: int = 600
+    # Run health (#266). Defaults are the design's proposals; OWNER TO CONFIRM (design section 9, D-O1).
+    # Minutes a daily step may run past its scheduled time before the daily check calls it late.
+    RUN_HEALTH_GRACE_MINUTES: int = 30
+    # The Brain run waits for the scan (a follow-up job), so it gets longer.
+    RUN_HEALTH_BRAIN_GRACE_MINUTES: int = 45
+    # A research or paper lane whose last run is older than this many days has stopped (weekend + holiday).
+    RUN_HEALTH_LANE_MAX_AGE_DAYS: int = 4
     # The trade the system actually takes: +8% before -4%, within 15 trading
     # days. These three move together — changing one without the others
     # recreates the mismatch this replaced, where the model scored a 5-day

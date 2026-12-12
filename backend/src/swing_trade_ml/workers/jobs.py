@@ -1806,16 +1806,6 @@ def job_weekly_model_drift() -> None:
         log.info("job.weekly_model_drift.done", written=str(path) if path else None)
     except Exception as exc:  # noqa: BLE001
         _report_error("weekly_model_drift", exc)
-    # #526 R1: the weekly train/serve parity check, after the drift file. Its own try: a failure of one never
-    # stops the other. Reads only; skipped when this week's file exists or another run holds the lock.
-    try:
-        from swing_trade_ml.services import model_parity
-
-        with session_scope() as db:
-            written = model_parity.run_weekly(db, Path(settings.RELIABILITY_REPORT_DIR), today)
-        log.info("job.weekly_model_parity.done", written=str(written) if written else None)
-    except Exception as exc:  # noqa: BLE001
-        _report_error("weekly_model_parity", exc)
 
 
 def job_brain_weekly_health() -> None:

@@ -96,6 +96,7 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
         prev={data.prev}
         change={data.change}
         snapshot={data.snapshot}
+        closeOn={data.closeOn}
         cap={cap ? CAP_LABEL[cap] : undefined}
       />
 

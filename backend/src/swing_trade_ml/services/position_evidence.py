@@ -27,6 +27,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.trading import Position
 from swing_trade_ml.services import identity
 from swing_trade_ml.services.brain_score_trail import brain_trail, model_from_reasons
+from swing_trade_ml.services.score_change import change_from_trail
 from swing_trade_ml.services.score_history import stock_trail
 from swing_trade_ml.services.why_not_trade import why_not_trade
 
@@ -115,10 +116,6 @@ def entry_decisions_for(
     return out
 
 
-def _points(score: float) -> int:
-    return round(score * 100)
-
-
 TRAIL_LIMIT = 10
 
 
@@ -151,19 +148,13 @@ def score_now_for(db: Session, rows: Iterable[tuple[Position, str]]) -> dict[int
             }
             continue
         now = trail[-1]
-        prev = trail[-2] if len(trail) > 1 else None
-        if prev is None:
-            state, change = "no_previous", None
-        elif prev.get("model_version") != now.get("model_version"):
-            state, change = "new_model", None
-        else:
-            state, change = "ok", _points(now["score"]) - _points(prev["score"])
+        change = change_from_trail(trail)  # the one rule (score_change.py), shared with the stock page
         out[position.id] = {
             "score_now": float(now["score"]),
             "score_now_session": now["date"],
             "score_now_model": now.get("model_version"),
-            "score_change": change,
-            "score_prev_session": prev["date"] if prev is not None and change is not None else None,
-            "score_change_state": state,
+            "score_change": change["points"],
+            "score_prev_session": change["from"]["date"] if change["state"] == "ok" else None,
+            "score_change_state": change["state"],
         }
     return out

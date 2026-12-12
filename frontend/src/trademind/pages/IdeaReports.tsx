@@ -15,6 +15,7 @@ import { PageState } from '../PageState'
 import { pickState } from '../stateRules'
 import { planDays, stopText, targetText } from '../tradingRules'
 import { HorizonFlags } from '../horizonFlags'
+import { latestScoreNote } from '../reportScore'
 import { useLatestRun } from '../live'
 import { MarketTodayLine } from '../RunIntel'
 import type { IdeaRecommendation } from '../../api/types'
@@ -365,6 +366,11 @@ export default function IdeaReports() {
                   <td className="tm-num">
                     {r.entry_score ?? '—'} → {r.latest_score ?? '—'}
                     <div className="tm-dim">model then: {r.entry_model_version ?? 'not recorded'}</div>
+                    {latestScoreNote(r) && (
+                      <div className={latestScoreNote(r)!.old ? 'tm-warn' : 'tm-dim'} data-testid="latest-score-note">
+                        {latestScoreNote(r)!.text}
+                      </div>
+                    )}
                     <div className="tm-dim">{r.score_band ? `score group ${r.score_band}` : 'group not available'}</div>
                   </td>
                   <td>{r.regime ? (MOOD_NAME[r.regime] ?? r.regime) : '—'}</td>

@@ -296,6 +296,7 @@ def start_scheduler() -> None:
     add_weekly_paper_report_job(scheduler)
     add_weekly_reliability_report_job(scheduler)
     add_weekly_model_drift_job(scheduler)
+    add_weekly_model_parity_job(scheduler)
 
     # Shared shadow lanes (10D / 15D, disabled by default): the daily job exists only when the owner has set
     # LANE_SHADOW_ENABLED. It never picks a model by itself and never trades.
@@ -531,6 +532,39 @@ def add_weekly_model_drift_job(target: BackgroundScheduler) -> None:
         jobs.job_weekly_model_drift,
         CronTrigger(day_of_week="sun", hour=10, minute=30, timezone=IST),
         id="weekly_model_drift",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=1800,
+    )
+
+
+def job_weekly_model_parity() -> None:
+    """#526 R1: the weekly train/serve parity file of the pinned production models. Reads only;
+    skipped when this week's file exists or another run holds the lock. The builder lives in the
+    h05 lane (the parity check it runs is lane code), so this file, already the lane's one allowed
+    worker importer, calls it; workers/jobs.py and services/ never import the lane. Never raises."""
+    from pathlib import Path
+
+    from swing_trade_ml.brain.lanes import h05_weekly_parity
+    from swing_trade_ml.db.session import session_scope
+
+    try:
+        today = datetime.now(IST).date()
+        with session_scope() as db:
+            written = h05_weekly_parity.run_weekly(db, Path(settings.RELIABILITY_REPORT_DIR), today)
+        log.info("job.weekly_model_parity.done", written=str(written) if written else None)
+    except Exception as exc:  # noqa: BLE001
+        jobs._report_error("weekly_model_parity", exc)
+
+
+def add_weekly_model_parity_job(target: BackgroundScheduler) -> None:
+    """Sunday 10:45 IST: after the 10:30 drift file, so the two heavy Sunday reads do not overlap.
+    The rebuild stops at MODEL_PARITY_BUDGET_SECONDS."""
+    target.add_job(
+        job_weekly_model_parity,
+        CronTrigger(day_of_week="sun", hour=10, minute=45, timezone=IST),
+        id="weekly_model_parity",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

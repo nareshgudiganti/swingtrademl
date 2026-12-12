@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from swing_trade_ml.brain.lanes import h05_weekly_parity as wp
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.ml import MLModel
@@ -37,7 +38,7 @@ OBV = {"input": "obv_slope", "mean_shift_sd": 0.9, "sd_ratio": 0.1}
 
 
 def _build(db, results, **kw):
-    return mp.build_report(db, TODAY, verify=lambda d: dict(results), check_group=lambda d, m: m, **kw)
+    return wp.build_report(db, TODAY, verify=lambda d: dict(results), check_group=lambda d, m: m, **kw)
 
 
 @pytest.fixture()
@@ -47,7 +48,7 @@ def folder(tmp_path, monkeypatch):
 
 
 def _write(folder, report, day=TODAY):
-    mp.report_path(folder, day).write_text(json.dumps(report), encoding="utf-8")
+    wp.report_path(folder, day).write_text(json.dumps(report), encoding="utf-8")
 
 
 def test_a_served_difference_is_a_finding_even_when_the_training_rebuild_passes(db_session, folder):
@@ -86,7 +87,7 @@ def test_a_refusal_to_verify_is_a_warning_not_a_crash(db_session, folder):
     def refuse(db):
         raise RuntimeError("feature code changed since the protocol froze it: ['ml/features.py']")
 
-    report = mp.build_report(db_session, TODAY, verify=refuse, check_group=lambda d, m: {})
+    report = wp.build_report(db_session, TODAY, verify=refuse, check_group=lambda d, m: {})
     assert report["status"] == mp.CANNOT_VERIFY
     _write(folder, report)
     row = mp.check_model_parity(NOW)
@@ -112,13 +113,13 @@ def test_no_file_old_file_stale_file_and_a_damaged_file_never_read_ok(folder):
     stale = {**good, "day": (TODAY - timedelta(days=20)).isoformat()}
     _write(folder, stale, TODAY - timedelta(days=20))
     assert mp.check_model_parity(NOW)["level"] == "warn"
-    mp.report_path(folder, TODAY).write_text("{not json", encoding="utf-8")
+    wp.report_path(folder, TODAY).write_text("{not json", encoding="utf-8")
     assert mp.check_model_parity(NOW)["level"] == "warn"
 
 
 def test_the_time_budget_and_a_failing_model_leave_the_rest_checked_and_the_row_not_ok(db_session, folder):
     ticks = iter([0.0, 1.0, 999.0, 999.0])
-    report = mp.build_report(
+    report = wp.build_report(
         db_session,
         TODAY,
         verify=lambda d: {"large": 1, "mid": 2},
@@ -143,23 +144,23 @@ def test_the_time_budget_and_a_failing_model_leave_the_rest_checked_and_the_row_
             raise ValueError("data")
         return _group()
 
-    report = mp.build_report(db_session, TODAY, verify=lambda d: {"large": 1, "mid": 2}, check_group=flaky)
+    report = wp.build_report(db_session, TODAY, verify=lambda d: {"large": 1, "mid": 2}, check_group=flaky)
     assert report["groups"]["large"]["status"] == mp.MATCHES and report["groups"]["mid"]["status"] == mp.ERROR
 
 
 def test_the_weekly_file_is_written_once_and_a_held_lock_writes_nothing(db_session, folder):
     kw = {"verify": lambda d: {"large": 1}, "check_group": lambda d, m: _group()}
-    held = mp.run_weekly(db_session, folder, TODAY, locked=False, **kw)
+    held = wp.run_weekly(db_session, folder, TODAY, locked=False, **kw)
     assert held is None and not list(folder.glob("model-parity-*"))
-    path = mp.run_weekly(db_session, folder, TODAY, locked=True, **kw)
+    path = wp.run_weekly(db_session, folder, TODAY, locked=True, **kw)
     assert path is not None and path.exists() and not list(folder.glob("*.tmp"))
-    assert mp.run_weekly(db_session, folder, TODAY, locked=True, **kw) is None  # this week's file exists
-    assert mp.run_weekly(db_session, folder, TODAY, **kw) is None  # and the real lock path also answers None
+    assert wp.run_weekly(db_session, folder, TODAY, locked=True, **kw) is None  # this week's file exists
+    assert wp.run_weekly(db_session, folder, TODAY, **kw) is None  # and the real lock path also answers None
 
 
 def test_the_real_advisory_lock_is_taken_when_free(db_session, folder):
     kw = {"verify": lambda d: {"large": 1}, "check_group": lambda d, m: _group()}
-    assert mp.run_weekly(db_session, folder, TODAY, **kw) is not None
+    assert wp.run_weekly(db_session, folder, TODAY, **kw) is not None
 
 
 def test_other_active_models_are_named_as_not_covered(db_session, folder):
@@ -187,3 +188,64 @@ def test_the_daily_row_never_raises(monkeypatch):
     monkeypatch.setattr(mp, "check_model_parity", boom)
     row = daily.check_model_parity_row(NOW)
     assert row["ok"] is False and row["level"] == "warn" and "RuntimeError" in row["detail"]
+
+
+def test_the_reader_and_the_lane_builder_use_the_same_words_and_file_name(folder):
+    """services/model_parity.py may not import the lane, so it keeps its own copy of the report's words."""
+    names = (
+        "MATCHES",
+        "DIFFERS_SERVED",
+        "CANNOT_REPRODUCE",
+        "ORDER_DIFFERS",
+        "NOT_CHECKED",
+        "ERROR",
+        "CANNOT_VERIFY",
+    )
+    assert {n: getattr(mp, n) for n in names} == {n: getattr(wp, n) for n in names}
+    assert wp.report_path(folder, TODAY).name.startswith(mp.FILE_PREFIX)
+
+
+def test_the_daily_check_side_never_imports_the_lane():
+    import ast
+    import pathlib
+
+    tree = ast.parse(pathlib.Path(mp.__file__).read_text(encoding="utf-8"))
+    mods = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+    mods |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    assert not [m for m in mods if m.startswith("swing_trade_ml.brain")]
+
+
+def test_the_weekly_job_runs_sunday_after_the_drift_file_and_has_a_name():
+    from importlib import import_module
+
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    from swing_trade_ml.workers import job_runs
+
+    scheduler = import_module("swing_trade_ml.workers.scheduler")
+
+    target = BackgroundScheduler()
+    scheduler.add_weekly_model_drift_job(target)
+    scheduler.add_weekly_model_parity_job(target)
+    job = target.get_job("weekly_model_parity")
+    fields = {f.name: str(f) for f in job.trigger.fields}
+    assert fields["day_of_week"] == "sun" and fields["hour"] == "10" and fields["minute"] == "45"
+    assert job_runs.label_for("weekly_model_parity")[0] == "Weekly train/serve parity check"
+
+
+def test_the_weekly_job_never_raises(monkeypatch):
+    from importlib import import_module
+
+    from swing_trade_ml.workers import jobs
+
+    scheduler = import_module("swing_trade_ml.workers.scheduler")
+
+    seen = []
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(wp, "run_weekly", boom)
+    monkeypatch.setattr(jobs, "_report_error", lambda ctx, exc: seen.append((ctx, type(exc).__name__)))
+    scheduler.job_weekly_model_parity()
+    assert seen == [("weekly_model_parity", "RuntimeError")]

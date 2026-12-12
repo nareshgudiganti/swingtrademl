@@ -134,7 +134,8 @@ def _run_meta(s: _Schema, run: dict) -> dict:
     }
 
 
-def list_runs(db: Any) -> dict:
+def list_runs(db: Any, horizon_days: int | None = None) -> dict:
+    """The run selector. `horizon_days` (5, 10 or 15) narrows it to runs of that horizon (#379 acceptance 4)."""
     s = _Schema(db)
     runs_t, port_t = s.t("sim_runs"), s.t("sim_portfolios")
     if runs_t is None or port_t is None:
@@ -152,6 +153,8 @@ def list_runs(db: Any) -> dict:
     out = []
     for run in s.rows(select(runs_t).order_by(runs_t.c.created_at.desc(), runs_t.c.id.desc())):
         meta = _run_meta(s, run)
+        if horizon_days is not None and meta["horizon_days"] != horizon_days:
+            continue
         c = counts.get(run["id"], {})
         meta["portfolios"] = int(c.get("portfolios", 0))
         meta["validation_portfolios"] = int(c.get("validation", 0))
@@ -218,12 +221,52 @@ def completed_trades(fills: list[dict], exits: list[dict]) -> list[dict]:
     return done
 
 
-def run_summary(db: Any, run_id: int) -> dict:
+def _filter_portfolios(portfolios: list[dict], filters: dict[str, Any]) -> list[dict]:
+    """The admin filters of #379 acceptance 4, through the one rule `simulation.cohorts.filter_specs` (policy, setup,
+    capital, start offset; the validation portfolio is its own category and is returned only when asked for)."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.simulation.cohorts import filter_specs
+    from swing_trade_ml.simulation.identity import Policy
+
+    specs = [
+        SimpleNamespace(
+            policy=Policy(p["policy"]),
+            setup_key=p["setup_key"],
+            balance_inr=int(p["balance_inr"]),
+            start_offset=int(p["start_offset"]),
+            counts_in_comparison=bool(p["counts_in_comparison"]),
+            row=p,
+        )
+        for p in portfolios
+    ]
+    wanted = Policy(filters["policy"]) if filters.get("policy") else None
+    kept = filter_specs(
+        specs,
+        policy=wanted,
+        setup_key=filters.get("setup"),
+        balance_inr=filters.get("balance_inr"),
+        start_offset=filters.get("start_offset"),
+        validation=bool(filters.get("validation")),
+    )
+    return [k.row for k in kept]
+
+
+def run_summary(db: Any, run_id: int, filters: dict[str, Any] | None = None) -> dict:
     """The run's details, the three-group comparison over the COMPARED portfolios only, the portfolio list, market-mode
-    coverage, the provenance mix and the limitations. Every figure is worked out from stored rows here."""
+    coverage, the provenance mix and the limitations. Every figure is worked out from stored rows here.
+
+    `filters` (policy, setup, balance_inr, start_offset, validation) narrows the portfolio list, and so every figure
+    worked out from it, to the matching portfolios. With no filter the answer is exactly the unfiltered one."""
     s = _Schema(db)
     run = _get_run(s, run_id)
     portfolios = _portfolios(s, run_id)
+    total = len(portfolios)
+    active = {
+        k: v for k, v in (filters or {}).items() if v is not None and v is not False
+    }  # 0 is a real value
+    if active:
+        portfolios = _filter_portfolios(portfolios, active)
     ids = [p["id"] for p in portfolios]
     days_t, fills_t, exits_t, blocks_t = (
         s.t("sim_days"),
@@ -325,6 +368,7 @@ def run_summary(db: Any, run_id: int) -> dict:
     ]
     return {
         "run": _run_meta(s, run),
+        "filter": {"applied": active, "matched": len(rows), "of": total} if active else None,
         "groups": groups,
         "portfolios": rows,
         "validation_excluded": validation,

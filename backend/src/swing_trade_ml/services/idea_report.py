@@ -396,6 +396,49 @@ def _add_security_ids(db, rows: Sequence[dict]) -> None:
         r["current_symbol"] = current.get(sid) if sid is not None else None
 
 
+def _apply_ledger_scores(db, rows: Sequence[dict], sessions: Sequence[date]) -> None:
+    """Scores come from the score ledger FIRST (source `brain`, by the permanent stock ID, so a rename keeps
+    its days); the stored decision only fills a day the ledger has no row for. Post-release item 4.
+
+    Sets on each row: `entry_score_source` and `latest_score_source` ("ledger" | "decision" | None),
+    `latest_score_session` and `latest_score_model` (the newest reading in the report window), and
+    `latest_score_age_sessions` (trading days between it and the report's last session, for an "old result"
+    label). `entry_score`, `latest_score` and `score_band` take the ledger value when there is one. A missing
+    score stays None, never 0; the decision's own word, WHY and outcome are untouched."""
+    from swing_trade_ml.services.brain_score_trail import _ledger_points
+
+    last_day = sessions[-1] if sessions else None
+    limit = max(len(sessions), 1) + 5
+    points: dict[int, dict[str, tuple]] = {}
+    for r in rows:
+        sid = r.get("security_id")
+        if sid is not None and sid not in points:
+            points[sid] = _ledger_points(db, sid, limit)
+    for r in rows:
+        line = points.get(r.get("security_id")) or {}
+        entry = line.get(r["entry_day"])
+        if entry is not None:
+            r["entry_score"] = round(entry[1] * 100)
+            r["score_band"] = band_of(entry[1] * 100)
+        decided = r["entry_score"] is not None
+        r["entry_score_source"] = "ledger" if entry is not None else ("decision" if decided else None)
+        newest_day = max((d for d in line if d >= r["entry_day"]), default=None)
+        if newest_day is not None:
+            _, score, model = line[newest_day]
+            r["latest_score"] = round(score * 100)
+            r["latest_score_source"] = "ledger"
+            r["latest_score_session"] = newest_day
+            r["latest_score_model"] = model or None
+            r["latest_score_age_sessions"] = (
+                trading_days_between(date.fromisoformat(newest_day), last_day) if last_day else None
+            )
+        else:
+            r["latest_score_source"] = "decision" if r["latest_score"] is not None else None
+            r["latest_score_session"] = None
+            r["latest_score_model"] = None
+            r["latest_score_age_sessions"] = None
+
+
 def build(
     db,
     start: date,
@@ -416,7 +459,7 @@ def build(
     rows = apply_filters(
         all_rows,
         words=words,
-        bands=bands,
+        bands=(),  # the band is judged after the ledger score is read (below)
         horizons=horizons,
         regimes=regimes,
         outcomes=outcomes,
@@ -424,6 +467,9 @@ def build(
         only_symbols=held_or_sold_symbols(db, book, groww_users) if mine_only else None,
     )
     _add_security_ids(db, rows)
+    _apply_ledger_scores(db, rows, sessions)
+    if bands:
+        rows = [r for r in rows if r["score_band"] in bands]
     sealed_touched = any(r["sealed"] for r in all_rows)
     return {
         "from": start.isoformat(),

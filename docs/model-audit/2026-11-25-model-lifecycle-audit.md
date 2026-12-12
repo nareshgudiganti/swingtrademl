@@ -3,14 +3,15 @@
 Date: 2026-11-25 (IST). This is a read-only audit of `origin/main` at `13b9c31b`. No code or data was changed, nothing was trained, there was no prod access, and `.env` was not read.
 > **Update, 12 Dec 2026 (IST), checked on `main` `8f74c335` (R03-T02).** Some gaps below have closed since this audit. The body is kept as written on 25 Nov.
 > - **Item 5, production library versions: closed.** `backend/constraints.txt` pins every runtime library, and both Docker build stages install with it
->   (`backend/Dockerfile:17-22,44-46`); `backend/tests/test_runtime_dependency_pins.py` checks the pins (#525, PR #549). Not re-checked: LightGBM determinism
+>   (`backend/Dockerfile:17-23,44-46`); `backend/tests/test_runtime_dependency_pins.py` checks the pins (#525, PR #549). Not re-checked: LightGBM determinism
 >   (`n_jobs=-1`, no `deterministic` flag) and the libraries a card records. Whether the running production image matches the pins needs an owner-run check (#525).
 > - **Item 6, code version: closed for Docker builds.** `GIT_SHA` is a build argument (`backend/Dockerfile:60-61`), passed by `docker-compose.yml` and exported by
 >   `infra/deploy/release.sh:68` (PR #513, which also added cards for the five-day and lab trainers).
 > - **Item 10, drift: partly closed.** (a) The weekly health check now warns when an input's PSI reaches 0.25 (`services/brain_weekly_health.py:43-44,215`), message
->   only. (e) A weekly reliability report runs on Sundays 10:15 IST (PR #550, #526). **Still open:** (c) only `swing_classifier` is checked
->   (`brain/modules/m09_learn/drift.py:259`), so models 16 and 17 are not; that file is trial-frozen and waits for the h05 trial. (b) The reference is still rebuilt
->   with today's feature code.
+>   only. (c) **Closed:** every ACTIVE model, models 16 and 17 included, is now checked each Sunday at 10:30 IST by `services/model_drift.py`
+>   (PR #817, #830, #526), shown in the daily check as "Model drift (all live models)" (`services/brain_daily_check.py`); it calls the frozen `drift.py`
+>   without editing it (`drift.py:259` is only the Saturday learning run's default). (e) A weekly reliability report runs on Sundays 10:15 IST (PR #550, #526).
+>   **Still open:** (b) the reference is still rebuilt with today's feature code.
 > - The model input lists (37 / 46 / 53) are now tabled in `docs/model-audit/2026-12-12-model-inputs-by-model.md`.
 
 Paths are relative to `backend/src/swing_trade_ml/` unless they start with `backend/`, `infra/`, `scripts/`, `docs/` or `.github/`.

@@ -82,18 +82,17 @@ def test_failure_statuses_keep_their_meaning(monkeypatch):
 
 @pytest.fixture
 def restore_httpx_logger():
+    """httpx logs every request URL at INFO. The app keeps it at WARNING (core/logging.py); do the same here,
+    for this test only, without touching structlog's config."""
     lg = logging.getLogger("httpx")
     old = lg.level
+    lg.setLevel(logging.WARNING)
     yield
     lg.setLevel(old)
 
 
 def test_the_token_never_reaches_logs_or_failure_text(restore_httpx_logger, monkeypatch, capsys, caplog):
     # httpx logs every request URL at INFO. The app keeps it at WARNING (core/logging.py); apply that here.
-    monkeypatch.setattr(settings, "ERROR_WATCH_ENABLED", False)
-    from swing_trade_ml.core.logging import configure_logging
-
-    configure_logging()
     assert logging.getLogger("httpx").level >= logging.WARNING
     caplog.set_level(logging.DEBUG)
     for script in ([500], [401], [httpx.ReadTimeout("slow")], [httpx.ConnectError("x")]):
@@ -119,10 +118,6 @@ def test_connection_failure_reports_the_label_not_the_token(monkeypatch):
 def test_send_failure_logs_telegrams_answer_but_not_the_token(
     restore_httpx_logger, monkeypatch, capsys, caplog
 ):
-    monkeypatch.setattr(settings, "ERROR_WATCH_ENABLED", False)
-    from swing_trade_ml.core.logging import configure_logging
-
-    configure_logging()  # the app keeps httpx's URL-printing INFO log off
     caplog.set_level(logging.DEBUG)
     _wire(monkeypatch, [(400, '{"ok":false,"description":"Bad Request: chat not found"}')])
     res = asyncio.run(TelegramNotifier()._attempt("x"))
@@ -185,3 +180,13 @@ def test_a_core_module_cannot_be_switched_off_so_its_connector_still_runs():
         switches.set_enabled("core.health", False, by="test", reason="test")
     fake = adapters.FakeAdapter("demo-954-core", value=1, module_id="core.health")
     assert adapters.fetch_with_stale(fake, switches=switches).ok
+
+
+def test_a_body_that_echoes_the_token_is_masked_in_the_log(restore_httpx_logger, monkeypatch, capsys, caplog):
+    caplog.set_level(logging.DEBUG)
+    echo = f"Not Found: /bot{TOKEN}/sendMessage"
+    _wire(monkeypatch, [(404, echo)])
+    asyncio.run(TelegramNotifier()._attempt("x"))
+    captured = capsys.readouterr()
+    logged = captured.out + captured.err + caplog.text
+    assert "Not Found: /bot<token>/sendMessage" in logged and TOKEN not in logged

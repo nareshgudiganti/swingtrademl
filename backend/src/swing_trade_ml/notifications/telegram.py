@@ -162,7 +162,12 @@ class TelegramNotifier:
             return SendResult(True, 200)
         except http_client.HttpError as exc:
             # Telegram's own answer ("chat not found", "bot was blocked") says why; it never holds the token.
-            log.error("telegram.send_failed", status=exc.status, error_kind=exc.kind, body=exc.body)
+            log.error(
+                "telegram.send_failed",
+                status=exc.status,
+                error_kind=exc.kind,
+                body=(exc.body or "").replace(self._token, "<token>"),
+            )
             # Timeouts, network errors, 429 and 5xx passed the helper's retries and still failed: temporary.
             # Anything else (bad token, blocked chat, bad request) fails the same way every time.
             reason = f"HTTP {exc.status}" if exc.status else f"network error ({exc.cause_name or exc.kind})"

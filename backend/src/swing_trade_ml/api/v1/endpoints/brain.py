@@ -28,6 +28,7 @@ from swing_trade_ml.services import (
     run_summary,
     why_not_trade,
 )
+from swing_trade_ml.services.score_change import buy_level_from_reasons, change_from_trail, trend_from_trail
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -224,6 +225,7 @@ def _decision_out(
             rank=rank,
         )
         out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
+        out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # the level the decision itself stored
         return out
     # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
     public = public_verdict.public_fields(**fields)
@@ -238,6 +240,7 @@ def _decision_out(
     out["stock_verdict"] = public["word"]
     # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
     out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
+    out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # from the lines shown, as for the owner
     return out
 
 
@@ -575,11 +578,15 @@ def brain_score_trail(symbol: str, db: DbSession, limit: int = Query(30, ge=1, l
     from swing_trade_ml.services.identity import resolve as _resolve_stock
 
     symbol = symbol.strip().upper()
+    trail = brain_trail(db, symbol, limit=limit)
     return {
         "symbol": symbol,
         # INT-02: the permanent stock id of the symbol as typed today (additive; None when unknown).
         "security_id": _resolve_stock(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date()),
-        "score_trail": brain_trail(db, symbol, limit=limit),
+        "score_trail": trail,
+        # Post-release item 2: the change and trend worked out once, never across a model switch.
+        "change": change_from_trail(trail),
+        "trend": trend_from_trail(trail),
     }
 
 

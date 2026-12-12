@@ -80,7 +80,9 @@ without a new hypothesis and an owner-approved protocol. It is research-only, so
 ## 15-day
 
 - **The rule.** The Brain's locked trade rule is +8% / -4%, half sold at +5%, within 15 sessions. It is the plan printed on an idea.
-- **The research models.** 20 saved walk-forward files (label: +8% before -4% within 15 sessions, 53 inputs) and 150 registry rows; 130 of those rows point to files that no longer exist.
+- **The research models.** 20 saved walk-forward files (label: +8% before -4% within 15 sessions, 53 inputs) and, in the **local development copy** of the registry, 150 rows, 130 of them pointing to files that no longer exist there.
+  Production is different: it has 20 registry rows in all (3 active: models 2, 16, 17; 13 trained; 4 archived), and the model backup copied all 20 files on
+  4 Dec 2026 (owner-approved read-only check, #705, 8 Dec).
   None was ever activated. The protocol run **failed** (wf-protocol-v1): the model beat every stock in 7 of 21 folds and was profitable after costs in 9 of 21; the model's
   ideas averaged -0.20% a trade against -0.02% for every stock.
 - **The planned lab** (six candidates, S0/S1/S2 for large caps and S0M/S1M/S2M for mid caps) was **never built or started**. The amendment that would allow it lapsed on

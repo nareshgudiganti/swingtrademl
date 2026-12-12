@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test'
 import { mockApi } from './support/mockApi'
 import { expect, test } from './support/test'
 
-const OWNER_ONLY = [/\/strategies/, /\/groww\/history\//, /\/ml\/score-recipes\//, /\/market\/session/, /\/brain\/score-trail\//]
+const OWNER_ONLY = [/\/strategies/, /\/groww\/history\//, /\/ml\/score-recipes\//, /\/market\/session/, /\/brain\/score-trail\//, /\/market-data\/snapshot\//, /\/beginner\/stock\//]
 const D25 = [/\/market-data\/candles\//, /\/ml\/score-trail\//]
 
 async function stockRequests(page: Page, role: 'owner' | 'member', granted?: boolean) {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { allocationBySector, allocationByStock, closedSummary } from './portfolioViews'
+import type { ClosedBlock } from '../../api/types'
+import reportsSource from '../../pages/Reports.tsx?raw'
+import insightsSource from './PortfolioInsights.tsx?raw'
+import soldSource from './RealSoldResults.tsx?raw'
+import viewsSource from './portfolioViews.ts?raw'
+import { allocationBySector, allocationByStock, closedFromServer, winRateText } from './portfolioViews'
 
 const held = [
   { symbol: 'AAA', sector: 'Banks', current_value: 600 },
@@ -38,27 +43,35 @@ describe('allocation rings', () => {
   })
 })
 
-describe('closed trades scoreboard', () => {
-  const t = (symbol: string, net_pnl: number) => ({ symbol, net_pnl, is_win: net_pnl > 0, quantity: 1, entry_price: 100 })
-
-  it('counts wins, losses, win rate and net profit', () => {
-    const s = closedSummary([t('A', 500), t('B', -200), t('C', 300), t('D', -100)])
-    expect(s).toMatchObject({ count: 4, wins: 2, losses: 2, winRate: 50, net: 500 })
-    expect(s.avgWin).toBe(400)
-    expect(s.avgLoss).toBe(-150)
-    expect(s.best).toEqual({ symbol: 'A', net: 500 })
-    expect(s.worst).toEqual({ symbol: 'B', net: -200 })
+describe('closed-trade scoreboard from the server (post-release contract section 3)', () => {
+  const block = (over: Partial<ClosedBlock> = {}): ClosedBlock => ({
+    count: 4, wins: 2, losses: 2, win_rate_pct: 50, net: 500, avg_win: 400, avg_loss: -150,
+    best: { symbol: 'FICTOA', net: 500 }, worst: { symbol: 'FICTOB', net: -200 }, ...over,
   })
 
-  it('says "no data" rather than 0% when nothing has closed', () => {
-    const s = closedSummary([])
-    expect(s.count).toBe(0)
-    expect(s.winRate).toBeNull()
-    expect(s.best).toBeNull()
-    expect(s.worst).toBeNull()
+  it('renames the server block for the screens and works nothing out', () => {
+    expect(closedFromServer(block())).toEqual({
+      count: 4, wins: 2, losses: 2, winRate: 50, net: 500, avgWin: 400, avgLoss: -150,
+      best: { symbol: 'FICTOA', net: 500 }, worst: { symbol: 'FICTOB', net: -200 },
+    })
   })
 
-  it('has no separate worst trade when only one has closed', () => {
-    expect(closedSummary([t('A', 100)]).worst).toBeNull()
+  it('a missing block (older server) is null, never a rate worked out here', () => {
+    expect(closedFromServer(undefined)).toBeNull()
+    expect(closedFromServer(null)).toBeNull()
+  })
+
+  it('a null rate says "No finished trades yet", never 0', () => {
+    expect(winRateText(null)).toBe('No finished trades yet')
+    expect(winRateText(null)).not.toMatch(/0%/)
+    expect(winRateText(62.4)).toBe('62%')
+    expect(winRateText(0)).toBe('0%') // a real 0% (trades finished, none won) is still shown as 0%
+  })
+
+  it('no screen file works out a win from the rows any more', () => {
+    for (const src of [viewsSource, reportsSource, insightsSource, soldSource]) {
+      expect(src).not.toMatch(/filter\(\(t\) => t\.is_win\)/)
+      expect(src).not.toMatch(/is_win\)\.length/)
+    }
   })
 })

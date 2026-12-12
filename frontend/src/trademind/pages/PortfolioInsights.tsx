@@ -3,9 +3,9 @@
 
 import { useState } from 'react'
 
-import type { DetailedPosition, Trade } from '../../api/types'
+import type { ClosedBlock, DetailedPosition } from '../../api/types'
 import { Card, Donut, inr, toneClass } from '../ui'
-import { allocationBySector, allocationByStock, closedSummary } from './portfolioViews'
+import { allocationBySector, allocationByStock, closedFromServer, winRateText } from './portfolioViews'
 
 const money = (n: number) => `${n < 0 ? '−' : ''}₹${inr(Math.abs(n), 0)}`
 
@@ -61,14 +61,16 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
   )
 }
 
-export function ClosedScoreboard({ trades }: { trades: Trade[] }) {
-  const s = closedSummary(trades)
-  if (s.count === 0) return null
+/** The finished-trade scoreboard, read from the server's `closed` block (one definition of a win). `closed` undefined or
+ *  null = an older server: it says "Not available" and works nothing out here. */
+export function ClosedScoreboard({ closed }: { closed: ClosedBlock | null | undefined }) {
+  const s = closedFromServer(closed)
+  if (!s) return <p className="tm-dim" data-testid="closed-scoreboard-na">Finished-trade results: Not available.</p>
   return (
     <div className="tm-grid tm-cols-4" data-testid="closed-scoreboard" style={{ marginBottom: '0.8rem' }}>
       <Stat label="Trades closed" value={String(s.count)} note={`${s.wins} won · ${s.losses} lost`} />
-      <Stat label="Win rate" value={s.winRate === null ? '—' : `${s.winRate.toFixed(0)}%`} note="of closed trades made money" />
-      <Stat label="Total profit / loss" value={money(s.net)} tone={toneClass(s.net)} note="after charges, closed trades only" />
+      <Stat label="Win rate" value={winRateText(s.winRate)} note={s.winRate === null ? undefined : 'of closed trades made money'} />
+      <Stat label="Total profit / loss" value={s.count === 0 ? '—' : money(s.net)} tone={s.count === 0 ? undefined : toneClass(s.net)} note="after charges, closed trades only" />
       <Stat
         label="Average win / loss"
         value={`${s.avgWin === null ? '—' : money(s.avgWin)} / ${s.avgLoss === null ? '—' : money(s.avgLoss)}`}

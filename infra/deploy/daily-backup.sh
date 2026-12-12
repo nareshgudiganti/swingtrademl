@@ -31,7 +31,9 @@ stamp=$(date +%Y%m%d_%H%M)
 dir="$BACKUP_ROOT/daily-$stamp"
 file="$dir/database.sql.gz"
 record="$BACKUP_ROOT/daily-last.txt"
+status_dir="$BACKUP_ROOT/status"
 mkdir -p "$dir"
+mkdir -p "$status_dir" 2>/dev/null || true
 recorded=0
 # Best effort (#362): a status record that cannot be written is reported on stderr and never changes
 # the run's result or exit code (the nightly workflow alerts on the exit code).
@@ -39,6 +41,8 @@ write_record() {
   if ! { printf '%s\n' "$1" >"$record"; } 2>/dev/null; then
     echo "WARNING: could not write the status record $record (the backup result above stands): $1" >&2
   fi
+  # D27: a copy in the status folder, the only folder the app may read (it never sees the database dumps).
+  printf '%s\n' "$1" >"$status_dir/daily-last.txt" 2>/dev/null || true
 }
 note() {
   recorded=1
@@ -129,4 +133,10 @@ if [ "$required" = 1 ] && [ "$offsite" = "not set up" ]; then
 fi
 if [ "${offsite_missing:-0}" = 1 ] || [ "$offsite" = failed ] || [ -n "$cleanup" ]; then note failed "$offsite" "$cleanup"; exit 1; fi
 note ok "$offsite"
+# D27: when an off-server copy was made AND checked, remember the time in the status folder (the app reads it to flag an
+# overdue copy; best effort: a failure to write it never changes the result).
+if [ "$offsite" = ok ]; then
+  printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$status_dir/offsite-last-ok.txt" 2>/dev/null \
+    || echo "WARNING: could not write $status_dir/offsite-last-ok.txt (the backup result above stands)." >&2
+fi
 echo "DAILY BACKUP OK (off-server: $offsite)"

@@ -28,7 +28,7 @@ const SIZES = {
 } as const
 
 // Screenshots differ by operating system and fonts; only the Linux (CI) images are committed.
-test.skip(process.platform !== 'linux', 'Baselines are Linux images; run in the Playwright Docker image or CI.')
+test.skip(process.platform !== 'linux' && !process.env.CI, 'Baselines are Linux images; run in CI (see the header). CI never skips.')
 
 /** One invented Groww Tracker row; every number is made up. */
 function trackerRow(symbol: string, over: Record<string, unknown> = {}) {
@@ -64,12 +64,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     test.use({ viewport, isMobile: size === 'phone', hasTouch: size === 'phone', deviceScaleFactor: 1 })
     for (const s of SCREENS) {
       test(`${s.name} (${size})`, async ({ page }) => {
+        // No network for fonts: Inter loads live from Google Fonts, so block it and use the fixed fallback font.
+        await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort())
         await page.clock.install({ time: FROZEN })
         await mockApi(page, { role: 'owner' })
         await page.addInitScript(() => localStorage.setItem('tm-look', 'new'))
         await s.before?.(page)
         await page.goto(s.path)
         await page.waitForLoadState('networkidle')
+        await page.evaluate(() => document.fonts.ready)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
         await page.clock.runFor(1000)
         await expect(page).toHaveScreenshot(`${s.name}-${size}.png`, {

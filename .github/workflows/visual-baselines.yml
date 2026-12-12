@@ -5,6 +5,8 @@
 name: Visual baselines
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/visual-baselines.yml']
 permissions:
   contents: read
 jobs:

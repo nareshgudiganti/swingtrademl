@@ -7,11 +7,12 @@
 ## Snapshot
 
 - 14 application registry entries (6 core, 8 optional); 15 explicit Brain module imports.
-- 11 of the selected current-release PRs independently confirmed merged; 8 existing held PRs open; #758 design-only.
+- 11 of the selected current-release PRs independently confirmed merged; #758 design-only.
+- **12 Dec 2026, owner process change:** R01 acceptance no longer blocks development merges (release gates stay a separate track). 17 PRs squash-merged to `main` 13:03–16:50 IST, each owner-approved after CI and one independent review; none deployed. `main` = `d4c85f88`; production stays `a4536ef3`. Queue of record: [#936 queue comment](https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247).
 - Overall V1: **not yet measurable** (scope/complete inventory unapproved).
 - **R01 deployed. Acceptance pending.** Production reported at `a4536ef3` (was `1712199d`): [deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791), 11 Dec 2026 20:32–20:39 IST, deploy and smoke passed. `main` = `a4536ef3` (fetched 12 Dec). No independent read-back of the running SHA is linked yet (E1 stays reported).
-- Known PR task gate-credit: **28.7%** (19 selected PR tasks, not V1 progress). Missing evidence is not proof of missing implementation.
-- Next: finish current RC verification and owner release safety evidence. Do not rebuild merged functionality.
+- Known PR task gate-credit: **42.9%** (19 selected PR tasks, not V1 progress; was 28.7% on 11 Dec). Six tasks gained tests, review and merge (R04-T02, R05-T02–T05, R07-T02); deploy and accept wait for the next release candidate. Missing evidence is not proof of missing implementation.
+- Next: release track — finish R01 verification and owner release safety evidence. Development — open PRs #926, #934, #941 need owner decisions or a fix; merged work ships only in one release candidate with separate deployment approval. Do not rebuild merged functionality.
 
 ## Proposed release order
 
@@ -45,12 +46,12 @@ Code gate weights: artifact 20, tests 20, independent review 10, merged 15, depl
 | R01-T09 | Rollback image retention | [#875](https://github.com/nareshgudiganti/swingtrademl/pull/875) | ✓ | ? | ? | ✓ | ? | ? | 35% |
 | R01-T10 | Admin history rendering correction | [#930](https://github.com/nareshgudiganti/swingtrademl/pull/930) | ✓ | ? | ? | ✓ | ? | ? | 35% |
 | R01-T11 | Finished paper report card and export | [#924](https://github.com/nareshgudiganti/swingtrademl/pull/924) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R04-T02 | Brain run evidence and run age | [#927](https://github.com/nareshgudiganti/swingtrademl/pull/927) | ✓ | ? | ? | ○ | ? | ? | 20% |
-| R05-T02 | Server-owned score change and stored level display contract | [#933](https://github.com/nareshgudiganti/swingtrademl/pull/933) | ✓ | ? | ? | ○ | ? | ? | 20% |
-| R05-T03 | Reports consume score ledger | [#935](https://github.com/nareshgudiganti/swingtrademl/pull/935) | ✓ | ? | ? | ○ | ? | ? | 20% |
-| R05-T04 | Common closed-record metric service | [#928](https://github.com/nareshgudiganti/swingtrademl/pull/928) | ✓ | ? | ? | ○ | ? | ? | 20% |
-| R05-T05 | Reports and Portfolio use common metrics | [#929](https://github.com/nareshgudiganti/swingtrademl/pull/929) | ✓ | ? | ? | ○ | ? | ? | 20% |
-| R07-T02 | Daily pipeline and lane run-health rows | [#925](https://github.com/nareshgudiganti/swingtrademl/pull/925) | ✓ | ? | ? | ○ | ? | ? | 20% |
+| R04-T02 | Brain run evidence and run age | [#927](https://github.com/nareshgudiganti/swingtrademl/pull/927) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T02 | Server-owned score change and stored level display contract | [#933](https://github.com/nareshgudiganti/swingtrademl/pull/933), [#942](https://github.com/nareshgudiganti/swingtrademl/pull/942) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T03 | Reports consume score ledger | [#935](https://github.com/nareshgudiganti/swingtrademl/pull/935) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T04 | Common closed-record metric service | [#928](https://github.com/nareshgudiganti/swingtrademl/pull/928) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T05 | Reports and Portfolio use common metrics | [#929](https://github.com/nareshgudiganti/swingtrademl/pull/929) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R07-T02 | Daily pipeline and lane run-health rows | [#925](https://github.com/nareshgudiganti/swingtrademl/pull/925) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
 | R07-T03 | Backup freshness monitoring | [#926](https://github.com/nareshgudiganti/swingtrademl/pull/926) | ✓ | ? | ? | ○ | ? | ? | 20% |
 | R06-T02 | Weekly train/serve parity visibility | [#934](https://github.com/nareshgudiganti/swingtrademl/pull/934) | ✓ | ? | ? | ○ | ? | ? | 20% |
 
@@ -88,11 +89,12 @@ Code gate weights: artifact 20, tests 20, independent review 10, merged 15, depl
 
 ## Continue development
 
-**R01 deployed. Acceptance pending. Complete and record the remaining post-deployment checks, then request owner acceptance.**
+**R01 deployed. Acceptance pending (release track). Development merges proceed separately (owner, 12 Dec 2026).**
 
-- Keep all 16 implementation PRs held: #925, #926, #927, #928, #929, #933, #934, #935, #937, #939, #940, #941, #942, #943, #944, #945.
-- First candidate after R01 acceptance **and** explicit release of its hold: **R07-T02 / [#925](https://github.com/nareshgudiganti/swingtrademl/pull/925)**.
-- Not authorized now: starting implementation, merging, deploying, or marking R01 accepted.
+- Merged 12 Dec, not deployed: #925, #927, #928, #929, #933, #935, #937, #939, #940, #942, #943, #944, #945 (plus #946, #947, #949, #950).
+- Still open: #926 (owner approval of production infra files), #934 (isolation-guard fix in progress), #941 (owner settings decision D-O2; needs `main` merged in), #758 (sizing decision #776).
+- Each merge needs CI, one independent review and the owner's explicit approval of that PR.
+- Not authorized: deploying, or marking R01 accepted. Production stays `a4536ef3` until one release candidate gets separate deployment approval.
 
 ## Deferred / decisions
 

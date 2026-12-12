@@ -30,6 +30,23 @@
       "release_gates_confirmed": 1,
       "release_gates_reported": 4,
       "notes": "R01 deployed (run 48808988791); acceptance pending. E7 confirmed; E1, E2, E4, E5 reported; E6 and E8 pending; E3 and E9 unknown. Gate credit not recomputed: no task gate changed to confirmed. held_prs_open now counts all 16 held PRs, not the 8 selected in the first snapshot."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "GitHub PR merge records and CI runs, 12 Dec 2026 13:03-16:50 IST; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "d4c85f88",
+      "release_prs_merged": 11,
+      "development_prs_merged_not_deployed": 17,
+      "held_prs_open": 3,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 42.9,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "Owner process change 12 Dec: R01 acceptance no longer blocks development merges. Tests, review and merge gates confirmed for R04-T02, R05-T02, R05-T03, R05-T04, R05-T05, R07-T02 (each 20% to 65%). Deploy and accept gates wait for the next release candidate. Open: #926, #934, #941 (plus design-only #758). Release gates unchanged."
     }
   ]
 }

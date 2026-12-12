@@ -47,6 +47,23 @@
       "release_gates_confirmed": 1,
       "release_gates_reported": 4,
       "notes": "Owner process change 12 Dec: R01 acceptance no longer blocks development merges. Tests, review and merge gates confirmed for R04-T02, R05-T02, R05-T03, R05-T04, R05-T05, R07-T02 (each 20% to 65%). Deploy and accept gates wait for the next release candidate. Open: #926, #934, #941 (plus design-only #758). Release gates unchanged."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "Independent review of the tracker (#936 comment 7650736807) and verification evidence on #875, #924, #227, #284; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "d4c85f88",
+      "release_prs_merged": 11,
+      "development_prs_merged_not_deployed": 17,
+      "held_prs_open": 3,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 45.0,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "Later the same day: R01-T09 and R01-T11 tests confirmed (CI runs 48742645995, 48731272020); their reviews stay unknown (none on record / not verifiable). Verification task R05-T01 map and test confirmed (70%). Release gates unchanged."
     }
   ]
 }

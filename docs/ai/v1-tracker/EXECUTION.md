@@ -21,6 +21,6 @@ Read CLAUDE.md, AGENTS.md, docs/ROADMAP.md and docs/ai/v1-tracker/tracker.json. 
 - Do not introduce a new orchestration service or dashboard runtime. ChatGPT can read the published tracker and compute views on request; no live auto-sync is implied.
 
 ## Continue development (12 Dec 2026)
-R01 deployed. Acceptance pending. Complete and record the remaining post-deployment checks, then request owner acceptance.
+Release track: R01 deployed, acceptance pending. Record E1, E2, E6, E8, the P4b evening and morning checks and the morning Kite login with evidence, or keep them pending; never mark R01 accepted.
 
-Remaining: E1 running-SHA read-back, E2 sanitized 10-flow summary on GitHub, E6 and E8 owner evidence, the P4b evening and morning checks, and the morning Kite login. Record each with evidence or keep it pending; never mark R01 accepted. Keep all 16 held PRs held (list in [RELEASE-TRACKER.md](RELEASE-TRACKER.md#continue-development)). The first candidate after the owner accepts R01 and explicitly releases its hold is R07-T02 / #925. Do not start implementation, merge or deploy.
+Development track (owner process change, 12 Dec 2026): R01 acceptance no longer blocks development merges. Work the open PRs in dependency order; each merge needs CI on the PR head, one independent review with no open Critical or Major findings, and the owner's explicit approval of that PR. Before merging, re-run shared checks (for example the OpenAPI snapshot) against current `main`. Do not deploy: production stays `a4536ef3` until one release candidate gets separate deployment approval. Open PRs and their needs: [RELEASE-TRACKER.md](RELEASE-TRACKER.md#continue-development).

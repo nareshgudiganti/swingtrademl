@@ -716,8 +716,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/875 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48742645995 green on head 5e1c3f2a; local test_deploy_safety.py 115 passed on d4c85f88 (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804)"
         },
         "review": {
           "state": "unknown",
@@ -736,7 +736,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "No independent review on record (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804); a retroactive review is the owner's call.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -818,8 +818,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/924 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48731272020 green on head e4e3464b (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063)"
         },
         "review": {
           "state": "unknown",
@@ -838,7 +838,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not verifiable: the \"Integration merge check\" comment on e4e3464b has no review text (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -870,11 +870,11 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927 (CI ci-gate and backend tests green on head 32e59eea)"
+          "evidence": "CI run 48742356670 green on head 32e59eea (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48742356670)"
         },
         "review": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927 (Integration Manager review 11 Dec at head 32e59eea: no Critical or Major findings)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927#issuecomment-7614349219 (independent review; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -981,11 +981,11 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935 (CI ci-gate green on head 61370fad)"
+          "evidence": "CI run 48767193748 green on head 61370fad (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48767193748)"
         },
         "review": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935 (Integration Manager review 11 Dec at head 61370fad: no Critical or Major findings)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935#issuecomment-7621104256 (independent review; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -1355,7 +1355,7 @@
       ],
       "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
       "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805)."
+      "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
     },
     {
       "id": "R03-T01",
@@ -1532,12 +1532,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7650922044 (map on main d4c85f88)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7650922044 (742 passed, 9 xfailed, 0 failed on d4c85f88)"
         },
         "accept": {
           "state": "unknown",
@@ -1550,7 +1550,7 @@
       ],
       "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
       "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282)."
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954."
     },
     {
       "id": "R06-T01",
@@ -1591,7 +1591,7 @@
       "source_paths": [],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
       "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": ""
+      "note": "Recheck after #944/#945 on d4c85f88: 481 passed, 1 skipped; the only failure is the OpenAPI snapshot, fixed by PR #955 (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7650946747). Map/test gates left for the owner-visible verification record."
     },
     {
       "id": "R07-T01",
@@ -1754,7 +1754,7 @@
       "state": "pending",
       "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
       "evidence": null,
-      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. The last Daily backup run (48746363731, 11 Dec 14:06 IST, success) was before the deploy and is not recovery evidence. Recorded as two parts: (a) backup creation, packet O3 steps 1-3 ('DAILY BACKUP OK (off-server: ok)' and the .enc file in the Drive folder); (b) restore verification, O3 step 4 (restore-drill.sh into /root/e8-recovery, 'RESTORE DRILL PASSED'). Either part missing keeps E8 open; a temporary risk acceptance needs the owner's dated decision (O3 step 6)."
+      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. The last Daily backup run (48746363731, 11 Dec 14:06 IST, success) was before the deploy and is not recovery evidence. Recorded as two parts: (a) backup creation, packet O3 steps 1-3 ('DAILY BACKUP OK (off-server: ok)' and the .enc file in the Drive folder); (b) restore verification, O3 step 4 (restore-drill.sh into a scratch directory on the server, 'RESTORE DRILL PASSED'). Either part missing keeps E8 open; a temporary risk acceptance needs the owner's dated decision (O3 step 6)."
     },
     {
       "id": "E9",

@@ -34,6 +34,7 @@ class HttpError(Exception):
         super().__init__(message)
         self.kind = kind
         self.status = status
+        self.cause_name: str | None = None  # class name of the underlying httpx error (never its message)
 
     @property
     def retryable(self) -> bool:
@@ -45,6 +46,7 @@ def _where(url: str) -> str:
 
 
 def _classify_status(status: int, url: str) -> HttpError:
+    # `url` may be a caller-chosen label (see `label=` on apost): never put the real URL in an error.
     kind: ErrorKind
     if status == 429:
         kind = "rate_limited"
@@ -59,7 +61,9 @@ def _classify_status(status: int, url: str) -> HttpError:
 
 def _classify_exc(exc: Exception, url: str) -> HttpError:
     kind: ErrorKind = "timeout" if isinstance(exc, httpx.TimeoutException) else "network"
-    return HttpError(kind, f"{type(exc).__name__} calling {_where(url)}")
+    err = HttpError(kind, f"{type(exc).__name__} calling {_where(url)}")
+    err.cause_name = type(exc).__name__
+    return err
 
 
 def _check(resp: httpx.Response, url: str, ok_statuses: Iterable[int]) -> None:
@@ -107,6 +111,43 @@ def get(
     raise last
 
 
+async def _arequest(
+    method: str,
+    url: str,
+    *,
+    label: str | None,
+    headers: Mapping[str, str] | None,
+    timeout: httpx.Timeout | float,
+    retries: int,
+    ok_statuses: Iterable[int],
+    follow_redirects: bool,
+    transport: Any,
+    sleep: Callable[[float], Any] | None,
+    **kw: Any,
+) -> httpx.Response:
+    use = transport or _TRANSPORT
+    shown = label or url  # errors name `label` when given: a URL that holds a secret in its path stays out
+    last: HttpError | None = None
+    for attempt in range(retries + 1):
+        if attempt:
+            await (sleep(_backoff(attempt)) if sleep else asyncio.sleep(_backoff(attempt)))
+        try:
+            async with httpx.AsyncClient(
+                headers=headers, timeout=timeout, follow_redirects=follow_redirects, transport=use
+            ) as client:
+                resp = await getattr(client, method.lower())(url, **kw)
+            _check(resp, shown, ok_statuses)
+            return resp
+        except HttpError as exc:
+            last = exc
+        except httpx.HTTPError as exc:
+            last = _classify_exc(exc, shown)
+        if not last.retryable:
+            break
+    assert last is not None
+    raise last
+
+
 async def aget(
     url: str,
     *,
@@ -117,26 +158,49 @@ async def aget(
     follow_redirects: bool = True,
     transport: Any = None,
     sleep: Callable[[float], Any] | None = None,
+    label: str | None = None,
     **kw: Any,
 ) -> httpx.Response:
-    """Async twin of `get`."""
-    use = transport or _TRANSPORT
-    last: HttpError | None = None
-    for attempt in range(retries + 1):
-        if attempt:
-            await (sleep(_backoff(attempt)) if sleep else asyncio.sleep(_backoff(attempt)))
-        try:
-            async with httpx.AsyncClient(
-                headers=headers, timeout=timeout, follow_redirects=follow_redirects, transport=use
-            ) as client:
-                resp = await client.get(url, **kw)
-            _check(resp, url, ok_statuses)
-            return resp
-        except HttpError as exc:
-            last = exc
-        except httpx.HTTPError as exc:
-            last = _classify_exc(exc, url)
-        if not last.retryable:
-            break
-    assert last is not None
-    raise last
+    """Async twin of `get`. `label` replaces the URL in error text (for a URL that carries a secret)."""
+    return await _arequest(
+        "GET",
+        url,
+        label=label,
+        headers=headers,
+        timeout=timeout,
+        retries=retries,
+        ok_statuses=ok_statuses,
+        follow_redirects=follow_redirects,
+        transport=transport,
+        sleep=sleep,
+        **kw,
+    )
+
+
+async def apost(
+    url: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    timeout: httpx.Timeout | float = DEFAULT_TIMEOUT,
+    retries: int = RETRIES,
+    ok_statuses: Iterable[int] = (),
+    follow_redirects: bool = True,
+    transport: Any = None,
+    sleep: Callable[[float], Any] | None = None,
+    label: str | None = None,
+    **kw: Any,
+) -> httpx.Response:
+    """POST with a timeout and retries (same rules as `get`). `label` replaces the URL in error text."""
+    return await _arequest(
+        "POST",
+        url,
+        label=label,
+        headers=headers,
+        timeout=timeout,
+        retries=retries,
+        ok_statuses=ok_statuses,
+        follow_redirects=follow_redirects,
+        transport=transport,
+        sleep=sleep,
+        **kw,
+    )

@@ -5,6 +5,25 @@
   "avg_return_pct": -0.011200000000000005,
   "avg_win": 51.769999999999996,
   "cash": 999925.13,
+  "closed": {
+   "avg_loss": -89.205,
+   "avg_win": 51.769999999999996,
+   "best": {
+    "net": 81.74,
+    "security_id": null,
+    "symbol": "WINA"
+   },
+   "count": 4,
+   "losses": 2,
+   "net": -74.87,
+   "win_rate_pct": 50.0,
+   "wins": 2,
+   "worst": {
+    "net": -118.06,
+    "security_id": null,
+    "symbol": "LOSEB"
+   }
+  },
   "current_drawdown_pct": 0.0,
   "day_pnl": 0.0,
   "day_pnl_pct": 0.0,
@@ -41,6 +60,25 @@
   "avg_return_pct": -0.011200000000000005,
   "avg_win": 51.769999999999996,
   "cash": 999925.13,
+  "closed": {
+   "avg_loss": -89.205,
+   "avg_win": 51.769999999999996,
+   "best": {
+    "net": 81.74,
+    "security_id": null,
+    "symbol": "WINA"
+   },
+   "count": 4,
+   "losses": 2,
+   "net": -74.87,
+   "win_rate_pct": 50.0,
+   "wins": 2,
+   "worst": {
+    "net": -118.06,
+    "security_id": null,
+    "symbol": "LOSEB"
+   }
+  },
   "current_drawdown_pct": 0.0,
   "day_pnl": 0.0,
   "day_pnl_pct": 0.0,
@@ -83,6 +121,25 @@
   "avg_return_pct": -0.011200000000000005,
   "avg_win": 51.769999999999996,
   "cash": 999925.13,
+  "closed": {
+   "avg_loss": -89.205,
+   "avg_win": 51.769999999999996,
+   "best": {
+    "net": 81.74,
+    "security_id": null,
+    "symbol": "WINA"
+   },
+   "count": 4,
+   "losses": 2,
+   "net": -74.87,
+   "win_rate_pct": 50.0,
+   "wins": 2,
+   "worst": {
+    "net": -118.06,
+    "security_id": null,
+    "symbol": "LOSEB"
+   }
+  },
   "current_drawdown_pct": 0.0,
   "day_pnl": 0.0,
   "day_pnl_pct": 0.0,

@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -39,13 +39,37 @@ def _or_404(fn, *args):
 
 
 @router.get("/runs")
-def runs(db: ReadOnlyDb) -> dict:
-    return po.list_runs(db)
+def runs(
+    db: ReadOnlyDb,
+    horizon_days: Annotated[int | None, Query(description="Only runs of this horizon: 5, 10 or 15")] = None,
+) -> dict:
+    if horizon_days is not None and horizon_days not in (5, 10, 15):
+        raise HTTPException(422, "horizon_days must be 5, 10 or 15.")
+    return po.list_runs(db, horizon_days)
 
 
 @router.get("/runs/{run_id}")
-def run_summary(run_id: int, db: ReadOnlyDb) -> dict:
-    return _or_404(po.run_summary, db, run_id)
+def run_summary(
+    run_id: int,
+    db: ReadOnlyDb,
+    policy: Annotated[Literal["momentum", "model_only", "brain_filtered"] | None, Query()] = None,
+    setup: Annotated[str | None, Query(description="A setup key, e.g. setup-07", max_length=16)] = None,
+    balance_inr: Annotated[int | None, Query(description="Starting capital in rupees", ge=0)] = None,
+    start_offset: Annotated[
+        int | None, Query(description="Sessions after the first day: 0, 2 or 4", ge=0)
+    ] = None,
+    validation: Annotated[
+        bool, Query(description="Only the validation portfolio (its own category)")
+    ] = False,
+) -> dict:
+    filters = {
+        "policy": policy,
+        "setup": setup,
+        "balance_inr": balance_inr,
+        "start_offset": start_offset,
+        "validation": validation,
+    }
+    return _or_404(po.run_summary, db, run_id, filters)
 
 
 @router.get("/runs/{run_id}/portfolios/{portfolio_id}")

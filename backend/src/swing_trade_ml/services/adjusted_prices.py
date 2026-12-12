@@ -1,4 +1,4 @@
-"""Split- and bonus-adjusted daily candles, computed on read (#464 Part B helper, unwired).
+"""Split- and bonus-adjusted daily candles, computed on read (#464 Part B helper; no score uses it).
 
 Stored candles are raw prices. On a split or bonus ex-date the price falls by the action's ratio
 although nothing happened to the company. This helper returns the history as if the action had

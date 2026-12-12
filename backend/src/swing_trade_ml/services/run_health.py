@@ -8,6 +8,10 @@ the lane records and the simulation store each have their own pinned readers). I
 A lane that is switched off says "off". A lane that is on but has no record says "unknown", never ok (this also
 covers a switch that is on while the lane did not register, for example an unaccepted protocol). If Redis cannot be
 read the run records are "unknown". A failed last run is a warning; a last run older than MAX_AGE_DAYS is a warning too.
+
+A recent record that is not "failed" says "finished, outcome unverified", never ok: the three lane jobs catch their
+own errors and return normally, so the run recorder writes "ok" even when the lane crashed inside. The record proves
+the job ran and ended, not that it worked. Only every lane being switched off makes the row ok.
 """
 
 from __future__ import annotations
@@ -90,7 +94,7 @@ def _age(then: datetime, now: datetime) -> str:
 
 
 def lane_state(lane: Lane, records: dict[str, dict], redis_ok: bool, now: datetime) -> dict[str, Any]:
-    """{state, text}: state is off, ok, failed, late or unknown."""
+    """{state, text}: state is off, finished, failed, late or unknown (never ok: see the module note)."""
     try:
         if not lane.enabled():
             return {"state": "off", "text": f"{lane.label}: switched off."}
@@ -102,13 +106,16 @@ def lane_state(lane: Lane, records: dict[str, dict], redis_ok: bool, now: dateti
     finished = _parse((record or {}).get("last_finished_at"))
     if record is None or finished is None:
         return {"state": "unknown", "text": f"{lane.label}: unknown (no run record)."}
-    when = f"{finished.astimezone(UTC):%d %b %H:%M} UTC, {_age(finished, now)}"
+    from swing_trade_ml.core.market_session import IST
+
+    when = f"{finished.astimezone(IST):%d %b %H:%M} IST, {_age(finished, now)}"
     if record.get("last_status") == "failed":
         kind = record.get("last_error_kind") or "unknown error"
         return {"state": "failed", "text": f"{lane.label}: last run FAILED ({kind}), {when}."}
     if now - finished > timedelta(days=_lane_max_age_days()):
         return {"state": "late", "text": f"{lane.label}: last run is old ({when})."}
-    return {"state": "ok", "text": f"{lane.label}: last run ok, {when}."}
+    # A lane job swallows its own errors, so a non-failed record is not proof the run worked.
+    return {"state": "finished", "text": f"{lane.label}: Finished at {when} · outcome unverified."}
 
 
 def check_run_health(
@@ -132,7 +139,8 @@ def check_run_health(
         return weekly._check(CHECK_NAME, False, detail, "info")
     if kinds == {"off"}:
         return weekly._check(CHECK_NAME, True, detail, "info")
-    return weekly._check(CHECK_NAME, True, detail)
+    # "finished" (alone or beside "off"): the lanes ran, but their outcome is not verified, so never ok.
+    return weekly._check(CHECK_NAME, False, detail, "info")
 
 
 # ---------------------------------------------------------------------------------------------------------------

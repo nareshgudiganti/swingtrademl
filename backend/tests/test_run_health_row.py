@@ -29,11 +29,15 @@ def _row(db, records, redis_ok=True):
     return rh.check_run_health(db, NOW, read_runs=lambda: (records, redis_ok))
 
 
-def test_every_lane_ran_ok_is_an_ok_row(db_session, monkeypatch):
+def test_a_fresh_finished_record_is_outcome_unverified_never_ok(db_session, monkeypatch):
     _on(monkeypatch)
     row = _row(db_session, {j: _rec() for j in IDS})
-    assert row["ok"] is True and row["level"] == "ok" and row["detail"].count("last run ok") == 3
-    assert "3 h ago" in row["detail"]
+    assert row["ok"] is False and row["level"] == "info"
+    assert row["detail"].count("· outcome unverified.") == 3 and "ok" not in row["detail"].lower().split()
+    # 12:00 UTC is 17:30 IST; the record finished 3 hours earlier
+    assert (
+        "5-day evaluation lane: Finished at 11 Dec 14:30 IST, 3 h ago · outcome unverified." in row["detail"]
+    )
 
 
 def test_a_failed_last_run_is_a_warning_naming_the_error_kind(db_session, monkeypatch):
@@ -65,7 +69,7 @@ def test_a_redis_read_failure_is_unknown_for_every_lane(db_session, monkeypatch)
 def test_a_lane_that_is_switched_off_says_off_and_an_old_run_is_late(db_session, monkeypatch):
     _on(monkeypatch, enabled=("h05_daily",))
     row = _row(db_session, {"h05_daily": _rec()})
-    assert row["ok"] is True and "Shadow lane: switched off." in row["detail"]
+    assert row["ok"] is False and row["level"] == "info" and "Shadow lane: switched off." in row["detail"]
     old = _row(db_session, {"h05_daily": _rec(hours_ago=24 * 6)})
     assert old["ok"] is False and old["level"] == "warn" and "last run is old" in old["detail"]
 
@@ -79,18 +83,113 @@ def test_the_daily_row_never_raises_and_is_part_of_compute(db_session, monkeypat
     assert row["ok"] is False and row["level"] == "warn" and "RuntimeError" in row["detail"]
 
 
-def test_the_real_lanes_default_to_off(db_session, monkeypatch):
+def _no_dotenv(monkeypatch, env_file=None):
+    """Make the three switches ignore the developer's .env and environment (or read only `env_file`)."""
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.services import paper_forward_job
+
     for name in ("LANE_H05_ENABLED", "PAPER_FORWARD_ENABLED"):
-        monkeypatch.setenv(name, "false")
-    monkeypatch.setattr(rh._H05Switch, "model_config", {**rh._H05Switch.model_config, "env_file": None})
+        monkeypatch.delenv(name, raising=False)
+    for cls in (rh._H05Switch, paper_forward_job.PaperForwardSettings):
+        monkeypatch.setattr(cls, "model_config", {**cls.model_config, "env_file": env_file})
+    monkeypatch.setattr(settings, "LANE_SHADOW_ENABLED", False)
+
+
+def test_the_real_lanes_default_to_off(db_session, monkeypatch):
+    _no_dotenv(monkeypatch)
     row = rh.check_run_health(db_session, NOW, read_runs=lambda: ({}, True))
     assert row["ok"] is True and row["level"] == "info" and row["detail"].count("switched off") == 3
 
 
+def test_a_developer_dotenv_with_the_switches_on_does_not_reach_the_default_test(
+    db_session, monkeypatch, tmp_path
+):
+    from swing_trade_ml.services import paper_forward_job
+
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("LANE_H05_ENABLED=true\nPAPER_FORWARD_ENABLED=true\n", encoding="utf-8")
+    _no_dotenv(monkeypatch, env_file=dotenv)  # a .env like a developer's: the switches read it
+    assert rh._h05_enabled() is True and paper_forward_job.PaperForwardSettings().ENABLED is True
+    _no_dotenv(monkeypatch)  # the isolation the default test uses: the same file no longer counts
+    assert rh._h05_enabled() is False and paper_forward_job.PaperForwardSettings().ENABLED is False
+
+
+def test_the_h05_switch_reads_the_same_place_as_the_lane():
+    from swing_trade_ml.brain.lanes.h05_protocol import H05Settings
+
+    for key in ("env_file", "env_prefix", "case_sensitive"):
+        assert rh._H05Switch.model_config[key] == H05Settings.model_config[key], key
+
+
 def test_the_h05_switch_on_without_a_run_record_is_unknown_never_ok(db_session, monkeypatch):
+    _no_dotenv(monkeypatch)
     monkeypatch.setenv("LANE_H05_ENABLED", "true")
     row = rh.check_run_health(db_session, NOW, read_runs=lambda: ({}, True))
     assert row["ok"] is False and "5-day evaluation lane: unknown (no run record)" in row["detail"]
+
+
+def test_a_malformed_finish_time_is_unknown_never_ok(db_session, monkeypatch):
+    _on(monkeypatch)
+    bad = {"last_finished_at": "not-a-time", "last_status": "ok", "last_error_kind": None}
+    row = _row(db_session, {j: _rec() for j in IDS} | {"paper_forward_daily": bad})
+    assert row["ok"] is False and row["level"] == "info"
+    assert "Paper forward: unknown (no run record)" in row["detail"]
+
+
+def test_a_switch_that_cannot_be_read_is_unknown_never_off(db_session, monkeypatch):
+    def broken():
+        raise ValueError("bad LANE_H05_ENABLED value")
+
+    lanes = (rh.Lane("h05_daily", "5-day evaluation lane", broken),)
+    monkeypatch.setattr(rh, "LANES", lanes)
+    row = _row(db_session, {"h05_daily": _rec()})
+    assert row["ok"] is False and row["level"] == "info"
+    assert row["detail"] == "5-day evaluation lane: unknown (its switch could not be read)."
+
+
+def _crash_inside(monkeypatch, job_id):
+    """Run the real lane job with its first step forced to crash; it swallows the error and returns normally."""
+    import swing_trade_ml.db.session as db_session_module
+
+    def crash(*a, **k):
+        raise RuntimeError("lane crashed")
+
+    if job_id == "paper_forward_daily":
+        from swing_trade_ml.services import paper_forward_job
+
+        monkeypatch.setattr(db_session_module, "engine", type("E", (), {"connect": staticmethod(crash)})())
+        return paper_forward_job.job_paper_forward
+    monkeypatch.setattr(db_session_module, "session_scope", crash)
+    if job_id == "h05_daily":
+        from swing_trade_ml.brain.lanes import h05_job
+
+        return h05_job.job_h05_daily
+    from swing_trade_ml.shadow_lanes import lane_job
+
+    return lane_job.job_lane_daily
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("job_id", IDS)
+def test_a_lane_crash_the_job_swallows_is_never_shown_as_ok(db_session, monkeypatch, job_id):
+    """Review M1 on 10a4d05c: the lane jobs catch their own errors, so the run recorder writes 'ok' after a crash."""
+    from apscheduler.events import EVENT_JOB_EXECUTED, JobExecutionEvent
+
+    from swing_trade_ml.workers.job_runs import JobRunRecorder
+
+    job = _crash_inside(monkeypatch, job_id)
+    started = datetime.now(UTC)
+    assert job() is None  # crashed inside, returned normally
+    recorder = JobRunRecorder(client_factory=lambda: None)
+    recorder.listener(JobExecutionEvent(EVENT_JOB_EXECUTED, job_id, None, started))
+    record = recorder.snapshot(job_id)
+    assert record["last_status"] == "ok"  # what the recorder believes: the reason this row cannot say ok
+    lane = rh.Lane(job_id, "Lane", lambda: True)
+    state = rh.lane_state(lane, {job_id: record}, True, datetime.now(UTC))
+    assert state["state"] == "finished" and state["text"].endswith("· outcome unverified.")
+    assert "ok" not in state["text"].lower().split()
 
 
 def test_the_row_reads_no_lane_code_or_lane_table():

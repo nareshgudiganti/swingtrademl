@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "snapshots": [
+    {
+      "date": "2026-12-11",
+      "source": "GitHub connector PR metadata + owner-reported board; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "1712199d",
+      "release_prs_merged": 11,
+      "held_prs_open": 8,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 28.7,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 0,
+      "release_gates_reported": 3,
+      "notes": "Initial snapshot only; no historical percentage invented. Older owner-reported counts 54 morning and 69 at 15:18 are not comparable to gate-credit percentages."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "GitHub Actions runs 48808988791 (deploy) and 48764122876 (regression), GitHub PR state; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "release_prs_merged": 11,
+      "held_prs_open": 16,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": null,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "R01 deployed (run 48808988791); acceptance pending. E7 confirmed; E1, E2, E4, E5 reported; E6 and E8 pending; E3 and E9 unknown. Gate credit not recomputed: no task gate changed to confirmed. held_prs_open now counts all 16 held PRs, not the 8 selected in the first snapshot."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "GitHub PR merge records and CI runs, 12 Dec 2026 13:03-16:50 IST; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "d4c85f88",
+      "release_prs_merged": 11,
+      "development_prs_merged_not_deployed": 17,
+      "held_prs_open": 3,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 42.9,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "Owner process change 12 Dec: R01 acceptance no longer blocks development merges. Tests, review and merge gates confirmed for R04-T02, R05-T02, R05-T03, R05-T04, R05-T05, R07-T02 (each 20% to 65%). Deploy and accept gates wait for the next release candidate. Open: #926, #934, #941 (plus design-only #758). Release gates unchanged."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "Independent review of the tracker (#936 comment 7650736807) and verification evidence on #875, #924, #227, #284; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "d4c85f88",
+      "release_prs_merged": 11,
+      "development_prs_merged_not_deployed": 17,
+      "held_prs_open": 3,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": 45.0,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "Later the same day: R01-T09 and R01-T11 tests confirmed (CI runs 48742645995, 48731272020); their reviews stay unknown (none on record / not verifiable). Verification task R05-T01 map and test confirmed (70%). Release gates unchanged."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-11",
+  "as_of_date": "2026-12-12",
   "scope_state": "baseline_proposal_not_owner_approved",
   "repository": "nareshgudiganti/swingtrademl",
   "authority": {
@@ -13,10 +13,10 @@
     "tracker": "presentation and candidate release sequencing only; does not supersede approved roadmap or rules"
   },
   "baseline": {
-    "last_reported_production": "1712199d",
-    "production_evidence": "owner-provided 11 Dec coordination report; not independently checked",
+    "last_reported_production": "a4536ef3",
+    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791 (Deploy to production, owner-started, RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692, 11 Dec 2026 20:32-20:39 IST, deploy and smoke passed). Previous reported production: 1712199d. No independent read-back of the running SHA linked; see E1.",
     "last_observed_release_merge": "a4536ef31d341499e3dd5147f919915821984692",
-    "main_head": "unverified; refresh locally",
+    "main_head": "a4536ef31d341499e3dd5147f919915821984692 (origin/main, fetched 12 Dec 2026)",
     "pr_metadata": "11 Dec GitHub connector lookup, 11 current release PRs merged and 8 post-release PRs open; #758 design only",
     "registry_counts": {
       "application": 14,
@@ -1688,15 +1688,19 @@
       "id": "E1",
       "release": "R01",
       "title": "Exact RC deployed",
-      "state": "unknown",
-      "evidence_needed": "Owner-approved deployment workflow and matching running SHA"
+      "state": "reported",
+      "evidence_needed": "Owner-approved deployment workflow and matching running SHA",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791",
+      "evidence_note": "Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version."
     },
     {
       "id": "E2",
       "release": "R01",
       "title": "Full regression and 10-flow acceptance",
-      "state": "unknown",
-      "evidence_needed": "Exact RC/deployed SHA, passing results; recheck if SHA changes"
+      "state": "reported",
+      "evidence_needed": "Exact RC/deployed SHA, passing results; recheck if SHA changes",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48764122876",
+      "evidence_note": "Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked."
     },
     {
       "id": "E3",
@@ -1723,8 +1727,10 @@
       "id": "E6",
       "release": "R01",
       "title": "Production role/security check",
-      "state": "unknown",
-      "evidence_needed": "Owner-run sanitized result; no public access-log details"
+      "state": "pending",
+      "evidence_needed": "Owner-run sanitized result; no public access-log details",
+      "evidence": null,
+      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026."
     },
     {
       "id": "E7",
@@ -1739,8 +1745,10 @@
       "id": "E8",
       "release": "R01",
       "title": "Off-server backup plus recovery",
-      "state": "unknown",
-      "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement"
+      "state": "pending",
+      "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
+      "evidence": null,
+      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. The last Daily backup run (48746363731, 11 Dec 14:06 IST, success) was before the deploy and is not recovery evidence."
     },
     {
       "id": "E9",
@@ -1748,6 +1756,33 @@
       "title": "Deployed state and board reconcile",
       "state": "unknown",
       "evidence_needed": "Update canonical roadmap/board after deployment"
+    }
+  ],
+  "post_deploy_checks": [
+    {
+      "id": "P4b-evening",
+      "release": "R01",
+      "title": "First weekday evening after deploy: nightly brain run, daily check, job health, Daily check watch",
+      "state": "pending",
+      "due": "Monday 14 Dec 2026, after 17:20 IST (the 11 Dec evening jobs ran before the 20:32 IST deploy; 12-13 Dec are not trading days)",
+      "evidence": null,
+      "evidence_note": "Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence."
+    },
+    {
+      "id": "P4b-morning",
+      "release": "R01",
+      "title": "Next morning: Daily backup, backup freshness, digest all-clear, alerts",
+      "state": "pending",
+      "evidence": null,
+      "evidence_note": "Read-only checks N5-N8 of packet P4b. No Daily backup run after the deploy is on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run."
+    },
+    {
+      "id": "P4b-kite-login",
+      "release": "R01",
+      "title": "Morning Kite auto-login after the deploy restart",
+      "state": "unknown",
+      "evidence": null,
+      "evidence_note": "Unverified. broker_authenticated was false right after the restart, as expected until the 06:15 IST auto-login. No evidence yet that a later auto-login succeeded."
     }
   ],
   "deferred": [
@@ -1778,11 +1813,49 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "Refresh exact RC SHA and regression/10-flow evidence; check E6/E7/E8 owner evidence, then prepare owner-approved deployment/acceptance.",
-    "type": "verification_preparation_only",
+    "task": "R01 deployed. Acceptance pending. Complete and record the remaining post-deployment checks, then request owner acceptance.",
+    "type": "verification_only",
+    "remaining": [
+      "E1: link a sanitized read-back of the running SHA",
+      "E2: post and link the sanitized 10-flow summary",
+      "E6: owner role/security check",
+      "E8: owner off-server backup and recovery",
+      "P4b-evening and P4b-morning checks",
+      "P4b-kite-login evidence"
+    ],
     "blockers": [
-      "Production and RC test evidence not independently accessible",
+      "E6, E8 and the P4b checks need owner-run or authorized production evidence",
+      "R01 is not accepted; only the owner can accept it",
       "Approved V1 scope and full dependency map not yet reconciled"
+    ],
+    "held_prs": [
+      925,
+      926,
+      927,
+      928,
+      929,
+      933,
+      934,
+      935,
+      937,
+      939,
+      940,
+      941,
+      942,
+      943,
+      944,
+      945
+    ],
+    "first_candidate_after_acceptance": {
+      "task": "R07-T02",
+      "pr": 925,
+      "condition": "Only after the owner accepts R01 and explicitly releases the hold on #925."
+    },
+    "not_authorized": [
+      "starting implementation",
+      "merging any held PR",
+      "deploying",
+      "marking R01 accepted"
     ]
   }
 }

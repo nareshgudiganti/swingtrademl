@@ -9,7 +9,7 @@
 - 14 application registry entries (6 core, 8 optional); 15 explicit Brain module imports.
 - 11 of the selected current-release PRs independently confirmed merged; 8 existing held PRs open; #758 design-only.
 - Overall V1: **not yet measurable** (scope/complete inventory unapproved).
-- Last owner-reported deployed commit: `1712199d`; exact current production and main head must be verified by authorized means.
+- **R01 deployed. Acceptance pending.** Production reported at `a4536ef3` (was `1712199d`): [deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791), 11 Dec 2026 20:32–20:39 IST, deploy and smoke passed. `main` = `a4536ef3` (fetched 12 Dec). No independent read-back of the running SHA is linked yet (E1 stays reported).
 - Known PR task gate-credit: **28.7%** (19 selected PR tasks, not V1 progress). Missing evidence is not proof of missing implementation.
 - Next: finish current RC verification and owner release safety evidence. Do not rebuild merged functionality.
 
@@ -70,15 +70,29 @@ Code gate weights: artifact 20, tests 20, independent review 10, merged 15, depl
 
 ## R01 release gates
 
-- [ ] **E1 — Exact RC deployed** (unknown): Owner-approved deployment workflow and matching running SHA.
-- [ ] **E2 — Full regression and 10-flow acceptance** (unknown): Exact RC/deployed SHA, passing results; recheck if SHA changes.
+- [ ] **E1 — Exact RC deployed** (reported): [Deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791) passed for `a4536ef3` (deploy and smoke green; the release script stops unless the server checkout equals the release SHA). To confirm: link a sanitized read-back of the running SHA.
+- [ ] **E2 — Full regression and 10-flow acceptance** (reported): Regression linked: [CI run 48764122876](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48764122876) on `a4536ef3`, 11,705 passed, 0 failed. Reported from the local QA record (not yet on GitHub): frontend vitest 1,982/0, browser suite 292/0, 10-flow walk all PASS at 375 and 1280 px (walked twice, no Critical or Major). To confirm: post and link a sanitized 10-flow summary.
 - [ ] **E3 — Production fact sheet and switches** (unknown): Dated #699 evidence and owner confirmation.
 - [ ] **E4 — Model registry matches artifacts** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
 - [ ] **E5 — Market data fresh** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
-- [ ] **E6 — Production role/security check** (unknown): Owner-run sanitized result; no public access-log details.
+- [ ] **E6 — Production role/security check** (pending): Owner-run sanitized result; no public access-log details. No owner evidence on GitHub as of 12 Dec.
 - [x] **E7 — Corporate-action gap decision** (confirmed): Owner decision dated 11 Dec 2026 for RC `a4536ef3` only, accepting the unadjusted split/bonus price limitation with a dated fix plan ([#464 comment](https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439)). Fix pending; #464 stays open. Steps 1–3 need separate owner freeze approval (step 3 also a risk review). Re-sign if the RC SHA changes.
-- [ ] **E8 — Off-server backup plus recovery** (unknown): Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement.
+- [ ] **E8 — Off-server backup plus recovery** (pending): Owner-run sanitized backup/recovery evidence. No owner evidence on GitHub as of 12 Dec; the last Daily backup run (11 Dec 14:06 IST) was before the deploy.
 - [ ] **E9 — Deployed state and board reconcile** (unknown): Update canonical roadmap/board after deployment.
+
+## R01 post-deployment checks (packet P4b)
+
+- [ ] **Evening checks** (pending): nightly brain run, daily check, job health, Daily check watch. Due Monday 14 Dec after 17:20 IST (11 Dec evening jobs ran before the deploy; 12–13 Dec are not trading days).
+- [ ] **Morning checks** (pending): Daily backup, backup freshness, digest all-clear, alerts. No Daily backup run after the deploy on GitHub yet.
+- [ ] **Morning Kite auto-login** (unverified): no evidence yet that an auto-login succeeded after the deploy restart.
+
+## Continue development
+
+**R01 deployed. Acceptance pending. Complete and record the remaining post-deployment checks, then request owner acceptance.**
+
+- Keep all 16 implementation PRs held: #925, #926, #927, #928, #929, #933, #934, #935, #937, #939, #940, #941, #942, #943, #944, #945.
+- First candidate after R01 acceptance **and** explicit release of its hold: **R07-T02 / [#925](https://github.com/nareshgudiganti/swingtrademl/pull/925)**.
+- Not authorized now: starting implementation, merging, deploying, or marking R01 accepted.
 
 ## Deferred / decisions
 

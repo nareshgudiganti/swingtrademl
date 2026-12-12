@@ -20,5 +20,7 @@ Read CLAUDE.md, AGENTS.md, docs/ROADMAP.md and docs/ai/v1-tracker/tracker.json. 
 - Repository is public: publish only sanitized evidence; no private local notes, secrets, credentials, host/backup locations, raw security logs or customer data.
 - Do not introduce a new orchestration service or dashboard runtime. ChatGPT can read the published tracker and compute views on request; no live auto-sync is implied.
 
-## First next action
-Refresh exact frozen RC and regression/10-flow results; collect E6/E7/E8 sanitized owner evidence. Confirm scope and proposed dependencies before selecting new development. Keep #925–#935 held PRs as existing work rather than rebuilding. If any evidence is unavailable, mark unknown.
+## Continue development (12 Dec 2026)
+R01 deployed. Acceptance pending. Complete and record the remaining post-deployment checks, then request owner acceptance.
+
+Remaining: E1 running-SHA read-back, E2 sanitized 10-flow summary on GitHub, E6 and E8 owner evidence, the P4b evening and morning checks, and the morning Kite login. Record each with evidence or keep it pending; never mark R01 accepted. Keep all 16 held PRs held (list in [RELEASE-TRACKER.md](RELEASE-TRACKER.md#continue-development)). The first candidate after the owner accepts R01 and explicitly releases its hold is R07-T02 / #925. Do not start implementation, merge or deploy.

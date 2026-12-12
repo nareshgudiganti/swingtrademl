@@ -15,6 +15,21 @@
       "release_gates_confirmed": 0,
       "release_gates_reported": 3,
       "notes": "Initial snapshot only; no historical percentage invented. Older owner-reported counts 54 morning and 69 at 15:18 are not comparable to gate-credit percentages."
+    },
+    {
+      "date": "2026-12-12",
+      "source": "GitHub Actions runs 48808988791 (deploy) and 48764122876 (regression), GitHub PR state; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "release_prs_merged": 11,
+      "held_prs_open": 16,
+      "known_pr_tasks": 19,
+      "known_pr_gate_credit_percent": null,
+      "fully_accepted_known_tasks": 0,
+      "release_gates_confirmed": 1,
+      "release_gates_reported": 4,
+      "notes": "R01 deployed (run 48808988791); acceptance pending. E7 confirmed; E1, E2, E4, E5 reported; E6 and E8 pending; E3 and E9 unknown. Gate credit not recomputed: no task gate changed to confirmed. held_prs_open now counts all 16 held PRs, not the 8 selected in the first snapshot."
     }
   ]
 }

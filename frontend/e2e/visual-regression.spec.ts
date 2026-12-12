@@ -6,14 +6,16 @@
 // anti-aliasing noise but not a real layout or colour change.
 //
 // HOW TO UPDATE THE BASELINES (only when a screen change is intended)
-//   Baselines are Linux images (e2e/visual-regression.spec.ts-snapshots/*-chromium-linux.png), because CI runs on
-//   Linux and fonts differ by operating system. Never commit Windows or Mac images: on those systems this file is
-//   skipped. Make them in the official Playwright image, at the same version as package.json, from frontend/:
-//     docker run --rm -v "$PWD:/work" -v tm-nm:/work/node_modules -w /work mcr.microsoft.com/playwright:v1.65.2-noble \
-//       sh -c "npm ci --ignore-scripts && npx playwright test e2e/visual-regression.spec.ts --update-snapshots"
-//   (tm-nm is a Docker volume so the Linux node_modules never touch yours; on Git Bash on Windows prefix the command
-//   with MSYS_NO_PATHCONV=1 and use $(pwd -W) for $PWD.) Open the changed PNGs, commit them with the change, and say
-//   in the PR why they moved. To check without updating: the same command without --update-snapshots.
+//   Baselines are Linux images (e2e/visual-regression.spec.ts-snapshots/*-chromium-linux.png). Fonts and text
+//   rendering differ between machines (even the official Playwright Docker image does not match the GitHub runner
+//   exactly), so the images must be made by CI. Never commit Windows or Mac images: on those systems this file is
+//   skipped. Steps:
+//     1. Push your branch. In GitHub: Actions > "Visual baselines" > Run workflow (choose your branch).
+//     2. Download the "visual-baselines" artifact (fictional screens only) and copy the PNGs into
+//        frontend/e2e/visual-regression.spec.ts-snapshots/ (the command  gh run download <run-id> -n visual-baselines
+//        -D frontend/e2e/visual-regression.spec.ts-snapshots  does it; delete the old PNGs first).
+//     3. Open the changed PNGs, commit them with the change, and say in the PR why they moved.
+//   A failing check writes its own diff to frontend/test-results/ (nothing is uploaded by the e2e job).
 import type { Page } from '@playwright/test'
 
 import { mockApi } from './support/mockApi'

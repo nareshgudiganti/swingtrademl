@@ -488,10 +488,12 @@ def detail(
         # same session as this profile. The symbol is the one the stock had on that session. The owner gets all of
         # it; anyone else with the flag (D16) gets the member version, which is 5D-only by the horizons above.
         from swing_trade_ml.services import identity
-        from swing_trade_ml.services.stock_data_checks import checks_for, member_view
+        from swing_trade_ml.services.stock_data_checks import checks_for, member_view, split_note_from_block
 
         ref = identity.get_ref(db, security_id, on_date=as_of)
         checks = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        # One fact, one source: the split note is the corporate-actions block above, not a second read of the detector.
+        checks["split_note"] = split_note_from_block(out["corporate_actions"])
         out["data_checks"] = checks if include_research else member_view(checks)
     out["states"] = profile_states(out)
     return out

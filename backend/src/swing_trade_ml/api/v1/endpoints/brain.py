@@ -21,7 +21,13 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status, why_not_trade
+from swing_trade_ml.services import (
+    no_score_reason,
+    public_verdict,
+    recommendation_status,
+    run_summary,
+    why_not_trade,
+)
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -262,7 +268,7 @@ def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
     }
 
 
-def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
+def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None) -> dict:
     decisions = service.decisions_for(db, run.id)
     if not owner:
         # The bot's holdings are the test portfolio's: not part of the stock research a customer sees.
@@ -275,12 +281,14 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
 
     run_day = run.as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
     stock_ids, _ = intelligence_reads.ids_for_symbols(db, {d.symbol for d in decisions}, run_day)
+    shared = run_summary.rank_fields(decisions, ranks)  # post-release contract item 1: served, not recomputed
     decisions_out = [
         {
             **_decision_out(
                 d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
             ),
             "security_id": stock_ids.get(d.symbol.upper()),
+            **shared.get(d.id, {"model_rank": None, "rank_shared": None}),
         }
         for d in decisions
     ]
@@ -304,6 +312,11 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "banner": _banner_out(run, owner),
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
+        "idea_counts": run_summary.idea_counts(decisions_out),
+        # "Held back by the safety limits" is about the owner's own test account, so a member gets null (unknown
+        # to them), never a 0 that would claim nothing was held back.
+        "held_back": run_summary.held_back(decisions_out) if owner else None,
+        "run_age_sessions": run_summary.run_age_sessions(run.as_of, now),
         "decisions": decisions_out,
     }
 

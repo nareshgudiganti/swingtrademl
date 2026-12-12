@@ -716,6 +716,8 @@ def test_r03_one_day_runs_from_the_data_load_through_the_scan_to_a_paper_fill(
     assert signal.was_executed is True
     position = db_session.execute(select(Position).where(Position.instrument_id == inst.id)).scalar_one()
     assert position.status == PositionStatus.OPEN
+    # filled at the newest session's price (the bar the load brought in, quoted at 100.3), not a stale one
+    assert position.entry_price == pytest.approx(100.3, rel=0.01)
 
 
 def test_r03_control_when_the_data_load_brings_nothing_the_day_is_not_scored_or_traded(

@@ -343,6 +343,9 @@ class Settings(BaseSettings):
     MODEL_BACKUP_DIR: str | None = None
     # Where the weekly prediction-reliability report (Sunday job) saves its dated files.
     RELIABILITY_REPORT_DIR: str = "./data/reliability"
+    # Weekly train/serve parity (#526 R1): seconds the weekly job may spend rebuilding training data before it
+    # stops and says "not checked: time budget". A proposal (design section 5.2); OWNER TO CONFIRM.
+    MODEL_PARITY_BUDGET_SECONDS: int = 600
     # Run health (#266). Defaults are the design's proposals; OWNER TO CONFIRM (design section 9, D-O1).
     # Minutes a daily step may run past its scheduled time before the daily check calls it late.
     RUN_HEALTH_GRACE_MINUTES: int = 30

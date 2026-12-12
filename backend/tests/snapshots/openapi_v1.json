@@ -14483,6 +14483,19 @@
         }
        ]
       }
+     },
+     "query:horizon_days": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
      }
     },
     "request": null,
@@ -14534,6 +14547,72 @@
       "required": true,
       "schema": {
        "type": "integer"
+      }
+     },
+     "query:balance_inr": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:policy": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "brain_filtered",
+          "model_only",
+          "momentum"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:setup": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 16,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:start_offset": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:validation": {
+      "required": false,
+      "schema": {
+       "type": "boolean"
       }
      }
     },

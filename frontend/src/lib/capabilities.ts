@@ -22,6 +22,8 @@ export type RouteId =
   | 'groww_history'
   | 'market_session'
   | 'brain_score_trail'
+  | 'market_snapshot'
+  | 'beginner_stock'
 
 /** Registered capability id that opens each route, or null when only the owner may use it. */
 export const ROUTE_CAPABILITY: Record<RouteId, string | null> = {
@@ -32,6 +34,8 @@ export const ROUTE_CAPABILITY: Record<RouteId, string | null> = {
   groww_history: null,
   market_session: null,
   brain_score_trail: null, // GET /brain/score-trail/{symbol}: the Brain's own scores, owner only
+  market_snapshot: null, // GET /market-data/snapshot/{symbol}: the live price read, owner only
+  beginner_stock: null, // GET /beginner/stock/{symbol}: the plain-words stock brief, owner only
 }
 
 /** Neutral wording for a section the plan does not include. Says nothing about the future. */

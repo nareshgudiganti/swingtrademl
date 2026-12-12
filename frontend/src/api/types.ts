@@ -173,6 +173,27 @@ export interface HoldingsHealth {
   checked_at: string
 }
 
+/** One best or worst finished trade, as the server names it. */
+export interface ClosedExtreme {
+  symbol: string
+  net: number
+}
+
+/** The finished-trade scoreboard, worked out ONCE on the server (post-release contract section 3): a win is a net result
+ *  after charges above zero; a zero trade is not a win. `win_rate_pct` is 0-100, or null when nothing has finished (never
+ *  0 for "no data"). The screens only format it. */
+export interface ClosedBlock {
+  count: number
+  wins: number
+  losses: number
+  win_rate_pct: number | null
+  net: number
+  avg_win: number | null
+  avg_loss: number | null
+  best: ClosedExtreme | null
+  worst: ClosedExtreme | null
+}
+
 export interface PortfolioSummary {
   mode: TradingMode
   // The date these figures are measured from (the current paper trial), or
@@ -196,6 +217,8 @@ export interface PortfolioSummary {
   money_in?: number
   /** How the bot itself did, with the size and timing of top-ups taken out. */
   time_weighted_return_pct?: number
+  /** Absent on an older server: the scoreboard then says "Not available" and nothing is worked out here. */
+  closed?: ClosedBlock | null
   open_positions: number
   total_trades: number
   winning_trades: number

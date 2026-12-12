@@ -218,6 +218,9 @@ for (const width of [1152, 1280, 1531, 1861, 1880]) {
     test('no text wraps, nothing is squeezed out, and the bar never says LIVE', async ({ page }) => {
       await mockApi(page)
       await longMarketText(page)
+      // The fake backend's run is from 16 Oct: the browser clock is the next morning, so the run is current and the
+      // chip says "up to date" (a run that missed trading days says "old run").
+      await page.clock.setFixedTime(new Date('2026-10-17T03:00:00Z'))
       await openPage(page, '/trademind')
       const bar = page.locator('.tm-topbar')
       const prices = page.getByTestId('prices-badge')

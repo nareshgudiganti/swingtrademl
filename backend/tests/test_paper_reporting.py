@@ -329,7 +329,8 @@ class _CountingRow:
     """A stand-in row that counts how often its exit day is read."""
 
     reads = 0
-    gross_p, charges_p, is_win, net_differs_from_stored = 100, 10, True, False
+    gross_p, charges_p, net_p, is_win, net_differs_from_stored = 100, 10, 90, True, False
+    symbol, security_id = "CNT", None  # read by the closed-trades block
 
     def __init__(self, day):
         self._day = day

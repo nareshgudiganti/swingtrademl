@@ -260,17 +260,46 @@ export interface Holding {
 }
 
 /** Day-by-day strength score for one stock (held or not). Missing days are absent. */
+/** One score reading in a server `change` (post-release contract item 2): the day, the 0-1 score and its model. */
+export interface ScoreReading {
+  date: string
+  score: number
+  model: string | null
+}
+
+/** The change between the last two readings, worked out on the server (never across a model switch). `points` is a whole
+ *  number, null unless `state` is "ok". */
+export interface ScoreChange {
+  state: 'ok' | 'new_model' | 'no_previous' | 'no_score'
+  points: number | null
+  from: ScoreReading | null
+  to: ScoreReading | null
+}
+
+/** The server's reading of the last 5 points of the latest model: up N days in a row, up/down N points over K days,
+ *  steady, or null (fewer than 2 points). */
+export interface ScoreTrend {
+  kind: 'up_days' | 'delta_up' | 'delta_down' | 'steady' | null
+  days: number | null
+  points: number | null
+}
+
 export interface StockScoreTrail {
   symbol: string
   score_trail: { date: string; score: number; band: 'strong' | 'easing' | 'weak'; model_version: string | null }[]
   score_band: 'strong' | 'easing' | 'weak' | null
   last_score: number | null
+  /** Absent on an older server: the screen then shows no move and works none out. */
+  change?: ScoreChange | null
+  trend?: ScoreTrend | null
 }
 
 /** The brain's own score for one stock, one point per Indian day (GET /brain/score-trail/{symbol}). */
 export interface BrainScoreTrail {
   symbol: string
   score_trail: { date: string; score: number; model_version: string | null }[]
+  change?: ScoreChange | null
+  trend?: ScoreTrend | null
 }
 
 /** M2: what the brain stored when it chose the stock. `recorded: false` = not recorded (never re-derived). */
@@ -1571,6 +1600,8 @@ export type WhyNotItem = import('../trademind/whyNotTrade').WhyItem
 
 export interface BrainDecision {
   id: number
+  /** The buy level the brain stored in its own reason line (0-100); `value` is null when no stored line names one. Absent on an older server. */
+  buy_level?: { value: number | null; source: 'stored_reason' | null } | null
   run_id: string
   symbol: string
   /** The stock's permanent id on the run's own day; null when the symbol was not recognised. Absent from an older server. */
@@ -2637,6 +2668,13 @@ export interface IdeaReportRow {
   entry_score: number | null
   score_band: string | null
   latest_score: number | null
+  /** Post-release item 4 (#935): where each score was read from, "ledger" or "decision"; null = no score. Absent on an older server. */
+  entry_score_source?: 'ledger' | 'decision' | null
+  latest_score_source?: 'ledger' | 'decision' | null
+  /** The trading day, model and age (trading days) of the latest score; null when there is none. */
+  latest_score_session?: string | null
+  latest_score_model?: string | null
+  latest_score_age_sessions?: number | null
   latest_word: string
   still_this_word: boolean
   horizon_days: number

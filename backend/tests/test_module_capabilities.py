@@ -14,7 +14,7 @@ import pytest
 
 from swing_trade_ml.api import deps
 from swing_trade_ml.core import capabilities, modules
-from swing_trade_ml.core.plans import DEFAULT_PLANS, FEATURES, PLAN_KEYS, ROUTE_RULES
+from swing_trade_ml.core.plans import DEFAULT_PLANS, PLAN_KEYS, ROUTE_RULES
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import service_keys
@@ -58,13 +58,17 @@ def person(db, role, plan):
 
 
 def features(plan):
-    return frozenset(k for k, on in DEFAULT_PLANS[plan]["features"].items() if on)
+    """The plan's default capability ids (modules name registry ids since #335)."""
+    return frozenset(
+        capabilities.by_legacy_feature(k).id for k, on in DEFAULT_PLANS[plan]["features"].items() if on
+    )
 
 
 # ---------------------------------------------------------------- the rule itself
-def test_every_module_capability_is_a_real_plan_feature():
+def test_every_module_capability_is_a_real_plan_capability():
+    plan_ids = {c.id for c in capabilities.plan_capabilities()}
     for m in modules.REGISTRY:
-        assert set(m.capabilities) <= set(FEATURES), (m.id, m.capabilities)
+        assert set(m.capabilities) <= plan_ids, (m.id, m.capabilities)
 
 
 @pytest.mark.parametrize("plan", PLAN_KEYS)
@@ -77,7 +81,7 @@ def test_the_rule_matches_the_written_matrix(plan, module_id):
 def test_a_module_with_no_capability_is_owner_only_for_plans():
     for m in modules.REGISTRY:
         if not m.capabilities and not m.core:
-            assert capabilities.plan_may_use_module(m, frozenset(FEATURES)) is False
+            assert capabilities.plan_may_use_module(m, {c.id for c in capabilities.REGISTRY}) is False
 
 
 # ---------------------------------------------------------------- through the real app

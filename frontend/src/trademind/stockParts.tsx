@@ -6,8 +6,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import { usePlan } from '../lib/plan'
-import type { BrainDecision, BrainRun, PriceSnapshot } from '../api/types'
+import type { BrainDecision, BrainRun, PriceSnapshot, ScoreTrend } from '../api/types'
 import { useStockBrief } from './beginner/api'
 import { NO_EVENTS } from './beginner/UpcomingEvents'
 import type { StockBriefData } from './beginner/types'
@@ -84,7 +85,7 @@ export function pickTrail(brainTrail: TrailPoint[], dailyTrail: TrailPoint[]) {
 
 /** The brain's own score per day for one stock. */
 export function useBrainTrail(symbol: string) {
-  return useQuery({
+  return useRouteQuery('brain_score_trail', {
     queryKey: ['brain-score-trail', symbol],
     queryFn: () => api.brainScoreTrail(symbol),
     retry: false,
@@ -94,8 +95,8 @@ export function useBrainTrail(symbol: string) {
 /** Everything the two pages read for one stock, in one place (same query keys as the rest of the app). */
 export function useStockData(decision: BrainDecision, run: BrainRun) {
   const symbol = decision.symbol
-  const candles = useQuery({ queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
-  const trail = useQuery({
+  const candles = useRouteQuery('candles', { queryKey: ['candles', symbol, 66], queryFn: () => api.candles(symbol, 66) })
+  const trail = useRouteQuery('score_trail', {
     queryKey: ['stock-score-trail', symbol],
     queryFn: () => api.stockScoreTrail(symbol),
     retry: false,
@@ -132,19 +133,20 @@ export function useStockData(decision: BrainDecision, run: BrainRun) {
     // The line next to the headline is the brain's OWN score per day (same model as the headline). Only when the
     // brain has no stored days yet does it fall back to the cap-tier daily check, and then says so.
     ...pickTrail(toTrail(brainTrailQ.data?.score_trail), toTrail(trail.data?.score_trail)),
+    // The move and the trend are the server's, from the same line that is drawn (the brain's own when it has one).
+    trend: (brainTrailQ.data?.score_trail?.length ? brainTrailQ.data?.trend : trail.data?.trend) ?? null,
+    scoreChange: (brainTrailQ.data?.score_trail?.length ? brainTrailQ.data?.change : trail.data?.change) ?? null,
     brief: brief.data as StockBriefData | undefined,
     idea,
     changesNote: changes.data && !changes.data.comparable ? changes.data.note : null,
   }
 }
 
-/** The buy level the brain stored in its own words ("... against a buy level of 60"), or null. */
+/** The buy level the brain stored in its own words, as the server read it (0-100), or null: "not recorded". The setting
+ *  of today never stands in for it, and nothing is read out of the reason text here. */
 export function buyLevel(d: BrainDecision): number | null {
-  for (const r of d.reasons) {
-    const m = /buy level(?: of| to| is)?\s+(\d+(?:\.\d+)?)/i.exec(r)
-    if (m?.[1]) return Math.round(Number(m[1]))
-  }
-  return null
+  const v = d.buy_level?.value
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
 const WORD_SAY: Record<string, string> = {
@@ -282,6 +284,7 @@ export function StockHeader({
   const buyOk = brainAllowsBuy(finalWord(d)) && isActionable(d)
   // Buy is a paper order in the owner's test book: customers analyse here and trade with their own broker.
   const { canManage } = usePlan()
+  const candlesOk = useRouteAccess('candles').allowed
   return (
     <>
       <div className="sp-head">
@@ -298,6 +301,7 @@ export function StockHeader({
           </div>
         </div>
         <div className="sp-actions">
+          {last == null && !snapshot && !candlesOk && <NotInPlan what="Price history" />}
           {last != null && (
             <div className="sp-price">
               <b>₹{inr(last)}</b>
@@ -369,12 +373,15 @@ export function Glance({
   decision: d,
   run,
   trail,
+  trend,
   idea,
   runAt,
 }: {
   decision: BrainDecision
   run: BrainRun
   trail: TrailPoint[]
+  /** The server's trend for the line (post-release item 2); absent on an older server. */
+  trend?: ScoreTrend | null
   idea: IdeaChange | null
   runAt?: string
 }) {
@@ -386,12 +393,11 @@ export function Glance({
   const brain = scoreToday(d, run)
   const daily = latestRun(trail)
   const week = daily.slice(-5)
-  const first = week[0]?.score
-  const latest = week.at(-1)?.score
-  const delta = scoreMove(first, latest)
+  const direction = trendDirection(trend)
   const scores = run.decisions.filter((x) => x.kind === 'idea').map((x) => decisionScore(x))
   const rank = d.kind === 'idea' ? scoreRank(decisionScore(d), scores) : null
   const moved = idea?.placesMoved ?? null
+  const trailOk = useRouteAccess('score_trail').allowed
 
   return (
     <div className="sp-glance" data-testid="stock-glance">
@@ -400,9 +406,9 @@ export function Glance({
         <div className="sp-row">
           <span className="sp-big">{pts ?? '—'}</span>
           {pts != null && <span className="sp-small" style={{ fontSize: 14 }}>out of 100</span>}
-          {delta != null && Math.abs(delta) >= 2 && (
-            <span className={`sp-pill ${delta > 0 ? 'sp-pill-up' : 'sp-pill-down'}`} style={{ marginLeft: 'auto' }}>
-              {delta > 0 ? '▲ rising' : '▼ easing'}
+          {direction !== 0 && (
+            <span className={`sp-pill ${direction > 0 ? 'sp-pill-up' : 'sp-pill-down'}`} style={{ marginLeft: 'auto' }}>
+              {direction > 0 ? '▲ rising' : '▼ easing'}
             </span>
           )}
         </div>
@@ -412,12 +418,14 @@ export function Glance({
               <i key={t.date} style={{ height: `${Math.max(6, scorePoints(t.score) ?? 0)}%` }} title={`${t.date}: ${scorePoints(t.score)}`} />
             ))}
           </div>
-        ) : (
+        ) : trailOk ? (
           <p className="sp-small">The day-by-day list starts with the next daily check.</p>
+        ) : (
+          <NotInPlan what="Score trail" />
         )}
         <div className="sp-between">
           <span>{week.length >= 2 ? `Last ${week.length} days` : ' '}</span>
-          {level != null && <span>Buy level: {level}</span>}
+          {d.kind === 'idea' && <span data-testid="buy-level">Buy level: {level ?? 'not recorded'}</span>}
         </div>
         <p className="sp-small" data-testid="glance-score-model">
           {brain ? `Big number: brain, ${modelLabel(brain.model)}.` : ''}
@@ -1002,21 +1010,27 @@ export function FullCta({ to }: { to: string }) {
 
 // ------------------------------------------------- Today: figures + peek --
 
-/** "up 3 days in a row", "down 2 points over 5 days" or null, from the last few daily scores. */
-export function trendText(week: TrailPoint[]): string | null {
-  if (week.length < 2) return null
-  let run = 0
-  for (let i = week.length - 1; i > 0 && week[i]!.score > week[i - 1]!.score; i--) run++
-  if (run >= 2) return `▲ up ${run} days in a row`
-  const delta = scoreMove(week[0]!.score, week[week.length - 1]!.score) ?? 0
-  if (delta >= 2) return `▲ up ${delta} points over ${week.length} days`
-  if (delta <= -2) return `▼ down ${Math.abs(delta)} points over ${week.length} days`
-  return 'steady over the last days'
+/** The server's trend in words ("up 3 days in a row", "down 2 points over 5 days"), or null when it has none. */
+export function trendWords(trend: ScoreTrend | null | undefined): string | null {
+  if (!trend || trend.kind == null) return null
+  if (trend.kind === 'up_days' && trend.days != null) return `▲ up ${trend.days} days in a row`
+  if (trend.kind === 'delta_up' && trend.points != null && trend.days != null) return `▲ up ${trend.points} points over ${trend.days} days`
+  if (trend.kind === 'delta_down' && trend.points != null && trend.days != null) return `▼ down ${Math.abs(trend.points)} points over ${trend.days} days`
+  if (trend.kind === 'steady') return 'steady over the last days'
+  return null
+}
+
+/** Which way the score is moving, from the server's trend: 1 up, -1 down, 0 otherwise (steady, none, older server). */
+export function trendDirection(trend: ScoreTrend | null | undefined): 1 | -1 | 0 {
+  if (!trend) return 0
+  if (trend.kind === 'up_days' || trend.kind === 'delta_up') return 1
+  if (trend.kind === 'delta_down') return -1
+  return 0
 }
 
 /** Score (with its last-5-days bars) and price for one idea row, so a row says more than name and rank. */
 export function IdeaFigures({ d }: { d: BrainDecision }) {
-  const candles = useQuery({ queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
+  const candles = useRouteQuery('candles', { queryKey: ['candles', d.symbol, 66], queryFn: () => api.candles(d.symbol, 66) })
   const brainTrailQ = useBrainTrail(d.symbol)
   const rows = candles.data ?? []
   const last = rows.at(-1)?.close
@@ -1031,21 +1045,17 @@ export function IdeaFigures({ d }: { d: BrainDecision }) {
   const week = latestRun(fullTrail).slice(-5)
   const dailyModel = modelLabel(trailModel(fullTrail))
   const pts = scorePoints(decisionScore(d))
-  const first = week[0]?.score
-  const latest = week.at(-1)?.score
-  const delta = scoreMove(first, latest) ?? 0
+  const direction = trendDirection(brainTrailQ.data?.trend)
+  const trendLine = trendWords(brainTrailQ.data?.trend)
   return (
     <span className="spf" data-testid="idea-figures">
       <span className="spf-col">
         <span className="spf-k" title={`5-day model score · brain · ${modelLabel(brainModelOf(d))}`}>SCORE</span>
         <span className="spf-v">
           {pts ?? '—'}
-          {week.length >= 2 && Math.abs(delta) >= 2 && (
-            <span
-              className={`spf-d ${delta > 0 ? 'sp-pos' : 'sp-neg'}`}
-              title={`Brain’s score, ${dailyModel}: ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} over ${week.length} days`}
-            >
-              {delta > 0 ? '▲' : '▼'}
+          {direction !== 0 && (
+            <span className={`spf-d ${direction > 0 ? 'sp-pos' : 'sp-neg'}`} title={`Brain’s score, ${dailyModel}: ${trendLine ?? ''}`}>
+              {direction > 0 ? '▲' : '▼'}
             </span>
           )}
         </span>
@@ -1087,7 +1097,7 @@ export function PeekCard({ decision: d, run, reason }: { decision: BrainDecision
   const moved = data.idea?.placesMoved ?? null
   const pct = data.change != null && data.prev ? (data.change / data.prev) * 100 : null
   // The trend is the latest single-model run of the line beside the headline (the brain's own when it has one).
-  const trend = trendText(latestRun(data.trail).slice(-5))
+  const trend = trendWords(data.trend)
   const trendTitle = `${data.trailSource === 'brain' ? 'Brain’s score' : 'Daily check'}, ${modelLabel(trailModel(data.trail))}`
   const cap = caps.get(d.symbol.toUpperCase())
   const to = `/trademind/stock/${encodeURIComponent(d.symbol)}/analysis`

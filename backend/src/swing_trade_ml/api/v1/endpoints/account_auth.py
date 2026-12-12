@@ -39,6 +39,7 @@ from swing_trade_ml.core.security import hash_password
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.services import audit, auth_tokens
+from swing_trade_ml.services.capabilities import capability_allowed_for_system
 from swing_trade_ml.services.email import get_sender
 from swing_trade_ml.services.email.templates import already_registered_email, reset_email, verification_email
 
@@ -149,7 +150,8 @@ def register(payload: RegisterIn, db: DbSession, request: Request, background: B
     email: a verification link for a new address, a private "someone tried to sign up" notice for an
     existing one. No login token is ever returned; the client signs in afterwards.
     """
-    if not settings.ALLOW_SIGNUP:
+    # ALLOW_SIGNUP, narrowed by an admin "off" in the capability registry (#335).
+    if not capability_allowed_for_system(db, "account.open_signup"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, REGISTER_CLOSED)
     try:
         name = normalise_full_name(payload.full_name)

@@ -3,7 +3,8 @@
 // read says "not available"; it is never shown as fine.
 
 import { scorePoints } from './scoreText'
-import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates } from '../api/stockIntelligence'
+import { kindFromRatio, unadjustedSentence } from './splitText'
+import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelSplitNote } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -69,6 +70,26 @@ function EligibilityLines({ e }: { e: IntelEligibility | null | undefined }) {
   )
 }
 
+/** The split note: a recorded split whose step is still in the stored prices is named in the corporate-actions block's own
+ *  words; a split that could not be checked says "can't tell", never fine; "ok" and an older server say nothing. */
+export function SplitNoteLine({ note }: { note: IntelSplitNote | null | undefined }) {
+  if (!note || note.state === 'ok') return null
+  if (note.state === 'unknown') {
+    return (
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="split-note-unknown">
+        Splits: can&apos;t tell whether the price history needs an adjustment.
+      </p>
+    )
+  }
+  if (!note.ex_date) return null
+  return (
+    <p style={{ margin: '0.2rem 0' }} data-testid="split-note">
+      <b>{unadjustedSentence(kindFromRatio(note.ratio), note.ex_date)}</b>{' '}
+      <span className="tm-dim">Recent score changes may not be real.</span>
+    </p>
+  )
+}
+
 const MEMBER_NOTE = 'For information only. It describes the price data, not a reason to buy or sell.'
 
 export const NOT_COVERED_TEXT = 'This stock is not covered.'
@@ -123,6 +144,7 @@ function MemberChecks({ checks }: { checks: IntelDataChecks }) {
         Data checks{checks.session ? ` (trading day ${shortDate(checks.session)})` : ''}
       </h4>
       <QualityLines q={checks.data_quality} member />
+      <SplitNoteLine note={checks.split_note} />
       {!e ? (
         <p className="tm-dim" data-testid="elig-na">Idea check: {NOT_AVAILABLE}</p>
       ) : (
@@ -149,6 +171,7 @@ export function StockDataChecks({ checks }: { checks: IntelDataChecks | null | u
         Data checks{checks?.session ? ` (trading day ${shortDate(checks.session)})` : ''}
       </h4>
       <QualityLines q={checks?.data_quality} />
+      <SplitNoteLine note={checks?.split_note} />
       <EligibilityLines e={checks?.eligibility} />
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
         For information only. The brain makes its own decisions from its own checks.

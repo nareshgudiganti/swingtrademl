@@ -574,6 +574,7 @@ export const api = {
   // Every sale recorded in the owner's real book (My Holdings), all time. Refused by the server for non-owners.
   realTrades: (limit = 1000) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=real&all_time=true`),
   testerSummary: () => get<PortfolioSummary>('/portfolio/summary?book=tester'),
+  realSummary: () => get<PortfolioSummary>('/portfolio/summary?book=real'),
   testerPositions: () => get<DetailedPosition[]>('/portfolio/positions/detailed?book=tester'),
   testerTrades: (limit = 500) => get<Trade[]>(`/portfolio/trades?limit=${limit}&book=tester&all_time=true`),
   testerPaperBuy: (body: { symbol: string; quantity: number; cap_tier: string; exchange?: string }) =>
@@ -976,8 +977,9 @@ export const api = {
     get<ObsScoreBands>(`/brain/observatory/score-bands?from=${from}&to=${to}`),
 
   // ---------------------------------------- paper trading observatory (owner, read-only, #284) --
-  paperRuns: () => get<PaperRuns>('/paper/observatory/runs'),
-  paperRun: (runId: number) => get<PaperRunSummary>(`/paper/observatory/runs/${runId}`),
+  paperRuns: (horizonDays?: number) => get<PaperRuns>(`/paper/observatory/runs${horizonDays ? `?horizon_days=${horizonDays}` : ''}`),
+  paperRun: (runId: number, filters: Record<string, string | number | boolean> = {}) =>
+    get<PaperRunSummary>(`/paper/observatory/runs/${runId}${qs(filters)}`),
   paperPortfolio: (runId: number, portfolioId: number) =>
     get<PaperPortfolioDetail>(`/paper/observatory/runs/${runId}/portfolios/${portfolioId}`),
   paperFillTrace: (runId: number, fillId: number) =>

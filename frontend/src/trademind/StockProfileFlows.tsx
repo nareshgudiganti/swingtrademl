@@ -3,6 +3,7 @@
 // stale block says so; no zero is ever shown for missing data. FII/DII are labelled "market-wide": not about this stock.
 
 import type { IntelCorporateActions, IntelFlows } from '../api/stockIntelligence'
+import { unadjustedSentence } from './splitText'
 
 const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
@@ -31,7 +32,7 @@ export function CorporateActionsBlock({ ca }: { ca: IntelCorporateActions | null
       )}
       {ca.price_history_flags.map((f) => (
         <p key={`${f.kind}${f.ex_date}`} style={{ margin: '0.2rem 0' }} data-testid="ca-unadjusted">
-          <b>Price history not adjusted for a {f.kind} on {shortDate(f.ex_date)}.</b> <span className="tm-dim">{f.note}</span>
+          <b>{unadjustedSentence(f.kind, f.ex_date)}</b> <span className="tm-dim">{f.note}</span>
         </p>
       ))}
       {ca.price_history_status === 'unknown' && (

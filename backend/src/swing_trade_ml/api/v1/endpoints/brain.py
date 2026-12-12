@@ -21,7 +21,14 @@ from swing_trade_ml.brain.module import Mode
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import no_score_reason, public_verdict, recommendation_status, why_not_trade
+from swing_trade_ml.services import (
+    no_score_reason,
+    public_verdict,
+    recommendation_status,
+    run_summary,
+    why_not_trade,
+)
+from swing_trade_ml.services.score_change import buy_level_from_reasons, change_from_trail, trend_from_trail
 from swing_trade_ml.services.what_would_change import ModelRank, model_ranks, what_would_change
 
 
@@ -218,6 +225,7 @@ def _decision_out(
             rank=rank,
         )
         out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
+        out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # the level the decision itself stored
         return out
     # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
     public = public_verdict.public_fields(**fields)
@@ -232,6 +240,7 @@ def _decision_out(
     out["stock_verdict"] = public["word"]
     # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
     out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
+    out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # from the lines shown, as for the owner
     return out
 
 
@@ -262,7 +271,7 @@ def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
     }
 
 
-def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
+def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None) -> dict:
     decisions = service.decisions_for(db, run.id)
     if not owner:
         # The bot's holdings are the test portfolio's: not part of the stock research a customer sees.
@@ -275,12 +284,14 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
 
     run_day = run.as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
     stock_ids, _ = intelligence_reads.ids_for_symbols(db, {d.symbol for d in decisions}, run_day)
+    shared = run_summary.rank_fields(decisions, ranks)  # post-release contract item 1: served, not recomputed
     decisions_out = [
         {
             **_decision_out(
                 d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
             ),
             "security_id": stock_ids.get(d.symbol.upper()),
+            **shared.get(d.id, {"model_rank": None, "rank_shared": None}),
         }
         for d in decisions
     ]
@@ -304,6 +315,11 @@ def _run_out(db, run: BrainRun, owner: bool = True) -> dict:
         "banner": _banner_out(run, owner),
         "modules": run.modules,
         "counts": dict(Counter(d.word for d in decisions)),
+        "idea_counts": run_summary.idea_counts(decisions_out),
+        # "Held back by the safety limits" is about the owner's own test account, so a member gets null (unknown
+        # to them), never a 0 that would claim nothing was held back.
+        "held_back": run_summary.held_back(decisions_out) if owner else None,
+        "run_age_sessions": run_summary.run_age_sessions(run.as_of, now),
         "decisions": decisions_out,
     }
 
@@ -562,11 +578,15 @@ def brain_score_trail(symbol: str, db: DbSession, limit: int = Query(30, ge=1, l
     from swing_trade_ml.services.identity import resolve as _resolve_stock
 
     symbol = symbol.strip().upper()
+    trail = brain_trail(db, symbol, limit=limit)
     return {
         "symbol": symbol,
         # INT-02: the permanent stock id of the symbol as typed today (additive; None when unknown).
         "security_id": _resolve_stock(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date()),
-        "score_trail": brain_trail(db, symbol, limit=limit),
+        "score_trail": trail,
+        # Post-release item 2: the change and trend worked out once, never across a model switch.
+        "change": change_from_trail(trail),
+        "trend": trend_from_trail(trail),
     }
 
 

@@ -343,8 +343,15 @@ class Settings(BaseSettings):
     MODEL_BACKUP_DIR: str | None = None
     # Where the weekly prediction-reliability report (Sunday job) saves its dated files.
     RELIABILITY_REPORT_DIR: str = "./data/reliability"
+    # Run health (#266). Defaults are the design's proposals; OWNER TO CONFIRM (design section 9, D-O1).
+    # Minutes a daily step may run past its scheduled time before the daily check calls it late.
+    RUN_HEALTH_GRACE_MINUTES: int = 30
+    # The Brain run waits for the scan (a follow-up job), so it gets longer.
+    RUN_HEALTH_BRAIN_GRACE_MINUTES: int = 45
+    # A research or paper lane whose last run is older than this many days has stopped (weekend + holiday).
+    RUN_HEALTH_LANE_MAX_AGE_DAYS: int = 4
     # Training-basis drift (#526 R2): how recent served inputs may differ from what a model's saved scaler remembers.
-    # Proposals from design section 5.3, to be calibrated on the read-only back-test; OWNER TO CONFIRM (D-O2).
+    # Design section 5.3 values, owner-approved 12 Dec 2026 (D-O2); revisit after about four weekly runs.
     MODEL_BASIS_SHIFT_SD: float = 1.0  # a stock-level input whose recent average moved this many scaler SDs
     MODEL_BASIS_RATIO_LOW: float = 0.5  # recent spread / training spread outside [low, high]
     MODEL_BASIS_RATIO_HIGH: float = 2.0

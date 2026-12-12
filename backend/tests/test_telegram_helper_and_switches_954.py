@@ -38,6 +38,8 @@ def _wire(monkeypatch, script):
         nxt = script.pop(0) if script else 200
         if isinstance(nxt, Exception):
             raise nxt
+        if isinstance(nxt, tuple):  # (status, body text)
+            return httpx.Response(nxt[0], text=nxt[1])
         return httpx.Response(nxt, json={"ok": nxt == 200, "result": {"username": "bot"}})
 
     monkeypatch.setattr(http_client, "_TRANSPORT", httpx.MockTransport(handler))
@@ -101,10 +103,34 @@ def test_the_token_never_reaches_logs_or_failure_text(restore_httpx_logger, monk
     _wire(monkeypatch, [401])
     out = asyncio.run(TelegramNotifier().test_connection())
     assert TOKEN not in str(out)
-    _wire(monkeypatch, [httpx.ConnectError("x")])
-    assert TOKEN not in str(asyncio.run(TelegramNotifier().test_connection()))
     captured = capsys.readouterr()
     assert TOKEN not in captured.out + captured.err + caplog.text
+
+
+def test_connection_failure_reports_the_label_not_the_token(monkeypatch):
+    monkeypatch.setattr(http_client, "_backoff", lambda attempt: 0)
+    # getMe tries 3 times (1 + 2 retries): script a failure for every one so the error path is reached.
+    seen = _wire(monkeypatch, [httpx.ConnectError("x")] * 3)
+    out = asyncio.run(TelegramNotifier().test_connection())
+    assert len(seen) == 3 and out["ok"] is False
+    assert "<token>" in out["error"] and TOKEN not in out["error"]
+
+
+def test_send_failure_logs_telegrams_answer_but_not_the_token(
+    restore_httpx_logger, monkeypatch, capsys, caplog
+):
+    monkeypatch.setattr(settings, "ERROR_WATCH_ENABLED", False)
+    from swing_trade_ml.core.logging import configure_logging
+
+    configure_logging()  # the app keeps httpx's URL-printing INFO log off
+    caplog.set_level(logging.DEBUG)
+    _wire(monkeypatch, [(400, '{"ok":false,"description":"Bad Request: chat not found"}')])
+    res = asyncio.run(TelegramNotifier()._attempt("x"))
+    assert (res.ok, res.status, res.permanent) == (False, 400, True)
+    captured = capsys.readouterr()
+    logged = captured.out + captured.err + caplog.text
+    assert "chat not found" in logged
+    assert TOKEN not in logged and TOKEN not in res.reason
 
 
 def test_helper_error_text_uses_the_label_not_the_url(monkeypatch):

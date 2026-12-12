@@ -34,6 +34,9 @@ class HttpError(Exception):
         super().__init__(message)
         self.kind = kind
         self.status = status
+        self.body: str = (
+            ""  # first 300 characters of the answer, for diagnosis (the caller vouches it holds no secret)
+        )
         self.cause_name: str | None = None  # class name of the underlying httpx error (never its message)
 
     @property
@@ -68,7 +71,9 @@ def _classify_exc(exc: Exception, url: str) -> HttpError:
 
 def _check(resp: httpx.Response, url: str, ok_statuses: Iterable[int]) -> None:
     if resp.status_code >= 400 and resp.status_code not in tuple(ok_statuses):
-        raise _classify_status(resp.status_code, url)
+        err = _classify_status(resp.status_code, url)
+        err.body = resp.text[:300]
+        raise err
 
 
 def _backoff(attempt: int) -> float:

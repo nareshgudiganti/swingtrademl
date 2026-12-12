@@ -21,10 +21,7 @@ def _rec(hours_ago=3, status="ok", kind=None):
 
 
 def _on(monkeypatch, enabled=IDS):
-    lanes = tuple(
-        rh.Lane(lane.job_id, lane.label, (lambda j=lane.job_id: j in enabled), lambda db: (None, None))
-        for lane in rh.LANES
-    )
+    lanes = tuple(rh.Lane(lane.job_id, lane.label, (lambda j=lane.job_id: j in enabled)) for lane in rh.LANES)
     monkeypatch.setattr(rh, "LANES", lanes)
 
 
@@ -82,11 +79,34 @@ def test_the_daily_row_never_raises_and_is_part_of_compute(db_session, monkeypat
     assert row["ok"] is False and row["level"] == "warn" and "RuntimeError" in row["detail"]
 
 
-def test_the_real_lanes_read_their_own_tables_and_default_to_off(db_session):
-    for lane in rh.LANES:  # every lane's own-newest query runs against the real schema
-        assert lane.newest(db_session) == (None, None)
+def test_the_real_lanes_default_to_off(db_session, monkeypatch):
+    for name in ("LANE_H05_ENABLED", "PAPER_FORWARD_ENABLED"):
+        monkeypatch.setenv(name, "false")
+    monkeypatch.setattr(rh._H05Switch, "model_config", {**rh._H05Switch.model_config, "env_file": None})
     row = rh.check_run_health(db_session, NOW, read_runs=lambda: ({}, True))
     assert row["ok"] is True and row["level"] == "info" and row["detail"].count("switched off") == 3
+
+
+def test_the_h05_switch_on_without_a_run_record_is_unknown_never_ok(db_session, monkeypatch):
+    monkeypatch.setenv("LANE_H05_ENABLED", "true")
+    row = rh.check_run_health(db_session, NOW, read_runs=lambda: ({}, True))
+    assert row["ok"] is False and "5-day evaluation lane: unknown (no run record)" in row["detail"]
+
+
+def test_the_row_reads_no_lane_code_or_lane_table():
+    import pathlib
+
+    text = pathlib.Path(rh.__file__).read_text("utf-8")
+    for fenced in (
+        "brain.lanes",
+        "shadow_lanes",
+        "db.models.lane",
+        "db.models.simulation",
+        "H05GroupDay",
+        "LanePick",
+        "SimJobDay",
+    ):
+        assert fenced not in text, fenced
 
 
 # --------------------------------------------------------------------------------------------------- daily chain

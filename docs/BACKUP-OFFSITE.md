@@ -131,3 +131,18 @@ FAIL on purpose: that is a real hole (local rehearsal 2026-11-03: 216 of 278 row
 droplet; the weekly PC zip (`backup-models-from-prod.ps1`) is unchanged and still useful as a second route.
 
 **Switched off by default.** The model-file copy and manifest only run if the file `/root/.backup-models-enabled` exists on the droplet. Create it (`touch /root/.backup-models-enabled`) only after rclone is set up and `scripts/verify_restore.py` has passed a recovery test. Remove the file to switch it off again. Until then the nightly backup behaves exactly as before.
+
+## Is the backup still running? (freshness check, D27)
+
+The app now reads two small files the nightly script keeps in `/root/backups/status/` (only that folder is mounted
+read-only into the app; the database dumps are never visible to it): `daily-last.txt` (a copy of the record, every run, good or bad) and `offsite-last-ok.txt` (the time of the last off-server copy that was
+made and checked). Every day at 07:45 IST a job looks at them, and the owner's daily operations digest
+(`/ops/digest`, field `backup`, and its `needs_attention` list) shows the same answer.
+
+- **Fresh** means a good run and a good off-server copy within 26 hours (`BACKUP_OVERDUE_HOURS`).
+- **One Telegram message per day per condition**: the nightly job did not run at all (record older than 26 hours), or the
+  last good off-server copy is older than 26 hours. A run that ran and failed is shown, but the "Daily backup" workflow
+  already messages that.
+- Nothing is judged until `BACKUP_STATUS_DIR` is set (the prod compose file sets it to `/host-backups`).
+- The app runs as a normal user: `/root/backups/status` must be readable by others (mode 755) for the record to be seen,
+  otherwise the digest says the record cannot be read.

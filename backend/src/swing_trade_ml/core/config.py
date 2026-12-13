@@ -336,6 +336,11 @@ class Settings(BaseSettings):
     MODEL_ARTIFACT_DIR: str = "./data/models"
     # The ops digest flags the server disk once it is this percent full (or more).
     OPS_DISK_WARN_PCT: int = Field(85, ge=1, le=100)
+    # D27: the server's backup folder, mounted read-only into the app (docker-compose.prod.yml). When set,
+    # the ops digest and a daily job read daily-last.txt and offsite-last-ok.txt there; a record older than
+    # the limit means the nightly backup did not run (or the off-server copy is overdue). Unset = not judged.
+    BACKUP_STATUS_DIR: str | None = None
+    BACKUP_OVERDUE_HOURS: int = Field(26, ge=1, le=240)
     # Where a second copy of every trained artifact is kept. Disabled until
     # set, because only the operator knows which path is actually off-server
     # - a mounted volume, a synced folder, an object-storage mount. Three

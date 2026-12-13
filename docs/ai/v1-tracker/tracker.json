@@ -291,12 +291,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48732378506 green on head 740f3ff9 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48732378506)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583 (fixes for independent-review findings)"
         },
         "merge": {
           "state": "confirmed",
@@ -311,7 +311,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review reported, not confirmed: review findings on #800 were fixed with tests (handoff https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7553354539; later fixes https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583), but no published review verdict or re-check of those fixes is on record.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -346,12 +346,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48742595547 green on head 0b48d473 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48742595547)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789#issuecomment-7614285634 (independent review on head 0b48d473; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -399,12 +399,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48743762016 green on head 1f20ae71 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48743762016)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7587285635 (one Major), resolved in re-check https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7592653463; e2e change checked on head 1f20ae71 https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7614429733"
         },
         "merge": {
           "state": "confirmed",
@@ -454,12 +454,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48747968543 green on head 34dd9f41 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48747968543)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845#issuecomment-7582076718 (no Critical/Major), re-check on head 34dd9f41 https://github.com/nareshgudiganti/swingtrademl/pull/845#issuecomment-7615193072"
         },
         "merge": {
           "state": "confirmed",
@@ -506,8 +506,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758739920 green on head e581647c (focused backend-tests shard passed; the PR changes source_freshness.py and its test) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758739920)"
         },
         "review": {
           "state": "unknown",
@@ -526,7 +526,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not credited: the owner-requested independent review after merge (https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7668345512, main ec815cdb) found one confirmed Major: a morning feed run with a failed feed is recorded ok, so a source can show ok_quiet instead of stale. Fix is open in #964.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -559,12 +559,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758748491 green on head 3da5ad29 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758748491)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885#issuecomment-7668346033 (owner-requested independent review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -613,12 +613,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48743857709 green on head 2be5479f (backend-tests 6 of 6 shards, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48743857709)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7586791130 (independent review on head 4a69cc4b; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -633,7 +633,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -667,12 +667,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758741955 green on head d8258c59 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758741955)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911#issuecomment-7668346895 (owner-requested independent code review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -767,12 +767,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48744349971 green on head d56ab9d2 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48744349971)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930#issuecomment-7668346476 (owner-requested independent review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -1581,7 +1581,7 @@
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
-      "hold": true,
+      "hold": false,
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -1602,8 +1602,8 @@
         "frontend/src/App.tsx"
       ],
       "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
-      "next": "Owner acceptance. Open coverage gap (not a defect): phone width with real-size data is tested only on Today and Discover; Stock page, Portfolio, Bot positions, My Watchlist, Records and Paper journal use sparse fake data only, and /home, /dashboard, /strategies, /capital, /reports, /scans, /model-lab, /safety and classic /portfolio have no phone-width test. Closing it is new test work: waits for the hold to lift and owner approval.",
-      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954, all closed (PRs #956 f198ddd5, #958 3d95014f, #957 cf093e0d). Phone layout re-check 13 Dec 2026 (IST) on main cf093e0d: 41 passed, 5 skipped, 0 failed (phone-width sweep 16/16, m4 phone states and 120-idea run); the 5 Linux-only phone screenshots passed in CI on PR #958 run 49005762448. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7667005533"
+      "next": "Build the phone coverage (owner-approved 13 Dec 2026): extend frontend/e2e/phone-width-sweep.spec.ts with full-size fictional data for Stock page, Portfolio, Bot positions, My Watchlist, Records and Paper journal, add the member screens (the 9 classic screens: /home, /dashboard, /strategies, /capital, /reports, /scans, /model-lab, /safety, /portfolio; and the member TradeMind pages), and fix any layout the new checks break. Owner and admin pages are out of scope. Then one independent review, owner approval to merge, and owner acceptance.",
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954, all closed (PRs #956 f198ddd5, #958 3d95014f, #957 cf093e0d). Phone layout re-check 13 Dec 2026 (IST) on main cf093e0d: 41 passed, 5 skipped, 0 failed (phone-width sweep 16/16, m4 phone states and 120-idea run); the 5 Linux-only phone screenshots passed in CI on PR #958 run 49005762448. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7667005533 Owner decision 13 Dec 2026 (IST): hold lifted for R05-T01; approach A chosen (extend the existing phone sweep, full-size data kept in that spec, not in the shared mockApi); scope is member screens only. Design spec: docs/superpowers/specs/2026-12-13-r05-t01-phone-coverage-design.md (to follow)."
     },
     {
       "id": "R06-T01",
@@ -1629,22 +1629,28 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (#284 section 7 criteria 1-20 plus the learning loop mapped to tests on main a5b0ae58)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept)"
         },
         "accept": {
           "state": "unknown",
           "evidence": null
         }
       },
-      "source_paths": [],
+      "source_paths": [
+        "backend/src/swing_trade_ml/simulation/",
+        "backend/src/swing_trade_ml/services/paper_observatory.py",
+        "backend/src/swing_trade_ml/api/v1/endpoints/paper_observatory.py",
+        "backend/src/swing_trade_ml/services/paper_forward_job.py",
+        "frontend/src/trademind/pages/PaperObservatory.tsx"
+      ],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "Recheck after #944/#945 on d4c85f88: 481 passed, 1 skipped; the only failure is the OpenAPI snapshot, fixed by PR #955 (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7650946747). Map/test gates left for the owner-visible verification record."
+      "next": "Owner acceptance. Open before it: #284 criterion 16 (real-data dry run, #677: re-run after the time-limit fix and summary on #284), #948 (learning-loop gap, frozen ml/predict.py, owner-gated), owner check of the production switch state.",
+      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off)."
     },
     {
       "id": "R07-T01",

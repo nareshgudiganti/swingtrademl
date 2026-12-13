@@ -91,6 +91,10 @@ JOB_LABELS: dict[str, tuple[str, str]] = {
         "Weekly model drift check",
         "Sunday check: have any live model's inputs drifted far from what it learnt on?",
     ),
+    "weekly_model_parity": (
+        "Weekly train/serve parity check",
+        "Sunday check: does today's code still give the production models the numbers they learnt on?",
+    ),
     "weekly_paper_report": ("Weekly paper report", "Sunday summary of the 5-day lane, Bot and Testing paper books"),
 }
 

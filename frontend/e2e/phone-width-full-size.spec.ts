@@ -1,6 +1,9 @@
 // R05-T01: the member TradeMind pages that show lists or tables, at phone width (390 px), with full-size fictional
-// data: long lists, long company names (one with no spaces at all), crore-sized rupee values. Today and Discover are
+// data: long lists, 20-character symbols (the longest case) and crore-sized rupee values. Today and Discover are
 // already checked with a 120-idea run in m4-screen-acceptance.spec.ts. New look only (the live app shows no other).
+// Company names are in the data, but these member pages show only the symbol: the one card that shows a name
+// (CompanyCard in src/trademind/stockParts.tsx) reads /beginner/stock, which is owner-only. So the long, no-space
+// case is carried by the symbol, and each test checks that exact symbol is on screen.
 // Everything here is fictional and layered over the fake backend with page.route (a later route wins).
 import type { Page, Route } from '@playwright/test'
 
@@ -12,9 +15,9 @@ import { expectFits, openNewLook, PHONE, PHONE_USE } from './support/phoneFit'
 import { expect, test } from './support/test'
 
 const pad3 = (i: number) => String(i).padStart(3, '0')
-/** NSE symbols run to about 20 characters; these are 16. */
-const bigSymbol = (i: number) => `FICTOLONGNAME${pad3(i)}`
-/** Long registered names, and every third one a 40+ character name with no space to wrap at. */
+/** 20 characters, no spaces: the longest symbol case. */
+const bigSymbol = (i: number) => `FICTOLONGNAMESYMB${pad3(i)}`
+/** Long registered names (not shown on member pages today; kept so a page that starts showing them is tested). */
 const bigName = (i: number) =>
   i % 3 === 2 ? `FICTOLONGNAMEWITHNOSPACESFORPHONEWIDTH${pad3(i)}` : `Fictional Company With A Very Long Registered Name ${i} Limited`
 const STOCK = bigSymbol(1)
@@ -159,11 +162,11 @@ async function bigStock(page: Page) {
   }))
 }
 
-const PAGES: { name: string; path: string; setup: (page: Page) => Promise<void>; list: boolean }[] = [
-  { name: 'Stock page', path: `/trademind/stock/${STOCK}`, setup: bigStock, list: false },
-  { name: 'Stock analysis', path: `/trademind/stock/${STOCK}/analysis`, setup: bigStock, list: false },
-  { name: 'Portfolio', path: '/trademind/portfolio', setup: (p) => bigBook(p), list: true },
-  { name: 'Bot positions', path: '/trademind/positions', setup: (p) => bigBook(p), list: true },
+const PAGES: { name: string; path: string; setup: (page: Page) => Promise<void>; list: boolean; onScreen: string }[] = [
+  { name: 'Stock page', path: `/trademind/stock/${STOCK}`, setup: bigStock, list: false, onScreen: STOCK },
+  { name: 'Stock analysis', path: `/trademind/stock/${STOCK}/analysis`, setup: bigStock, list: false, onScreen: STOCK },
+  { name: 'Portfolio', path: '/trademind/portfolio', setup: (p) => bigBook(p), list: true, onScreen: bigSymbol(0) },
+  { name: 'Bot positions', path: '/trademind/positions', setup: (p) => bigBook(p), list: true, onScreen: bigSymbol(0) },
   {
     name: 'Records',
     path: '/trademind/records',
@@ -172,18 +175,20 @@ const PAGES: { name: string; path: string; setup: (page: Page) => Promise<void>;
       await at(p, '/portfolio/paper-report', () => bigPaperReport(150))
     },
     list: true,
+    onScreen: bigSymbol(0),
   },
 ]
 
 test.describe('phone width with full-size data, member, new look', () => {
   test.use(PHONE_USE)
-  for (const { name, path, setup, list } of PAGES) {
+  for (const { name, path, setup, list, onScreen } of PAGES) {
     test(`${name} fits 390 px with full-size data`, async ({ page }) => {
       await mockApi(page, { role: 'member' })
       await setup(page)
       await openNewLook(page, path)
       await expect(page).toHaveURL(new RegExp(`${path}$`))
-      await expect(page.getByText(/FICTOLONGNAME/).first()).toBeVisible()
+      // The longest-case symbol itself is on screen (exact text: a shorter symbol must not satisfy this).
+      await expect(page.getByText(onScreen, { exact: true }).first()).toBeVisible()
       if (list) expect(await page.evaluate(() => document.documentElement.scrollHeight), `${name} shows more than one screen`).toBeGreaterThan(PHONE.height)
       await expectFits(page, `${name} (full-size)`)
     })

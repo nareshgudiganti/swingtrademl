@@ -64,6 +64,17 @@
       "release_gates_confirmed": 1,
       "release_gates_reported": 4,
       "notes": "Later the same day: R01-T09 and R01-T11 tests confirmed (CI runs 48742645995, 48731272020); their reviews stay unknown (none on record / not verifiable). Verification task R05-T01 map and test confirmed (70%). Release gates unchanged."
+    },
+    {
+      "date": "2026-12-13",
+      "source": "R06-T01 criteria map and test re-run on main a5b0ae58 (#284 comment https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348); no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "a5b0ae58",
+      "known_pr_gate_credit_percent": 45.0,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Verification task R06-T01 map and test confirmed (70%); accept stays with the owner (open: #284 criterion 16 via #677, #948). PR-task counts not re-audited in this snapshot; known PR-task gate credit unchanged. Release gates unchanged."
     }
   ]
 }

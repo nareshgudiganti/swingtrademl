@@ -204,6 +204,105 @@ def ensure_for_instrument(db: Session, instrument: Instrument) -> int:
     return found
 
 
+def link_rename(
+    db: Session, security_id: int, new_instrument: Instrument, effective_from: date
+) -> dict[str, int]:
+    """An owner step (R02-T04, #960): a rename that came with a NEW Kite token joins the EXISTING security.
+
+    The new token becomes another alias of `security_id`, the new symbol starts on `effective_from` (the old
+    one ends the day before), and the unlinked instruments rows of its tokens, old and new, get its id.
+
+    When the nightly already gave the new token a second security, that one is emptied only if nothing else
+    points at it (no score or horizon history, no watchlist, fill, scan or simulation row, no ISIN, no other
+    alias): its token alias moves here, its guessed symbol rows go, and the empty security stays (an id is
+    never reused). Anything else raises IdentityConflictError. Nothing is merged silently, and a refusal at
+    any step leaves nothing written. Idempotent. Never scheduled; run by `admin link-rename`. Does not commit.
+    """
+    if db.get(Security, security_id) is None:
+        raise ValueError("no such security")
+    token = str(new_instrument.instrument_token)
+    exchange = new_instrument.exchange
+    counts = {"alias_added": 0, "alias_moved": 0, "instruments_linked": 0}
+    with db.begin_nested():
+        holder = resolve(db, token=token)
+        if holder is None:
+            add_alias(db, security_id, PROVIDER_KITE_TOKEN, token)
+            counts["alias_added"] = 1
+        elif holder != security_id:
+            _release_stray(db, holder, token)
+            alias = db.scalar(
+                select(SecurityAlias).where(
+                    SecurityAlias.provider == PROVIDER_KITE_TOKEN, SecurityAlias.external_id == token
+                )
+            )
+            alias.security_id = security_id
+            db.flush()
+            counts["alias_moved"] = 1
+        set_symbol(db, security_id, new_instrument.tradingsymbol, effective_from, exchange=exchange)
+        tokens = [
+            int(t)
+            for t in db.scalars(
+                select(SecurityAlias.external_id).where(
+                    SecurityAlias.security_id == security_id, SecurityAlias.provider == PROVIDER_KITE_TOKEN
+                )
+            )
+        ]
+        for row in db.scalars(
+            select(Instrument).where(
+                Instrument.exchange == exchange,
+                Instrument.instrument_token.in_(tokens),
+                Instrument.security_id.is_(None),
+            )
+        ):
+            row.security_id = security_id
+            counts["instruments_linked"] += 1
+        db.flush()
+    return counts
+
+
+# The rows of a security the nightly made from an instrument alone, which link_rename may empty.
+_STRAY_OWN_TABLES = {"security_aliases", "security_symbols", "instruments"}
+
+
+def _release_stray(db: Session, stray_id: int, token: str) -> None:
+    """Empty a second security that holds only `token`, or raise IdentityConflictError (nothing changed)."""
+    stray = db.get(Security, stray_id)
+    if stray.isin is not None:
+        raise IdentityConflictError(f"security {stray_id} has the ISIN {stray.isin}: left for review")
+    other_alias = db.scalar(
+        select(SecurityAlias.id).where(
+            SecurityAlias.security_id == stray_id,
+            ~((SecurityAlias.provider == PROVIDER_KITE_TOKEN) & (SecurityAlias.external_id == token)),
+        )
+    )
+    if other_alias is not None:
+        raise IdentityConflictError(
+            f"security {stray_id} has other ids besides token {token}: left for review"
+        )
+    used_by: set[str] = set()
+    securities = Security.__table__
+    for table in Security.metadata.sorted_tables:
+        if table.name in _STRAY_OWN_TABLES:
+            continue
+        for fk in table.foreign_keys:
+            if fk.column.table is not securities:
+                continue
+            if db.scalar(select(fk.parent).where(fk.parent == stray_id).limit(1)) is not None:
+                used_by.add(table.name)
+    if used_by:
+        scored = {"score_ledger", "horizon_records"} & used_by
+        what = "score or horizon history" if scored else "rows that point at it"
+        raise IdentityConflictError(
+            f"token {token} belongs to security {stray_id}, which already has {what} "
+            f"({', '.join(sorted(used_by))}): never merged, left for review"
+        )
+    for row in db.scalars(select(SecuritySymbol).where(SecuritySymbol.security_id == stray_id)):
+        db.delete(row)
+    for row in db.scalars(select(Instrument).where(Instrument.security_id == stray_id)):
+        row.security_id = None  # relinked to the real security by the caller
+    db.flush()
+
+
 def _start(db: Session, security_id: int, instrument: Instrument) -> date:
     """When the symbol being set starts. The FIRST symbol row of a security is open-ended (EARLIEST): the day
     the sync saw the stock says nothing about when it began trading under that symbol. A later change (a

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import ast
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -14,8 +14,9 @@ from identity_fixtures import FRIDAY, THURSDAY, instrument
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.identity import ScoreLedger, Security
+from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import StockScore
-from swing_trade_ml.services.identity import admin, resolve
+from swing_trade_ml.services.identity import admin, resolve, writer
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "swing_trade_ml"
 TEST_URL = "postgresql+psycopg://someone:secretpw@localhost:5433/swing_trade_ml_dev9_test"
@@ -202,3 +203,50 @@ def test_backfill_instruments_also_fills_security_id(cli, db_session):
     assert inst.security_id is None
     assert cli("backfill-instruments") == 0
     assert inst.security_id == resolve(db_session, symbol="ADMINSID390")
+
+
+# ------------------------------------------------------------------- link-rename (R02-T04, #960)
+
+RENAME_FROM = "2026-12-01"
+
+
+def _renamed_with_new_token(db):
+    old = instrument(db, "LROLD960", name="Link Rename Fixture Ltd")
+    sid = writer.ensure_for_instrument(db, old)
+    instrument(db, "LRNEW960", name="Link Rename Fixture Ltd")  # the dump's new token for the new symbol
+    return sid
+
+
+def test_link_rename_is_refused_on_a_non_test_database_without_the_owner_flag(cli, db_session, capsys):
+    _renamed_with_new_token(db_session)
+    argv = ("link-rename", "--old", "LROLD960", "--new", "LRNEW960", "--from", RENAME_FROM)
+    assert cli(*argv, url=PROD_URL) == admin.REFUSED
+    assert "refused" in capsys.readouterr().err
+    assert resolve(db_session, symbol="LRNEW960") is None
+
+
+def test_link_rename_dry_run_shows_the_counts_and_saves_nothing(cli, db_session, capsys):
+    _renamed_with_new_token(db_session)
+    assert cli("--dry-run", "link-rename", "--old", "LROLD960", "--new", "LRNEW960", "--from", RENAME_FROM) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("link-rename: ") and "dry run" in out
+    db_session.expire_all()
+    assert resolve(db_session, symbol="LRNEW960") is None
+
+
+def test_link_rename_links_the_new_symbol_and_token_to_the_old_security(cli, db_session, capsys):
+    sid = _renamed_with_new_token(db_session)
+    assert cli("link-rename", "--old", "LROLD960", "--new", "LRNEW960", "--from", RENAME_FROM) == 0
+    db_session.expire_all()
+    new = db_session.scalar(select(Instrument).where(Instrument.tradingsymbol == "LRNEW960"))
+    assert resolve(db_session, token=new.instrument_token) == sid
+    assert resolve(db_session, symbol="LRNEW960", on_date=date(2026, 12, 1)) == sid
+    assert resolve(db_session, symbol="LROLD960", on_date=date(2026, 11, 30)) == sid
+    assert new.security_id == sid
+
+
+def test_link_rename_with_an_unknown_old_symbol_writes_nothing_and_fails(cli, db_session, capsys):
+    instrument(db_session, "LRNEW960B")
+    assert cli("link-rename", "--old", "NOSUCH960", "--new", "LRNEW960B", "--from", RENAME_FROM) == 1
+    assert "NOSUCH960" in capsys.readouterr().err
+    assert resolve(db_session, symbol="LRNEW960B") is None

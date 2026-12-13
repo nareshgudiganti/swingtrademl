@@ -4,11 +4,15 @@
     python -m swing_trade_ml.services.identity.admin backfill-scores [--since YYYY-MM-DD] [--dry-run]
     python -m swing_trade_ml.services.identity.admin brain-run RUN_ID [--dry-run]
     python -m swing_trade_ml.services.identity.admin score-coverage [--since YYYY-MM-DD]   (read only)
+    python -m swing_trade_ml.services.identity.admin link-rename --old OLD --new NEW --from YYYY-MM-DD
 
 What each does: `backfill-instruments` gives every equity instrument a security (idempotent);
 `backfill-scores` copies the old one-row-a-day score history into the ledger as `backfill` rows;
 `brain-run` records one finished brain run's decisions in the ledger with the run id as provenance;
-`score-coverage` only COUNTS how many old score rows the ledger already covers (is a backfill needed?).
+`score-coverage` only COUNTS how many old score rows the ledger already covers (is a backfill needed?);
+`link-rename` (R02-T04, #960) joins a renamed stock that came with a NEW Kite token to its existing security:
+NEW and its token become that security's from the date given, OLD ends the day before. It refuses, writing
+nothing, when the new token already belongs to a security with its own history.
 
 Safety, in plain words:
 * It refuses to run unless the database is a local `*_test` database, OR the command carries
@@ -24,9 +28,14 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 
 REFUSED = 2
+FAILED = 1
+
+
+class NotFoundError(Exception):
+    """link-rename: the old symbol or the new instruments row is not there (nothing was written)."""
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -50,6 +59,15 @@ def _parser() -> argparse.ArgumentParser:
     cover.add_argument("--since", type=date.fromisoformat, default=None)
     brain = sub.add_parser("brain-run", help="record one finished brain run in the ledger")
     brain.add_argument("run_id")
+    rename = sub.add_parser(
+        "link-rename", help="join a renamed stock with a new Kite token to its existing security"
+    )
+    rename.add_argument("--old", required=True, help="the symbol before the rename")
+    rename.add_argument("--new", required=True, help="the symbol after the rename (its new instruments row)")
+    rename.add_argument(
+        "--from", dest="effective_from", required=True, type=date.fromisoformat, help="first day of NEW"
+    )
+    rename.add_argument("--exchange", default="NSE")
     return parser
 
 
@@ -77,6 +95,8 @@ def _run(args: argparse.Namespace) -> dict[str, int]:
             from swing_trade_ml.services.identity import coverage
 
             counts = coverage.stock_scores_in_ledger(db, since=args.since)
+        elif args.command == "link-rename":
+            counts = _link_rename(db, args)
         else:
             counts = {"written": ledger.append_from_brain_run(db, args.run_id)}
         if args.dry_run:
@@ -89,6 +109,26 @@ def _run(args: argparse.Namespace) -> dict[str, int]:
         raise
     finally:
         db.close()
+
+
+def _link_rename(db, args: argparse.Namespace) -> dict[str, int]:
+    from sqlalchemy import select
+
+    from swing_trade_ml.db.models.market import Instrument
+    from swing_trade_ml.services.identity import normalize_symbol, resolve, writer
+
+    day_before = args.effective_from - timedelta(days=1)
+    old_id = resolve(db, symbol=args.old, exchange=args.exchange, on_date=day_before)
+    if old_id is None:
+        raise NotFoundError(f"{args.old} is not a known {args.exchange} symbol on {day_before}")
+    new = db.scalar(
+        select(Instrument).where(
+            Instrument.exchange == args.exchange, Instrument.tradingsymbol == normalize_symbol(args.new)
+        )
+    )
+    if new is None:
+        raise NotFoundError(f"no {args.exchange} instruments row for {args.new}")
+    return writer.link_rename(db, old_id, new, args.effective_from)
 
 
 def main(
@@ -107,7 +147,13 @@ def main(
     except RuntimeError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return REFUSED
-    counts = _run(args)
+    from swing_trade_ml.services.identity.writer import IdentityConflictError
+
+    try:
+        counts = _run(args)
+    except (IdentityConflictError, NotFoundError) as exc:  # nothing was written: _run rolled it back
+        print(f"refused, nothing saved: {exc}", file=sys.stderr)
+        return FAILED
     if counts.get("skipped"):
         print(
             f"warning: {counts['skipped']} row(s) were skipped because the stock's symbol belongs to a "

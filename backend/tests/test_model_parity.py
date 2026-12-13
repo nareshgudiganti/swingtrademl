@@ -229,8 +229,15 @@ def test_the_weekly_job_runs_sunday_after_the_drift_file_and_has_a_name():
     scheduler.add_weekly_model_parity_job(target)
     job = target.get_job("weekly_model_parity")
     fields = {f.name: str(f) for f in job.trigger.fields}
-    assert fields["day_of_week"] == "sun" and fields["hour"] == "10" and fields["minute"] == "45"
+    # Owner, 13 Dec 2026: Sunday 11:00 IST, after the 10:30 drift job and its 300 s basis-drift budget (#941).
+    assert fields["day_of_week"] == "sun" and fields["hour"] == "11" and fields["minute"] == "0"
     assert job_runs.label_for("weekly_model_parity")[0] == "Weekly train/serve parity check"
+
+
+def test_the_rebuild_budget_default_is_the_owner_approved_300_seconds():
+    from swing_trade_ml.core.config import Settings
+
+    assert Settings.model_fields["MODEL_PARITY_BUDGET_SECONDS"].default == 300
 
 
 def test_the_weekly_job_never_raises(monkeypatch):

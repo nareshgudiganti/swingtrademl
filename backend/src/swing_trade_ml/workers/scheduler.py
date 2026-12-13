@@ -559,11 +559,12 @@ def job_weekly_model_parity() -> None:
 
 
 def add_weekly_model_parity_job(target: BackgroundScheduler) -> None:
-    """Sunday 10:45 IST: after the 10:30 drift file, so the two heavy Sunday reads do not overlap.
+    """Sunday 11:00 IST (owner, 13 Dec 2026): after the 10:30 drift job and its 300 s basis-drift check, so the two
+    heavy Sunday reads do not overlap.
     The rebuild stops at MODEL_PARITY_BUDGET_SECONDS."""
     target.add_job(
         job_weekly_model_parity,
-        CronTrigger(day_of_week="sun", hour=10, minute=45, timezone=IST),
+        CronTrigger(day_of_week="sun", hour=11, minute=0, timezone=IST),
         id="weekly_model_parity",
         replace_existing=True,
         max_instances=1,

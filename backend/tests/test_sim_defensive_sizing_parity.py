@@ -11,12 +11,14 @@ have done. Fictional accounts only; no database."""
 from __future__ import annotations
 
 import importlib.util
+import math
 import sys
 from pathlib import Path
 
 import pytest
 
 from swing_trade_ml.brain import portfolio_sim
+from swing_trade_ml.services.costs import apply_slippage
 from swing_trade_ml.services.limits import limits_for
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "analysis" / "m3_sizing_simulation.py"
@@ -77,3 +79,74 @@ def test_a_defensive_buy_is_possible_wherever_a_normal_one_is():
     for equity in (10_000, 100_000, 250_000, 300_000):
         floor = limits_for(equity).min_position_inr
         assert (_sim_budget(equity, "DEFENSIVE") >= floor) is (_sim_budget(equity, "NORMAL") >= floor)
+
+
+# --- the buy the simulations actually make, in whole shares after slippage (#969 review) -------------------
+# A floor-sized DEFENSIVE buy is worth the minimum position. Buying the rupee minimum and rounding the shares
+# down after slippage always lands just under it, so the simulations refused buys that M07 approves. M07 buys
+# the fewest whole shares worth at least the minimum, provided they fit the room left after every cap.
+
+
+def _floor_shares(equity: float, price: float) -> tuple[int, float]:
+    fill = apply_slippage(price, "BUY")
+    return math.ceil(limits_for(equity).min_position_inr / fill), fill
+
+
+@pytest.mark.parametrize(
+    ("equity", "price"), [(100_000, 150.0), (100_000, 333.0), (300_000, 150.0), (250_000, 777.0)]
+)
+def test_the_book_buys_the_whole_shares_worth_the_minimum_where_m07_does(live, equity, price):
+    book = portfolio_sim.Book({}, capital=equity)
+    why, qty, fill = book.refusal("AAA", None, price, "DEFENSIVE", limits_for(equity), cash=book.cash)
+    need, _ = _floor_shares(equity, price)
+    assert (why, qty) == (None, need)
+    assert qty * fill >= limits_for(equity).min_position_inr > (qty - 1) * fill
+    assert live.outcome(live.Scenario(equity, "DEFENSIVE", "normal", 0, 0.0, price))["pass"] is True
+
+
+def test_the_book_refuses_when_the_whole_shares_do_not_fit_the_cash_room():
+    equity, price = 100_000, 333.0
+    lim = limits_for(equity)
+    need, fill = _floor_shares(equity, price)  # 46 shares, about Rs 15,326
+    book = portfolio_sim.Book({}, capital=equity)
+    short = lim.cash_floor_inr + lim.min_position_inr + 100.0  # room above the minimum, below 46 shares
+    assert lim.min_position_inr < short - lim.cash_floor_inr < need * fill
+    assert book.refusal("AAA", None, price, "DEFENSIVE", lim, cash=short)[:2] == ("too_small_or_no_cash", 0)
+    enough = lim.cash_floor_inr + need * fill + 100.0  # the 46 shares and their charges fit
+    assert book.refusal("AAA", None, price, "DEFENSIVE", lim, cash=enough)[:2] == (None, need)
+
+
+def test_the_book_keeps_plain_halving_above_the_minimum():
+    equity, price = 900_000, 150.0
+    book = portfolio_sim.Book({}, capital=equity)
+    why, qty, fill = book.refusal("AAA", None, price, "DEFENSIVE", limits_for(equity), cash=book.cash)
+    assert why is None and qty == math.floor(_sim_budget(equity, "DEFENSIVE") / fill)
+
+
+def _stepper(balance: float, price: float):
+    from swing_trade_ml.simulation.ledger import PortfolioStepper
+    from test_simulation_ledger import RULES, SESSIONS, _flat_world, pick, spec
+
+    stepper = PortfolioStepper(spec(balance=balance), SESSIONS[:6], _flat_world("AAA", price=price), RULES)
+    stepper.step((), "", None)
+    return stepper, pick("AAA")
+
+
+@pytest.mark.parametrize(("equity", "price"), [(100_000, 150.0), (100_000, 333.0), (300_000, 150.0)])
+def test_the_ledger_executes_the_whole_shares_worth_the_minimum(equity, price):
+    stepper, cand = _stepper(equity, price)
+    need, _ = _floor_shares(equity, price)
+    assert stepper.refusal(cand, stepper.cash, "DEFENSIVE") == (None, need)
+    record = stepper.step([cand], stepper.last_session, "DEFENSIVE")
+    (bought,) = record.fills
+    assert bought.qty == need and record.blocks == ()
+
+
+def test_the_ledger_refuses_when_the_whole_shares_do_not_fit_the_cash_room():
+    equity, price = 100_000, 333.0
+    lim = limits_for(equity)
+    need, fill = _floor_shares(equity, price)
+    stepper, cand = _stepper(equity, price)
+    why, qty = stepper.refusal(cand, lim.cash_floor_inr + lim.min_position_inr + 100.0, "DEFENSIVE")
+    assert why is not None and qty == 0
+    assert stepper.refusal(cand, lim.cash_floor_inr + need * fill + 100.0, "DEFENSIVE") == (None, need)

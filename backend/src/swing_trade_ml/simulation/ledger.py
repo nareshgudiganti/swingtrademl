@@ -440,7 +440,7 @@ class PortfolioStepper:
         """Every entry check after the day's buy count, in `step`'s order, then the size. `price` is the share price
         the buy is sized at (None = no price); `cash` is the cash left for this buy; `positions` the account's open
         positions at that moment (with the buys before it in the batch)."""
-        from swing_trade_ml.brain.portfolio_sim import entry_budget
+        from swing_trade_ml.brain.portfolio_sim import entry_budget, entry_qty
         from swing_trade_ml.services.costs import apply_slippage, compute_charges
         from swing_trade_ml.services.limits import SMALL, limits_for
 
@@ -494,19 +494,19 @@ class PortfolioStepper:
             if liquidity_room < limits.min_position_inr:
                 return "liquidity", None
         fill = apply_slippage(float(price), "BUY")
+        used, stop, risk = exposure.get(key, 0.0), rules.stop, rules.risk_per_trade_pct
         risk_budget = entry_budget(
-            now_equity,
-            math.inf,
-            limits,
-            mode,
-            exposure.get(key, 0.0),
-            stop=rules.stop,
-            risk_per_trade_pct=rules.risk_per_trade_pct,
+            now_equity, math.inf, limits, mode, used, stop=stop, risk_per_trade_pct=risk
+        )
+        # the size before any halving, every cap applied: a DEFENSIVE buy is never lifted above it
+        full_budget = entry_budget(
+            now_equity, math.inf, limits, MODE_NORMAL, used, stop=stop, risk_per_trade_pct=risk
         )
         ceiling = min(risk_budget, small_room, liquidity_room)
         cash_room = cash - limits.cash_floor_inr
         budget = min(ceiling, cash_room)
-        qty = math.floor(budget / fill) if fill > 0 and budget > 0 else 0
+        room = min(full_budget, small_room, liquidity_room, cash_room)
+        qty = entry_qty(budget, room, fill, limits, mode)
         if qty < 1 or qty * fill < limits.min_position_inr:
             # Cash is the reason only when the risk and ceiling limits alone would have allowed a minimum position.
             short_of_cash = ceiling >= limits.min_position_inr > cash_room

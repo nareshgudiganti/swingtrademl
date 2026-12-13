@@ -162,6 +162,21 @@ def entry_budget(
     return min(budget, cash - limits.cash_floor_inr)
 
 
+def entry_qty(budget: float, room: float, fill: float, limits, mode: str) -> int:
+    """Whole shares a buy of `budget` rupees gets at `fill` (slippage included). In a DEFENSIVE market a buy
+    that would land below the minimum position gets the fewest whole shares worth at least the minimum, as M07
+    does (owner option C, 13 Dec 2026), but only when they fit `room`: the size before the halving, with every
+    cap and the cash reserve applied. Otherwise the shares stay as they are and the caller refuses the buy."""
+    if fill <= 0:
+        return 0
+    qty = math.floor(budget / fill) if budget > 0 else 0
+    if mode == "DEFENSIVE" and qty * fill < limits.min_position_inr:
+        at_min = math.ceil(limits.min_position_inr / fill)
+        if at_min * fill <= room:
+            qty = at_min
+    return qty
+
+
 ExitPlan = Callable[[str, date], tuple[date, float, str] | None]
 
 
@@ -261,16 +276,11 @@ class Book:
         if limits.sector_rule == "one_per_sector" and key in exposure:
             return "sector_cap", 0, 0.0
         fill = apply_slippage(float(price), "BUY")
-        budget = entry_budget(
-            self.equity,
-            cash,
-            limits,
-            mode,
-            exposure.get(key, 0.0),
-            stop=self.stop,
-            risk_per_trade_pct=self.risk_per_trade_pct,
-        )
-        qty = math.floor(budget / fill) if fill > 0 else 0
+        used, stop, risk = exposure.get(key, 0.0), self.stop, self.risk_per_trade_pct
+        budget = entry_budget(self.equity, cash, limits, mode, used, stop=stop, risk_per_trade_pct=risk)
+        # the size before any halving, every cap applied: a DEFENSIVE buy is never lifted above it
+        room = entry_budget(self.equity, cash, limits, "NORMAL", used, stop=stop, risk_per_trade_pct=risk)
+        qty = entry_qty(budget, room, fill, limits, mode)
         if qty < 1 or qty * fill < limits.min_position_inr:
             return "too_small_or_no_cash", 0, fill
         brokerage, taxes = compute_charges(fill * qty, "BUY")

@@ -1581,7 +1581,7 @@
         },
         "test": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept)"
         },
         "accept": {
           "state": "unknown",

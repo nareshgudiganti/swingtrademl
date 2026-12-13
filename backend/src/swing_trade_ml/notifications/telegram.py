@@ -20,6 +20,7 @@ from typing import Any
 
 import httpx
 
+from swing_trade_ml.core import http_client
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import NotificationEvent
 from swing_trade_ml.core.logging import get_logger
@@ -147,23 +148,30 @@ class TelegramNotifier:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-                response = await client.post(
-                    f"{API_BASE}/bot{self._token}/sendMessage", json=payload
-                )
-            if response.status_code != 200:
-                log.error(
-                    "telegram.send_failed",
-                    status=response.status_code,
-                    body=response.text[:300],
-                )
-                code = response.status_code
-                # 429 and 5xx pass with time; anything else (bad token, blocked chat, bad request)
-                # fails the same way every time.
-                transient = code == 429 or code >= 500
-                return SendResult(False, code, permanent=not transient, reason=f"HTTP {code}")
+            # The URL holds the bot token, so errors are labelled, never given the URL.
+            await http_client.apost(
+                f"{API_BASE}/bot{self._token}/sendMessage",
+                json=payload,
+                timeout=TIMEOUT,
+                # Telegram keeps its own owner-approved schedule (retry_urgent: about 30 s and 2 min, #358);
+                # inner retries would turn 3 attempts into 9 and double the wait.
+                retries=0,
+                label=f"{API_BASE}/bot<token>/sendMessage",
+            )
             failure_log.mark_success()
             return SendResult(True, 200)
+        except http_client.HttpError as exc:
+            # Telegram's own answer ("chat not found", "bot was blocked") says why; it never holds the token.
+            log.error(
+                "telegram.send_failed",
+                status=exc.status,
+                error_kind=exc.kind,
+                body=(exc.body or "").replace(self._token, "<token>"),
+            )
+            # Timeouts, network errors, 429 and 5xx passed the helper's retries and still failed: temporary.
+            # Anything else (bad token, blocked chat, bad request) fails the same way every time.
+            reason = f"HTTP {exc.status}" if exc.status else f"network error ({exc.cause_name or exc.kind})"
+            return SendResult(False, exc.status, permanent=not exc.retryable, reason=reason)
         except Exception as exc:  # noqa: BLE001 — never let notification failure propagate
             # Class name only: an httpx error message can carry the request URL, which holds the token.
             log.error("telegram.send_error", error_kind=type(exc).__name__)
@@ -268,14 +276,21 @@ class TelegramNotifier:
         if not self._token:
             return {"ok": False, "error": "TELEGRAM_BOT_TOKEN is not set"}
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-                response = await client.get(f"{API_BASE}/bot{self._token}/getMe")
+            # 4xx answers carry Telegram's own explanation, so read them rather than raise.
+            response = await http_client.aget(
+                f"{API_BASE}/bot{self._token}/getMe",
+                timeout=TIMEOUT,
+                ok_statuses=range(400, 500),
+                label=f"{API_BASE}/bot<token>/getMe",
+            )
             data = response.json()
             if not data.get("ok"):
                 return {"ok": False, "error": data.get("description", "Unknown error")}
             return {"ok": True, "bot": data["result"].get("username"), "chat_id": self._chat_id}
+        except http_client.HttpError as exc:
+            return {"ok": False, "error": str(exc)}  # labelled: carries no token
         except Exception as exc:  # noqa: BLE001
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": type(exc).__name__}  # class only: a message can carry the URL
 
     # ---------------------------------------------------------- templates --
 
@@ -396,10 +411,7 @@ class TelegramNotifier:
             lines += ["", "<b>Open positions</b>"]
             for pos in top[:5]:
                 arrow = "▲" if pos["pnl_pct"] >= 0 else "▼"
-                lines.append(
-                    f"  {arrow} {_esc(pos['symbol'])}: {pos['pnl_pct']:+.2%} "
-                    f"(₹{pos['pnl']:,.0f})"
-                )
+                lines.append(f"  {arrow} {_esc(pos['symbol'])}: {pos['pnl_pct']:+.2%} (₹{pos['pnl']:,.0f})")
 
         if post_exit_watch:
             lines += ["", "<b>Since we sold</b>"]
@@ -416,10 +428,7 @@ class TelegramNotifier:
         return await self.send("\n".join(lines), NotificationEvent.DAILY_SUMMARY, kind=kind)
 
     async def notify_error(self, context: str, error: str) -> bool:
-        text = (
-            f"⚠️ <b>Error — {_esc(context)}</b>\n\n"
-            f"<code>{_esc(error[:800])}</code>"
-        )
+        text = f"⚠️ <b>Error — {_esc(context)}</b>\n\n<code>{_esc(error[:800])}</code>"
         return await self.send(text, NotificationEvent.ERROR)
 
     async def notify_system(self, message: str) -> bool:

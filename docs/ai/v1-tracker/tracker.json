@@ -1576,12 +1576,13 @@
         259
       ],
       "prs": [
-        937
+        937,
+        970
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
-      "hold": true,
+      "hold": false,
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -1602,8 +1603,8 @@
         "frontend/src/App.tsx"
       ],
       "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954."
+      "next": "Owner acceptance of R05-T01. PR #970 squash-merged 13 Dec 2026 16:17 IST as 6052280a884799ac160a5314f7a0d0df1cbd09c9 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/970#issuecomment-7670091000; CI green). Not deployed: production stays a4536ef3 until the next release candidate.",
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954, all closed (PRs #956 f198ddd5, #958 3d95014f, #957 cf093e0d). Phone layout re-check 13 Dec 2026 (IST) on main cf093e0d: 41 passed, 5 skipped, 0 failed (phone-width sweep 16/16, m4 phone states and 120-idea run); the 5 Linux-only phone screenshots passed in CI on PR #958 run 49005762448. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7667005533 Owner decision 13 Dec 2026 (IST): hold lifted for R05-T01; approach A chosen (extend the existing phone sweep, full-size data kept in that spec, not in the shared mockApi); scope is member screens only. Design spec and plan in PR #970 (docs/superpowers/specs/2026-12-13-r05-t01-phone-coverage-design.md). Built 13 Dec: 20 new phone checks (6 member TradeMind pages, 5 full-size pages, 9 classic screens) plus one CSS fix (stock symbol wraps); Playwright 312 passed, vitest 2036 passed. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7670094313"
     },
     {
       "id": "R06-T01",

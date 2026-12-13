@@ -59,7 +59,8 @@ Code gate weights: artifact 20, tests 20, independent review 10, merged 15, depl
 
 | Task | Functionality | Existing issues | Credit |
 |---|---|---|---:|
-| R02-T01 | Permanent identity continuity across views | [#389](https://github.com/nareshgudiganti/swingtrademl/issues/389), [#390](https://github.com/nareshgudiganti/swingtrademl/issues/390), [#476](https://github.com/nareshgudiganti/swingtrademl/issues/476) | 0% (evidence not mapped) |
+| R02-T01 | Permanent identity continuity across views | [#389](https://github.com/nareshgudiganti/swingtrademl/issues/389), [#390](https://github.com/nareshgudiganti/swingtrademl/issues/390), [#476](https://github.com/nareshgudiganti/swingtrademl/issues/476) | 30% (map ✓, test reported, accept needs R02-T04) |
+| R02-T04 | Link a rename that arrives with a new Kite token (owner-approved new task, 13 Dec; code profile, not started) | [#960](https://github.com/nareshgudiganti/swingtrademl/issues/960) | 0% (not started) |
 | R02-T02 | Data freshness and data-quality integration | [#246](https://github.com/nareshgudiganti/swingtrademl/issues/246), [#259](https://github.com/nareshgudiganti/swingtrademl/issues/259), [#464](https://github.com/nareshgudiganti/swingtrademl/issues/464), [#771](https://github.com/nareshgudiganti/swingtrademl/issues/771) | 0% (evidence not mapped) |
 | R03-T01 | Daily scan lifecycle trace | [#357](https://github.com/nareshgudiganti/swingtrademl/issues/357), [#266](https://github.com/nareshgudiganti/swingtrademl/issues/266) | 0% (evidence not mapped) |
 | R03-T02 | Model and feature inventory and provenance | [#218](https://github.com/nareshgudiganti/swingtrademl/issues/218), [#536](https://github.com/nareshgudiganti/swingtrademl/issues/536), [#705](https://github.com/nareshgudiganti/swingtrademl/issues/705) | 0% (evidence not mapped) |

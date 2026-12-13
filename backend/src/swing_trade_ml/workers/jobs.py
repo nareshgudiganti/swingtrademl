@@ -368,6 +368,16 @@ def job_capture_fills() -> None:
         _report_error("capture_fills", exc)
 
 
+class MarketFeedError(RuntimeError):
+    """One or more feeds in a market-feed run failed. Recorded as the run's failure (Admin > Jobs,
+    the data freshness check), so a blocked feed never reads as one that ran and found nothing new (#917)."""
+
+    @classmethod
+    def from_errors(cls, errors: dict[str, str]) -> MarketFeedError:
+        # Feed names only: an error message can carry a URL with a query string.
+        return cls("feeds failed: " + ", ".join(sorted(errors)))
+
+
 def job_daily_market_feeds(final: bool = False) -> None:
     """Save NSE's evening files: delivery %, bulk/block deals, FII/DII.
 
@@ -385,6 +395,8 @@ def job_daily_market_feeds(final: bool = False) -> None:
             if not final:
                 history = market_feeds.backfill_history_step(db)
                 log.info("job.market_feeds.history", **history)
+            if run.errors:
+                job_runs.note_failure(MarketFeedError.from_errors(run.errors))
             problems = [f"{name}: {err[:200]}" for name, err in run.errors.items()]
             if final:
                 expected = market_feeds.latest_expected_delivery_day(datetime.now(IST).date())

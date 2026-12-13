@@ -8,6 +8,9 @@ adapter answers the same `security_id`.
 Flow B, the gap: the same rename, but the dump carries a NEW token for the NEW symbol. Nothing links the two, so a
 second instrument row and a second permanent identity appear, and the history splits. The strict xfail is the
 desired behaviour; it flips to a failure (XPASS) once a fix lands, so the marker must then be removed.
+
+R02-T04 (#960) closed the gap with an explicit owner step, `writer.link_rename` (admin `link-rename`): the desired
+test now runs it before the nightly, and its xfail marker is gone. The refusal case is covered below.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import pytest
 from sqlalchemy import func, select
 
 from swing_trade_ml.core.market_session import IST
-from swing_trade_ml.db.models.identity import Security
+from swing_trade_ml.db.models.identity import Security, SecurityAlias, SecuritySymbol
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.services import ingestion
 from swing_trade_ml.services.identity import consumers, get_ref, intelligence_reads, ledger, resolve, writer
@@ -136,9 +139,68 @@ def test_flow_b_rename_with_new_token_today_splits_identity_and_history(db_sessi
     assert intelligence_reads.instrument_ids_for(db, [new_sid]) == {new_sid: [new_row.id]}  # the new id's chart has none of the old candles
 
 
-@pytest.mark.xfail(strict=True, reason="R02-T01 gap: a rename that arrives with a new Kite token makes a second security")
 def test_flow_b_desired_rename_with_new_token_keeps_one_identity(db_session, monkeypatch):
+    """R02-T04 (#960): the owner links the rename with `link_rename`; the nightly then keeps one identity."""
     db = db_session
-    sid, _ = _seed_old(db, monkeypatch, 402_301, "R02OLDC")
+    sid, old_row = _seed_old(db, monkeypatch, 402_301, "R02OLDC")
     _sync(db, monkeypatch, _row(402_399, "R02NEWC"))
+    writer.link_rename(db, sid, _inst(db, "R02NEWC"), TODAY)
     assert writer.ensure_for_instrument(db, _inst(db, "R02NEWC")) == sid
+
+    # Lookup: OLD on an old day, NEW today, the old token and the new token are one security
+    new_row = _inst(db, "R02NEWC")
+    assert resolve(db, symbol="R02OLDC", on_date=OLD_DAY) == sid
+    assert resolve(db, symbol="R02NEWC", on_date=TODAY) == sid
+    assert resolve(db, token=402_301) == sid
+    assert resolve(db, token=402_399) == sid
+    # History: the old score and both instrument rows are reachable from that id
+    assert [r.session_date for r in ledger.history(db, sid, horizon_days=5)] == [OLD_DAY]
+    assert sorted(intelligence_reads.instrument_ids_for(db, [sid])[sid]) == sorted([old_row.id, new_row.id])
+    assert consumers.security_for_symbol(db, "R02OLDC", on=OLD_DAY) == consumers.security_for_symbol(
+        db, "R02NEWC", on=TODAY
+    )
+
+
+def test_link_rename_moves_the_token_from_an_unscored_second_security_the_nightly_made(db_session, monkeypatch):
+    """The usual order: the nightly already made a second security for the new token before the owner links."""
+    db = db_session
+    sid, old_row = _seed_old(db, monkeypatch, 402_401, "R02OLDD")
+    _sync(db, monkeypatch, _row(402_499, "R02NEWD"))
+    new_row = _inst(db, "R02NEWD")
+    stray = writer.ensure_for_instrument(db, new_row)
+    assert stray != sid
+
+    writer.link_rename(db, sid, new_row, TODAY)
+    writer.link_rename(db, sid, new_row, TODAY)  # idempotent
+
+    assert resolve(db, token=402_499) == sid
+    assert resolve(db, symbol="R02NEWD", on_date=TODAY) == sid
+    assert resolve(db, symbol="R02NEWD", on_date=OLD_DAY) is None  # NEW never meant the stray id, or anyone, back then
+    assert db.get(Security, stray) is not None  # a security is never deleted; its id is not reused
+    assert writer.ensure_for_instrument(db, new_row) == sid
+    assert sorted(intelligence_reads.instrument_ids_for(db, [sid])[sid]) == sorted([old_row.id, new_row.id])
+
+
+def test_link_rename_refuses_when_the_new_token_already_holds_scored_history_and_writes_nothing(db_session, monkeypatch):
+    db = db_session
+    sid, old_row = _seed_old(db, monkeypatch, 402_501, "R02OLDE")
+    _sync(db, monkeypatch, _row(402_599, "R02NEWE"))
+    new_row = _inst(db, "R02NEWE")
+    other = writer.ensure_for_instrument(db, new_row)
+    ledger.append_score(db, security_id=other, session_date=TODAY, source="v1_scan", score=0.6, horizon_days=5)
+    db.flush()
+
+    def snapshot():
+        db.expire_all()
+        return (
+            db.execute(select(SecurityAlias.provider, SecurityAlias.external_id, SecurityAlias.security_id).order_by(SecurityAlias.id)).all(),
+            db.execute(select(SecuritySymbol.security_id, SecuritySymbol.symbol, SecuritySymbol.valid_from, SecuritySymbol.valid_to).order_by(SecuritySymbol.id)).all(),
+            db.execute(select(Instrument.id, Instrument.security_id).where(Instrument.id.in_([old_row.id, new_row.id])).order_by(Instrument.id)).all(),
+        )
+
+    before = snapshot()
+    with pytest.raises(writer.IdentityConflictError, match="history"):
+        writer.link_rename(db, sid, new_row, TODAY)
+    assert snapshot() == before  # nothing written: not the alias, not the symbol close, not the instrument links
+    assert resolve(db, symbol="R02OLDE", on_date=TODAY) == sid  # OLD is still the open symbol
+    assert resolve(db, token=402_599) == other

@@ -119,11 +119,61 @@ def test_defensive_mode_halves_size_and_allows_only_two_new_ideas():
     assert out["CCC"].rule == "DEFENSIVE_LIMIT"
 
 
-def test_defensive_half_size_below_minimum_is_refused():
+def test_defensive_halving_stops_at_the_minimum_position_instead_of_refusing():
+    # Owner decision 13 Dec 2026 (option C): halve, but never below the minimum position.
+    # Full 150 x Rs100 = 15,000; half = 7,500 < 10,000 minimum -> cut to exactly the minimum, 100 shares.
     out = _run(
         [Candidate("AAA", 100.0, 0.9, None)], check=_fixed_check(qty=150)[0], mode=MarketMode.DEFENSIVE
     )
-    assert out["AAA"].allowed is False and out["AAA"].rule == "DEFENSIVE_SIZE"
+    assert out["AAA"].allowed is True and out["AAA"].max_qty == 100
+    assert out["AAA"].rule == "DEFENSIVE_SIZE" and "minimum position" in out["AAA"].reason
+
+
+def test_defensive_floor_rounds_up_to_whole_shares_but_never_above_the_full_size():
+    # Rs300 share, 10,000 minimum: 34 shares (10,200) is the smallest whole amount at or above it.
+    out = _run([Candidate("AAA", 300.0, 0.9, None)], check=_fixed_check(qty=40)[0], mode=MarketMode.DEFENSIVE)
+    assert out["AAA"].max_qty == 34 and out["AAA"].amount_inr >= 10_000.0
+    # A full size of exactly the minimum (fixed_amount sizing) stays there: never bigger than v1 sized it.
+    out = _run(
+        [Candidate("BBB", 100.0, 0.9, None)], check=_fixed_check(qty=100)[0], mode=MarketMode.DEFENSIVE
+    )
+    assert out["BBB"].allowed is True and out["BBB"].max_qty == 100
+
+
+def test_defensive_floor_never_lifts_a_size_the_room_already_cut_below_the_minimum():
+    # Market-conditions room 8,000 < 10,000 minimum: still refused by that room, not lifted.
+    out = _run(
+        [Candidate("AAA", 100.0, 0.9, None)],
+        account=_account(deploy_room=8_000.0),
+        check=_fixed_check(qty=150)[0],
+        mode=MarketMode.DEFENSIVE,
+    )
+    assert out["AAA"].allowed is False and out["AAA"].rule == "DEPLOYABLE"
+    # the sentence quotes the room really left (80 shares = 8,000), not half of it
+    assert out["AAA"].amount_inr == 8_000.0 and "only ₹8,000" in out["AAA"].reason
+
+
+@pytest.mark.parametrize(
+    ("full", "qty", "floored"),
+    [
+        (200, 100, False),  # half is exactly the minimum (10,000): plain halving
+        (199, 100, True),  # half (99 = 9,900) is one share short: kept at the minimum
+        (100, 100, True),  # full size is exactly the minimum: stays there, never larger
+    ],
+)
+def test_defensive_floor_boundaries(full, qty, floored):
+    out = _run(
+        [Candidate("AAA", 100.0, 0.9, None)], check=_fixed_check(qty=full)[0], mode=MarketMode.DEFENSIVE
+    )
+    assert out["AAA"].allowed is True and out["AAA"].max_qty == qty
+    assert ("minimum position in a defensive market" in out["AAA"].reason) is floored
+
+
+def test_defensive_floor_still_uses_only_two_approvals():
+    cands = [Candidate(s, 100.0, p, None) for s, p in (("AAA", 0.9), ("BBB", 0.8), ("CCC", 0.7))]
+    out = _run(cands, check=_fixed_check(qty=150)[0], mode=MarketMode.DEFENSIVE)
+    assert out["AAA"].max_qty == 100 and out["BBB"].max_qty == 100
+    assert out["CCC"].rule == "DEFENSIVE_LIMIT"
 
 
 def test_a_v1_refusal_is_passed_through_unchanged():

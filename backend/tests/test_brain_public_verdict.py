@@ -30,6 +30,7 @@ from test_what_would_change import (
     _account,
     _allocated,
     _facts,
+    _historic_half_size,
 )  # sibling import, like test_p0_role_matrix
 
 HEADERS = {"X-API-Key": "test-api-key"}
@@ -63,9 +64,7 @@ def _capacity_cases():
         "slots_full": _allocated([Candidate("ABC", 100.0, 0.5, None)], _account(free_slots=0))["ABC"],
         "slots_taken": _allocated(stronger, _account(free_slots=1))["ABC"],
         "room_after_stronger": _allocated(stronger, _account(deploy_room=15_000.0))["ABC"],
-        "half_size": _allocated(
-            [Candidate("ABC", 100.0, 0.9, None)], _account(), MarketMode.DEFENSIVE, qty=150
-        )["ABC"],
+        "half_size": _historic_half_size(),  # stored before owner option C (13 Dec 2026)
     }
 
 

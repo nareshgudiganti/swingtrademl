@@ -28,8 +28,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from swing_trade_ml.brain.constitution import BAD_PLAN, DATA_NOT_CHECKED, NO_RISK_GATE, NOT_APPROVED
-from swing_trade_ml.brain.modules.m07_risk.module import DEFENSIVE_SIZE_FACTOR
-from swing_trade_ml.services.limits import format_inr
 
 UNKNOWN = "Not known from the stored record."
 RISK_PREFIX = "Good idea, but the risk check said no: "
@@ -37,12 +35,9 @@ NO_DECISION = "No decision was produced for this stock."
 EXPLAINED_WORDS = frozenset({"WATCH", "WAIT", "AVOID"})
 
 _INR = r"-?₹[\d,]+"
-#: M07's label for a buy that only the careful-market halving pushed below the minimum.
+#: M07's label for a buy that only the careful-market halving pushed below the minimum. Not produced
+#: since owner option C (13 Dec 2026); decisions stored before then still carry it.
 _HALF_SIZE = "half size in a defensive market"
-
-
-def _rupees(text: str) -> float:
-    return float(text.replace("₹", "").replace(",", ""))
 
 
 _DATE = r"\d{2} [A-Z][a-z]{2}"
@@ -157,13 +152,8 @@ def _risk_line(why: str, banner_mode: str | None = None) -> tuple[str, str]:
                 "The market would need to return to NORMAL: in a careful market each buy is cut to half "
                 f"size, and half of this one ({today}) is below the {minimum} minimum."
             )
-        if banner_mode == "DEFENSIVE":
-            need = format_inr(_rupees(minimum) / DEFENSIVE_SIZE_FACTOR)
-            return "room_after_stronger", (
-                f"Needs about {need} of free room under the {limit}: in a careful market each buy is cut "
-                f"to half size, so the room must be about twice the {minimum} minimum "
-                f"(today a half-size buy would be {today})."
-            )
+        # Since owner option C (13 Dec 2026) a careful-market buy is halved but never below the minimum,
+        # so the room needed is the minimum itself in every market mode.
         return "room_after_stronger", f"Needs about {minimum} of free room under the {limit} (today {today})."
     m = re.search(rf"leaving ({_INR}) — less than the ({_INR}) minimum position", w)
     if m:

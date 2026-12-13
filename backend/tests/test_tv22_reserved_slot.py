@@ -143,8 +143,10 @@ def test_defensive_day_brain_uses_reserved_slot_v1_cannot(db_session, stressed):
     first, second = verdicts
     assert first.allowed and first.max_qty * 1000.0 >= MIN
     assert first.max_qty == 40
-    # only one fits the reserved room
-    assert not second.allowed
+    # Owner option C (13 Dec 2026): halving stops at the minimum, so the second idea also fits the room
+    # left (41 shares; half would be 20, kept at the 40-share minimum). Together they stay inside the room.
+    assert second.allowed and second.max_qty == 40
+    assert 1000.0 * (first.max_qty + second.max_qty) <= risk.brain_reservation(MIN, 1000.0, "DEFENSIVE")
 
     # execution check for the brain passes, and the order is capped at M07's quantity (F)
     at_exec = _check(db_session, a, 1000.0, brain)
@@ -172,18 +174,21 @@ def test_exactly_the_minimum_is_refused_minimum_plus_one_share_passes(db_session
     assert not verdict.allowed
 
 
-def test_defensive_one_share_of_headroom_is_not_enough_two_are(db_session, stressed):
-    """Why the DEFENSIVE reservation carries one share per half: M07 halves rounding down."""
+def test_defensive_needs_only_the_minimum_of_room_since_option_c(db_session, stressed):
+    """Owner option C (13 Dec 2026): M07 halves but never below the minimum position, so a DEFENSIVE
+    idea needs the minimum plus one share of room, like a NORMAL one. The reservation still holds back
+    twice that (risk.py, frozen): more room kept for the brain than it needs, never less."""
     v1 = v1_strategy(db_session, name="tv22-v1")
     _banner(db_session, "DEFENSIVE")
     pos = _hold(db_session, v1, "TVXHELD", 922000, CEILING - (2 * MIN + 3000.0))
     a = instrument(db_session, "TVXA", 922001)
     (verdict,) = _m07(db_session, ("TVXA", 3000.0, a.id))
-    assert not verdict.allowed  # 27 shares fit, half is 13 = Rs 39,000 < minimum
-    pos.entry_price = pos.current_price = CEILING - risk.brain_reservation(MIN, 3000.0, "DEFENSIVE")
+    # 27 shares fit, half is 13 = Rs 39,000 < minimum, so it is kept at 14 shares = Rs 42,000
+    assert verdict.allowed and verdict.max_qty == 14 and verdict.max_qty * 3000.0 >= MIN
+    pos.entry_price = pos.current_price = CEILING - (MIN + 1000.0)  # room for 13 shares only
     db_session.flush()
     (verdict,) = _m07(db_session, ("TVXA", 3000.0, a.id))
-    assert verdict.allowed and verdict.max_qty * 3000.0 >= MIN
+    assert not verdict.allowed and verdict.rule == "DEPLOYABLE"
 
 
 # --------------------------------------------------------------- the rooms --

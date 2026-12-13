@@ -21,6 +21,12 @@ from swing_trade_ml.strategies import brain as brain_strategy
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "analysis" / "m3_sizing_simulation.py"
 PREFIX = "Good idea, but the risk check said no:"
+# The sentence M07 stored before owner option C (13 Dec 2026) for a fixed_amount order halved below the minimum.
+# The allocator no longer produces it, but stored blocked ideas still carry it.
+HISTORIC_HALF = (
+    "After stronger ideas in this run, the half size in a defensive market leaves room for only ₹19,600 "
+    "— below the ₹39,703 minimum position."
+)
 HEADERS = {"X-API-Key": "test-api-key"}
 
 
@@ -52,7 +58,7 @@ def _stored(db, run_id, symbol, text, **kw):
 def test_the_rule_keys_are_the_ones_the_idea_pages_use(live, db_session):
     nightly = make_run(db_session, "nightly-key", DAY)
     cap = _refusals(live, "DEFENSIVE", "risk_based")[0].reason
-    half = _refusals(live, "DEFENSIVE", "fixed_amount")[0].reason
+    half = HISTORIC_HALF
     room = _refusals(live, "DEFENSIVE", "risk_based", regime="0.20")[0].reason
     for text, key in ((cap, "defensive_limit"), (half, "defensive_half_size"), (room, "deployable_room")):
         d = _stored(db_session, nightly.id, f"K{key[:6]}", text)
@@ -63,7 +69,7 @@ def test_the_rule_keys_are_the_ones_the_idea_pages_use(live, db_session):
 
 def test_the_room_is_shown_only_where_the_stored_sentence_states_it(live, db_session):
     nightly = make_run(db_session, "nightly-room", DAY)
-    half = _stored(db_session, nightly.id, "HALFROOM", _refusals(live, "DEFENSIVE", "fixed_amount")[0].reason)
+    half = _stored(db_session, nightly.id, "HALFROOM", HISTORIC_HALF)
     assert "below the" in reasons.classify(half, "DEFENSIVE")["text"] and "\u20b9" in reasons.classify(half)["text"]
     cap = _stored(db_session, nightly.id, "CAPROOM", _refusals(live, "DEFENSIVE", "risk_based")[0].reason)
     assert "\u20b9" not in reasons.classify(cap)["text"]  # the count cap states no room, so none is invented

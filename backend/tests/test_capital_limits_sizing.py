@@ -391,23 +391,28 @@ def test_the_allocator_never_overspends_cash_slots_or_a_sector(value):
 
 
 @pytest.mark.parametrize("value", [1_000_000, 10_000_000])
-def test_defensive_means_at_most_two_new_ideas_each_at_most_half_the_normal_size(value):
+def test_defensive_means_at_most_two_new_ideas_each_at_most_half_the_normal_size_or_the_minimum(value):
     normal = {v.symbol: v for v in allocate(_ideas(), _account(value), _check_for(value), Policy(MarketMode.NORMAL), risk.buy_cost)}
     defensive = [v for v in allocate(_ideas(), _account(value), _check_for(value), Policy(MarketMode.DEFENSIVE), risk.buy_cost) if v.allowed]
     assert len(defensive) == 2  # not vacuous: exactly the two strongest are approved
     for v in defensive:
-        assert 0 < v.max_qty <= math.floor(normal[v.symbol].max_qty * 0.5)  # half size, rounded down
+        price = next(c.price for c in _ideas() if c.symbol == v.symbol)
+        floor_qty = math.ceil(limits_for(value).min_position_inr / price)
+        # half size rounded down, or the minimum position when half is below it (owner option C, 13 Dec 2026)
+        assert 0 < v.max_qty <= max(math.floor(normal[v.symbol].max_qty * 0.5), floor_qty)
+        assert v.max_qty <= normal[v.symbol].max_qty  # never bigger than a normal day
 
 
-def test_at_one_lakh_a_defensive_market_approves_nothing_because_half_a_trade_is_below_the_minimum():
-    """OBSERVED, by design (the minimum position): at Rs 1L a normal trade is Rs 25,000 and the minimum is Rs 15,000, so
-    half a trade (about Rs 12,500) is below it. Defensive days therefore buy nothing until the account is roughly twice
-    the minimum position's size per trade (found by `crossover` below)."""
+def test_at_one_lakh_a_defensive_market_buys_at_the_minimum_position_instead_of_nothing():
+    """Owner option C (13 Dec 2026): at Rs 1L a normal trade is Rs 25,000 and the minimum is Rs 15,000. Half a trade
+    (about Rs 12,500) used to be refused, so defensive days bought nothing below about Rs 3 lakh. Now the halving
+    stops at the minimum: the two strongest ideas are bought at about Rs 15,000 each, below a normal day's size."""
     value = 100_000
+    lim = limits_for(value)
     out = allocate(_ideas(), _account(value), _check_for(value), Policy(MarketMode.DEFENSIVE), risk.buy_cost)
-    assert out and not any(v.allowed for v in out) and {v.rule for v in out} == {"DEFENSIVE_SIZE"}
-    crossover = next(v for v in range(100_000, 1_000_001, 5_000) if any(x.allowed for x in allocate(_ideas(), _account(v), _check_for(v), Policy(MarketMode.DEFENSIVE), risk.buy_cost)))
-    assert 100_000 < crossover <= 350_000  # about Rs 3 lakh
+    allowed = [v for v in out if v.allowed]
+    assert len(allowed) == 2 and all(v.rule == "DEFENSIVE_SIZE" for v in allowed)
+    assert all(lim.min_position_inr <= v.amount_inr < lim.min_position_inr + 500.0 for v in allowed)
 
 
 @pytest.mark.parametrize("value", ACCOUNTS)

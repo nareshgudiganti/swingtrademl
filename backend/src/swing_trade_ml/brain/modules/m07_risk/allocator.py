@@ -180,9 +180,18 @@ def allocate(
                 room = account.sector_cap_pct * account.portfolio_value - sector_used.get(cand.bucket, 0.0)
                 qty, binding = _fit(qty, binding, room, cand.price, "SECTOR_CAP")
         qty, binding = _fit(qty, binding, deploy_left, cand.price, "DEPLOYABLE")
+        at_floor = False
         if policy.mode is MarketMode.DEFENSIVE:
-            qty = math.floor(qty * policy.defensive_size_factor)
-            binding = binding or "DEFENSIVE_SIZE"
+            # Owner decision 13 Dec 2026 (option C): halve, but never below the minimum position.
+            # Never above the size already fitted to cash, sector and market room, so the size only
+            # ever goes down from there. A size those rooms already cut below the minimum is left
+            # as it is, so the refusal below names that room and the amount it really leaves.
+            floor_qty = math.ceil(account.min_position_inr / cand.price) if cand.price > 0 else 0
+            half = math.floor(qty * policy.defensive_size_factor)
+            if half >= floor_qty:
+                qty, binding = half, binding or "DEFENSIVE_SIZE"
+            elif qty >= floor_qty:
+                qty, binding, at_floor = floor_qty, binding or "DEFENSIVE_SIZE", True
 
         value = qty * cand.price
         if qty < 1 or value < account.min_position_inr:
@@ -201,7 +210,12 @@ def allocate(
             continue
 
         note = result.reason
-        if binding is not None:
+        if at_floor:
+            note = (
+                f"{note}; cut to the {format_inr(account.min_position_inr)} minimum position "
+                "in a defensive market (half size would be below it)"
+            )
+        elif binding is not None:
             note = f"{note}; shrunk to fit the {_SHRUNK[binding]}"
         verdicts.append(
             RiskVerdict(

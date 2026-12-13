@@ -24,7 +24,6 @@ from swing_trade_ml.brain import constitution
 from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import BrainContext
 from swing_trade_ml.brain.contracts import HoldingWord, IdeaWord, MarketMode
-from swing_trade_ml.brain.modules.m07_risk.module import DEFENSIVE_SIZE_FACTOR
 from swing_trade_ml.brain.modules.m08_decide.engine import HoldingFacts, decide_holding, decide_idea
 from swing_trade_ml.brain.modules.m08_decide.policy import DecidePolicy
 from swing_trade_ml.brain.modules.m08_decide.rules import HOLDING_RULES, IDEA_RULES
@@ -424,14 +423,16 @@ def test_the_minimum_position_line_quotes_the_minimum_the_real_gate_uses(db_sess
     assert line["key"] == "min_position" and f"Needs about {minimum} of room" in line["text"]
 
 
-def test_the_defensive_half_size_line_needs_the_minimum_divided_by_the_size_factor():
+def test_the_room_line_needs_the_minimum_in_a_defensive_market_too():
+    # Owner option C (13 Dec 2026): a careful-market buy is halved but never below the minimum, so the room
+    # needed is the minimum itself, as in a normal market (it used to be the minimum / the size factor).
     reason = "After stronger ideas in this run, the sector limit leaves room for only ₹12,000 — below the ₹40,000 minimum position"
     watch = _watch_from_refusal(reason)
     line = what_would_change(watch, banner_mode="DEFENSIVE")[0]
     assert line["key"] == "room_after_stronger"
-    assert f"Needs about {format_inr(40_000 / DEFENSIVE_SIZE_FACTOR)}" in line["text"] and "twice" in line["text"]
+    assert "Needs about ₹40,000" in line["text"] and "twice" not in line["text"]
     normal = what_would_change(watch, banner_mode="NORMAL")[0]["text"]
-    assert "Needs about ₹40,000" in normal  # outside a defensive market the minimum itself
+    assert normal == line["text"]
 
 
 # ------------------------------------------------------------------------------- banners explain themselves

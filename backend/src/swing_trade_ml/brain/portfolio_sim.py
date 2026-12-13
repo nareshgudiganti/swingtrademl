@@ -152,10 +152,11 @@ def entry_budget(
     risk_per_trade_pct: float = RISK_PER_TRADE,
 ) -> float:
     """Rupees one new position may take: 1% risk at the stop, capped by the ladder's single-stock limit,
-    halved in a DEFENSIVE market, inside the sector cap and the cash reserve."""
+    halved in a DEFENSIVE market but never below the minimum position (as M07, owner option C,
+    13 Dec 2026), inside the sector cap and the cash reserve."""
     budget = min(limits.max_position_pct, risk_per_trade_pct / stop) * equity
     if mode == "DEFENSIVE":
-        budget *= DEFENSIVE_SIZE_FACTOR
+        budget = max(budget * DEFENSIVE_SIZE_FACTOR, min(budget, limits.min_position_inr))
     if limits.sector_cap_pct is not None:
         budget = min(budget, limits.sector_cap_pct * equity - sector_used)
     return min(budget, cash - limits.cash_floor_inr)

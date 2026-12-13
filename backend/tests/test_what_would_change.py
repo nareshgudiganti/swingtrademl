@@ -356,25 +356,36 @@ def _defensive_items(verdict: c.RiskVerdict) -> list[dict]:
     return what_would_change(_row(d), banner_mode="DEFENSIVE")
 
 
-def test_careful_market_room_needs_about_twice_the_minimum():
-    # M07 fits the buy to the free room first and halves it after, but still compares it with the
-    # full minimum: in a careful market about twice the minimum must be free, not the minimum.
+#: The sentence M07 stored before owner option C (13 Dec 2026) when halving alone fell below the minimum.
+#: Stored decisions still carry it, so it must still be explained.
+HISTORIC_HALF_SIZE = (
+    "After stronger ideas in this run, the half size in a defensive market leaves room for only ₹7,500 "
+    "— below the ₹10,000 minimum position."
+)
+
+
+def _historic_half_size() -> c.RiskVerdict:
+    return c.RiskVerdict(
+        symbol="ABC", allowed=False, rule="DEFENSIVE_SIZE", reason=HISTORIC_HALF_SIZE, amount_inr=7_500.0
+    )
+
+
+def test_careful_market_room_needs_the_minimum_like_a_normal_one():
+    # Owner option C (13 Dec 2026): halving stops at the minimum, so in a careful market the free room
+    # must reach the minimum, not twice it; the sentence quotes the room really left (not half of it).
     cands = [Candidate("ABC", 100.0, 0.9, None)]
-    v = _allocated(cands, _account(deploy_room=15_000.0), MarketMode.DEFENSIVE, qty=1000)["ABC"]
+    v = _allocated(cands, _account(deploy_room=8_000.0), MarketMode.DEFENSIVE, qty=1000)["ABC"]
     assert _defensive_items(v) == [
         {
             "key": "room_after_stronger",
-            "text": "Needs about ₹20,000 of free room under the market-conditions limit: in a careful market "
-            "each buy is cut to half size, so the room must be about twice the ₹10,000 minimum "
-            "(today a half-size buy would be ₹7,500).",
+            "text": "Needs about ₹10,000 of free room under the market-conditions limit (today ₹8,000).",
         }
     ]
 
 
 def test_careful_market_half_size_alone_below_the_minimum():
-    # Plenty of room; the risk-sized buy (₹15,000) halved to ₹7,500 is what falls short.
-    v = _allocated([Candidate("ABC", 100.0, 0.9, None)], _account(), MarketMode.DEFENSIVE, qty=150)["ABC"]
-    assert _defensive_items(v) == [
+    # A decision stored before option C: the risk-sized buy (₹15,000) halved to ₹7,500 fell short.
+    assert _defensive_items(_historic_half_size()) == [
         {
             "key": "defensive_half_size",
             "text": "The market would need to return to NORMAL: in a careful market each buy is cut to half "

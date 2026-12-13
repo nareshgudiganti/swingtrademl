@@ -1,11 +1,12 @@
-"""E-e: pins TODAY's DEFENSIVE sizing in the paper simulation, and that it agrees with the live Brain's risk
+"""E-e: pins the DEFENSIVE sizing in the paper simulation (halve, but never below the minimum position:
+owner option C, 13 Dec 2026), and that it agrees with the live Brain's risk
 gate (M07). It changes nothing and documents what is (see docs/design/m3-sizing-simulation.md, #776).
 
 The simulation sizes a buy with `brain/portfolio_sim.entry_budget` (1% risk at the stop, the ladder's
-single-stock cap, half in DEFENSIVE) and refuses it below the ladder's minimum position
-(`simulation/ledger.py`). M07 does the same through v1's `check_entry` and its allocator. If the two ever
-disagree on whether an idea can be bought, a paper result stops meaning what the live Brain would have done.
-Fictional accounts only; no database."""
+single-stock cap, half in DEFENSIVE but at least the minimum) and refuses it below the ladder's minimum
+position (`simulation/ledger.py`). M07 does the same through v1's `check_entry` and its allocator. If the
+two ever disagree on whether an idea can be bought, a paper result stops meaning what the live Brain would
+have done. Fictional accounts only; no database."""
 
 from __future__ import annotations
 
@@ -47,8 +48,8 @@ def test_the_constants_are_the_live_gates_constants():
 @pytest.mark.parametrize(
     ("equity", "normal", "defensive"),
     [
-        (100_000, 25_000.0, 12_500.0),  # single-stock cap 25% = the 1%/4% risk size
-        (300_000, 53_530.0, 26_765.0),  # cap 17.8%
+        (100_000, 25_000.0, 15_000.0),  # cap 25%; half (12,500) is below the 15,000 minimum: kept at it
+        (300_000, 53_530.0, 26_928.0),  # cap 17.8%; half (26,765) kept at the 26,928 minimum
         (500_000, 72_577.0, 36_289.0),  # cap 14.5%
         (900_000, 96_177.0, 48_089.0),  # a fictional round-number account: cap 10.69%
         (2_000_000, 169_741.0, 84_870.0),  # cap 8.5%
@@ -57,7 +58,9 @@ def test_the_constants_are_the_live_gates_constants():
 def test_todays_budget_for_one_new_position_normal_and_defensive(equity, normal, defensive):
     assert _sim_budget(equity, "NORMAL") == pytest.approx(normal, abs=1.0)
     assert _sim_budget(equity, "DEFENSIVE") == pytest.approx(defensive, abs=1.0)
-    assert _sim_budget(equity, "DEFENSIVE") == pytest.approx(_sim_budget(equity, "NORMAL") * FACTOR)
+    half = _sim_budget(equity, "NORMAL") * FACTOR
+    assert _sim_budget(equity, "DEFENSIVE") == pytest.approx(max(half, limits_for(equity).min_position_inr))
+    assert _sim_budget(equity, "DEFENSIVE") <= _sim_budget(equity, "NORMAL")
 
 
 @pytest.mark.parametrize("equity", [100_000, 300_000, 500_000, 900_000, 2_000_000])
@@ -69,7 +72,8 @@ def test_the_simulation_and_the_live_risk_gate_agree_on_whether_a_buy_is_possibl
     assert live.outcome(scenario)["pass"] is sim_can_buy
 
 
-def test_a_defensive_buy_is_impossible_below_about_three_lakh_in_both():
-    below = 250_000
-    assert _sim_budget(below, "DEFENSIVE") < limits_for(below).min_position_inr
-    assert _sim_budget(below, "NORMAL") >= limits_for(below).min_position_inr  # NORMAL can still buy
+def test_a_defensive_buy_is_possible_wherever_a_normal_one_is():
+    """Before option C a DEFENSIVE buy was impossible below about Rs 3 lakh; halving now stops at the min."""
+    for equity in (10_000, 100_000, 250_000, 300_000):
+        floor = limits_for(equity).min_position_inr
+        assert (_sim_budget(equity, "DEFENSIVE") >= floor) is (_sim_budget(equity, "NORMAL") >= floor)

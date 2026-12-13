@@ -28,6 +28,15 @@ describe('admin scoring and data card', () => {
     expect(html).toContain('Late: needs a look')
     expect(html).toContain('Needs a look: delivery.')
   })
+  it('shows a plain label for the ok_quiet state, never the raw word', () => {
+    const fresh: DataFreshness = {
+      sources: [{ key: 'results', label: 'results dates', state: 'ok_quiet', latest: '2026-12-01', expected: null, trading_days_behind: null, publishes: 'morning', detail: 'Loaded fine, nothing new.' }],
+      needs_a_look: [],
+    }
+    const html = renderToStaticMarkup(<ScoringDataView coverage={COV} freshness={fresh} />)
+    expect(html).toContain('OK (nothing new)')
+    expect(html).not.toContain('ok_quiet')
+  })
   it('says not available when a read failed, per half', () => {
     const html = renderToStaticMarkup(<ScoringDataView coverage={null} freshness={FRESH} />)
     expect(html).toContain('Not available right now.')

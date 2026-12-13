@@ -86,8 +86,27 @@ export interface PaperCounts {
   note?: string
 }
 
+/** #379 line 4: the filters the run route takes (all must match). `startOffset` 0 is a real filter, not "no filter". */
+export interface PaperFilters {
+  policy?: 'momentum' | 'model_only' | 'brain_filtered'
+  setup?: string
+  balanceInr?: number
+  startOffset?: number
+  /** true = only the validation portfolio (its own category); otherwise it is left out. */
+  validation?: boolean
+}
+
+/** What the server says it applied: null when no filter was sent (then the answer is the unfiltered one). */
+export interface PaperFilterResult {
+  applied: Record<string, string | number | boolean>
+  matched: number
+  of: number
+}
+
 export interface PaperRunSummary {
   run: PaperRunMeta
+  /** Absent on an older server, null when no filter was sent. */
+  filter?: PaperFilterResult | null
   groups: PaperGroup[]
   portfolios: PaperPortfolioRow[]
   validation_excluded: { id: number; persona_key: string; setup_key: string; policy: string }[]
@@ -244,4 +263,39 @@ export const DECIDED_BY_LABEL: Record<string, string> = {
   'stored prediction': 'A stored model prediction',
   'horizon record': 'A stored recommendation record',
   'momentum rule': 'The momentum rule (no model)',
+}
+
+/** The query parameters for the run route, only for the filters that are set (0 counts as set). */
+export function filterParams(f: PaperFilters): Record<string, string | number | boolean> {
+  const q: Record<string, string | number | boolean> = {}
+  if (f.policy) q.policy = f.policy
+  if (f.setup) q.setup = f.setup
+  if (f.balanceInr !== undefined) q.balance_inr = f.balanceInr
+  if (f.startOffset !== undefined) q.start_offset = f.startOffset
+  if (f.validation) q.validation = true
+  return q
+}
+
+export const filterActive = (f: PaperFilters) => Object.keys(filterParams(f)).length > 0
+
+/** The day a portfolio starts: the run's first session plus `offset` trading sessions (weekdays that are not on the
+ *  server's holiday list; weekdays only if that list is not loaded). Null when the run has no first session. */
+export function startDay(firstSession: string | null, offset: number, holidayList: readonly string[] = []): string | null {
+  if (!firstSession) return null
+  const d = new Date(`${firstSession}T00:00:00Z`)
+  let left = offset
+  for (let guard = 0; left > 0 && guard < 60; guard += 1) {
+    d.setUTCDate(d.getUTCDate() + 1)
+    const dow = d.getUTCDay()
+    if (dow !== 0 && dow !== 6 && !holidayList.includes(d.toISOString().slice(0, 10))) left -= 1
+  }
+  return d.toISOString().slice(0, 10)
+}
+
+/** "First day" or "2 trading days later (4 Dec)". */
+export function startLabel(offset: number, firstSession: string | null, holidayList: readonly string[] = []): string {
+  if (offset === 0) return 'First day'
+  const day = startDay(firstSession, offset, holidayList)
+  const when = day ? ` (${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })})` : ''
+  return `${offset} trading days later${when}`
 }

@@ -2,7 +2,9 @@
 // the profile. Display only: nothing here changes a decision (the brain makes its own). A part the server could not
 // read says "not available"; it is never shown as fine.
 
-import type { IntelDataChecks, IntelDataQuality, IntelEligibility } from '../api/stockIntelligence'
+import { scorePoints } from './scoreText'
+import { kindFromRatio, unadjustedSentence } from './splitText'
+import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelSplitNote } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -68,7 +70,70 @@ function EligibilityLines({ e }: { e: IntelEligibility | null | undefined }) {
   )
 }
 
+/** The split note: a recorded split whose step is still in the stored prices is named in the corporate-actions block's own
+ *  words; a split that could not be checked says "can't tell", never fine; "ok" and an older server say nothing. */
+export function SplitNoteLine({ note }: { note: IntelSplitNote | null | undefined }) {
+  if (!note || note.state === 'ok') return null
+  if (note.state === 'unknown') {
+    return (
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="split-note-unknown">
+        Splits: can&apos;t tell whether the price history needs an adjustment.
+      </p>
+    )
+  }
+  if (!note.ex_date) return null
+  return (
+    <p style={{ margin: '0.2rem 0' }} data-testid="split-note">
+      <b>{unadjustedSentence(kindFromRatio(note.ratio), note.ex_date)}</b>{' '}
+      <span className="tm-dim">Recent score changes may not be real.</span>
+    </p>
+  )
+}
+
 const MEMBER_NOTE = 'For information only. It describes the price data, not a reason to buy or sell.'
+
+export const NOT_COVERED_TEXT = 'This stock is not covered.'
+
+const longDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+
+function freshnessText(f: IntelProfileStates['freshness'], latestBar: string | null | undefined): string {
+  if (f === 'fresh') return latestBar ? `Prices are up to date (latest: ${longDate(latestBar)}).` : 'Prices are up to date.'
+  if (f === 'stale')
+    return latestBar ? `Prices are out of date: the latest on file is ${longDate(latestBar)}.` : 'Prices are out of date.'
+  return 'There are no prices on file for this stock.'
+}
+
+/** What is on file for this stock, in plain words, for the owner and for members. Stored facts only; a missing one says
+ *  so and is never filled in. `showCoverage` is false when the data checks already say whether the stock is covered. */
+export function ProfileStates({
+  states,
+  latestBar,
+  showCoverage = true,
+  score,
+}: {
+  states: IntelProfileStates | undefined
+  latestBar?: string | null
+  showCoverage?: boolean
+  /** The stored 5-day score (0-1), when one is on file. */
+  score?: number | null
+}) {
+  if (!states) return null
+  return (
+    <ul style={{ margin: '0.2rem 0', paddingLeft: '1.1rem' }} data-testid="profile-states">
+      <li data-testid="state-resolved">This stock is on the supported list.</li>
+      {showCoverage && states.coverage !== 'unknown' && (
+        <li data-testid="state-coverage">{states.coverage === 'covered' ? 'This stock is covered.' : NOT_COVERED_TEXT}</li>
+      )}
+      <li data-testid="state-score">
+        {states.score === 'available'
+          ? `A 5-day score is on file${scorePoints(score) != null ? `: ${scorePoints(score)} out of 100 (a ranking number, not a chance of profit)` : ''}.`
+          : 'No 5-day score is on file for this stock.'}
+      </li>
+      <li data-testid="state-freshness">{freshnessText(states.freshness, latestBar)}</li>
+    </ul>
+  )
+}
 
 /** The member version: parts and a plain result only. No reasons, no details, nothing about how stocks are chosen. */
 function MemberChecks({ checks }: { checks: IntelDataChecks }) {
@@ -79,6 +144,7 @@ function MemberChecks({ checks }: { checks: IntelDataChecks }) {
         Data checks{checks.session ? ` (trading day ${shortDate(checks.session)})` : ''}
       </h4>
       <QualityLines q={checks.data_quality} member />
+      <SplitNoteLine note={checks.split_note} />
       {!e ? (
         <p className="tm-dim" data-testid="elig-na">Idea check: {NOT_AVAILABLE}</p>
       ) : (
@@ -88,7 +154,7 @@ function MemberChecks({ checks }: { checks: IntelDataChecks }) {
           {e.status === 'not_eligible' && (e.reasons ?? []).map((r) => (
             <span key={r.code} className="tm-dim" style={{ display: 'block' }} data-testid="elig-reason">{r.text}</span>
           ))}
-          {(e.status === 'not_covered' || e.status === 'not_followed') && 'This stock is not covered.'}
+          {(e.status === 'not_covered' || e.status === 'not_followed') && NOT_COVERED_TEXT}
         </p>
       )}
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>{MEMBER_NOTE}</p>
@@ -105,6 +171,7 @@ export function StockDataChecks({ checks }: { checks: IntelDataChecks | null | u
         Data checks{checks?.session ? ` (trading day ${shortDate(checks.session)})` : ''}
       </h4>
       <QualityLines q={checks?.data_quality} />
+      <SplitNoteLine note={checks?.split_note} />
       <EligibilityLines e={checks?.eligibility} />
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
         For information only. The brain makes its own decisions from its own checks.

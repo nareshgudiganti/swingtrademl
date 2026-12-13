@@ -1,0 +1,108 @@
+# TradeMind V1 — release tracker (initial baseline, 11 Dec 2026)
+
+**Start here:** [structured tracker](tracker.json) · [architecture and flows](ARCHITECTURE-FLOWS.md) · [progress history](progress-history.json) · [session instructions](EXECUTION.md).
+
+**Scope and order are proposed, pending one-time owner approval.** This view is generated from tracker.json; do not maintain independent task statuses here. [docs/ROADMAP.md](../../ROADMAP.md), GitHub issues, PRs and project board 2 remain authoritative. Existing CLAUDE.md and AGENTS.md rules take precedence. No changes to production, model behavior, frozen research, deployment or existing approval rules are authorized by this tracker.
+
+## Snapshot
+
+- 14 application registry entries (6 core, 8 optional); 15 explicit Brain module imports.
+- 11 of the selected current-release PRs independently confirmed merged; #758 design-only.
+- **12 Dec 2026, owner process change:** R01 acceptance no longer blocks development merges (release gates stay a separate track). 17 PRs squash-merged to `main` 13:03–16:50 IST, each owner-approved after CI and one independent review; none deployed. `main` = `d4c85f88`; production stays `a4536ef3`. Queue of record: [#936 queue comment](https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247).
+- Overall V1: **not yet measurable** (scope/complete inventory unapproved).
+- **R01 deployed. Acceptance pending.** Production reported at `a4536ef3` (was `1712199d`): [deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791), 11 Dec 2026 20:32–20:39 IST, deploy and smoke passed. `main` = `d4c85f88` (fetched 12 Dec 16:55 IST; not deployed). No independent read-back of the running SHA is linked yet (E1 stays reported).
+- Known PR task gate-credit: **45.0%** (19 selected PR tasks, not V1 progress; was 28.7% on 11 Dec). Six tasks gained tests, review and merge (R04-T02, R05-T02–T05, R07-T02) and R01-T09/R01-T11 gained tests; deploy and accept wait for the next release candidate. Missing evidence is not proof of missing implementation.
+- Next: release track — finish R01 verification and owner release safety evidence. Development — open PRs #926, #934, #941 need owner decisions or a fix; merged work ships only in one release candidate with separate deployment approval. Do not rebuild merged functionality.
+
+## Proposed release order
+
+| Release | Focus | Dependency proposals | Milestones |
+|---|---|---|---|
+| R01 | Current release stabilization | — | M1; supporting M0/M2/M3/M4/M7 |
+| R02 | Data foundation and stock identity | R01 | M1/M2 |
+| R03 | Scanning and ML engineering | R02 | M2/M5 |
+| R04 | Central Intelligence and evidence | R02, R03 | M2/M3 |
+| R05 | Application experience | R04 | M4/M2 |
+| R06 | Research observatory and learning | R04, R05 | M5 |
+| R07 | Operational reliability | R01 | M0/M7 |
+| R08 | Final V1 engineering acceptance | R02, R03, R04, R05, R06, R07 | M0–M7 |
+
+R07 may proceed independently after R01 where approved; safety required for this release is not deferred. No version tags invented. Scope/order reconciliation is required before using this as an execution plan.
+
+## Task checks
+
+Code gate weights: artifact 20, tests 20, independent review 10, merged 15, deployed 15, accepted 20. `✓` = directly confirmed; `?` = evidence not checked; `○` = pending. A PR artifact is not proof of complete functionality. Scores below are **documented gate credit**, not estimated effort or model performance.
+
+| Task | Functionality | PR | Artifact | Tests | Review | Merge | Deploy | Accept | Credit |
+|---|---|---|---|---|---|---|---|---|---:|
+| R01-T01 | Capability registry | [#800](https://github.com/nareshgudiganti/swingtrademl/pull/800) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T02 | Admin capability screen | [#789](https://github.com/nareshgudiganti/swingtrademl/pull/789) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T03 | Stock page capability checks | [#910](https://github.com/nareshgudiganti/swingtrademl/pull/910) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T04 | Data freshness and coverage evidence | [#845](https://github.com/nareshgudiganti/swingtrademl/pull/845) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T05 | Quiet-feed status | [#917](https://github.com/nareshgudiganti/swingtrademl/pull/917) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T06 | Admin model coverage and freshness view | [#885](https://github.com/nareshgudiganti/swingtrademl/pull/885) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T07 | Member permanent stock lookup | [#906](https://github.com/nareshgudiganti/swingtrademl/pull/906) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T08 | Member candles and score trail | [#911](https://github.com/nareshgudiganti/swingtrademl/pull/911) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T09 | Rollback image retention | [#875](https://github.com/nareshgudiganti/swingtrademl/pull/875) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
+| R01-T10 | Admin history rendering correction | [#930](https://github.com/nareshgudiganti/swingtrademl/pull/930) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T11 | Finished paper report card and export | [#924](https://github.com/nareshgudiganti/swingtrademl/pull/924) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
+| R04-T02 | Brain run evidence and run age | [#927](https://github.com/nareshgudiganti/swingtrademl/pull/927) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T02 | Server-owned score change and stored level display contract | [#933](https://github.com/nareshgudiganti/swingtrademl/pull/933), [#942](https://github.com/nareshgudiganti/swingtrademl/pull/942) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T03 | Reports consume score ledger | [#935](https://github.com/nareshgudiganti/swingtrademl/pull/935) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T04 | Common closed-record metric service | [#928](https://github.com/nareshgudiganti/swingtrademl/pull/928) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R05-T05 | Reports and Portfolio use common metrics | [#929](https://github.com/nareshgudiganti/swingtrademl/pull/929) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R07-T02 | Daily pipeline and lane run-health rows | [#925](https://github.com/nareshgudiganti/swingtrademl/pull/925) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R07-T03 | Backup freshness monitoring | [#926](https://github.com/nareshgudiganti/swingtrademl/pull/926) | ✓ | ? | ? | ○ | ? | ? | 20% |
+| R06-T02 | Weekly train/serve parity visibility | [#934](https://github.com/nareshgudiganti/swingtrademl/pull/934) | ✓ | ? | ? | ○ | ? | ? | 20% |
+
+## Remaining verification candidates (not authorized new implementation)
+
+| Task | Functionality | Existing issues | Credit |
+|---|---|---|---:|
+| R02-T01 | Permanent identity continuity across views | [#389](https://github.com/nareshgudiganti/swingtrademl/issues/389), [#390](https://github.com/nareshgudiganti/swingtrademl/issues/390), [#476](https://github.com/nareshgudiganti/swingtrademl/issues/476) | 0% (evidence not mapped) |
+| R02-T02 | Data freshness and data-quality integration | [#246](https://github.com/nareshgudiganti/swingtrademl/issues/246), [#259](https://github.com/nareshgudiganti/swingtrademl/issues/259), [#464](https://github.com/nareshgudiganti/swingtrademl/issues/464), [#771](https://github.com/nareshgudiganti/swingtrademl/issues/771) | 0% (evidence not mapped) |
+| R03-T01 | Daily scan lifecycle trace | [#357](https://github.com/nareshgudiganti/swingtrademl/issues/357), [#266](https://github.com/nareshgudiganti/swingtrademl/issues/266) | 0% (evidence not mapped) |
+| R03-T02 | Model and feature inventory and provenance | [#218](https://github.com/nareshgudiganti/swingtrademl/issues/218), [#536](https://github.com/nareshgudiganti/swingtrademl/issues/536), [#705](https://github.com/nareshgudiganti/swingtrademl/issues/705) | 0% (evidence not mapped) |
+| R04-T01 | Brain and stored evidence integration | [#229](https://github.com/nareshgudiganti/swingtrademl/issues/229), [#242](https://github.com/nareshgudiganti/swingtrademl/issues/242), [#244](https://github.com/nareshgudiganti/swingtrademl/issues/244), [#261](https://github.com/nareshgudiganti/swingtrademl/issues/261), [#390](https://github.com/nareshgudiganti/swingtrademl/issues/390), [#616](https://github.com/nareshgudiganti/swingtrademl/issues/616) | 0% (evidence not mapped) |
+| R05-T01 | Required application screen acceptance | [#227](https://github.com/nareshgudiganti/swingtrademl/issues/227), [#248](https://github.com/nareshgudiganti/swingtrademl/issues/248), [#251](https://github.com/nareshgudiganti/swingtrademl/issues/251), [#252](https://github.com/nareshgudiganti/swingtrademl/issues/252), [#255](https://github.com/nareshgudiganti/swingtrademl/issues/255), [#258](https://github.com/nareshgudiganti/swingtrademl/issues/258), [#259](https://github.com/nareshgudiganti/swingtrademl/issues/259) | 70% (map ✓, test ✓, accept pending) |
+| R06-T01 | Isolated research observatory and learning acceptance | [#230](https://github.com/nareshgudiganti/swingtrademl/issues/230), [#284](https://github.com/nareshgudiganti/swingtrademl/issues/284), [#773](https://github.com/nareshgudiganti/swingtrademl/issues/773) | 0% (evidence not mapped) |
+| R07-T01 | Operational safeguards and integration acceptance | [#256](https://github.com/nareshgudiganti/swingtrademl/issues/256), [#414](https://github.com/nareshgudiganti/swingtrademl/issues/414), [#426](https://github.com/nareshgudiganti/swingtrademl/issues/426), [#768](https://github.com/nareshgudiganti/swingtrademl/issues/768), [#769](https://github.com/nareshgudiganti/swingtrademl/issues/769) | 0% (evidence not mapped) |
+| R08-T01 | Final approved V1 engineering acceptance | [#217](https://github.com/nareshgudiganti/swingtrademl/issues/217) | 0% (evidence not mapped) |
+
+## R01 release gates
+
+- [ ] **E1 — Exact RC deployed** (reported): [Deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791) passed for `a4536ef3` (deploy and smoke green; the release script stops unless the server checkout equals the release SHA). To confirm: link a sanitized read-back of the running SHA.
+- [ ] **E2 — Full regression and 10-flow acceptance** (reported): Regression linked: [CI run 48764122876](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48764122876) on `a4536ef3`, 11,705 passed, 0 failed. Reported from the local QA record (not yet on GitHub): frontend vitest 1,982/0, browser suite 292/0, 10-flow walk all PASS at 375 and 1280 px (walked twice, no Critical or Major). To confirm: post and link a sanitized 10-flow summary.
+- [ ] **E3 — Production fact sheet and switches** (unknown): Dated #699 evidence and owner confirmation.
+- [ ] **E4 — Model registry matches artifacts** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
+- [ ] **E5 — Market data fresh** (reported): Roadmap and 11 Dec board reported met; attach dated authorized evidence.
+- [ ] **E6 — Production role/security check** (pending): Owner-run sanitized result; no public access-log details. No owner evidence on GitHub as of 12 Dec.
+- [x] **E7 — Corporate-action gap decision** (confirmed): Owner decision dated 11 Dec 2026 for RC `a4536ef3` only, accepting the unadjusted split/bonus price limitation with a dated fix plan ([#464 comment](https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439)). Fix pending; #464 stays open. Steps 1–3 need separate owner freeze approval (step 3 also a risk review). Re-sign if the RC SHA changes.
+- [ ] **E8 — Off-server backup plus recovery** (pending): Owner-run sanitized backup/recovery evidence. No owner evidence on GitHub as of 12 Dec; the last Daily backup run (11 Dec 14:06 IST) was before the deploy.
+- [ ] **E9 — Deployed state and board reconcile** (unknown): Update canonical roadmap/board after deployment.
+
+## R01 post-deployment checks (packet P4b)
+
+- [ ] **Evening checks** (pending): nightly brain run, daily check, job health, Daily check watch. Due Monday 14 Dec after 17:20 IST (11 Dec evening jobs ran before the deploy; 12–13 Dec are not trading days).
+- [ ] **Morning checks** (pending): Daily backup, backup freshness, digest all-clear, alerts. No Daily backup run after the deploy on GitHub yet.
+- [ ] **Morning Kite auto-login** (unverified): no evidence yet that an auto-login succeeded after the deploy restart.
+
+## Continue development
+
+**R01 deployed. Acceptance pending (release track). Development merges proceed separately (owner, 12 Dec 2026).**
+
+- Merged 12 Dec, not deployed: #925, #927, #928, #929, #933, #935, #937, #939, #940, #942, #943, #944, #945 (plus #946, #947, #949, #950).
+- Still open: #926 (owner approval of production infra files), #934 (isolation-guard fix in progress), #941 (owner settings decision D-O2; needs `main` merged in), #758 (sizing decision #776).
+- Each merge needs CI, one independent review and the owner's explicit approval of that PR.
+- Not authorized: deploying, or marking R01 accepted. Production stays `a4536ef3` until one release candidate gets separate deployment approval.
+
+## Deferred / decisions
+
+- #464/#770 frozen wiring; #536 schema provenance: Separate owner/freeze/migration decisions; no changes authorized by tracker.
+- D7/D13/D8; forward observation; model activation: Research and policy decisions stay separate; no activation, real execution or freeze change.
+- M5 predictive validation / 5D future verdict: Time-gated research, not software acceptance; roadmap M5 exit remains pending unless owner approves revised engineering scope.
+- M6 news/fundamentals/macro: Provider and terms decision; proposed exclusion from engineering V1, pending owner scope approval.
+- Groww totals, Finance, Mutual Funds, SaaS/billing and broker expansion: Reconcile existing scope and parked items; no new integrations or financial execution.
+- #758: Design-only open PR; owner decision, not implementation progress.
+
+See [execution instructions](EXECUTION.md) for the short continuation prompt. Refresh evidence before each task; only approved scope and eligible work may proceed.

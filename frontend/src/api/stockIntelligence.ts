@@ -170,12 +170,32 @@ export interface IntelEligibility {
   details: string[]
 }
 
+/** #464 step 0 (derived from the corporate-actions block): is a split or bonus step still raw in the stored prices?
+ *  "unknown" = it could not be checked; never shown as fine. The other fields are null unless `unadjusted_split`. */
+export interface IntelSplitNote {
+  state: 'unadjusted_split' | 'ok' | 'unknown'
+  ex_date: string | null
+  ratio: string | null
+  sessions_left: number | null
+  text: string | null
+}
+
 export interface IntelDataChecks {
   /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
   audience?: 'member'
   session: string
   data_quality: IntelDataQuality | null
   eligibility: IntelEligibility | null
+  /** Absent on an older server: nothing is said about splits. */
+  split_note?: IntelSplitNote | null
+}
+
+/** D24: the profile's plain states, read from stored data only (never computed to fill a gap). */
+export interface IntelProfileStates {
+  resolved: 'yes'
+  coverage: 'covered' | 'not_covered' | 'unknown'
+  score: 'available' | 'unavailable'
+  freshness: 'fresh' | 'stale' | 'no_prices'
 }
 
 export interface IntelMarketContext {
@@ -243,6 +263,8 @@ export interface IntelFlows {
 }
 
 export interface StockIntelligenceDetail {
+  /** Absent on an older server. */
+  states?: IntelProfileStates
   identity: IntelIdentity
   context: IntelContext
   window: { since: string; until: string; max_sessions: number; limit_per_list: number }

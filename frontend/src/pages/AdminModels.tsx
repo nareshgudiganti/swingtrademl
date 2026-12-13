@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { ErrorBox, Loading } from '../components/Loading'
 import type { AdminCall } from './AdminModules'
+import AdminScoringData from './AdminScoringData'
 
 // Admin only, read only: which 5D and 15D models exist, which are approved, when they last ran and whether the
 // Brain used them. This screen only displays; nothing here can change, activate or train a model.
@@ -100,5 +101,10 @@ export default function AdminModels({ call, onExpired }: { call: AdminCall; onEx
   useEffect(load, [load])
   if (error != null) return <ErrorBox error={error} />
   if (data === null) return <Loading label="Loading the models…" />
-  return <ModelOverviewView data={data} />
+  return (
+    <>
+      <ModelOverviewView data={data} />
+      <AdminScoringData call={call} />
+    </>
+  )
 }

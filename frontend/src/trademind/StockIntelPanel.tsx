@@ -19,7 +19,7 @@ import type {
 import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
 import { ScoreChart } from './ScoreChart'
 import { scorePoints } from './scoreText'
-import { StockDataChecks } from './StockDataChecks'
+import { ProfileStates, StockDataChecks } from './StockDataChecks'
 import { StockProfileContext } from './StockProfileContext'
 import { CorporateActionsBlock, FlowsBlock } from './StockProfileFlows'
 
@@ -135,6 +135,12 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         if (detail.audience === 'member' && !detail.horizons[String(h) as '5']) return null
         return <HorizonSection key={h} h={h} d={detail.horizons[String(h) as '5']} owner={detail.audience === 'owner'} />
       })}
+      <ProfileStates
+        states={detail.states}
+        latestBar={detail.context.latest_bar_date}
+        score={detail.horizons['5']?.latest?.score}
+        showCoverage={!detail.data_checks?.eligibility}
+      />
       <StockProfileContext market={detail.market_context} sector={detail.sector} />
       {(detail.audience === 'owner' || detail.data_checks?.audience === 'member') && <StockDataChecks checks={detail.data_checks} />}
       {detail.context.state === 'stale' && (

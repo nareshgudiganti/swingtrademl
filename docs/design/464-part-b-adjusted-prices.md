@@ -3,6 +3,10 @@
 Written 8 Dec 2026 (IST) by DEV-02, against `main` `1361961e`. Plain English first; file details after.
 Nothing in this packet changes scoring, trading or any frozen file. It asks for decisions.
 
+**Status (12 Dec 2026, IST):** on 11 Dec the owner signed off E7 with the unadjusted prices as an accepted limitation
+and a dated fix plan (owner comment on #464). The decisions below are carried out by that plan, one step at a time,
+each frozen-file step with its own freeze approval.
+
 ## The problem in one paragraph
 
 When a company splits its shares (say 1 share becomes 2), the share price halves overnight, although the

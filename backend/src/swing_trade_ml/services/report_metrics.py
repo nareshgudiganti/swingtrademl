@@ -132,3 +132,35 @@ def win_loss(nets: Sequence[float], flags: Sequence[bool]) -> WinLoss:
         largest_loss=min(lost, default=0.0),
         profit_factor=profit_factor(gross_profit, gross_loss),
     )
+
+
+def closed_block(rows: Sequence[tuple[str, int | None, float, bool]]) -> dict:
+    """The one "closed trades" block the screens show instead of working it out (post-release item 3).
+
+    `rows` are (symbol, security_id, net profit after charges in rupees, stored win flag). Win = the stored
+    flag (net above zero as stored); zero is not a win (see the module note). An empty list is not "0%": every
+    share and average is None, never 0, and the count says 0. `worst` is None with one trade, as before."""
+    n = len(rows)
+    if n == 0:
+        return {
+            "count": 0, "wins": 0, "losses": 0, "win_rate_pct": None, "net": 0.0,
+            "avg_win": None, "avg_loss": None, "best": None, "worst": None,
+        }  # fmt: skip
+    nets = [r[2] for r in rows]
+    wl = win_loss(nets, [r[3] for r in rows])
+    ordered = sorted(rows, key=lambda r: r[2], reverse=True)
+
+    def pick(r: tuple[str, int | None, float, bool]) -> dict:
+        return {"symbol": r[0], "security_id": r[1], "net": r[2]}
+
+    return {
+        "count": n,
+        "wins": wl.wins,
+        "losses": wl.not_wins,
+        "win_rate_pct": win_rate(wl.wins, n) * 100,
+        "net": sum(nets),
+        "avg_win": wl.avg_win if wl.wins else None,
+        "avg_loss": wl.avg_loss if wl.not_wins else None,
+        "best": pick(ordered[0]),
+        "worst": pick(ordered[-1]) if n > 1 else None,
+    }

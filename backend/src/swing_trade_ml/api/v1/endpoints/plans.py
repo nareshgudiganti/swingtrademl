@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from swing_trade_ml.api.admin_step_up import StepUp
+from swing_trade_ml.api.admin_step_up import StepUp, StepUpAlways
 from swing_trade_ml.api.deps import (
     DbSession,
     PlanAccessDep,
@@ -114,12 +114,16 @@ def list_plans(db: DbSession) -> list[dict[str, Any]]:
     return plan_service.list_plans(db)
 
 
-@admin.put("/plans/{key}", response_model=dict, dependencies=[StepUp])
+# The feature toggles are plan grants in the capability registry (#335): same always-on second step as the
+# capabilities tab, and each changed toggle gets its own capability.plan_map audit row.
+@admin.put("/plans/{key}", response_model=dict, dependencies=[StepUpAlways])
 def update_plan(key: str, body: PlanUpdate, db: DbSession, principal: PrincipalDep) -> dict[str, Any]:
     if key not in PLAN_KEYS:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No plan called {key!r}")
     try:
-        saved = plan_service.save_plan(db, key, body.features, body.limits)
+        saved = plan_service.save_plan(
+            db, key, body.features, body.limits, actor=principal.user, actor_label=actor_name(principal)
+        )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     audit.record(

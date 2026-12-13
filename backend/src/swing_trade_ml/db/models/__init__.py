@@ -21,6 +21,7 @@ from swing_trade_ml.db.models.brain import (
     FeatureSnapshot,
 )
 from swing_trade_ml.db.models.brain_golive import BrainApproval, BrainStageChange
+from swing_trade_ml.db.models.capability import CapabilityOverride, PlanCapability
 from swing_trade_ml.db.models.corporate_actions import CorporateAction, PositionAdjustment
 from swing_trade_ml.db.models.company import CompanyAnnouncement, CompanyShareholding
 from swing_trade_ml.db.models.experiments import (
@@ -116,6 +117,8 @@ from swing_trade_ml.db.models.user_watchlist import (
 )
 
 __all__ = [
+    "CapabilityOverride",
+    "PlanCapability",
     "GrowwBrainReview",
     "GrowwDailyMark",
     "GrowwFill",

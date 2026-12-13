@@ -1,6 +1,6 @@
 """#413: module boundaries and router protection are enforced by tests, not by convention.
 
-1. Layering: `core`, `db`, `services` and `brain` must not import `api`.
+1. Layering: nothing outside `api` (and main.py, which assembles the app) may import `api`.
 2. Product modules (finance, brain, research lanes) must not import each other's internals. Each justified
    exception is on an allow-list below with the reason.
 3. Router protection: every router in `api/v1/router.py` is behind `protected` or `optional(...)`, or is
@@ -22,7 +22,9 @@ SRC = Path(swing_trade_ml.__file__).parent
 PACKAGE = "swing_trade_ml"
 
 # ---------------------------------------------------------------- 1. layering
-NO_API_IMPORTS_FROM = ("core", "db", "services", "brain", "workers", "ml")
+#: The only places allowed to import the api layer: the api itself, and main.py (it assembles the app).
+#: Every other package and file is checked, so a new package is covered without editing this test (R07-T05).
+API_IMPORTERS = ("api", "main.py")
 
 #: (file, imported module) pairs allowed to break the layering rule. Each needs a reason.
 LAYERING_ALLOW: dict[tuple[str, str], str] = {
@@ -35,6 +37,16 @@ LAYERING_ALLOW: dict[tuple[str, str], str] = {
         "and would conflict. Expires when #426 merges: move the helper, then delete this entry (the "
         "stale-entry test fails once the import is gone, so it cannot be forgotten). Tracked in #413."
     ),
+    **{
+        (rel, "swing_trade_ml.api.v1.endpoints.lanes"): (
+            "Found by R07-T05 when the rule was widened to every package. The lane review and the horizon "
+            "report reuse the lanes endpoint's own maths (_rows, forward_view, bootstrap_interval, "
+            "history_for) so the report and the dashboard can never disagree; read-only, and nothing outside "
+            "the lanes uses it. Moving that maths into shadow_lanes is a separate lane change, not part of "
+            "this test fix. Delete this entry when it moves (the stale-entry test enforces it)."
+        )
+        for rel in ("shadow_lanes/horizon_report.py", "shadow_lanes/lane_review.py")
+    },
 }
 
 # ---------------------------------------------------------------- 2. product modules
@@ -86,6 +98,8 @@ PUBLIC_ROUTERS: dict[str, str] = {
     "service_keys.admin": "owner-only router (require_owner on the router)",
     "admin_modules.admin": "owner-only router (require_owner on the router)",
     "alert_health.admin": "owner-only router (require_owner on the router)",
+    "capabilities.router": "/me/capabilities answers every signed-in person; get_plan_access already needs a credential",
+    "capabilities.admin": "owner-only router (require_owner on the router; writes also need the two-step code)",
     "billing.router": "404 unless BILLING_ENABLED; each route checks its own caller",
     "billing.admin": "each admin route checks for the owner itself",
     "account_deletion.router": "404 unless enabled; each route checks its own caller or token",
@@ -165,7 +179,7 @@ def layering_violations(files: dict[str, str]) -> list[tuple[str, int, str]]:
     """files: {path relative to src/swing_trade_ml: source}. (file, line, imported) for each api import."""
     out = []
     for rel, source in files.items():
-        if _top(rel) not in NO_API_IMPORTS_FROM:
+        if _top(rel) in API_IMPORTERS:
             continue
         this, is_package = _dotted(rel)
         for line, name, aliases in imported_modules(source, this, is_package):
@@ -337,6 +351,17 @@ def test_importing_a_submodule_by_name_is_judged_as_that_submodule_not_the_packa
 def test_workers_and_ml_do_not_import_the_api_layer_either():
     assert layering_violations({"workers/x.py": "from swing_trade_ml.api.deps import PlanAccess\n"})
     assert layering_violations({"ml/x.py": "import swing_trade_ml.api.deps\n"})
+
+
+def test_every_package_except_the_api_and_the_app_entry_point_is_covered():
+    # R07-T05: research lanes, brokers, notifications, schemas, simulation and strategies were not checked,
+    # and two lane files imported the api layer unnoticed. Now every package is covered by default, so a new
+    # package is too; only the api itself and main.py (which assembles the app from it) may import the api.
+    uncovered_before = ("shadow_lanes", "brokers", "notifications", "schemas", "simulation", "strategies")
+    for package in (*uncovered_before, "new_pkg"):
+        assert layering_violations({f"{package}/x.py": "import swing_trade_ml.api.deps\n"}), package
+    assert layering_violations({"cli.py": "import swing_trade_ml.api.deps\n"})
+    assert layering_violations({"main.py": "from swing_trade_ml.api.v1.router import api_router\n"}) == []
 
 
 def test_no_route_is_declared_straight_on_the_api_router():

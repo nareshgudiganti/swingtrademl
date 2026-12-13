@@ -338,6 +338,24 @@ def _newest_first(items: list[dict[str, Any]], limit: int) -> tuple[list[dict[st
     return ordered[:limit], len(ordered) > limit
 
 
+def profile_states(out: dict[str, Any]) -> dict[str, str]:
+    """The profile's plain states, read ONLY from what the profile already holds (stored records and checks); nothing
+    is computed or filled in. `resolved` is always true (an unknown stock is a 404, never a profile).
+    coverage: "covered" | "not_covered" (the brain does not follow the stock) | "unknown" (no check was served).
+    score: "available" (a stored 5-day score) | "unavailable". freshness: "fresh" | "stale" | "no_prices"."""
+    eligibility = ((out.get("data_checks") or {}).get("eligibility")) or {}
+    status = eligibility.get("status")
+    coverage = "unknown" if not status else "not_covered" if status in ("not_covered", "not_followed") else "covered"
+    five = (out.get("horizons") or {}).get("5") or {}
+    latest = five.get("latest") or {}
+    return {
+        "resolved": "yes",
+        "coverage": coverage,
+        "score": "available" if latest.get("score") is not None else "unavailable",
+        "freshness": (out.get("context") or {}).get("state") or "no_prices",
+    }
+
+
 def detail(
     db: Session,
     security_id: int,
@@ -470,11 +488,14 @@ def detail(
         # same session as this profile. The symbol is the one the stock had on that session. The owner gets all of
         # it; anyone else with the flag (D16) gets the member version, which is 5D-only by the horizons above.
         from swing_trade_ml.services import identity
-        from swing_trade_ml.services.stock_data_checks import checks_for, member_view
+        from swing_trade_ml.services.stock_data_checks import checks_for, member_view, split_note_from_block
 
         ref = identity.get_ref(db, security_id, on_date=as_of)
         checks = checks_for(db, ref.symbol if ref is not None else None, as_of)
+        # One fact, one source: the split note is the corporate-actions block above, not a second read of the detector.
+        checks["split_note"] = split_note_from_block(out["corporate_actions"])
         out["data_checks"] = checks if include_research else member_view(checks)
+    out["states"] = profile_states(out)
     return out
 
 

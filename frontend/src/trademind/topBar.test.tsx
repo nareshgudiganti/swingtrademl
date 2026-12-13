@@ -137,10 +137,18 @@ describe('the top bar', () => {
   })
 
   it('never shows the word LIVE, for the owner or anyone else', () => {
-    for (const owner of [true, false]) {
-      const bar = topbar(render('/trademind', owner, latestRun))
-      expect(text(bar)).not.toMatch(/\blive\b/i)
-      expect(text(bar)).toContain('Brain: up to date')
+    // The fixture run is from 16 Oct: the clock is set to the next morning so the run is current (a run that has
+    // missed trading days says "old run" instead, tested in runAge.test.ts).
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-17T03:00:00Z'))
+    try {
+      for (const owner of [true, false]) {
+        const bar = topbar(render('/trademind', owner, latestRun))
+        expect(text(bar)).not.toMatch(/\blive\b/i)
+        expect(text(bar)).toContain('Brain: up to date')
+      }
+    } finally {
+      vi.useRealTimers()
     }
   })
 

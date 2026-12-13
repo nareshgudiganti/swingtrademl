@@ -1,5 +1,5 @@
 # ruff: noqa: E501 (long plain-English test text)
-"""#464 Part B helper: split- and bonus-adjusted daily candles, computed on read. Unwired: nothing calls it yet.
+"""#464 Part B helper: split- and bonus-adjusted daily candles, computed on read. No score or price uses it yet.
 
 Stored candles are raw. When a recorded split or bonus left a matching price step in them (the Part A detector says
 "unadjusted"), every bar before the ex-date is divided by the factor and its volume multiplied by it, so the

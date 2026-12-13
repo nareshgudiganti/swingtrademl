@@ -1,6 +1,8 @@
 // Pure numbers behind the Portfolio charts and the closed-trades scoreboard. Display only: nothing here buys, sells
 // or changes a stop, a size or a limit. Every input is a server row (open position or finished trade).
 
+import type { ClosedBlock } from '../../api/types'
+
 const SLICE_COLORS = ['#3f55d6', '#1f9d6b', '#e0a72b', '#d9486a', '#7a4fd6', '#17a2b8', '#e8702a', '#5a6b8c']
 
 export type Slice = { name: string; value: number; pct: number; color: string }
@@ -40,13 +42,11 @@ export function allocationBySector(rows: Held[], maxSlices = 8): Slice[] {
   return slicesFrom([...m.entries()], maxSlices)
 }
 
-type Done = { symbol: string; net_pnl: number; is_win: boolean; quantity: number; entry_price: number }
-
 export type ClosedSummary = {
   count: number
   wins: number
   losses: number
-  /** 0–100, or null when nothing has closed yet (never show 0% for "no data"). */
+  /** 0-100, or null when nothing has finished yet (never show 0% for "no data"). */
   winRate: number | null
   net: number
   avgWin: number | null
@@ -55,22 +55,25 @@ export type ClosedSummary = {
   worst: { symbol: string; net: number } | null
 }
 
-/** The scoreboard for finished trades: how many, how many won, and what they made after charges. */
-export function closedSummary(trades: Done[]): ClosedSummary {
-  const wins = trades.filter((t) => t.is_win)
-  const losses = trades.filter((t) => !t.is_win)
-  const sum = (xs: Done[]) => xs.reduce((s, t) => s + t.net_pnl, 0)
-  const byNet = [...trades].sort((a, b) => b.net_pnl - a.net_pnl)
-  const pick = (t?: Done) => (t ? { symbol: t.symbol, net: t.net_pnl } : null)
+/** What the screens say where there is no win rate: never 0. */
+export const NO_FINISHED_TRADES = 'No finished trades yet'
+
+/** The server's scoreboard (`closed` on /portfolio/summary), renamed for the screens. Nothing is worked out here: a
+ *  missing block (older server) is null and the screen says "Not available". */
+export function closedFromServer(block: ClosedBlock | null | undefined): ClosedSummary | null {
+  if (!block) return null
   return {
-    count: trades.length,
-    wins: wins.length,
-    losses: losses.length,
-    winRate: trades.length ? (wins.length / trades.length) * 100 : null,
-    net: sum(trades),
-    avgWin: wins.length ? sum(wins) / wins.length : null,
-    avgLoss: losses.length ? sum(losses) / losses.length : null,
-    best: pick(byNet[0]),
-    worst: pick(byNet.length > 1 ? byNet[byNet.length - 1] : undefined),
+    count: block.count,
+    wins: block.wins,
+    losses: block.losses,
+    winRate: block.win_rate_pct,
+    net: block.net,
+    avgWin: block.avg_win,
+    avgLoss: block.avg_loss,
+    best: block.best,
+    worst: block.worst,
   }
 }
+
+/** The win rate in words: "62%", or "No finished trades yet" when the server has none. */
+export const winRateText = (rate: number | null) => (rate === null ? NO_FINISHED_TRADES : `${rate.toFixed(0)}%`)

@@ -179,6 +179,8 @@ class BackfillRequest(BaseModel):
 
 class CandleOut(BaseModel):
     model_config = ORM
+    #: D25: the stock's permanent identity (None only when the stock has no identity record yet).
+    security_id: int | None = None
     ts: datetime
     open: float
     high: float

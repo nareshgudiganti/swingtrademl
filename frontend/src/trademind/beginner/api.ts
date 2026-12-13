@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { BASE_URL, getPreviewPlan, getToken } from '../../api/client'
+import { useRouteAccess } from '../../lib/capabilities'
 import type { EventItem, EvidenceSummary, InsightsData, InsightsPeriod, StockBriefData } from './types'
 
 /** Read-only GET. Same headers as client.ts's private authHeaders (which client.ts does not export). */
@@ -28,10 +29,12 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 export function useStockBrief(symbol: string) {
+  // The plain-words brief is not in any plan's capabilities: a plan account does not ask for it (it would answer 403).
+  const { allowed } = useRouteAccess('beginner_stock')
   return useQuery({
     queryKey: ['beginner', 'stock', symbol],
     queryFn: () => getJson<StockBriefData>(`/beginner/stock/${encodeURIComponent(symbol)}`),
-    enabled: symbol.length > 0,
+    enabled: symbol.length > 0 && allowed,
   })
 }
 

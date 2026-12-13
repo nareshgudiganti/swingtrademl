@@ -213,6 +213,9 @@ def performance_stats(db: Session) -> dict[str, Any]:
         }
     else:
         stats |= {"winning_trades": 0, "losing_trades": 0, "win_rate": 0.0, "profit_factor": 0.0}
+    from swing_trade_ml.services.portfolio import closed_block_for
+
+    stats["closed"] = closed_block_for(db, trades)  # the same one block as the account's summary
     stats.setdefault("max_drawdown_pct", 0.0)
     stats.setdefault("day_pnl", 0.0)
     stats.setdefault("day_pnl_pct", 0.0)

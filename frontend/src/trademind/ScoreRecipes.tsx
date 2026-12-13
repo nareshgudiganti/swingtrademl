@@ -1,9 +1,9 @@
 // Owner-only (#616 row 8): how each saved daily score of this stock was made, in plain words. The server refuses
 // anyone but the owner, so for everybody else this renders nothing. Old rows say "recipe not recorded".
 
-import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import type { StockScoreRecipes } from '../api/types'
 import { Card } from './ui'
 
@@ -36,12 +36,14 @@ export function ScoreRecipesView({ data }: { data: StockScoreRecipes }) {
 }
 
 export function ScoreRecipes({ symbol }: { symbol: string }) {
-  const q = useQuery({
+  const q = useRouteQuery('score_recipes', {
     queryKey: ['stock-score-recipes', symbol],
     queryFn: () => api.stockScoreRecipes(symbol),
     enabled: !!symbol,
     retry: false,
   })
+  const { allowed } = useRouteAccess('score_recipes')
+  if (!allowed) return <NotInPlan what="How the score was built" />
   if (!q.data) return null // not the owner, not loaded, or no such stock: show nothing
   return <ScoreRecipesView data={q.data} />
 }

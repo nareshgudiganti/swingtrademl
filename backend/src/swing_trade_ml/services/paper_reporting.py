@@ -34,6 +34,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.services import report_metrics as rm
+
 IST = ZoneInfo("Asia/Kolkata")
 PERIODS = ("day", "month", "quarter", "cquarter", "fy", "custom")
 NOT_RECORDED = "not recorded"
@@ -250,7 +252,11 @@ def _totals(rows: list[PaperRow]) -> dict[str, Any]:
     gross = sum(r.gross_p for r in rows)
     charges = sum(r.charges_p for r in rows)
     wins = sum(1 for r in rows if r.is_win)
+    # The one closed-trades block (same definition as /portfolio/summary); its net is the exact paise sum.
+    closed = rm.closed_block([(r.symbol, r.security_id, float(inr(r.net_p)), r.is_win) for r in rows])
+    closed["net"] = float(inr(gross - charges))
     return {
+        "closed": closed,
         "trades": len(rows),
         "wins": wins,
         "gross_inr": inr(gross),

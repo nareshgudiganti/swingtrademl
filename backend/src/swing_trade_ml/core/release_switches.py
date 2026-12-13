@@ -14,6 +14,11 @@ Where each switch applies today:
                        Train-and-activate is always refused. Training itself is never blocked.
   real_orders       -> settings.ALLOW_REAL_HOLDINGS_ORDERS (existing, My Holdings
                        orders); live trading is separately latched by ALLOW_LIVE_TRADING
+
+Each switch is also a switch capability in the registry (core/capabilities.py, #335), which owns how it is
+read:
+`is_enabled` asks the registry's deployment layer. model_promotion and real_orders are protected there, so no
+admin override can touch them; brokers/kite.py still reads ALLOW_REAL_HOLDINGS_ORDERS itself.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, status
 
-from swing_trade_ml.core.config import settings
+from swing_trade_ml.core import capabilities as caps
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,7 @@ class ReleaseSwitch:
     setting: str  # attribute name on settings
     how_read: str
     existing: bool  # True when the flag predates this registry
+    capability: str  # its id in the capability registry
 
 
 SWITCHES: tuple[ReleaseSwitch, ...] = (
@@ -44,6 +50,7 @@ SWITCHES: tuple[ReleaseSwitch, ...] = (
         "ALLOW_SIGNUP",
         "settings.ALLOW_SIGNUP, read on each sign-up request",
         True,
+        "account.open_signup",
     ),
     ReleaseSwitch(
         "customer_screens",
@@ -52,6 +59,7 @@ SWITCHES: tuple[ReleaseSwitch, ...] = (
         "ALLOW_CUSTOMER_SCREENS",
         "settings.ALLOW_CUSTOMER_SCREENS, read by require_release('customer_screens')",
         False,
+        "app.customer_screens",
     ),
     ReleaseSwitch(
         "model_promotion",
@@ -60,6 +68,7 @@ SWITCHES: tuple[ReleaseSwitch, ...] = (
         "ALLOW_MODEL_PROMOTION",
         "settings.ALLOW_MODEL_PROMOTION, read by require_release('model_promotion')",
         False,
+        "models.promotion",
     ),
     ReleaseSwitch(
         "real_orders",
@@ -68,6 +77,7 @@ SWITCHES: tuple[ReleaseSwitch, ...] = (
         "ALLOW_REAL_HOLDINGS_ORDERS",
         "settings.ALLOW_REAL_HOLDINGS_ORDERS, read by the broker order guard",
         True,
+        "orders.real_holdings",
     ),
 )
 
@@ -75,7 +85,7 @@ _BY_KEY = {s.key: s for s in SWITCHES}
 
 
 def is_enabled(key: str) -> bool:
-    return bool(getattr(settings, _BY_KEY[key].setting))
+    return caps.deployment_allows(caps.get(_BY_KEY[key].capability))
 
 
 def switch_states() -> list[dict]:

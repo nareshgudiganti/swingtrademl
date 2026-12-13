@@ -1,6 +1,11 @@
 # #464 Split and bonus adjustment: design note and frozen-file change list
 
-Status: Part A built (read-only). Part B is waiting for the owner's trial-change approval. Written 1 Dec 2026.
+Status (updated 12 Dec 2026, IST): Part A built (read-only). The Part B helper (#756) is merged, and it feeds no score
+or price; only the stock profile's "price history not yet adjusted" flag reads it. On 11 Dec 2026 the owner signed off
+E7 with this as an **accepted limitation**: production prices are stored as traded, not adjusted for splits or bonuses,
+so a split or bonus can look like a sudden price drop in older history and in anything computed from it. The dated fix
+plan (steps 0-4, 15 Dec 2026 to late Jan 2027) and its approval limits are in the owner's sign-off comment on #464;
+steps 1-3 each still need their own freeze approval. Written 1 Dec 2026.
 
 ## The problem in one paragraph
 

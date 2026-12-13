@@ -155,6 +155,19 @@ function answer(role: Role, method: string, path: string, query: URLSearchParams
   if (path === '/auth/options') return { body: authOptions }
   if (path === '/auth/me') return { body: owner ? meOwner : role === 'tester' ? meTester : meMember }
   if (path === '/me/plan') return { body: owner ? planOwner : role === 'tester' ? planTester : planMember }
+  // What the plan may use, as the server's capability registry says (GET /me/capabilities). A plan with the trademind
+  // feature holds trademind.view (the stock profile, candles and the model score trail, D25). The owner and a tester
+  // (plans off) are unrestricted.
+  if (path === '/me/capabilities') {
+    const unrestricted = owner || role === 'tester'
+    const features: string[] = unrestricted ? [] : planMember.features
+    return {
+      body: {
+        plan: unrestricted ? 'owner' : 'pro', unrestricted, previewing: false,
+        capabilities: { 'trademind.view': { allowed: features.includes('trademind'), reason: null } },
+      },
+    }
+  }
 
   // Account status is owner-only on the real server too.
   if (path === '/status') return owner ? { body: status } : { status: 403, body: { detail: 'Owner only.' } }

@@ -401,6 +401,14 @@ def _running_drawdowns(values: list[float], seed: float | None) -> list[float]:
     return out
 
 
+def closed_block_for(db: Session, trades: list[Trade]) -> dict[str, Any]:
+    """`report_metrics.closed_block` for these closed trades, with each stock's permanent id (INT-02)."""
+    from swing_trade_ml.services.identity.consumers import security_for_instruments
+
+    ids = security_for_instruments(db, {t.instrument_id for t in trades})
+    return rm.closed_block([(t.symbol, ids.get(t.instrument_id), t.net_pnl, bool(t.is_win)) for t in trades])
+
+
 def performance_stats(
     db: Session,
     mode: str | None = None,
@@ -523,6 +531,8 @@ def performance_stats(
             "avg_holding_days": 0.0, "avg_return_pct": 0.0,
             "total_charges": 0.0, "expectancy": 0.0,
         }
+
+    stats["closed"] = closed_block_for(db, trades)  # the one closed-trades block; legacy fields stay
 
     snapshots_stmt = (
         select(PortfolioSnapshot)

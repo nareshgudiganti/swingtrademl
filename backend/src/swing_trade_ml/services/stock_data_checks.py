@@ -51,6 +51,34 @@ def _eligibility(db: Session, symbol: str, moment: datetime) -> dict[str, Any]:
     }
 
 
+UNKNOWN_SPLIT_NOTE = {"state": "unknown", "ex_date": None, "ratio": None, "sessions_left": None, "text": None}
+_SPLIT_STATE = {"not_adjusted": "unadjusted_split", "no_open_split": "ok"}
+
+
+def split_note_from_block(block: dict[str, Any] | None) -> dict[str, Any]:
+    """The data checks' split note, derived from the profile's own corporate-actions block (#860), so the two can
+    never disagree: one read, one wording. Display only (#464 step 0).
+
+    state: "unadjusted_split" (a recorded split or bonus whose step is still raw in the stored prices and inside
+    the longest input window) | "ok" (none is in that state) | "unknown" (the block could not say: no symbol, or the
+    read failed). Unknown is never shown as ok. `text` is the block's own sentence."""
+    status = (block or {}).get("price_history_status")
+    state = _SPLIT_STATE.get(status or "", "unknown")
+    if state != "unadjusted_split":
+        return {**UNKNOWN_SPLIT_NOTE, "state": state}
+    flags = (block or {}).get("price_history_flags") or []
+    if not flags:  # a status that names a flag the block does not carry: say nothing definite
+        return dict(UNKNOWN_SPLIT_NOTE)
+    f = max(flags, key=lambda x: x["ex_date"])  # the most recent open split or bonus
+    return {
+        "state": state,
+        "ex_date": f["ex_date"],
+        "ratio": f.get("ratio_label"),
+        "sessions_left": f.get("sessions_left_in_window"),
+        "text": f.get("text"),
+    }
+
+
 NOT_COVERED = "not_covered"
 
 
@@ -65,6 +93,7 @@ def member_view(checks: dict[str, Any]) -> dict[str, Any]:
         "audience": "member",
         "data_quality": None,
         "eligibility": None,
+        "split_note": checks.get("split_note"),
     }
     if q:
         out["data_quality"] = {
@@ -89,8 +118,14 @@ def member_view(checks: dict[str, Any]) -> dict[str, Any]:
 
 
 def checks_for(db: Session, symbol: str | None, session: date) -> dict[str, Any]:
-    """{session, data_quality, eligibility}: each part None when it could not be read (nothing is guessed)."""
-    out: dict[str, Any] = {"session": session.isoformat(), "data_quality": None, "eligibility": None}
+    """{session, data_quality, eligibility, split_note}: each part None when it could not be read (nothing is
+    guessed). The split note starts "unknown"; the profile fills it from its corporate-actions block."""
+    out: dict[str, Any] = {
+        "session": session.isoformat(),
+        "data_quality": None,
+        "eligibility": None,
+        "split_note": dict(UNKNOWN_SPLIT_NOTE),
+    }
     if not symbol:
         return out
     moment = _moment(session)

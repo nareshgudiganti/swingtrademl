@@ -1,0 +1,1854 @@
+{
+  "schema_version": 1,
+  "as_of_date": "2026-12-12",
+  "scope_state": "baseline_proposal_not_owner_approved",
+  "repository": "nareshgudiganti/swingtrademl",
+  "authority": {
+    "roadmap": "docs/ROADMAP.md",
+    "rules": [
+      "CLAUDE.md",
+      "AGENTS.md"
+    ],
+    "task_state": "GitHub issues, PRs and project board 2",
+    "tracker": "presentation and candidate release sequencing only; does not supersede approved roadmap or rules"
+  },
+  "baseline": {
+    "last_reported_production": "a4536ef3",
+    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791 (Deploy to production, owner-started, RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692, 11 Dec 2026 20:32-20:39 IST, deploy and smoke passed). Previous reported production: 1712199d. No independent read-back of the running SHA linked; see E1.",
+    "last_observed_release_merge": "a4536ef31d341499e3dd5147f919915821984692",
+    "main_head": "d4c85f88abcefb16fc0cf56ebaab440da6b133a4 (origin/main, fetched 12 Dec 2026 16:55 IST; production stays a4536ef3)",
+    "pr_metadata": "11 Dec GitHub connector lookup, 11 current release PRs merged and 8 post-release PRs open; #758 design only. 12 Dec 2026 (owner process change: R01 acceptance no longer blocks development merges): 17 PRs squash-merged to main 13:03-16:50 IST, each owner-approved, none deployed; queue of record https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247",
+    "registry_counts": {
+      "application": 14,
+      "core": 6,
+      "optional": 8,
+      "brain_explicit_imports": 15
+    }
+  },
+  "scoring": {
+    "code": [
+      {
+        "id": "artifact",
+        "weight": 20,
+        "label": "Implementation artifact submitted"
+      },
+      {
+        "id": "tests",
+        "weight": 20,
+        "label": "Required tests evidenced"
+      },
+      {
+        "id": "review",
+        "weight": 10,
+        "label": "Independent review evidenced"
+      },
+      {
+        "id": "merge",
+        "weight": 15,
+        "label": "Merged to main"
+      },
+      {
+        "id": "deploy",
+        "weight": 15,
+        "label": "Present in approved deployed commit"
+      },
+      {
+        "id": "accept",
+        "weight": 20,
+        "label": "Runtime verified and accepted"
+      }
+    ],
+    "verification": [
+      {
+        "id": "map",
+        "weight": 30,
+        "label": "Verified source and requirement mapping"
+      },
+      {
+        "id": "test",
+        "weight": 40,
+        "label": "Relevant acceptance evidence"
+      },
+      {
+        "id": "accept",
+        "weight": 30,
+        "label": "Accepted evidence"
+      }
+    ],
+    "rule": "Only confirmed gates count. Reported/unknown/pending earn zero documented credit, not a claim that work is absent. PR artifact existence earns artifact credit, not assertion that all requirements are complete. Equal task weights within a release after scope approved; unique IDs only; exclude deferred, optional and unapproved candidates. 100 requires all applicable gates confirmed. Overall V1 unknown until scope and inventory approved. No auto-trading or operational actions.",
+    "gate_states": [
+      "confirmed",
+      "reported",
+      "unknown",
+      "pending"
+    ]
+  },
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Data foundation"
+    },
+    {
+      "id": "L2",
+      "name": "Processing and scanning"
+    },
+    {
+      "id": "L3",
+      "name": "Machine learning"
+    },
+    {
+      "id": "L4",
+      "name": "Central Intelligence"
+    },
+    {
+      "id": "L5",
+      "name": "Application services"
+    },
+    {
+      "id": "L6",
+      "name": "API and access"
+    },
+    {
+      "id": "L7",
+      "name": "Presentation"
+    },
+    {
+      "id": "LX",
+      "name": "Cross-cutting operations"
+    }
+  ],
+  "flows": [
+    {
+      "id": "F01",
+      "name": "Daily data and scanning"
+    },
+    {
+      "id": "F02",
+      "name": "Model lifecycle"
+    },
+    {
+      "id": "F03",
+      "name": "Brain assessment and evidence"
+    },
+    {
+      "id": "F04",
+      "name": "Screen and API consistency"
+    },
+    {
+      "id": "F05",
+      "name": "Permanent stock identity"
+    },
+    {
+      "id": "F06",
+      "name": "Paper research and learning"
+    },
+    {
+      "id": "F07",
+      "name": "Access control"
+    },
+    {
+      "id": "F08",
+      "name": "Job health and alerts"
+    },
+    {
+      "id": "F09",
+      "name": "Release and recovery"
+    },
+    {
+      "id": "F10",
+      "name": "Admin and configuration"
+    }
+  ],
+  "releases": [
+    {
+      "id": "R01",
+      "title": "Current release stabilization",
+      "depends_on": [],
+      "milestones": "M1; supporting M0/M2/M3/M4/M7",
+      "exit": "Accept the exact current RC; do not add held work.",
+      "state": "acceptance_pending",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R02",
+      "title": "Data foundation and stock identity",
+      "depends_on": [
+        "R01"
+      ],
+      "milestones": "M1/M2",
+      "exit": "Trace identity, freshness, data quality and historical continuity; respect frozen gaps.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R03",
+      "title": "Scanning and ML engineering",
+      "depends_on": [
+        "R02"
+      ],
+      "milestones": "M2/M5",
+      "exit": "Trace the scheduled pipeline, model registry and score provenance; engineering only.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R04",
+      "title": "Central Intelligence and evidence",
+      "depends_on": [
+        "R02",
+        "R03"
+      ],
+      "milestones": "M2/M3",
+      "exit": "Verify stored, consistent Brain assessments and history; keep research restrictions.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R05",
+      "title": "Application experience",
+      "depends_on": [
+        "R04"
+      ],
+      "milestones": "M4/M2",
+      "exit": "Verify server-owned evidence in required screens and access states.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R06",
+      "title": "Research observatory and learning",
+      "depends_on": [
+        "R04",
+        "R05"
+      ],
+      "milestones": "M5",
+      "exit": "Verify isolated synthetic/research records and evaluation diagnostics; no experiment activation.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R07",
+      "title": "Operational reliability",
+      "depends_on": [
+        "R01"
+      ],
+      "milestones": "M0/M7",
+      "exit": "Verify monitoring, recovery and security; release-critical safety is already R01, not postponed.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    },
+    {
+      "id": "R08",
+      "title": "Final V1 engineering acceptance",
+      "depends_on": [
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07"
+      ],
+      "milestones": "M0–M7",
+      "exit": "Accept the approved engineering scope; separately report research verdicts and exclusions.",
+      "state": "proposed",
+      "dependency_state": "proposed",
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "R01-T01",
+      "release": "R01",
+      "title": "Capability registry",
+      "layers": [
+        "L6"
+      ],
+      "flows": [
+        "F07",
+        "F10"
+      ],
+      "issues": [
+        335
+      ],
+      "prs": [
+        800
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800 merge commit 1d354072"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T02",
+      "release": "R01",
+      "title": "Admin capability screen",
+      "layers": [
+        "L6",
+        "L7"
+      ],
+      "flows": [
+        "F07",
+        "F10"
+      ],
+      "issues": [
+        335
+      ],
+      "prs": [
+        789
+      ],
+      "depends_on": [
+        "R01-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789 merge commit 41499faa"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T03",
+      "release": "R01",
+      "title": "Stock page capability checks",
+      "layers": [
+        "L6",
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F07"
+      ],
+      "issues": [],
+      "prs": [
+        910
+      ],
+      "depends_on": [
+        "R01-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910 merge commit 9659b0b7"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T04",
+      "release": "R01",
+      "title": "Data freshness and coverage evidence",
+      "layers": [
+        "L2",
+        "L3"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [
+        259
+      ],
+      "prs": [
+        845
+      ],
+      "depends_on": [
+        "R01-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845 merge commit 26189ce7"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T05",
+      "release": "R01",
+      "title": "Quiet-feed status",
+      "layers": [
+        "L2"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [],
+      "prs": [
+        917
+      ],
+      "depends_on": [
+        "R01-T04"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917 merge commit 19ccd6ab"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T06",
+      "release": "R01",
+      "title": "Admin model coverage and freshness view",
+      "layers": [
+        "L3",
+        "L7"
+      ],
+      "flows": [
+        "F02",
+        "F10"
+      ],
+      "issues": [],
+      "prs": [
+        885
+      ],
+      "depends_on": [
+        "R01-T04"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885 merge commit ce103e43"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T07",
+      "release": "R01",
+      "title": "Member permanent stock lookup",
+      "layers": [
+        "L1",
+        "L6",
+        "L7"
+      ],
+      "flows": [
+        "F05",
+        "F07"
+      ],
+      "issues": [],
+      "prs": [
+        906
+      ],
+      "depends_on": [
+        "R01-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906 merge commit 417d440e"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T08",
+      "release": "R01",
+      "title": "Member candles and score trail",
+      "layers": [
+        "L5",
+        "L6",
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F05"
+      ],
+      "issues": [],
+      "prs": [
+        911
+      ],
+      "depends_on": [
+        "R01-T07"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911 merge commit a4536ef3"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T09",
+      "release": "R01",
+      "title": "Rollback image retention",
+      "layers": [
+        "LX"
+      ],
+      "flows": [
+        "F09"
+      ],
+      "issues": [],
+      "prs": [
+        875
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/875 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48742645995 green on head 5e1c3f2a; local test_deploy_safety.py 115 passed on d4c85f88 (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804)"
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/875 merge commit 71fd8ccc"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "No independent review on record (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804); a retroactive review is the owner's call.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T10",
+      "release": "R01",
+      "title": "Admin history rendering correction",
+      "layers": [
+        "L7"
+      ],
+      "flows": [
+        "F10"
+      ],
+      "issues": [],
+      "prs": [
+        930
+      ],
+      "depends_on": [
+        "R01-T02"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930 merge commit 1301fbf2"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R01-T11",
+      "release": "R01",
+      "title": "Finished paper report card and export",
+      "layers": [
+        "L5",
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F06"
+      ],
+      "issues": [],
+      "prs": [
+        924
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "current_release",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/924 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48731272020 green on head e4e3464b (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063)"
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/924 merge commit 079a2386"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Review not verifiable: the \"Integration merge check\" comment on e4e3464b has no review text (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063).",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+    },
+    {
+      "id": "R04-T02",
+      "release": "R04",
+      "title": "Brain run evidence and run age",
+      "layers": [
+        "L4",
+        "L5"
+      ],
+      "flows": [
+        "F03",
+        "F08"
+      ],
+      "issues": [],
+      "prs": [
+        927
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48742356670 green on head 32e59eea (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48742356670)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927#issuecomment-7614349219 (independent review; no Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927 squash-merged 12 Dec 2026 13:25 IST as 6794623e1f83ce74bcb5fb4b0f3fca11231077af (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Post-release hold; contract item 1.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R05-T02",
+      "release": "R05",
+      "title": "Server-owned score change and stored level display contract",
+      "layers": [
+        "L5",
+        "L6"
+      ],
+      "flows": [
+        "F04",
+        "F05"
+      ],
+      "issues": [
+        308,
+        324,
+        715
+      ],
+      "prs": [
+        933,
+        942
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/933 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48950873603 all green at c0a83211; 63 focused tests passed (independent re-run)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/933#issuecomment-7648469930 (independent review of IM-authored merge resolution c0a83211; no Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/933 squash-merged 12 Dec 2026 14:24 IST as 8f74c335b48ca8153914bfd991535a1fa8002cbf (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Display existing stored research values only; no policy changes. Screen side (contract items 2 and 4, also reads R05-T03 fields): PR #942 squash-merged 12 Dec 2026 16:25 IST as 404f000bceaa7ea5066d70497e5edb8a3e274ea2 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/942#issuecomment-7621577779, recheck #issuecomment-7650114630, CI run 48964113105).",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R05-T03",
+      "release": "R05",
+      "title": "Reports consume score ledger",
+      "layers": [
+        "L5",
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F05"
+      ],
+      "issues": [
+        308,
+        324,
+        715
+      ],
+      "prs": [
+        935
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48767193748 green on head 61370fad (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48767193748)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935#issuecomment-7621104256 (independent review; no Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935 squash-merged 12 Dec 2026 13:56 IST as 8703352675d2e645fa3f2c46a79293b7410faed0 (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R05-T04",
+      "release": "R05",
+      "title": "Common closed-record metric service",
+      "layers": [
+        "L5"
+      ],
+      "flows": [
+        "F04",
+        "F06"
+      ],
+      "issues": [],
+      "prs": [
+        928
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/928 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI green at c8bba3b4 (ci-gate https://github.com/nareshgudiganti/swingtrademl/actions/runs/48742427388)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/928#issuecomment-7615179769 (independent review at c8bba3b4; no Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/928 squash-merged 12 Dec 2026 16:03 IST as b5defc174a5c96aa97793162344d187c410c8e6d (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R05-T05",
+      "release": "R05",
+      "title": "Reports and Portfolio use common metrics",
+      "layers": [
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F06"
+      ],
+      "issues": [],
+      "prs": [
+        929
+      ],
+      "depends_on": [
+        "R05-T04"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/929 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 48966061441 all green at 07ee8901 (main merged in after #928/#942)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/929#issuecomment-7615180437 (independent review; no Critical/Major); recheck after main merge https://github.com/nareshgudiganti/swingtrademl/pull/929#issuecomment-7650401732"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/929 squash-merged 12 Dec 2026 16:42 IST as 7fa5827fb7cc7648dc0e5d01cc638e1d92c59850 (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R07-T02",
+      "release": "R07",
+      "title": "Daily pipeline and lane run-health rows",
+      "layers": [
+        "LX"
+      ],
+      "flows": [
+        "F08"
+      ],
+      "issues": [
+        266
+      ],
+      "prs": [
+        925
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/925 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48942253281 (CI on head 2e114928: ci-gate, backend-tests 1-6, gitleaks green; local focused run 98 passed with Postgres)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/925#issuecomment-7646476445 (independent re-check of 2e114928: M1 fixed, no open Critical or Major; first review https://github.com/nareshgudiganti/swingtrademl/pull/925#issuecomment-7646240214)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/925 squash-merged 12 Dec 2026 13:03 IST as 988cf9b2b97b6f7cca954b374745a7f4b8fb0fbd (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "12 Dec 2026: isolation fix 10a4d05c and M1 fix 2e114928 on the existing PR; owner accepted settings D-O1 (30/45 min, 4 days): https://github.com/nareshgudiganti/swingtrademl/pull/925#issuecomment-7646904119. Owner process change 12 Dec: R01 acceptance no longer blocks development merges.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R07-T03",
+      "release": "R07",
+      "title": "Backup freshness monitoring",
+      "layers": [
+        "LX"
+      ],
+      "flows": [
+        "F09"
+      ],
+      "issues": [
+        256
+      ],
+      "prs": [
+        926
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": true,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "pending",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 open in retrieved metadata"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "D27; monitoring is not proof of recovery.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Reuse open PR; reconcile scope and dependencies; keep held until current release accepted."
+    },
+    {
+      "id": "R06-T02",
+      "release": "R06",
+      "title": "Weekly train/serve parity visibility",
+      "layers": [
+        "L3",
+        "LX"
+      ],
+      "flows": [
+        "F02",
+        "F06",
+        "F08"
+      ],
+      "issues": [
+        526
+      ],
+      "prs": [
+        934
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": true,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 (PR artifact exists; diff completeness not audited)"
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "pending",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 open in retrieved metadata"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Reuse open PR; reconcile scope and dependencies; keep held until current release accepted."
+    },
+    {
+      "id": "R02-T01",
+      "release": "R02",
+      "title": "Permanent identity continuity across views",
+      "layers": [
+        "L1",
+        "L5",
+        "L7"
+      ],
+      "flows": [
+        "F05"
+      ],
+      "issues": [
+        389,
+        390,
+        476
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/services/identity/__init__.py",
+        "backend/src/swing_trade_ml/db/models/identity.py"
+      ],
+      "acceptance": "Trace a fictional security through alias/rename, history and required views with one permanent identity.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    },
+    {
+      "id": "R02-T02",
+      "release": "R02",
+      "title": "Data freshness and data-quality integration",
+      "layers": [
+        "L1",
+        "L2"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [
+        246,
+        259,
+        464,
+        771
+      ],
+      "prs": [
+        947,
+        940
+      ],
+      "depends_on": [
+        "R02-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/workers/jobs.py"
+      ],
+      "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
+    },
+    {
+      "id": "R03-T01",
+      "release": "R03",
+      "title": "Daily scan lifecycle trace",
+      "layers": [
+        "L2",
+        "LX"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [
+        357,
+        266
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/workers/scheduler.py",
+        "backend/src/swing_trade_ml/workers/jobs.py",
+        "backend/src/swing_trade_ml/services/engine.py"
+      ],
+      "acceptance": "Trace a synthetic day across ingestion, scan and persisted results; distinguish legacy and research paths.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    },
+    {
+      "id": "R03-T02",
+      "release": "R03",
+      "title": "Model and feature inventory and provenance",
+      "layers": [
+        "L3"
+      ],
+      "flows": [
+        "F02"
+      ],
+      "issues": [
+        218,
+        536,
+        705
+      ],
+      "prs": [],
+      "depends_on": [
+        "R03-T01"
+      ],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/ml/features.py",
+        "backend/src/swing_trade_ml/ml/train.py",
+        "backend/src/swing_trade_ml/ml/predict.py",
+        "backend/src/swing_trade_ml/ml/registry.py"
+      ],
+      "acceptance": "Document actual model versions, algorithms, feature recipes and limitations from code and authorized sanitized evidence; no training or activation.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    },
+    {
+      "id": "R04-T01",
+      "release": "R04",
+      "title": "Brain and stored evidence integration",
+      "layers": [
+        "L4",
+        "L5"
+      ],
+      "flows": [
+        "F03",
+        "F05"
+      ],
+      "issues": [
+        229,
+        242,
+        244,
+        261,
+        390,
+        616
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/brain/module.py",
+        "backend/src/swing_trade_ml/brain/modules/__init__.py",
+        "backend/src/swing_trade_ml/brain/runner.py",
+        "backend/src/swing_trade_ml/db/models/identity.py"
+      ],
+      "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    },
+    {
+      "id": "R05-T01",
+      "release": "R05",
+      "title": "Required application screen acceptance",
+      "layers": [
+        "L5",
+        "L6",
+        "L7"
+      ],
+      "flows": [
+        "F04",
+        "F07",
+        "F10"
+      ],
+      "issues": [
+        227,
+        248,
+        251,
+        252,
+        255,
+        258,
+        259
+      ],
+      "prs": [
+        937
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7650922044 (map on main d4c85f88)"
+        },
+        "test": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7650922044 (742 passed, 9 xfailed, 0 failed on d4c85f88)"
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/api/v1/router.py",
+        "frontend/src/App.tsx"
+      ],
+      "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954."
+    },
+    {
+      "id": "R06-T01",
+      "release": "R06",
+      "title": "Isolated research observatory and learning acceptance",
+      "layers": [
+        "L4",
+        "L5"
+      ],
+      "flows": [
+        "F06"
+      ],
+      "issues": [
+        230,
+        284,
+        773
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [],
+      "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": "Recheck after #944/#945 on d4c85f88: 481 passed, 1 skipped; the only failure is the OpenAPI snapshot, fixed by PR #955 (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7650946747). Map/test gates left for the owner-visible verification record."
+    },
+    {
+      "id": "R07-T01",
+      "release": "R07",
+      "title": "Operational safeguards and integration acceptance",
+      "layers": [
+        "LX",
+        "L6"
+      ],
+      "flows": [
+        "F07",
+        "F08",
+        "F09"
+      ],
+      "issues": [
+        256,
+        414,
+        426,
+        768,
+        769
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/core/modules.py",
+        "backend/src/swing_trade_ml/workers/scheduler.py"
+      ],
+      "acceptance": "Verify role isolation, job failures, recovery evidence and required review/CI; do not access production without owner approval.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    },
+    {
+      "id": "R08-T01",
+      "release": "R08",
+      "title": "Final approved V1 engineering acceptance",
+      "layers": [
+        "LX"
+      ],
+      "flows": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F06",
+        "F07",
+        "F08",
+        "F09",
+        "F10"
+      ],
+      "issues": [
+        217
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_audit_not_implementation_authorization",
+      "hold": true,
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [],
+      "acceptance": "All mandatory approved deliverables accepted; reproduce end-to-end synthetic and authorized read-only runtime evidence; explicitly list deferred items and research verdicts.",
+      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "note": ""
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "E1",
+      "release": "R01",
+      "title": "Exact RC deployed",
+      "state": "reported",
+      "evidence_needed": "Owner-approved deployment workflow and matching running SHA",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791",
+      "evidence_note": "Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version. 12 Dec 2026: no production route returns a commit SHA, so the read-back can only be indirect (for example GET /api/v1/admin/capabilities answers 200 only from R01, which added the route) or a server-side `git rev-parse HEAD` by the owner. The indirect read was not run on 12 Dec (a local permission rule blocks reading the API key)."
+    },
+    {
+      "id": "E2",
+      "release": "R01",
+      "title": "Full regression and 10-flow acceptance",
+      "state": "reported",
+      "evidence_needed": "Exact RC/deployed SHA, passing results; recheck if SHA changes",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48764122876",
+      "evidence_note": "Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked. 12 Dec 2026: an Integration Manager restatement of this summary is posted at https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645771670; QA's own sanitized summary is still the item to link."
+    },
+    {
+      "id": "E3",
+      "release": "R01",
+      "title": "Production fact sheet and switches",
+      "state": "unknown",
+      "evidence_needed": "Dated #699 evidence and owner confirmation"
+    },
+    {
+      "id": "E4",
+      "release": "R01",
+      "title": "Model registry matches artifacts",
+      "state": "reported",
+      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence"
+    },
+    {
+      "id": "E5",
+      "release": "R01",
+      "title": "Market data fresh",
+      "state": "reported",
+      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence"
+    },
+    {
+      "id": "E6",
+      "release": "R01",
+      "title": "Production role/security check",
+      "state": "pending",
+      "evidence_needed": "Owner-run sanitized result; no public access-log details",
+      "evidence": null,
+      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. Owner step: packet O1, run backend/scripts/e6_role_check.py with owner, tester and Free-member tokens kept local; expected 'Summary: 88 pass, 0 fail' and 'RESULT: PASS.'; post only those two lines (on #426)."
+    },
+    {
+      "id": "E7",
+      "release": "R01",
+      "title": "Corporate-action gap decision",
+      "state": "confirmed",
+      "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439",
+      "evidence_note": "Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes."
+    },
+    {
+      "id": "E8",
+      "release": "R01",
+      "title": "Off-server backup plus recovery",
+      "state": "pending",
+      "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
+      "evidence": null,
+      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. The last Daily backup run (48746363731, 11 Dec 14:06 IST, success) was before the deploy and is not recovery evidence. Recorded as two parts: (a) backup creation, packet O3 steps 1-3 ('DAILY BACKUP OK (off-server: ok)' and the .enc file in the Drive folder); (b) restore verification, O3 step 4 (restore-drill.sh into a scratch directory on the server, 'RESTORE DRILL PASSED'). Either part missing keeps E8 open; a temporary risk acceptance needs the owner's dated decision (O3 step 6)."
+    },
+    {
+      "id": "E9",
+      "release": "R01",
+      "title": "Deployed state and board reconcile",
+      "state": "unknown",
+      "evidence_needed": "Update canonical roadmap/board after deployment"
+    }
+  ],
+  "post_deploy_checks": [
+    {
+      "id": "P4b-evening",
+      "release": "R01",
+      "title": "First weekday evening after deploy: nightly brain run, daily check, job health, Daily check watch",
+      "state": "pending",
+      "due": "Monday 14 Dec 2026, after 17:20 IST (the 11 Dec evening jobs ran before the 20:32 IST deploy; 12-13 Dec are not trading days)",
+      "evidence": null,
+      "evidence_note": "Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence. N1-N3 can be read after 16:30 IST on 14 Dec. N4: GitHub has started this 17:15 IST workflow 11 to 17 hours late (9-12 Dec runs began 04:06-10:13 IST the next day), so the 14 Dec run may only appear on the morning of Tue 15 Dec."
+    },
+    {
+      "id": "P4b-morning",
+      "release": "R01",
+      "title": "Next morning: Daily backup, backup freshness, digest all-clear, alerts",
+      "state": "pending",
+      "evidence": null,
+      "evidence_note": "Read-only checks N5-N8 of packet P4b. No Daily backup run after the deploy is on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec."
+    },
+    {
+      "id": "P4b-kite-login",
+      "release": "R01",
+      "title": "Morning Kite auto-login after the deploy restart",
+      "state": "unknown",
+      "evidence": null,
+      "evidence_note": "Unverified. broker_authenticated was false right after the restart, as expected until the 06:15 IST auto-login. No evidence yet that a later auto-login succeeded."
+    }
+  ],
+  "deferred": [
+    {
+      "item": "#464/#770 frozen wiring; #536 schema provenance",
+      "reason": "Separate owner/freeze/migration decisions; no changes authorized by tracker"
+    },
+    {
+      "item": "D7/D13/D8; forward observation; model activation",
+      "reason": "Research and policy decisions stay separate; no activation, real execution or freeze change"
+    },
+    {
+      "item": "M5 predictive validation / 5D future verdict",
+      "reason": "Time-gated research, not software acceptance; roadmap M5 exit remains pending unless owner approves revised engineering scope"
+    },
+    {
+      "item": "M6 news/fundamentals/macro",
+      "reason": "Provider and terms decision; proposed exclusion from engineering V1, pending owner scope approval"
+    },
+    {
+      "item": "Groww totals, Finance, Mutual Funds, SaaS/billing and broker expansion",
+      "reason": "Reconcile existing scope and parked items; no new integrations or financial execution"
+    },
+    {
+      "item": "#758",
+      "reason": "Design-only open PR; owner decision, not implementation progress"
+    }
+  ],
+  "next_action": {
+    "release": "R01",
+    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs need owner decisions or a fix.",
+    "type": "verification_only",
+    "remaining": [
+      "E1: link a sanitized read-back of the running SHA",
+      "E2: post and link the sanitized 10-flow summary",
+      "E6: owner role/security check",
+      "E8: owner off-server backup and recovery",
+      "P4b-evening and P4b-morning checks",
+      "P4b-kite-login evidence"
+    ],
+    "blockers": [
+      "E6, E8 and the P4b checks need owner-run or authorized production evidence",
+      "R01 is not accepted; only the owner can accept it",
+      "Approved V1 scope and full dependency map not yet reconciled"
+    ],
+    "open_prs": [
+      926,
+      934,
+      941
+    ],
+    "open_pr_needs": {
+      "926": "owner approval of production infra files",
+      "934": "isolation-guard fix in progress, then review; owner settings decisions",
+      "941": "owner D-O2 settings decision; main merged in + CI"
+    },
+    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges; each merge is owner-approved after CI and one independent review; production stays a4536ef3 until one release candidate gets separate deployment approval.",
+    "not_authorized": [
+      "deploying",
+      "marking R01 accepted",
+      "merging without the owner's approval of that PR"
+    ]
+  }
+}

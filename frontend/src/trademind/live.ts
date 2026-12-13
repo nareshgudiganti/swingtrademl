@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 
 import { ApiError, api } from '../api/client'
+import { useRouteAccess } from '../lib/capabilities'
 import type { BrainDecision, BrainRun, BrainSituation } from '../api/types'
 
 // ----------------------------------------------------------------- status --
@@ -189,7 +190,8 @@ export function useHealth() {
 
 /** Is the market open right now (the app's one market clock), checked each minute. */
 export function useMarketSession() {
-  return useQuery({ queryKey: ['marketSession'], queryFn: api.marketSession, refetchInterval: 60_000 })
+  const { allowed } = useRouteAccess('market_session')
+  return useQuery({ queryKey: ['marketSession'], queryFn: api.marketSession, refetchInterval: 60_000, enabled: allowed })
 }
 
 export function useRuns(n?: number) {

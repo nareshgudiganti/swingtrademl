@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -371,6 +371,22 @@ def session_state(
         if kept is None or rank > (kept.status == LEDGER_SCORED, kept.revision, kept.id):
             best[row.security_id] = row
     return {i: best.get(i) for i in ids}
+
+
+def gap_counts(db: Session, session_date: date, *, source: str) -> dict[str, int]:
+    """Status -> number of gap rows (`missing` / `stale`, every revision) one source recorded for one session.
+    Read-only; a count of 0 is not proof that nothing is missing (the scan does not write a row for every
+    unscored stock). Used by the scoring-coverage evidence (#259)."""
+    rows = db.execute(
+        select(ScoreLedger.status, func.count())
+        .where(
+            ScoreLedger.session_date == session_date,
+            ScoreLedger.source == source,
+            ScoreLedger.status.in_(("missing", "stale")),
+        )
+        .group_by(ScoreLedger.status)
+    ).all()
+    return {status: int(n) for status, n in rows}
 
 
 def append_from_brain_run(db: Session, run_id: str) -> int:

@@ -71,6 +71,7 @@ function StockNewView({ decision, run }: { decision: BrainDecision; run: BrainRu
         decision={decision}
         run={run}
         trail={data.trail}
+        trend={data.trend}
         idea={data.idea}
         runAt={`Brain’s run on ${formatDateTime(run.started_at)}`}
       />

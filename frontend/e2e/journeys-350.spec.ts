@@ -191,7 +191,9 @@ test.describe('#350 stale or missing evidence', () => {
     const monitor = page.getByTestId('score-monitor')
     await expect(monitor).toContainText('on each of the last days the daily check ran')
     await expect(monitor).toContainText('it is not a point on the daily line above')
-    expect(api.unmocked.some((c) => c.includes('/score-trail/INFY'))).toBe(true)
+    // D25: the Brain's own score trail stays owner-only, so a member's page does not ask for it (it would only answer
+    // 403). The page above still reads in words, so nothing depended on that request.
+    expect(api.unmocked.some((c) => c.includes('/brain/score-trail/INFY'))).toBe(false)
   })
 
   test('owner: Admin shows prices that are out of date', async ({ page }) => {

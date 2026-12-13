@@ -11,10 +11,11 @@ import { QueryNotice } from '../PageState'
 import { RuleText } from '../PaperRuleLabels'
 import {
   CAUSE_LABEL, DECIDED_BY_LABEL, EXIT_LABEL, MODE_LABEL, NOT_RECORDED, PAPER_BANNER, PROVENANCE_LABEL,
-  countsText, inrText, orNotRecorded, pctText, runKindText, runLabel, statisticsNote,
-  type PaperCause, type PaperGroup, type PaperPortfolioDetail, type PaperRunSummary,
+  countsText, filterActive, filterParams, inrText, orNotRecorded, pctText, runKindText, runLabel, startLabel, statisticsNote,
+  type PaperCause, type PaperFilters, type PaperGroup, type PaperPortfolioDetail, type PaperRunSummary,
 } from '../paperObservatory'
 import { ObservatoryBoundary } from './ObservatoryBoundary'
+import { holidays } from '../tradingRules'
 
 const CAUSES: PaperCause[] = ['brain_word', 'risk_gate', 'account_rule']
 const GROUP_COLOR: Record<string, string> = { momentum: '#ffb020', model_only: '#5aa9ff', brain_filtered: '#2ee68a' }
@@ -39,18 +40,29 @@ export function PaperObservatoryPage() {
   const [portfolioId, setPortfolioId] = useState<number | null>(null)
   const [fillId, setFillId] = useState<number | null>(null)
 
-  const runs = useQuery({ queryKey: ['paper-runs'], queryFn: api.paperRuns })
+  // #379 line 4: the run list can be narrowed to one prediction horizon; one run's view by policy, setup, money and start.
+  const [horizon, setHorizon] = useState<number | undefined>(undefined)
+  const [filters, setFilters] = useState<PaperFilters>({})
+  const runs = useQuery({ queryKey: horizon ? ['paper-runs', horizon] : ['paper-runs'], queryFn: () => api.paperRuns(horizon) })
   // Past-data runs and the daily observation are never listed together.
   const runList = (runs.data?.runs ?? []).filter((r) => r.run_kind !== 'forward')
   const observationRun = (runs.data?.runs ?? []).find((r) => r.run_key === runKey)?.id ?? null
   const chosen = historical ? (runId ?? runList[0]?.id ?? null) : observationRun
-  const summary = useQuery({
+  // The whole run is always read: it names the choices (setups, money, starts). A filtered view is a second read.
+  const whole = useQuery({
     queryKey: ['paper-run', chosen],
     queryFn: () => api.paperRun(chosen as number),
     enabled: chosen !== null,
   })
+  const active = filterActive(filters)
+  const narrowed = useQuery({
+    queryKey: ['paper-run', chosen, filterParams(filters)],
+    queryFn: () => api.paperRun(chosen as number, filterParams(filters)),
+    enabled: chosen !== null && active,
+  })
+  const summary = active ? narrowed : whole
 
-  const pick = (id: number) => { setRunId(id); setPortfolioId(null); setFillId(null) }
+  const pick = (id: number) => { setRunId(id); setPortfolioId(null); setFillId(null); setFilters({}) }
 
   return (
     <div className="tm-page tm-grid" data-testid="paper-obs-page">
@@ -69,6 +81,13 @@ export function PaperObservatoryPage() {
         {!historical && <QueryNotice q={forward} what="the daily observations" />}
         {!historical && forward.data && runKey === null && <p className="tm-dim">No daily observation has been started yet.</p>}
         {historical && <><div className="tm-toolbar">
+          <label>Prediction horizon{' '}
+            <select className="tm-select" data-testid="paper-obs-horizon" value={horizon ?? ''}
+              onChange={(e) => { setHorizon(e.target.value ? Number(e.target.value) : undefined); setRunId(null); setFilters({}) }}>
+              <option value="">All horizons</option>
+              {[5, 10, 15].map((h) => <option key={h} value={h}>{h} days</option>)}
+            </select>
+          </label>
           <label>Run{' '}
             <select className="tm-select" data-testid="paper-obs-run-select" value={chosen ?? ''}
               disabled={runList.length === 0} onChange={(e) => pick(Number(e.target.value))}>
@@ -79,7 +98,7 @@ export function PaperObservatoryPage() {
         <QueryNotice q={runs} what="the stored runs" />
         {runs.data && runList.length === 0 && (
           <p className="tm-dim" data-testid="paper-obs-empty">
-            No simulation run is stored yet. Runs appear here after the paper simulation has been run and saved.
+            {horizon ? `No stored run has a ${horizon}-day prediction horizon.` : 'No simulation run is stored yet. Runs appear here after the paper simulation has been run and saved.'}
             {runs.data.note ? ` ${runs.data.note}` : ''}
           </p>
         )}
@@ -96,6 +115,7 @@ export function PaperObservatoryPage() {
       {(tab === 'Portfolios' || historical) && chosen !== null && (
         <>
           <QueryNotice q={summary} what="this run" notFound="This run is no longer stored." />
+          {whole.data && <PaperFilterBar whole={whole.data} filters={filters} onChange={setFilters} matched={summary.data?.filter ?? null} />}
           {summary.data && (
             <RunView s={summary.data} onPortfolio={(id) => { setPortfolioId(id); setFillId(null) }} />
           )}
@@ -107,6 +127,76 @@ export function PaperObservatoryPage() {
       )}
     </div>
   )
+}
+
+const GROUP_CHOICES: { id: NonNullable<PaperFilters['policy']>; label: string }[] = [
+  { id: 'momentum', label: 'Momentum' }, { id: 'model_only', label: 'Model only' }, { id: 'brain_filtered', label: 'Brain-filtered' },
+]
+
+/** Narrow one run's view (#379 line 4). The choices come from the whole run; the figures below come from the matching
+ *  portfolios only. Display and a plain count: nothing is worked out here. */
+export function PaperFilterBar({ whole, filters, onChange, matched }: {
+  whole: PaperRunSummary
+  filters: PaperFilters
+  onChange: (f: PaperFilters) => void
+  matched: { matched: number; of: number } | null
+}) {
+  let holidayList: readonly string[] = []
+  try { holidayList = holidays() } catch { /* weekdays only */ }
+  const setups = [...new Set(whole.portfolios.map((p) => p.setup_key))].sort()
+  const set = (patch: Partial<PaperFilters>) => onChange({ ...filters, ...patch })
+  const num = (v: string) => (v === '' ? undefined : Number(v))
+  const active = filterActive(filters)
+  return (
+    <Card title="Narrow the view" sub="Only the portfolios that match every choice are counted below">
+      <div className="tm-toolbar" data-testid="paper-obs-filters">
+        <label>Group{' '}
+          <select className="tm-select" data-testid="paper-obs-filter-policy" value={filters.policy ?? ''}
+            onChange={(e) => set({ policy: (e.target.value || undefined) as PaperFilters['policy'] })}>
+            <option value="">All three</option>
+            {GROUP_CHOICES.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+        </label>
+        <label>Setup{' '}
+          <select className="tm-select" data-testid="paper-obs-filter-setup" value={filters.setup ?? ''}
+            onChange={(e) => set({ setup: e.target.value || undefined })}>
+            <option value="">Every setup</option>
+            {setups.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </label>
+        <label>Starting money{' '}
+          <select className="tm-select" data-testid="paper-obs-filter-balance" value={filters.balanceInr ?? ''}
+            onChange={(e) => set({ balanceInr: num(e.target.value) })}>
+            <option value="">Any amount</option>
+            {whole.balances.map((b) => <option key={b} value={b}>{inrText(b)}</option>)}
+          </select>
+        </label>
+        <label>Start day{' '}
+          <select className="tm-select" data-testid="paper-obs-filter-start" value={filters.startOffset ?? ''}
+            onChange={(e) => set({ startOffset: num(e.target.value) })}>
+            <option value="">Any start</option>
+            {whole.starts.map((o) => <option key={o} value={o}>{startLabel(o, whole.run.first_session, holidayList)}</option>)}
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" data-testid="paper-obs-filter-validation" checked={!!filters.validation}
+            onChange={(e) => set({ validation: e.target.checked || undefined })} />{' '}
+          Only the validation portfolio
+        </label>
+        <button type="button" className="tm-link" data-testid="paper-obs-filter-reset" disabled={!active} onClick={() => onChange({})}>Show everything</button>
+      </div>
+      {active && matched && (
+        <p className="tm-dim" data-testid="paper-obs-filter-count">
+          Showing {matched.matched} of {matched.of} portfolios in this run.
+          {matched.matched === 0 ? ' None match these choices.' : ''}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+function holidayListOf(): readonly string[] {
+  try { return holidays() } catch { return [] }
 }
 
 export function RunView({ s, onPortfolio }: { s: PaperRunSummary; onPortfolio: (id: number) => void }) {
@@ -184,7 +274,7 @@ export function RunView({ s, onPortfolio }: { s: PaperRunSummary; onPortfolio: (
                   <td><button type="button" className="tm-link" onClick={() => onPortfolio(p.id)}>{p.persona_key}</button></td>
                   <td>{s.groups.find((g) => g.policy === p.policy)?.label ?? p.policy}</td>
                   <td className="tm-right">{inrText(p.balance_inr)}</td>
-                  <td className="tm-right">{p.start_offset === 0 ? 'First day' : `${p.start_offset} trading days later`}</td>
+                  <td className="tm-right">{startLabel(p.start_offset, s.run.first_session, holidayListOf())}</td>
                   <td className="tm-right">{pctText(p.return)}</td>
                   <td className="tm-right">{pctText(p.max_drawdown)}</td>
                   <td className="tm-right">{p.fills}</td>

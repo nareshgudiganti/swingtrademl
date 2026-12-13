@@ -127,3 +127,33 @@ for attempt in $(seq 1 36); do
 done
 test "$verified" = true
 echo "Verified deployment $release_sha; rollback images and database backup: $backup_dir"
+
+# Keep only the newest ROLLBACK_KEEP sets of rollback images (default 3). Each deploy above saves a full set
+# (api + worker + frontend, about 3 GB) and nothing else ever removed one: by 10 Dec 2026 there were 66 sets
+# and the disk was 95% full, which is how the 22 Nov deploy died. This runs only here, after the deploy was
+# verified, never on a failed or rolled-back one. The set this deploy just saved (the way back from it) is
+# always kept, whatever the count. `docker rmi` without -f refuses an image a container still uses. It is
+# best effort: in a subshell with errexit off, so a failure here only prints a warning and the deploy stays
+# a success.
+prune_rollback_images() {
+  set +e
+  local keep=${ROLLBACK_KEEP:-3} current=${release_sha:0:12} listed kept service tag
+  case "$keep" in '' | *[!0-9]* | 0) keep=3 ;; esac
+  # Newest first by creation time; a tag that appears twice (one image, two tags) counts once.
+  if ! listed=$(docker image ls --format '{{.CreatedAt}}	{{.Tag}}' stml-rollback-api); then
+    echo "WARNING: could not list the rollback images; none were removed." >&2
+    return 0
+  fi
+  kept=" $current $(printf '%s\n' "$listed" | sort -r | cut -f2 \
+    | awk -v n="$keep" 'NF && $0 != "<none>" && !seen[$0]++ && count++ < n' | tr '\n' ' ')"
+  for service in api worker frontend; do
+    for tag in $(docker image ls --format '{{.Tag}}' "stml-rollback-$service"); do
+      case "$kept" in *" $tag "*) continue ;; esac
+      [ "$tag" = "<none>" ] && continue
+      docker rmi "stml-rollback-$service:$tag" >/dev/null \
+        || echo "WARNING: could not remove stml-rollback-$service:$tag; it stays." >&2
+    done
+  done
+  echo "Rollback images kept:$kept"
+}
+( prune_rollback_images ) || echo "WARNING: removing old rollback images failed; the deploy itself succeeded." >&2

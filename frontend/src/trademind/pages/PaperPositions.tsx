@@ -359,7 +359,7 @@ export default function PaperPositions() {
         {tradesState === 'ready' && reportRows.length === 0 && (
           <PageState kind="empty" reason="No closed paper trades yet. A trade shows here once you sell it." />
         )}
-        {tradesState === 'ready' && <ClosedScoreboard trades={trades.data ?? []} />}
+        {tradesState === 'ready' && <ClosedScoreboard closed={summary.data?.closed} />}
         {tradesState === 'ready' && <SellList trades={trades.data ?? []} book="Testing" />}
         {reportRows.length > 0 && <PeriodTable rows={reportRows} />}
       </Card>

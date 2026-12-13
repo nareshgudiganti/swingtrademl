@@ -18,12 +18,33 @@ class PlanAccess:
 
     unrestricted: bool
     plan: str | None
+    # The plan's feature keys (core/plans.py), after the registry's layers.
     features: frozenset[str] = frozenset()
     limits: dict = field(default_factory=dict)
     previewing: bool = False
+    # Capability registry (#335): ids this caller may use, and ids nobody may use right now
+    # (deployment off or an admin override), owner included. Both empty in a PlanAccess built
+    # by hand, which keeps the old meaning.
+    capabilities: frozenset[str] = frozenset()
+    blocked: frozenset[str] = frozenset()
 
     def has(self, feature: str) -> bool:
+        """The plan feature by its old key."""
+        from swing_trade_ml.core import capabilities as caps
+
+        try:
+            cap_id = caps.by_legacy_feature(feature).id
+        except KeyError:
+            cap_id = None
+        if cap_id is not None and cap_id in self.blocked:
+            return False
         return self.unrestricted or feature in self.features
+
+    def allows(self, cap_id: str) -> bool:
+        """A capability by its registry id."""
+        if cap_id in self.blocked:
+            return False
+        return self.unrestricted or cap_id in self.capabilities
 
     @property
     def picks_per_day(self) -> int | None:

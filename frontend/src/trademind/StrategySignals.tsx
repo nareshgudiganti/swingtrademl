@@ -9,10 +9,10 @@
 // get this list (the caller checks). It loads only when opened.
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
+import { NotInPlan, useRouteAccess, useRouteQuery } from '../lib/capabilities'
 import type { StrategySignal } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { EXPERIMENTAL, withoutScorePercent } from './beginner/cardText'
@@ -43,6 +43,7 @@ export function signalOutcome(s: StrategySignal): string {
 
 export function StrategySignals({ initiallyOpen = false }: { /** Tests only: draw it already open. */ initiallyOpen?: boolean } = {}) {
   const [open, setOpen] = useState(initiallyOpen)
+  const { allowed } = useRouteAccess('strategies')
   return (
     <Card
       title="Version 1 strategy signals"
@@ -56,18 +57,18 @@ export function StrategySignals({ initiallyOpen = false }: { /** Tests only: dra
           These are not the brain&apos;s ideas. The version 1 models ask a different question: {fiveDayQuestionWords()}
           . {EXPERIMENTAL}. The model score is {SCORE_NOTE}.
         </p>
-        {open && <SignalsBody />}
+        {open && (allowed ? <SignalsBody /> : <NotInPlan what="The older bot's signals" />)}
       </details>
     </Card>
   )
 }
 
 function SignalsBody() {
-  const strategies = useQuery({ queryKey: ['strategies'], queryFn: api.strategies })
+  const strategies = useRouteQuery('strategies', { queryKey: ['strategies'], queryFn: api.strategies })
   const list = (strategies.data ?? []).filter((s) => s.strategy_type !== 'brain')
   const [picked, setPicked] = useState<number | null>(null)
   const chosen = list.find((s) => s.id === picked) ?? list.find((s) => s.is_active) ?? list[0]
-  const signals = useQuery({
+  const signals = useRouteQuery('strategies', {
     queryKey: ['strategySignals', chosen?.id, 'discover'],
     queryFn: () => api.strategySignals(chosen!.id, 100),
     enabled: !!chosen,

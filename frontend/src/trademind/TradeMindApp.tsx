@@ -11,6 +11,9 @@ import { api } from '../api/client'
 import { formatDateTime } from '../lib/format'
 import { useBrainStatus, useLatestRun } from './live'
 import { staleSince } from './stateRules'
+import { istDay } from './istDay'
+import { istToday } from './pricesAge'
+import { runMissedSessions } from './runAge'
 import { statusChip } from './statusChip'
 import { Card, Icon } from './ui'
 import { OfflineBanner } from './PageState'
@@ -128,6 +131,8 @@ export function useShell(ownerConsole: boolean) {
   const chip = statusChip(status, {
     runAt: latest.data ? formatDateTime(latest.data.started_at) : null,
     refreshFailing: staleSince(latest) != null,
+    runDay: latest.data ? istDay(latest.data.started_at) : null,
+    missedDays: latest.data ? runMissedSessions(latest.data.started_at, istToday(new Date())) : 0,
   })
   return {
     canSeeRealAccount,

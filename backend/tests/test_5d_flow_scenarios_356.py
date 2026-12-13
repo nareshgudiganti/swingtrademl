@@ -638,3 +638,117 @@ def test_ts7_the_whole_5d_chain_runs_on_fixed_fixtures_with_no_kite(
     monkeypatch.setattr(jobs, "_now_ist", lambda: datetime(2026, 12, 5, 12, 0, tzinfo=IST))
     jobs.job_daily_summary()
     assert len(sent) == 1 and sent[0][1] == "paper"
+
+
+# ================================ R03-T01  one synthetic day joined: the data load -> prediction -> scan -> paper fill
+#
+# TS6/TS8 end at stored candles and TS7 starts from stored candles. These join the two halves: the stock's stored
+# history stops one session short, and the ONLY way the newest session's bar can arrive is through the ingest call.
+
+
+def _ingest_day_then_scan(db, monkeypatch, symbol: str, delivered: bool):
+    """Stored history ends at the session before the newest one; Kite (stubbed) delivers the newest session's bar
+    only when `delivered`. Then the jobs' own path, on a fixed clock: `predict_watchlist_fresh` (the 15:42 job and
+    the API) and `engine.run_strategy` (the 15:45 scan), with the real paper broker."""
+    from swing_trade_ml.db.models.trading import Strategy
+    from swing_trade_ml.services import engine, watchlist_prediction
+    from swing_trade_ml.strategies import ml_swing
+
+    current, previous = _sessions(SCAN_NOW)
+    inst = _stock(db, symbol)
+    _history(db, inst, previous, n=300, close=100.0)
+    _model(db, f"r03-{symbol.lower()}")
+    bar_day = datetime.combine(current, time(0, 0), tzinfo=IST)  # Kite stamps a daily bar at IST midnight
+    newest = {"date": bar_day, "open": 100.3, "high": 101.0, "low": 99.6, "close": 100.3, "volume": 500_000}
+    monkeypatch.setattr(
+        kite_broker, "get_historical_data", lambda token, *a, **k: [newest] if delivered else []
+    )
+
+    stored = ingestion.backfill_watchlist(db, interval="day", days=5, incremental=False)
+
+    _put_quote(db, inst, 100.3, datetime.now(UTC))  # the live price, fresh by the broker's own clock
+    strategy = Strategy(
+        name=f"r03_{symbol.lower()}", strategy_type="ml_swing", mode="paper", params={}, is_active=True
+    )
+    db.add(strategy)
+    db.flush()
+    monkeypatch.setattr(ml_swing, "_get_bundle", predict._get_bundle)
+    monkeypatch.setattr(
+        ml_swing,
+        "build_features",
+        lambda d, *a, **k: predict.build_features(d).assign(nifty_trend_regime=1.0),
+    )
+    for loader in ("load_index_candles", "load_sector_candles", "load_vix_candles", "load_market_breadth"):
+        monkeypatch.setattr(ml_swing, loader, lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(engine, "eligible_instruments", lambda d, s: [inst])
+    monkeypatch.setattr(db, "commit", db.flush)  # the scan commits; the test transaction must survive
+
+    skipped: list[str] = []
+    scored = watchlist_prediction.predict_watchlist_fresh(db, persist=True, skipped=skipped, now=SCAN_NOW)
+    result = engine.run_strategy(db, strategy, now=SCAN_NOW)
+    return inst, current, stored, scored, result
+
+
+def test_r03_one_day_runs_from_the_data_load_through_the_scan_to_a_paper_fill(
+    db_session, stub_model_world, monkeypatch
+):
+    from swing_trade_ml.core.enums import PositionStatus
+    from swing_trade_ml.db.models.trading import Position, Signal
+
+    inst, current, stored, scored, result = _ingest_day_then_scan(
+        db_session, monkeypatch, "R03DAY", delivered=True
+    )
+
+    # the data load stored the newest session's bar, and only through Kite
+    assert stored["R03DAY"] == 1
+    newest = db_session.scalar(
+        select(func.max(Candle.ts)).where(Candle.instrument_id == inst.id, Candle.interval == "day")
+    )
+    assert newest == _bar_ts(current)
+    # the prediction scored that bar
+    assert [r.symbol for r in scored] == ["R03DAY"]
+    row = db_session.execute(select(Prediction).where(Prediction.instrument_id == inst.id)).scalar_one()
+    assert row.ts == _bar_ts(current)
+    # the scan turned it into a BUY, a paper fill and an open position
+    assert result.errors == [], result.errors
+    assert result.buys == 1 and result.executed == 1
+    signal = db_session.execute(select(Signal).where(Signal.instrument_id == inst.id)).scalars().one()
+    assert signal.was_executed is True
+    position = db_session.execute(select(Position).where(Position.instrument_id == inst.id)).scalar_one()
+    assert position.status == PositionStatus.OPEN
+    # filled at the newest session's price (the bar the load brought in, quoted at 100.3), not a stale one
+    assert position.entry_price == pytest.approx(100.3, abs=0.1)  # 5 bps slippage: ~100.35; stale ~100.05
+
+
+def test_r03_control_when_the_data_load_brings_nothing_the_day_is_not_scored_or_traded(
+    db_session, stub_model_world, monkeypatch
+):
+    from swing_trade_ml.db.models.trading import Position, Signal
+
+    inst, current, stored, scored, result = _ingest_day_then_scan(
+        db_session, monkeypatch, "R03NONE", delivered=False
+    )
+
+    assert stored["R03NONE"] == 0
+    newest = db_session.scalar(select(func.max(Candle.ts)).where(Candle.instrument_id == inst.id))
+    assert newest < _bar_ts(current)
+    assert scored == []
+    assert (
+        db_session.scalar(
+            select(func.count()).select_from(Prediction).where(Prediction.instrument_id == inst.id)
+        )
+        == 0
+    )
+    assert result.buys == 0 and result.executed == 0
+    assert (
+        db_session.scalar(
+            select(func.count())
+            .select_from(Signal)
+            .where(Signal.instrument_id == inst.id, Signal.was_executed.is_(True))
+        )
+        == 0
+    )
+    assert (
+        db_session.scalar(select(func.count()).select_from(Position).where(Position.instrument_id == inst.id))
+        == 0
+    )

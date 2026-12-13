@@ -348,6 +348,24 @@ class Settings(BaseSettings):
     MODEL_BACKUP_DIR: str | None = None
     # Where the weekly prediction-reliability report (Sunday job) saves its dated files.
     RELIABILITY_REPORT_DIR: str = "./data/reliability"
+    # Weekly train/serve parity (#526 R1): seconds the weekly job may spend rebuilding training data before it
+    # stops and says "not checked: time budget". Owner approved 300 s on 13 Dec 2026 (design section 5.2).
+    # The budget is checked between models, so one model's rebuild can run past it.
+    MODEL_PARITY_BUDGET_SECONDS: int = 300
+    # Run health (#266). Defaults are the design's proposals; OWNER TO CONFIRM (design section 9, D-O1).
+    # Minutes a daily step may run past its scheduled time before the daily check calls it late.
+    RUN_HEALTH_GRACE_MINUTES: int = 30
+    # The Brain run waits for the scan (a follow-up job), so it gets longer.
+    RUN_HEALTH_BRAIN_GRACE_MINUTES: int = 45
+    # A research or paper lane whose last run is older than this many days has stopped (weekend + holiday).
+    RUN_HEALTH_LANE_MAX_AGE_DAYS: int = 4
+    # Training-basis drift (#526 R2): how recent served inputs may differ from what a model's saved scaler remembers.
+    # Design section 5.3 values, owner-approved 12 Dec 2026 (D-O2); revisit after about four weekly runs.
+    MODEL_BASIS_SHIFT_SD: float = 1.0  # a stock-level input whose recent average moved this many scaler SDs
+    MODEL_BASIS_RATIO_LOW: float = 0.5  # recent spread / training spread outside [low, high]
+    MODEL_BASIS_RATIO_HIGH: float = 2.0
+    MODEL_BASIS_WINDOW_DAYS: int = 20  # recent bar dates compared
+    MODEL_BASIS_MIN_DAYS: int = 15  # fewer distinct dates than this: "not enough days", never fine
     # The trade the system actually takes: +8% before -4%, within 15 trading
     # days. These three move together — changing one without the others
     # recreates the mismatch this replaced, where the model scored a 5-day

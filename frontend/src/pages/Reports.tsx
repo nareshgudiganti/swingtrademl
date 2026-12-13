@@ -95,6 +95,8 @@ export default function Reports() {
   // paginates to — 1000 is the API's own ceiling (see portfolio.py's
   // list_trades), well past what this account will produce for years.
   const trades = useQuery({ queryKey: ['trades', 1000], queryFn: () => api.trades(1000) })
+  // The win rate is the server's one definition (`closed` on the summary), not worked out from the rows here.
+  const summary = useQuery({ queryKey: ['summary'], queryFn: () => api.summary() })
 
   const rows = useMemo(() => groupTrades(trades.data ?? [], period), [trades.data, period])
   const byStrategyRows = useMemo(() => groupByStrategy(trades.data ?? []), [trades.data])
@@ -106,7 +108,8 @@ export default function Reports() {
   const totalNet = all.reduce((sum, t) => sum + t.net_pnl, 0)
   const totalGross = all.reduce((sum, t) => sum + t.gross_pnl, 0)
   const totalCharges = all.reduce((sum, t) => sum + t.charges, 0)
-  const winRate = all.length ? all.filter((t) => t.is_win).length / all.length : 0
+  const closed = summary.data?.closed
+  const closedWinRate = !closed ? 'Not available' : closed.win_rate_pct === null ? 'No finished trades yet' : formatPercent(closed.win_rate_pct / 100, 1)
   const bestPeriod = rows.length ? rows.reduce((a, b) => (b.net > a.net ? b : a)) : null
   const worstPeriod = rows.length ? rows.reduce((a, b) => (b.net < a.net ? b : a)) : null
   // A trade that made money before costs but not after is worth flagging —
@@ -160,7 +163,7 @@ export default function Reports() {
               sub={`${formatCurrency(totalGross)} gross − ${formatCurrency(totalCharges)} charges`}
               tone={pnlClass(totalNet) as 'pos' | 'neg' | 'flat'}
             />
-            <Stat label="Closed trades" value={all.length} sub={`Win rate ${formatPercent(winRate, 1)}`} />
+            <Stat label="Closed trades" value={all.length} sub={`Win rate ${closedWinRate}`} />
             <Stat
               label="Broker charges"
               value={formatCurrency(totalCharges)}

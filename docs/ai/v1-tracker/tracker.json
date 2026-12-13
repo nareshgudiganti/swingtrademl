@@ -1576,12 +1576,13 @@
         259
       ],
       "prs": [
-        937
+        937,
+        970
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
-      "hold": true,
+      "hold": false,
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -1602,8 +1603,8 @@
         "frontend/src/App.tsx"
       ],
       "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954."
+      "next": "Owner acceptance of R05-T01. PR #970 squash-merged 13 Dec 2026 16:17 IST as 6052280a884799ac160a5314f7a0d0df1cbd09c9 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/970#issuecomment-7670091000; CI green). Not deployed: production stays a4536ef3 until the next release candidate.",
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954, all closed (PRs #956 f198ddd5, #958 3d95014f, #957 cf093e0d). Phone layout re-check 13 Dec 2026 (IST) on main cf093e0d: 41 passed, 5 skipped, 0 failed (phone-width sweep 16/16, m4 phone states and 120-idea run); the 5 Linux-only phone screenshots passed in CI on PR #958 run 49005762448. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7667005533 Owner decision 13 Dec 2026 (IST): hold lifted for R05-T01; approach A chosen (extend the existing phone sweep, full-size data kept in that spec, not in the shared mockApi); scope is member screens only. Design spec and plan in PR #970 (docs/superpowers/specs/2026-12-13-r05-t01-phone-coverage-design.md). Built 13 Dec: 20 new phone checks (6 member TradeMind pages, 5 full-size pages, 9 classic screens) plus one CSS fix (stock symbol wraps); Playwright 312 passed, vitest 2036 passed. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7670094313"
     },
     {
       "id": "R06-T01",
@@ -1878,7 +1879,7 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 13 Dec 2026 ~14:00 IST below.",
+    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 13 Dec 2026 ~17:00 IST below (main fdeb1870 after #970 and #963).",
     "type": "verification_only",
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
@@ -1897,15 +1898,17 @@
       964,
       966,
       967,
-      963,
+      968,
+      969,
       758
     ],
     "open_pr_needs": {
-      "964": "#917 review Major fix: independent review done, CI and owner approval",
-      "966": "#885 review Minor (frontend label): one independent review",
-      "967": "#911 review Minors (tests): one independent review",
-      "963": "R05-T01 phone evidence (tracker docs): main merged in after #965, conflict fix, fresh CI",
-      "758": "owner sizing decision #776 (design only)"
+      "964": "#917 review Major fix: independent review done, ci-gate green; owner approval",
+      "966": "#885 review Minor (frontend label): independent review done, ci-gate green; owner approval",
+      "967": "#911 review Minors (tests): independent review done, ci-gate green; owner approval",
+      "968": "R07-T01 gates + tracker refresh (tracker docs): main fdeb1870 merged in after #963; one independent review, fresh CI, owner approval",
+      "969": "M07 DEFENSIVE sizing option C (owner chose C on 13 Dec): risk review and one independent review, then owner approval (sizing change)",
+      "758": "design note; the owner chose option C of sizing decision #776 on 13 Dec (built in #969); update or close after #969"
     },
     "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges; each merge is owner-approved after CI and one independent review; production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [

@@ -93,10 +93,10 @@
       "scope_state": "baseline_proposal_not_owner_approved",
       "overall_v1_percent": null,
       "production_reported": "a4536ef3",
-      "main_head": "f1385dd9",
+      "main_head": "fdeb1870",
       "known_pr_gate_credit_percent": 62.4,
       "fully_accepted_known_tasks": 0,
-      "notes": "R07-T03 and R06-T02 tests, review and merge confirmed (merged 13 Dec as ec815cdb and a5b0ae58). Verification task R07-T01 map and test confirmed (70%) from the QA run on 3d95014f (1248 passed, 0 failed); accept stays with the owner (E6, E8, P4b). Release gates unchanged."
+      "notes": "R07-T03 and R06-T02 tests, review and merge confirmed (merged 13 Dec as ec815cdb and a5b0ae58). Verification task R07-T01 map and test confirmed (70%) from the QA run on 3d95014f (1248 passed, 0 failed); accept stays with the owner (E6, E8, P4b). Release gates unchanged. Reconciled with main fdeb1870 (#970 6052280a, #963 fdeb1870: R05-T01 evidence, no change to PR-task gate credit)."
     }
   ]
 }

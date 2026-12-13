@@ -91,3 +91,45 @@ def test_a_stock_with_no_scores_says_unavailable_not_zero(client, db_session):
     _, member = make_user(db_session, "d25-pro3", plan="pro")
     body = client.get("/api/v1/ml/score-trail/D25NOSC", headers=member).json()
     assert body["status"] == "unavailable" and body["score_trail"] == [] and body["last_score"] is None
+
+
+def test_a_tester_gets_the_threshold_but_a_member_does_not(client, db_session):
+    _world(db_session)
+    _, tester = make_user(db_session, "d25-tester", role="tester")
+    _, member = make_user(db_session, "d25-pro4", plan="pro")
+    t = client.get(TRAIL, headers=tester)
+    assert t.status_code == 200, t.text
+    assert "exit_confidence" in t.json()  # narrowing the owner-or-tester check must fail here
+    assert "exit_confidence" not in client.get(TRAIL, headers=member).json()
+
+
+def test_candles_stamped_at_ist_midnight_come_back_on_the_right_ist_dates_newest_last(client, db_session):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    ist = ZoneInfo("Asia/Kolkata")
+    inst = instrument(db_session, "D25IST", name="Fixture D25 IST Ltd", token=925_003)
+    wanted = [date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 4)]
+    for i, d in enumerate(reversed(wanted), start=1):  # inserted newest first on purpose
+        # Real daily candles: IST midnight == 18:30 UTC the previous day.
+        ts = datetime(d.year, d.month, d.day, tzinfo=ist).astimezone(UTC)
+        assert ts == datetime(d.year, d.month, d.day, tzinfo=UTC) - timedelta(hours=5, minutes=30)
+        db_session.add(
+            Candle(
+                instrument_id=inst.id,
+                interval="day",
+                ts=ts,
+                open=10.0 + i,
+                high=12.0 + i,
+                low=9.0 + i,
+                close=11.0 + i,
+                volume=1000 * i,
+            )
+        )
+    db_session.flush()
+    writer.ensure_for_instrument(db_session, inst)
+    _, member = make_user(db_session, "d25-pro5", plan="pro")
+    r = client.get("/api/v1/market-data/candles/D25IST?interval=day&limit=5", headers=member)
+    assert r.status_code == 200, r.text
+    got = [datetime.fromisoformat(c["ts"].replace("Z", "+00:00")).astimezone(ist).date() for c in r.json()]
+    assert got == wanted  # right IST trading dates, no off-by-one, oldest first / newest last

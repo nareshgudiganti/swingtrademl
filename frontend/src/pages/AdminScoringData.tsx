@@ -39,6 +39,7 @@ export type DataFreshness = { sources: FreshnessSource[]; needs_a_look: string[]
 
 const STATE_TEXT: Record<string, string> = {
   ok: 'Up to date',
+  ok_quiet: 'OK (nothing new)',
   expected_lag: 'Behind, but not due yet (normal)',
   stale: 'Late: needs a look',
   incomplete: 'Partly missing: needs a look',

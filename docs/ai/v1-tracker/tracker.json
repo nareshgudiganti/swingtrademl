@@ -1184,16 +1184,16 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 49071189359 green on head 2c4bc433 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49071189359)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926#issuecomment-7614229836 (one Major, least privilege), cleared in re-check https://github.com/nareshgudiganti/swingtrademl/pull/926#issuecomment-7614425167 on d535b298; only a main merge after it"
         },
         "merge": {
-          "state": "pending",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 open in retrieved metadata"
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 squash-merged 13 Dec 2026 11:22 IST as ec815cdbedca285c26745f7b8d7207970c4d4427 (owner-approved, including the production infra files)"
         },
         "deploy": {
           "state": "unknown",
@@ -1206,7 +1206,7 @@
       },
       "note": "D27; monitoring is not proof of recovery.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Reuse open PR; reconcile scope and dependencies; keep held until current release accepted."
+      "next": "Deploy in an approved release candidate; then runtime acceptance (owner-run off-server backup is E8)."
     },
     {
       "id": "R06-T02",
@@ -1238,16 +1238,16 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 49069801425 green on head a1dd7cef (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49069801425)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934#issuecomment-7651458121 (independent review of the fix at ffa612a9; first review https://github.com/nareshgudiganti/swingtrademl/pull/934#issuecomment-7621101948). After it only the owner's two settings values, a pinning test and a line wrap (849935ed, a1dd7cef), recorded in https://github.com/nareshgudiganti/swingtrademl/pull/934#issuecomment-7667000943"
         },
         "merge": {
-          "state": "pending",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 open in retrieved metadata"
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 squash-merged 13 Dec 2026 10:45 IST as a5b0ae58756845cdb387eb662c48bc8ed14d99a2 (owner-approved; budget 300 s, Sunday 11:00 IST)"
         },
         "deploy": {
           "state": "unknown",
@@ -1260,7 +1260,7 @@
       },
       "note": "",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Reuse open PR; reconcile scope and dependencies; keep held until current release accepted."
+      "next": "Deploy in an approved release candidate; read the first Sunday run's timing from the job log after deploy."
     },
     {
       "id": "R02-T01",
@@ -1680,12 +1680,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7665833232 (QA: role isolation #414/#426, E6 script logic, #256 backup and restore drill, deploy safety, #768 failure injection, #769 migration and module rollback drills, paper latch and kill switches mapped to code and tests on main 3d95014f)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7665833232 (1248 passed, 30 existing skips, 0 failed on 3d95014f; local, fictional data, stubs only for backup/restore/deploy scripts)"
         },
         "accept": {
           "state": "unknown",
@@ -1697,8 +1697,8 @@
         "backend/src/swing_trade_ml/workers/scheduler.py"
       ],
       "acceptance": "Verify role isolation, job failures, recovery evidence and required review/CI; do not access production without owner approval.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": ""
+      "next": "Owner acceptance. Open before it: E6 production role check and access-log review (#414, #426), E8 off-server backup and restore drill (#256), P4b checks Mon 14 and Tue 15 Dec 2026.",
+      "note": "13 Dec: QA map and test on 3d95014f. Stub-only limits: no real or off-server restore, E6 never run against production, no staging, Windows/Docker not a Linux droplet."
     },
     {
       "id": "R08-T01",
@@ -1878,7 +1878,7 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs need owner decisions or a fix.",
+    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 13 Dec 2026 ~14:00 IST below.",
     "type": "verification_only",
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
@@ -1894,14 +1894,18 @@
       "Approved V1 scope and full dependency map not yet reconciled"
     ],
     "open_prs": [
-      926,
-      934,
-      941
+      964,
+      966,
+      967,
+      963,
+      758
     ],
     "open_pr_needs": {
-      "926": "owner approval of production infra files",
-      "934": "isolation-guard fix in progress, then review; owner settings decisions",
-      "941": "owner D-O2 settings decision; main merged in + CI"
+      "964": "#917 review Major fix: independent review done, CI and owner approval",
+      "966": "#885 review Minor (frontend label): one independent review",
+      "967": "#911 review Minors (tests): one independent review",
+      "963": "R05-T01 phone evidence (tracker docs): main merged in after #965, conflict fix, fresh CI",
+      "758": "owner sizing decision #776 (design only)"
     },
     "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges; each merge is owner-approved after CI and one independent review; production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [

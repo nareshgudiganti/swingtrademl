@@ -1629,22 +1629,28 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (#284 section 7 criteria 1-20 plus the learning loop mapped to tests on main a5b0ae58)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept)"
         },
         "accept": {
           "state": "unknown",
           "evidence": null
         }
       },
-      "source_paths": [],
+      "source_paths": [
+        "backend/src/swing_trade_ml/simulation/",
+        "backend/src/swing_trade_ml/services/paper_observatory.py",
+        "backend/src/swing_trade_ml/api/v1/endpoints/paper_observatory.py",
+        "backend/src/swing_trade_ml/services/paper_forward_job.py",
+        "frontend/src/trademind/pages/PaperObservatory.tsx"
+      ],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "Recheck after #944/#945 on d4c85f88: 481 passed, 1 skipped; the only failure is the OpenAPI snapshot, fixed by PR #955 (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7650946747). Map/test gates left for the owner-visible verification record."
+      "next": "Owner acceptance. Open before it: #284 criterion 16 (real-data dry run, #677: re-run after the time-limit fix and summary on #284), #948 (learning-loop gap, frozen ml/predict.py, owner-gated), owner check of the production switch state.",
+      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off)."
     },
     {
       "id": "R07-T01",

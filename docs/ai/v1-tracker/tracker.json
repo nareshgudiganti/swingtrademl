@@ -1602,8 +1602,8 @@
         "frontend/src/App.tsx"
       ],
       "acceptance": "Inventory actual routes; verify consistent dated records, role restrictions, loading/error/empty states and mobile layout. Unresolved owner decisions remain blocked.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954."
+      "next": "Owner acceptance. Open coverage gap (not a defect): phone width with real-size data is tested only on Today and Discover; Stock page, Portfolio, Bot positions, My Watchlist, Records and Paper journal use sparse fake data only, and /home, /dashboard, /strategies, /capital, /reports, /scans, /model-lab, /safety and classic /portfolio have no phone-width test. Closing it is new test work: waits for the hold to lift and owner approval.",
+      "note": "PR #937 (#227 stale brain chip) squash-merged 12 Dec 2026 16:27 IST as edfab7f64547dcd58e3ad53b2f0676688ffe99c9 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/937#issuecomment-7621576282). Gaps found during verification: #952, #953, #954, all closed (PRs #956 f198ddd5, #958 3d95014f, #957 cf093e0d). Phone layout re-check 13 Dec 2026 (IST) on main cf093e0d: 41 passed, 5 skipped, 0 failed (phone-width sweep 16/16, m4 phone states and 120-idea run); the 5 Linux-only phone screenshots passed in CI on PR #958 run 49005762448. Evidence: https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7667005533"
     },
     {
       "id": "R06-T01",

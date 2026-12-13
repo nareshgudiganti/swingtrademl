@@ -11,7 +11,7 @@
 - **12 Dec 2026, owner process change:** R01 acceptance no longer blocks development merges (release gates stay a separate track). 17 PRs squash-merged to `main` 13:03–16:50 IST, each owner-approved after CI and one independent review; none deployed. `main` = `d4c85f88`; production stays `a4536ef3`. Queue of record: [#936 queue comment](https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247).
 - Overall V1: **not yet measurable** (scope/complete inventory unapproved).
 - **R01 deployed. Acceptance pending.** Production reported at `a4536ef3` (was `1712199d`): [deploy run 48808988791](https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791), 11 Dec 2026 20:32–20:39 IST, deploy and smoke passed. `main` = `d4c85f88` (fetched 12 Dec 16:55 IST; not deployed). No independent read-back of the running SHA is linked yet (E1 stays reported).
-- Known PR task gate-credit: **45.0%** (19 selected PR tasks, not V1 progress; was 28.7% on 11 Dec). Six tasks gained tests, review and merge (R04-T02, R05-T02–T05, R07-T02) and R01-T09/R01-T11 gained tests; deploy and accept wait for the next release candidate. Missing evidence is not proof of missing implementation.
+- Known PR task gate-credit: **56.1%** (19 selected PR tasks, not V1 progress; 45.0% on 12 Dec, 28.7% on 11 Dec). 13 Dec: R01-T01–T08 and R01-T10 gained confirmed tests (CI runs on each merged head); R01-T02, T03 and T04 gained confirmed independent review; R01-T01 and R01-T07 review is reported only; R01-T05, T06, T08 and T10 have no verifiable review. Six tasks gained tests, review and merge (R04-T02, R05-T02–T05, R07-T02) and R01-T09/R01-T11 gained tests; deploy and accept wait for the next release candidate. Missing evidence is not proof of missing implementation.
 - **13 Dec 2026:** verification task R06-T01 map and test confirmed (70%): #284 criteria re-run on `a5b0ae58` ([criteria map](https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348)). Accept stays with the owner; criterion 16 (#677) and #948 are open. Not counted in the PR-task gate credit above.
 - Next: release track — finish R01 verification and owner release safety evidence. Development — open PRs #926, #934, #941 need owner decisions or a fix; merged work ships only in one release candidate with separate deployment approval. Do not rebuild merged functionality.
 
@@ -32,20 +32,20 @@ R07 may proceed independently after R01 where approved; safety required for this
 
 ## Task checks
 
-Code gate weights: artifact 20, tests 20, independent review 10, merged 15, deployed 15, accepted 20. `✓` = directly confirmed; `?` = evidence not checked; `○` = pending. A PR artifact is not proof of complete functionality. Scores below are **documented gate credit**, not estimated effort or model performance.
+Code gate weights: artifact 20, tests 20, independent review 10, merged 15, deployed 15, accepted 20. `✓` = directly confirmed; `?` = evidence not checked; `○` = pending; `r` = reported (evidence seen but not confirmable; earns no credit). A PR artifact is not proof of complete functionality. Scores below are **documented gate credit**, not estimated effort or model performance.
 
 | Task | Functionality | PR | Artifact | Tests | Review | Merge | Deploy | Accept | Credit |
 |---|---|---|---|---|---|---|---|---|---:|
-| R01-T01 | Capability registry | [#800](https://github.com/nareshgudiganti/swingtrademl/pull/800) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T02 | Admin capability screen | [#789](https://github.com/nareshgudiganti/swingtrademl/pull/789) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T03 | Stock page capability checks | [#910](https://github.com/nareshgudiganti/swingtrademl/pull/910) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T04 | Data freshness and coverage evidence | [#845](https://github.com/nareshgudiganti/swingtrademl/pull/845) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T05 | Quiet-feed status | [#917](https://github.com/nareshgudiganti/swingtrademl/pull/917) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T06 | Admin model coverage and freshness view | [#885](https://github.com/nareshgudiganti/swingtrademl/pull/885) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T07 | Member permanent stock lookup | [#906](https://github.com/nareshgudiganti/swingtrademl/pull/906) | ✓ | ? | ? | ✓ | ? | ? | 35% |
-| R01-T08 | Member candles and score trail | [#911](https://github.com/nareshgudiganti/swingtrademl/pull/911) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T01 | Capability registry | [#800](https://github.com/nareshgudiganti/swingtrademl/pull/800) | ✓ | ✓ | r | ✓ | ? | ? | 55% |
+| R01-T02 | Admin capability screen | [#789](https://github.com/nareshgudiganti/swingtrademl/pull/789) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R01-T03 | Stock page capability checks | [#910](https://github.com/nareshgudiganti/swingtrademl/pull/910) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R01-T04 | Data freshness and coverage evidence | [#845](https://github.com/nareshgudiganti/swingtrademl/pull/845) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
+| R01-T05 | Quiet-feed status | [#917](https://github.com/nareshgudiganti/swingtrademl/pull/917) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
+| R01-T06 | Admin model coverage and freshness view | [#885](https://github.com/nareshgudiganti/swingtrademl/pull/885) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
+| R01-T07 | Member permanent stock lookup | [#906](https://github.com/nareshgudiganti/swingtrademl/pull/906) | ✓ | ✓ | r | ✓ | ? | ? | 55% |
+| R01-T08 | Member candles and score trail | [#911](https://github.com/nareshgudiganti/swingtrademl/pull/911) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
 | R01-T09 | Rollback image retention | [#875](https://github.com/nareshgudiganti/swingtrademl/pull/875) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
-| R01-T10 | Admin history rendering correction | [#930](https://github.com/nareshgudiganti/swingtrademl/pull/930) | ✓ | ? | ? | ✓ | ? | ? | 35% |
+| R01-T10 | Admin history rendering correction | [#930](https://github.com/nareshgudiganti/swingtrademl/pull/930) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
 | R01-T11 | Finished paper report card and export | [#924](https://github.com/nareshgudiganti/swingtrademl/pull/924) | ✓ | ✓ | ? | ✓ | ? | ? | 55% |
 | R04-T02 | Brain run evidence and run age | [#927](https://github.com/nareshgudiganti/swingtrademl/pull/927) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |
 | R05-T02 | Server-owned score change and stored level display contract | [#933](https://github.com/nareshgudiganti/swingtrademl/pull/933), [#942](https://github.com/nareshgudiganti/swingtrademl/pull/942) | ✓ | ✓ | ✓ | ✓ | ? | ? | 65% |

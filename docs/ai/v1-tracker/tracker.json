@@ -291,12 +291,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48732378506 green on head 740f3ff9 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48732378506)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583 (fixes for independent-review findings)"
         },
         "merge": {
           "state": "confirmed",
@@ -311,7 +311,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review reported, not confirmed: an independent review found one Major (inherited-grant revert); the fix and its test are on the PR, but no published review verdict or re-check of the fix is on record.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -346,12 +346,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48742595547 green on head 0b48d473 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48742595547)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789#issuecomment-7614285634 (independent review on head 0b48d473; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -399,12 +399,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48743762016 green on head 1f20ae71 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48743762016)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7587285635 (one Major), resolved in re-check https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7592653463; e2e change checked on head 1f20ae71 https://github.com/nareshgudiganti/swingtrademl/pull/910#issuecomment-7614429733"
         },
         "merge": {
           "state": "confirmed",
@@ -454,12 +454,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48747968543 green on head 34dd9f41 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48747968543)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845#issuecomment-7582076718 (no Critical/Major), re-check on head 34dd9f41 https://github.com/nareshgudiganti/swingtrademl/pull/845#issuecomment-7615193072"
         },
         "merge": {
           "state": "confirmed",
@@ -506,8 +506,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758739920 green on head e581647c (focused backend-tests shard passed; the PR changes source_freshness.py and its test) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758739920)"
         },
         "review": {
           "state": "unknown",
@@ -526,7 +526,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7616791917).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -559,8 +559,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758748491 green on head 3da5ad29 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758748491)"
         },
         "review": {
           "state": "unknown",
@@ -579,7 +579,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/885#issuecomment-7616797446).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -613,12 +613,12 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48743857709 green on head 2be5479f (backend-tests 6 of 6 shards, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48743857709)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7586791130 (independent review on head 4a69cc4b; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -633,7 +633,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -667,8 +667,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48758741955 green on head d8258c59 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758741955)"
         },
         "review": {
           "state": "unknown",
@@ -687,7 +687,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not verifiable: no review comment on record; the browser verdict after merge (https://github.com/nareshgudiganti/swingtrademl/pull/911#issuecomment-7617401092) is acceptance evidence, not code review.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -767,8 +767,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930 (PR artifact exists; diff completeness not audited)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 48744349971 green on head d56ab9d2 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48744349971)"
         },
         "review": {
           "state": "unknown",
@@ -787,7 +787,7 @@
           "evidence": null
         }
       },
-      "note": "",
+      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/930#issuecomment-7615162774).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },

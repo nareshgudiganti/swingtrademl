@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-12",
+  "as_of_date": "2026-12-13",
   "scope_state": "baseline_proposal_not_owner_approved",
   "repository": "nareshgudiganti/swingtrademl",
   "authority": {
@@ -1287,12 +1287,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737 (13 Dec 2026: rename, lookup, history and view adapters traced on main cf093e0d; 144 existing identity tests passed)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737 (local trace test, Flow A passes; Flow B gap is a strict xfail; not on main)"
         },
         "accept": {
           "state": "unknown",
@@ -1304,8 +1304,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace a fictional security through alias/rename, history and required views with one permanent identity.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": ""
+      "next": "Accept needs R02-T04 (#960): a rename that arrives with a new Kite token currently creates a second security. Same-token renames keep one identity in every view.",
+      "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04."
     },
     {
       "id": "R02-T02",
@@ -1356,6 +1356,59 @@
       "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
       "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
       "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
+    },
+    {
+      "id": "R02-T04",
+      "release": "R02",
+      "title": "Link a rename that arrives with a new Kite token (link-rename)",
+      "layers": [
+        "L1"
+      ],
+      "flows": [
+        "F05"
+      ],
+      "issues": [
+        960
+      ],
+      "prs": [],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "owner_approved_new_task",
+      "hold": true,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "backend/src/swing_trade_ml/services/identity/writer.py",
+        "backend/src/swing_trade_ml/services/identity/admin.py"
+      ],
+      "acceptance": "After link-rename, the old and new symbol (each on its own dates) and the old and new token resolve to one security_id with the old history; refuses when the new token already holds scored history; admin safety rules tested; no schema, trading, sizing, order or brain change.",
+      "next": "Starts when R02 is eligible in the approved order and the coordinator assigns it.",
+      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main."
     },
     {
       "id": "R03-T01",

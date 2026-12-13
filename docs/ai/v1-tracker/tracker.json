@@ -311,7 +311,7 @@
           "evidence": null
         }
       },
-      "note": "Review reported, not confirmed: an independent review found one Major (inherited-grant revert); the fix and its test are on the PR, but no published review verdict or re-check of the fix is on record.",
+      "note": "Review reported, not confirmed: review findings on #800 were fixed with tests (handoff https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7553354539; later fixes https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583), but no published review verdict or re-check of those fixes is on record.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -526,7 +526,7 @@
           "evidence": null
         }
       },
-      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7616791917).",
+      "note": "Review not credited: the owner-requested independent review after merge (https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7668345512, main ec815cdb) found one confirmed Major: a morning feed run with a failed feed is recorded ok, so a source can show ok_quiet instead of stale. Fix is open in #964.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -563,8 +563,8 @@
           "evidence": "CI run 48758748491 green on head 3da5ad29 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758748491)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885#issuecomment-7668346033 (owner-requested independent review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -579,7 +579,7 @@
           "evidence": null
         }
       },
-      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/885#issuecomment-7616797446).",
+      "note": "",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -671,8 +671,8 @@
           "evidence": "CI run 48758741955 green on head d8258c59 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758741955)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911#issuecomment-7668346895 (owner-requested independent code review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -687,7 +687,7 @@
           "evidence": null
         }
       },
-      "note": "Review not verifiable: no review comment on record; the browser verdict after merge (https://github.com/nareshgudiganti/swingtrademl/pull/911#issuecomment-7617401092) is acceptance evidence, not code review.",
+      "note": "",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -771,8 +771,8 @@
           "evidence": "CI run 48744349971 green on head d56ab9d2 (backend-tests, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48744349971)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930#issuecomment-7668346476 (owner-requested independent review after merge, on main ec815cdb; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -787,7 +787,7 @@
           "evidence": null
         }
       },
-      "note": "Review not verifiable: the only comment is the \"Integration merge check\" with no review text (https://github.com/nareshgudiganti/swingtrademl/pull/930#issuecomment-7615162774).",
+      "note": "",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },

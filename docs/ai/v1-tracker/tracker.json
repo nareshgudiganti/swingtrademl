@@ -1239,7 +1239,7 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "CI run 49069801425 green on head a1dd7cef (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49069801425)"
+          "evidence": "CI run 49069801425 green on head a1dd7cef (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49069801425); re-verified 14 Dec on main b07ceb88 with R06-T03: 84 passed, 0 failed (https://github.com/nareshgudiganti/swingtrademl/issues/526#issuecomment-7688581064)"
         },
         "review": {
           "state": "confirmed",
@@ -1251,16 +1251,70 @@
         },
         "deploy": {
           "state": "unknown",
-          "evidence": null
+          "evidence": "a5b0ae58 is not in production a4536ef3 (git merge-base --is-ancestor, 14 Dec)"
         },
         "accept": {
           "state": "unknown",
           "evidence": null
         }
       },
-      "note": "",
+      "note": "14 Dec: R1 runs as its own job (workers/scheduler.py:306) rather than inside job_weekly_model_drift, because only the worker may import the h05 lane; deliberate. R1/R2/PSI show as three named daily-check rows (design 5.3 intent met). Optional Admin card out of R06 (owner, 14 Dec).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Deploy in an approved release candidate; read the first Sunday run's timing from the job log after deploy."
+      "next": "Deploy in an approved release candidate; then confirm the scheduler lists weekly_model_parity (Sun 11:00 IST), the first Sunday log shows job.weekly_model_parity.done with its weekly file, the run time is within the 300 s budget, and the daily check shows the 'Model parity' row (expected warning on obv_slope)."
+    },
+    {
+      "id": "R06-T03",
+      "release": "R06",
+      "title": "Weekly training-basis drift row (every active model)",
+      "layers": [
+        "L3",
+        "LX"
+      ],
+      "flows": [
+        "F02",
+        "F06",
+        "F08"
+      ],
+      "issues": [
+        526
+      ],
+      "prs": [
+        941
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "candidate_held_existing_work",
+      "hold": true,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/941 (all six files on main b07ceb88, no later revert)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "PR CI green before merge; re-verified 14 Dec on main b07ceb88: 84 passed, 0 failed (https://github.com/nareshgudiganti/swingtrademl/issues/526#issuecomment-7688581064)"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/941#issuecomment-7621391051 (independent review, no Critical/Major); merge resolution review https://github.com/nareshgudiganti/swingtrademl/pull/941#issuecomment-7651166739"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/941 squash-merged 12 Dec 2026 17:36 IST as bef796d1f2ad586929acca31ef8fc640eedf8510 (owner-approved) https://github.com/nareshgudiganti/swingtrademl/pull/941#issuecomment-7651279157"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": "bef796d1 is not in production a4536ef3 (git merge-base --is-ancestor, 14 Dec)"
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Added 14 Dec: DEV-QUEUE linked #941 to R06-T03 but the row was missing from this tracker. #526 part R2. R2 runs inside job_weekly_model_drift (workers/jobs.py:1824, Sun 10:30 IST); daily-check row 'Training vs serving' (services/brain_daily_check.py:621). Owner D-O2 settings 1.0 / 0.5 / 2.0 / 20 / 15 (core/config.py:364-368), to be revisited after about four weekly runs. Minor, no PR: no separate test for an artifact checksum mismatch.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Deploy in an approved release candidate; then the first Sunday log shows job.weekly_model_basis_drift.done and its weekly file, the daily check shows the 'Training vs serving' row, and a read-only scripts/model_basis_backtest.py run on production-like history before relying on R2 warnings."
     },
     {
       "id": "R02-T01",
@@ -1620,9 +1674,12 @@
       "issues": [
         230,
         284,
-        773
+        773,
+        948
       ],
-      "prs": [],
+      "prs": [
+        972
+      ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
@@ -1635,7 +1692,7 @@
         },
         "test": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept); re-run 14 Dec on main b07ceb88: backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed; criteria 1-15 and 17-20 hold (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7688580509)"
         },
         "accept": {
           "state": "unknown",
@@ -1650,8 +1707,8 @@
         "frontend/src/trademind/pages/PaperObservatory.tsx"
       ],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
-      "next": "Owner acceptance. Open before it: #284 criterion 16 (real-data dry run, #677: re-run after the time-limit fix and summary on #284), #948 (learning-loop gap, frozen ml/predict.py, owner-gated), owner check of the production switch state.",
-      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off)."
+      "next": "Owner acceptance. Open before it: #284 criterion 16 (only setup-19, 4 portfolios, has run; owner decides between the 100-portfolio dry run and a reduced acceptance scope), owner check of the production forward-run switch (PAPER_FORWARD_ENABLED). #948 fixed in #972 (28685f01, not deployed). Optional Admin observatory card (design section 6 item 2) is out of R06 (owner, 14 Dec).",
+      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off). 14 Dec: #948 fixed by PR #972, squash-merged as 28685f0148d143607a8b2ea3bdcb91179334604f at 11:09 IST (owner-approved: rule and ml/predict.py freeze exception 13 Dec, fingerprint re-pin 14 Dec https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736); CI green on ebdb2f8a; independent review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; verified on main 28685f01 (xfail removed, 104 targeted tests passed) https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382. Not deployed."
     },
     {
       "id": "R07-T01",

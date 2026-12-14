@@ -752,20 +752,23 @@ def blocked_ideas(
     return blocked_idea_reasons.summary(db, book, days)
 
 
-def _why_symbol_on(db, symbol: str, day: date) -> str | None:
-    """The symbol a stock carried ON `day`: a stored decision is keyed by it, so a stock renamed after `day`
-    must be looked up by its old symbol whichever of its two names was asked for. The stock is known as of
-    `day` first, else as of today (so the new name of a later rename works); an unknown stock keeps its
-    own text. Read only."""
+def _why_symbol_on(db, symbol: str, day: date) -> tuple[str | None, int | None]:
+    """The symbol a stock carried ON `day` and its permanent id (`security_id`). A stored decision is keyed by
+    the symbol, so a stock renamed after `day` must be looked up by its old symbol whichever of its two names
+    was asked for. The stock is known as of `day` first, else as of today (so the new name of a later rename
+    works); an unknown stock keeps its own text and has no id, and a stock not listed on `day` has neither.
+    Read only."""
     from swing_trade_ml.services.identity import get_ref, resolve
 
     sid = resolve(db, symbol=symbol, on_date=day)
     if sid is None:
         sid = resolve(db, symbol=symbol, on_date=datetime.now(ZoneInfo("Asia/Kolkata")).date())
     if sid is None:
-        return symbol.strip().upper() or None
+        return symbol.strip().upper() or None, None
     ref = get_ref(db, sid, on_date=day)
-    return ref.symbol if ref is not None else None
+    if ref is None or not ref.symbol:  # not listed under any symbol that day: no stock to name for it
+        return None, None
+    return ref.symbol, sid
 
 
 def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
@@ -773,11 +776,13 @@ def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
     "as of now" for a past date: what was said then is what is shown. Read only."""
     from swing_trade_ml.strategies import brain as brain_strategy
 
-    target = _why_symbol_on(db, symbol, day)
+    target, security_id = _why_symbol_on(db, symbol, day)
     run, decisions = brain_strategy.todays_decisions(db, day, book)
     out = {
         "run_id": run.id if run is not None else None,
         "stored_for": day.isoformat(),
+        # R04-T01 follow-up: the stock's permanent id on that day (additive; None when it does not resolve).
+        "security_id": security_id,
         "answered_as_of": _answered_as_of(run),
         "nightly": None,
         "banner": _banner_out(run, owner) if run is not None else {"mode": None, "headline": None},

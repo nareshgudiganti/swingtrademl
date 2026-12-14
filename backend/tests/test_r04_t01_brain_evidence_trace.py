@@ -17,10 +17,8 @@ it neither counts as that day's nightly run nor writes the score history. The fi
 replayed runs as live and calls the after-run ledger step (`ledger.append_from_brain_run`) itself, as a live
 nightly run would.
 
-Known gap (follow-up, for owner review): the past-day answer does not carry `security_id`, although the run
-view does. The strict xfail below is the desired behaviour; it flips to a failure (XPASS) once the field is
-added, so the marker must then be removed. Brain decision rows store the symbol only; the id is looked up
-from the dated symbol history.
+The past-day answer carries `security_id` (the former known gap, closed by the R04-T01 follow-up). Brain
+decision rows store the symbol only; the id is looked up from the dated symbol history.
 """
 
 from __future__ import annotations
@@ -159,11 +157,6 @@ def test_a_day_without_a_stored_run_says_so(client, traced):
     assert body["note"] == f"There is no stored brain run for {DAY_NO_RUN.isoformat()}."
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Known gap (#229 follow-up): the past-day answer has no security_id",
-)
 def test_the_past_day_answer_names_the_permanent_id(client, traced):
-    body = _why(client, NEW, DAY)
-    assert body.get("security_id", body["decision"].get("security_id")) == traced.security_id
+    for name in (OLD, NEW):
+        assert _why(client, name, DAY)["security_id"] == traced.security_id, name

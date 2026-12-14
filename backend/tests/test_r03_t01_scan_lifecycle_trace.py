@@ -11,7 +11,8 @@ positions. This file then runs the RESEARCH record path on the same day (`horizo
 - the legacy path wrote no horizon record, no scan_runs row and no rank;
 - the research path wrote a record linked back to the legacy prediction, a scan_runs row per horizon and a rank for 5
   sessions only (10 and 15 say "no ranking model"), and wrote no signal, order or position;
-- when the data load brings nothing, both paths leave nothing behind.
+- when the data load brings nothing, no prediction, signal, order or rank is written; the research lane leaves one
+  visible no-data record (NO_DECISION, run_ref "no-data") and the 5-session scan_runs row that record makes possible.
 
 Kite is never called; the model is a stub; every write rolls back. Needs the test database.
 """
@@ -37,16 +38,23 @@ from test_5d_flow_scenarios_356 import (  # noqa: F401  (fixtures are used by na
 )
 
 
-def _count(db, model) -> int:
-    return db.scalar(select(func.count()).select_from(model))
+def _count(db, model, *where) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(*where))
 
 
-def _legacy_counts(db) -> dict[str, int]:
-    return {m.__name__: _count(db, m) for m in (Prediction, Signal, Order, Position)}
+def _legacy_counts(db, inst) -> dict[str, int]:
+    """Only this test's stock, so rows left in a non-empty test database cannot change the answer."""
+    return {
+        m.__name__: _count(db, m, m.instrument_id == inst.id) for m in (Prediction, Signal, Order, Position)
+    }
 
 
-def _research_counts(db) -> dict[str, int]:
-    return {m.__name__: _count(db, m) for m in (HorizonRecordRow, ScanRunRow, HorizonRankRow)}
+def _research_counts(db, current) -> dict[str, int]:
+    """Only this test's session."""
+    return {
+        m.__name__: _count(db, m, m.session_date == current)
+        for m in (HorizonRecordRow, ScanRunRow, HorizonRankRow)
+    }
 
 
 def _follow_only(db, inst) -> None:
@@ -77,9 +85,13 @@ def test_r03_the_legacy_scan_and_the_research_records_leave_separate_rows_for_on
     # 1. LEGACY path: load -> prediction -> signal -> paper fill, and nothing from the research lane.
     assert stored["R03TRACE"] == 1 and [r.symbol for r in scored] == ["R03TRACE"]
     assert result.errors == [] and result.buys == 1 and result.executed == 1
-    legacy = _legacy_counts(db_session)
+    legacy = _legacy_counts(db_session, inst)
     assert legacy["Prediction"] == 1 and legacy["Signal"] >= 1 and legacy["Position"] >= 1
-    assert _research_counts(db_session) == {"HorizonRecordRow": 0, "ScanRunRow": 0, "HorizonRankRow": 0}
+    assert _research_counts(db_session, current) == {
+        "HorizonRecordRow": 0,
+        "ScanRunRow": 0,
+        "HorizonRankRow": 0,
+    }
     prediction = db_session.execute(
         select(Prediction).where(Prediction.instrument_id == inst.id)
     ).scalar_one()
@@ -87,7 +99,9 @@ def test_r03_the_legacy_scan_and_the_research_records_leave_separate_rows_for_on
     # 2. RESEARCH path on the same day: records, then the scan record and ranks.
     summary = hn.record_day(db_session, current, finalize=True)
     assert summary.recorded == 1
-    record = db_session.execute(select(HorizonRecordRow)).scalar_one()
+    record = db_session.execute(
+        select(HorizonRecordRow).where(HorizonRecordRow.session_date == current)
+    ).scalar_one()
     assert (record.horizon_days, record.session_date, record.model_id) == (5, current, model.id)
     assert record.run_ref == f"prediction:{prediction.id}"  # the link back to the legacy prediction row
     assert record.score == prediction.probability
@@ -96,18 +110,21 @@ def test_r03_the_legacy_scan_and_the_research_records_leave_separate_rows_for_on
     assert [passes[h].written for h in (5, 10, 15)] == [True, True, True]
     assert (passes[5].universe, passes[5].scored, passes[5].ranked) == (1, 1, 1)
     assert passes[10].no_model and passes[15].no_model and passes[10].ranked == passes[15].ranked == 0
-    runs = {r.horizon_days: r for r in db_session.scalars(select(ScanRunRow))}
+    runs = {
+        r.horizon_days: r
+        for r in db_session.scalars(select(ScanRunRow).where(ScanRunRow.session_date == current))
+    }
     assert set(runs) == {5, 10, 15} and all(r.is_final and r.session_date == current for r in runs.values())
     assert json.loads(runs[5].model_versions) == [f"{model.id}:{model.name}:{model.version}"]
     assert json.loads(runs[10].model_versions) == [srw.no_model_text(10)]
-    (rank,) = db_session.scalars(select(HorizonRankRow)).all()
+    (rank,) = db_session.scalars(select(HorizonRankRow).where(HorizonRankRow.session_date == current)).all()
     assert (rank.horizon_days, rank.rank_no, rank.cohort_size, rank.horizon_record_id) == (5, 1, 1, record.id)
 
     # 3. The research path changed nothing the legacy path owns.
-    assert _legacy_counts(db_session) == legacy
+    assert _legacy_counts(db_session, inst) == legacy
 
 
-def test_r03_control_when_the_data_load_brings_nothing_neither_path_leaves_a_result(
+def test_r03_control_when_the_data_load_brings_nothing_only_a_visible_no_data_record_and_scan_row_remain(
     db_session, stub_model_world, monkeypatch
 ):
     inst, current, stored, scored, result = _ingest_day_then_scan(
@@ -115,21 +132,27 @@ def test_r03_control_when_the_data_load_brings_nothing_neither_path_leaves_a_res
     )
     _make_the_stub_model_a_five_day_model(db_session, "r03-r03trnone")
     _follow_only(db_session, inst)
-    legacy = _legacy_counts(db_session)
+    legacy = _legacy_counts(db_session, inst)
 
     summary = hn.record_day(db_session, current, finalize=True)
     passes = {s.horizon: s for s in srw.write_final_pass(db_session, current)}
 
     assert stored["R03TRNONE"] == 0 and scored == [] and legacy["Prediction"] == 0
     assert result.buys == 0 and result.executed == 0
-    # no prediction for the day -> no record; with a 5-session model but no records the pass is not frozen empty
-    assert summary.recorded == 0 and _count(db_session, HorizonRankRow) == 0
-    # the pass is still recorded, and says plainly that the stock was stale, not scored
+    # no prediction, signal, order or rank. The research lane's finalize step writes ONE explicit no-data record
+    # (NO_DECISION, run_ref "no-data", no score); that record is what lets the 5-session scan_runs row be written.
+    assert summary.recorded == 0 and summary.no_data == 1
+    record = db_session.execute(
+        select(HorizonRecordRow).where(HorizonRecordRow.session_date == current)
+    ).scalar_one()
+    assert record.decision == "NO_DECISION" and record.run_ref == "no-data" and record.score is None
+    assert _count(db_session, HorizonRankRow, HorizonRankRow.session_date == current) == 0
+    # the pass is recorded and says plainly that the stock was stale, not scored
     assert passes[5].written and (passes[5].universe, passes[5].scored, passes[5].stale) == (1, 0, 1)
-    assert _legacy_counts(db_session) == legacy
+    assert _legacy_counts(db_session, inst) == legacy
 
 
-def test_r03_safe_fallback_a_model_with_no_approved_role_scores_but_records_no_decision_and_no_rank(
+def test_r03_safe_fallback_the_legacy_path_scores_a_roleless_model_but_the_research_record_has_no_decision_score_or_rank(
     db_session, stub_model_world, monkeypatch
 ):
     inst, current, *_ = _ingest_day_then_scan(db_session, monkeypatch, "R03TRROLE", delivered=True)
@@ -139,7 +162,13 @@ def test_r03_safe_fallback_a_model_with_no_approved_role_scores_but_records_no_d
     hn.record_day(db_session, current, finalize=True)
     srw.write_final_pass(db_session, current)
 
-    record = db_session.execute(select(HorizonRecordRow)).scalar_one()
+    record = db_session.execute(
+        select(HorizonRecordRow).where(HorizonRecordRow.session_date == current)
+    ).scalar_one()
+    prediction = db_session.execute(
+        select(Prediction).where(Prediction.instrument_id == inst.id)
+    ).scalar_one()
+    assert record.run_ref == f"prediction:{prediction.id}"  # from the real prediction, not the no-data path
     assert record.decision == "NO_DECISION" and record.score is None
     assert "not approved for decisions" in record.reason
-    assert _count(db_session, HorizonRankRow) == 0
+    assert _count(db_session, HorizonRankRow, HorizonRankRow.session_date == current) == 0

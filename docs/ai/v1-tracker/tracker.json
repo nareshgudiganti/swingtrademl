@@ -1644,7 +1644,8 @@
       ],
       "prs": [
         985,
-        993
+        993,
+        995
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1672,8 +1673,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Investigate backend shard 2 on the final #993 head and verify the past-day security_id response on main. Final acceptance still depends on R02 and R03 and production verification of the evidence and M08/M10 switches.",
-      "note": "Past-day security_id merged in #993 as 1274986a. The final PR workflow failed in backend shard 2 and ci-gate: https://github.com/nareshgudiganti/swingtrademl/actions/runs/49325551645."
+      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); its verification is pending until the main CI fix #995 is merged and backend-tests pass on main. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
+      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. The one-line fix (82177f97, pushed after the merge) is in #995. Verification pending; deploy and accept unchanged."
     },
     {
       "id": "R05-T01",
@@ -2053,9 +2054,9 @@
       "984": "MERGED 14 Dec 2026 16:27 IST as 20aec139 (R06 tracker)",
       "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
+      "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate.",
       "990": "MERGED 14 Dec 2026 20:54 IST as dc16124e (R02 #982 leftover-row fix, owner-approved option (b)). R02 identity implementation complete; runtime check R02-rename-runtime and acceptance pending.",
-      "993": "R04 historical security_id merged as 1274986a. Backend shard 2 failed on the final PR head; verification on main pending.",
-      "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate."
+      "993": "MERGED 14 Dec 2026 21:15 IST as 1274986a (R04-T01 follow-up: security_id on the past-day Brain answer; owner-approved option A; review: no Critical/Major). Merged at head f4441b47 before backend-tests (2) finished; that shard failed on the identity guard. Fix in #995 (open). Not deployed."
     }
   }
 }

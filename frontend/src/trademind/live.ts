@@ -153,6 +153,20 @@ export function useWhy(symbol?: string) {
   })
 }
 
+/** R05-T06: one stock's STORED answer for a past IST day (GET /brain/why/{symbol}?on=day). A cheap read, never a
+ * brain run, and what was stored never changes: cached for good, no refetch. Its own key, so a past answer can never
+ * stand in for today's live one. */
+export function useWhyOn(symbol?: string, on?: string) {
+  return useQuery({
+    queryKey: ['brainWhyOn', symbol, on],
+    queryFn: () => api.brainWhy(symbol!, on),
+    enabled: !!symbol && !!on,
+    staleTime: Infinity,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+  })
+}
+
 /** A run's reasoning trace — the same query Brain.tsx uses (shared cache key
  * ['brainTrace', runId]), so a screen showing a decision that's already in
  * the latest run can read its trace without paying for a fresh brain run.

@@ -102,3 +102,114 @@ def test_a_stock_renamed_after_the_day_answers_under_both_names(client, db_sessi
         body = client.get(url, params={"on": day.isoformat()}, headers=HEADERS).json()
         assert body["run_id"] == "past-ren", asked
         assert body["decision"]["word"] == "WATCH", asked
+
+
+# R04-T01 follow-up: the past-day answer names the stock's permanent id (`security_id`), looked up from the
+# dated symbol history for that day. Additive: the notes, the access rule and the live answer are unchanged.
+
+
+@pytest.fixture()
+def renamed(db_session, monkeypatch):
+    from datetime import date
+
+    from identity_fixtures import seed_renamed_stock
+
+    monkeypatch.setattr(service, "run_brain", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no run")))
+    monkeypatch.setattr(brain_strategy, "today_ist", lambda: date(2026, 11, 20))
+    r = seed_renamed_stock(db_session, renamed_on=date(2026, 11, 10))
+    db_session.commit()
+    return r
+
+
+def _past(client, symbol, day):
+    r = client.get(f"/api/v1/brain/why/{symbol}", params={"on": day.isoformat()}, headers=HEADERS)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_old_and_new_symbols_give_the_same_permanent_id_on_their_own_days(client, db_session, renamed):
+    from datetime import date
+
+    from swing_trade_ml.services.identity import resolve
+
+    before, after = date(2026, 11, 2), date(2026, 11, 16)  # traded as OLD, then as NEW
+    assert resolve(db_session, symbol=renamed.old_symbol, on_date=before) == renamed.security_id
+    assert resolve(db_session, symbol=renamed.new_symbol, on_date=after) == renamed.security_id
+    make_decision(db_session, make_run(db_session, "sid-before", before).id, renamed.old_symbol, "WATCH")
+    make_decision(db_session, make_run(db_session, "sid-after", after).id, renamed.new_symbol, "TRADE")
+    db_session.commit()
+
+    old_then = _past(client, renamed.old_symbol, before)
+    new_now = _past(client, renamed.new_symbol, after)
+    assert old_then["decision"]["word"] == "WATCH" and new_now["decision"]["word"] == "TRADE"
+    assert old_then["security_id"] == new_now["security_id"] == renamed.security_id
+    # Today's name asked for a day before the rename is the same stock too.
+    assert _past(client, renamed.new_symbol, before)["security_id"] == renamed.security_id
+
+
+def test_a_known_stock_keeps_its_id_when_there_is_no_stored_answer(client, db_session, renamed):
+    from datetime import date
+
+    day = date(2026, 11, 2)
+    no_run = _past(client, renamed.new_symbol, day)
+    assert no_run["run_id"] is None and no_run["decision"] is None
+    assert no_run["note"] == f"There is no stored brain run for {day.isoformat()}."
+    assert no_run["security_id"] == renamed.security_id
+
+    make_decision(db_session, make_run(db_session, "sid-other", day).id, "SOMEOTHER", "TRADE")
+    db_session.commit()
+    not_named = _past(client, renamed.new_symbol, day)
+    assert not_named["run_id"] == "sid-other" and not_named["decision"] is None
+    assert not_named["note"] == "The brain's run that day did not name this stock."
+    assert not_named["security_id"] == renamed.security_id
+
+
+def test_a_symbol_that_does_not_resolve_has_a_null_id(client, db_session, renamed):
+    from datetime import date
+
+    day = date(2026, 11, 2)
+    body = _past(client, "NOSUCHSTOCKFX", day)
+    assert body["security_id"] is None
+    assert body["decision"] is None and "no stored" in body["note"].lower()
+
+
+def test_a_stock_not_listed_yet_on_the_day_has_a_null_id(client, db_session, monkeypatch):
+    from datetime import date
+
+    from swing_trade_ml.services.identity import writer
+
+    monkeypatch.setattr(brain_strategy, "today_ist", lambda: date(2026, 11, 20))
+    sid = writer.create_security(db_session, name="Late Listing Fixture Ltd")
+    writer.set_symbol(db_session, sid, "LATELISTFX", date(2026, 11, 10))
+    db_session.commit()
+    assert _past(client, "LATELISTFX", date(2026, 11, 2))["security_id"] is None
+    assert _past(client, "LATELISTFX", date(2026, 11, 12))["security_id"] == sid
+
+
+def test_a_customer_still_cannot_see_a_stored_holding_but_gets_the_id(client, db_session, renamed):
+    from datetime import date
+
+    from swing_trade_ml.api.deps import Principal, get_principal
+    from swing_trade_ml.db.models.session import User
+
+    day = date(2026, 11, 16)
+    make_decision(
+        db_session, make_run(db_session, "sid-hold", day).id, renamed.new_symbol, "HOLD", kind="holding"
+    )
+    member = User(username="r04-sid-member", hashed_password="x", is_active=True, role="member", plan="pro")
+    db_session.add(member)
+    db_session.commit()
+    client.app.dependency_overrides[get_principal] = lambda: Principal(user=member)
+    try:
+        body = _past(client, renamed.new_symbol, day)
+    finally:
+        client.app.dependency_overrides.pop(get_principal, None)
+    assert body["decision"] is None and body["trace"] == []
+    assert body["note"] == "The brain's run that day did not name this stock."
+    assert body["security_id"] == renamed.security_id
+
+
+def test_todays_live_answer_is_unchanged(client, db_session, stock):
+    """Only the past-day answer gains the field; the live answer's keys stay as they were."""
+    body = client.get("/api/v1/brain/why/NOSUCHSTOCKFX", headers=HEADERS).json()
+    assert "security_id" not in body

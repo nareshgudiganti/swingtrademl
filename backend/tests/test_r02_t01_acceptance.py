@@ -212,5 +212,5 @@ def test_after_link_rename_backfill_instruments_keeps_the_new_symbol_as_todays(d
     db.expire_all()
 
     assert resolve(db, symbol="R02ACCNEWJ", on_date=TODAY) == sid
-    assert resolve(db, symbol="R02ACCOLDJ", on_date=TODAY) is None  # today: 1 (OLD reopened), not None
     assert get_ref(db, sid, on_date=TODAY).symbol == "R02ACCNEWJ"
+    assert resolve(db, symbol="R02ACCOLDJ", on_date=TODAY) is None  # fails today: OLD reopened

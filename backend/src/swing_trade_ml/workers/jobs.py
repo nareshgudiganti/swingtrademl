@@ -585,12 +585,12 @@ class _FailureKinds(dict):
 def _note_ingest_failed(report: dict[str, Any] | None, failures: dict[str, str]) -> None:
     """#992: show the daily_ingest run as failed in Admin > Jobs when no stock could be downloaded.
 
-    Failed only if the run had stocks to download (fetched + failed > 0), none succeeded (fetched == 0)
-    and every miss is a real fetch error (listed in `failures`). Already up to date (nothing to download)
+    Failed only if the run had stocks to download (fetched + failed > 0), none succeeded (fetched == 0),
+    no stock was already up to date (current == 0) and every miss is a real fetch error (listed in `failures`). Already up to date (nothing to download)
     and "not published yet" (no error) stay ok. Records the most common error kind only; never raises.
     """
     try:
-        if not report or report["fetched"] or not report["failed"]:
+        if not report or report["fetched"] or report["current"] or not report["failed"]:
             return
         missed = [f["symbol"] for f in report["failed"]]
         if any(sym not in failures for sym in missed):

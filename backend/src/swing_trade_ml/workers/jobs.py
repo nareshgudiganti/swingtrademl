@@ -585,20 +585,22 @@ class _FailureKinds(dict):
 def _note_ingest_failed(report: dict[str, Any] | None, failures: dict[str, str]) -> None:
     """#992: show the daily_ingest run as failed in Admin > Jobs when no stock could be downloaded.
 
-    Failed only if the run had stocks to download (fetched + failed > 0), none succeeded (fetched == 0),
-    no stock was already up to date (current == 0) and every miss is a real fetch error (listed in `failures`). Already up to date (nothing to download)
-    and "not published yet" (no error) stay ok. Records the most common error kind only; never raises.
+    Failed only if the run had stocks to download (some stock is still missing), none succeeded
+    (fetched == 0), no stock was already up to date (current == 0), and at least one missing stock
+    failed with a real download error (listed in `failures`). Other missing stocks that are only
+    "not published yet" do not stop it. Publication delays alone, an already up-to-date run and any
+    partial success stay ok. Records the most common error kind only, never the message; never raises.
     """
     try:
         if not report or report["fetched"] or report["current"] or not report["failed"]:
             return
-        missed = [f["symbol"] for f in report["failed"]]
-        if any(sym not in failures for sym in missed):
+        errored = [f["symbol"] for f in report["failed"] if f["symbol"] in failures]
+        if not errored:
             return
         kinds = getattr(failures, "kinds", {})
-        counts = collections.Counter(kinds.get(sym, "UnknownError") for sym in missed)
+        counts = collections.Counter(kinds.get(sym, "UnknownError") for sym in errored)
         kind = counts.most_common(1)[0][0]
-        log.error("job.ingest.no_stock_downloaded", error_kind=kind, stocks=len(missed))
+        log.error("job.ingest.no_stock_downloaded", error_kind=kind, stocks=len(errored))
         job_runs.note_failure(type(kind, (Exception,), {})())
     except Exception as exc:  # noqa: BLE001
         log.error("job.ingest.status_failed", error_kind=type(exc).__name__)

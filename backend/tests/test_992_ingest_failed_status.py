@@ -72,11 +72,32 @@ def test_not_published_only_is_not_a_failure(world, noted):
     assert noted == []
 
 
-def test_mix_of_not_published_and_errors_is_not_failed(world, noted):
+def test_mix_of_not_published_and_errors_is_failed_with_the_error_kind(world, noted):
     symbols = world.stocks(4)
+    world.errors[symbols[0]] = KiteAuthError(f"no session {FAKE_TOKEN}")
+    world.unpublished.update(symbols[1:])
+    with capture_logs() as logs:
+        world.ingest()
+    assert noted == ["KiteAuthError"]
+    assert FAKE_TOKEN not in repr(logs) + json.dumps(world.ingest_record) + " ".join(world.sends)
+
+
+def test_mix_with_one_stock_already_current_stays_ok(world, noted):
+    world.stocks(1, prefix="C", session=True)
+    symbols = world.stocks(3)
     world.errors[symbols[0]] = KiteAuthError("x")
     world.unpublished.update(symbols[1:])
     world.ingest()
+    assert world.ingest_record["current"] == 1
+    assert noted == []
+
+
+def test_mix_where_a_download_succeeded_stays_ok(world, noted):
+    symbols = world.stocks(4)
+    world.errors[symbols[0]] = KiteAuthError("x")
+    world.unpublished.add(symbols[1])
+    world.ingest()
+    assert world.ingest_record["fetched"] == 2
     assert noted == []
 
 

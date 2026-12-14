@@ -22,7 +22,7 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) merged 10 Dec |
 | M5 | Paper simulation and research validation | a written verdict per horizon vs baselines after costs | simulation deployed, forward run off; 5-day verdict expected late Jan 2027 |
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
-| M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, then #789) waits for the Codex audit; load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
+| M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
 ### Milestone completion (9 Dec 2026, evening IST)
 
@@ -74,22 +74,26 @@ A merged pull request is only the first layer. Nothing below is claimed done on 
 
 ### Implemented, not merged (open pull requests, 10 Dec 2026, checked against GitHub at 15:00 IST)
 
+**Update 14 Dec 2026 (IST), checked against GitHub and git:** every pull request in this table is now merged and in
+the deployed commit `a4536ef3`, except #758 (closed unmerged). The other pull requests named below (#842 to #855)
+are merged and deployed too. The table keeps its 10 Dec rows for history, with the state column corrected.
+
 None of these is a draft on GitHub. "Open" means not merged; the last column says what stops it. Merged on 10 Dec and
 removed from this list: #830, #847, #839, #832, #827, #840, #836, #824, #817, #818, #828, #829, #826, #809. `main` was
 `38ff50ac` at that time.
 
 | PR | What it does | Open, and what stops it |
 |---|---|---|
-| #800 | capability registry: `require_capability`, `/me/capabilities`, admin endpoints, audit (migration `capreg01` approved) | open; owner-gate check red; waits for the Codex audit |
-| #789 | admin screen "Who can use what" for #800 | open; checks clean; merges after #800 |
-| #831 | WHY page says when a live answer was made and what last night said (INT-06) | open; merge conflict with `main`; needs #833 first |
-| #833 | centralization C8: `/brain/why` finds the stock through the identity resolver | open; merge conflict with `main`; waits for the Codex audit |
-| #834 | score lines read the score ledger as the single history per stock (C2) | open; gitleaks check red; waits for the Codex audit |
-| #835 | test: DEFENSIVE sizing in the paper simulation agrees with the live risk gate | open; checks clean |
-| #837 | positions: state from the position's own stored stop and target, on the server (C4) | open; checks clean; merge only after the owner confirms C4 Option 1 |
-| #838 | one market-context record per run: mode, reason and key inputs (#702) | open; checks clean |
-| #841 | forward paper journal: one position, day by day (E-c) | open; gitleaks check red |
-| #758 | design note: M3 DEFENSIVE sizing and M2 integration plan | open; checks clean; design only |
+| #800 | capability registry: `require_capability`, `/me/capabilities`, admin endpoints, audit (migration `capreg01` approved) | merged `1d354072`; in the deployed commit `a4536ef3` |
+| #789 | admin screen "Who can use what" for #800 | merged `41499faa`; in the deployed commit `a4536ef3` |
+| #831 | WHY page says when a live answer was made and what last night said (INT-06) | merged `562dd80d`; in the deployed commit `a4536ef3` |
+| #833 | centralization C8: `/brain/why` finds the stock through the identity resolver | merged `f88134ce`; in the deployed commit `a4536ef3` |
+| #834 | score lines read the score ledger as the single history per stock (C2) | merged `e740117e`; in the deployed commit `a4536ef3` |
+| #835 | test: DEFENSIVE sizing in the paper simulation agrees with the live risk gate | merged `7f6a387b`; in the deployed commit `a4536ef3` |
+| #837 | positions: state from the position's own stored stop and target, on the server (C4) | merged `b2bb4c8a`; in the deployed commit `a4536ef3`; owner approved C4 Option 1 on 10 Dec |
+| #838 | one market-context record per run: mode, reason and key inputs (#702) | merged `41ccb798`; in the deployed commit `a4536ef3` |
+| #841 | forward paper journal: one position, day by day (E-c) | merged `83797a62`; in the deployed commit `a4536ef3` |
+| #758 | design note: M3 DEFENSIVE sizing and M2 integration plan | closed unmerged 13 Dec 2026 (superseded by #969, option C) |
 
 Other open pull requests not described above (#842 this note, #843, #844, #845, #846, #848, #849, #850, #851, #852,
 #853, #854, #855) are tracked on their own pages and the board.
@@ -151,9 +155,9 @@ forgotten; each item says what it waits for.
 
 | Item | Waits for |
 |---|---|
-| C4: position state on the positions screen | **built ahead of the decision** as Option 1 (server-computed) in #837; merge only after the owner confirms Option 1 |
+| C4: position state on the positions screen | **done:** the owner approved Option 1 on 10 Dec 2026 ([#837 comment](https://github.com/nareshgudiganti/swingtrademl/pull/837#issuecomment-7586357497)); merged `b2bb4c8a`, in the deployed commit `a4536ef3` |
 | #536 migration part (provenance stored on records) | **owner approval** of a schema change; the design document is #823 and the no-migration part is #818 |
-| Stale-bar fix: an outcome can be scored from partial price data (found in #773 / #779); the scoring file is frozen | **owner decision** on the options (leave and document, guard outside the frozen file, or a freeze-approved fix) |
+| Stale-bar fix: an outcome can be scored from partial price data (found in #773 / #779); the scoring file is frozen | **fixed on main, not deployed:** #948 by #972 (`28685f01`, 14 Dec 2026) under an owner-approved freeze exception; an idea with missing horizon bars stays ungraded |
 | #464 split/bonus-adjusted prices and #770 universe eligibility: wiring them in touches frozen files | **freeze approval**; the helpers are merged but not wired (#756, #784) |
 | M5 forward paper run (`PAPER_FORWARD` switch) and the 5-day verdict | owner switch, then time (verdict expected late Jan 2027) |
 | M6 research expansion | **owner decision** on a data provider and its terms |
@@ -165,7 +169,7 @@ forgotten; each item says what it waits for.
 
 | Date | Decision | Scope |
 |---|---|---|
-| 9 Dec 2026 | **PENDING owner decision (not approved): C4 position state** | the positions screen follows the plan percentages and ignores the position's stored stop. Option 1: a server-computed state (one answer for both looks; touches the positions endpoint, a new service, the API types, the screen and the OpenAPI snapshot). Option 2: the screen reads the stored stop and target (smaller, but the rule stays in the browser). Sub-questions: what to show when no stop is stored; whether "stop reached" follows a trailing stop; what "near" means. Recommended: Option 1. |
+| 9 Dec 2026 | **C4 position state (decided 10 Dec 2026: Option 1, #837 merged `b2bb4c8a`, deployed in `a4536ef3`)** | the positions screen follows the plan percentages and ignores the position's stored stop. Option 1: a server-computed state (one answer for both looks; touches the positions endpoint, a new service, the API types, the screen and the OpenAPI snapshot). Option 2: the screen reads the stored stop and target (smaller, but the rule stays in the browser). Sub-questions: what to show when no stop is stored; whether "stop reached" follows a trailing stop; what "near" means. Recommended: Option 1. |
 | 9 Dec 2026 | **PENDING owner decision (not approved): stale-bar scoring** | an outcome can be scored from partial price data and then counts toward the go-live gate; the gate reads 0 today because no model is validated. A: leave frozen and document. B: guard outside the frozen file (count only outcomes with enough bars). C: a freeze-approved fix (leave a signal open until enough bars exist), for new outcomes only. Recommended: A now, C approved before the first model is validated. |
 | 9 Dec 2026 | **PENDING owner decision (not approved): #536 migration part** | storing provenance on records needs a schema change; nothing is built until approved. |
 | 9 Dec 2026 | Owner-gate CI check re-enabled (it had been disabled since 5 Dec) | gated PRs (migrations, infra, auth, orders, limits, model files, frozen files) fail until the owner ticks "Owner approval" |
@@ -187,9 +191,9 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
 
 | PR | Why Codex | State |
 |---|---|---|
-| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | internal review MERGEABLE; owner-gate check red; waits for the audit |
-| #833 | `/brain/why` resolves the stock through identity | open; merge conflict with `main`; audit requested |
-| #834 | score history read from the ledger (C2) | open; gitleaks check red; audit requested |
+| #800 | migration `capreg01` + access control (`require_auth`, capability registry); owner approved the migration | merged `1d354072`, in the deployed commit `a4536ef3`; no Codex audit result is linked here |
+| #833 | `/brain/why` resolves the stock through identity | merged `f88134ce`, in the deployed commit `a4536ef3`; no Codex audit result is linked here |
+| #834 | score history read from the ledger (C2) | merged `e740117e`, in the deployed commit `a4536ef3`; no Codex audit result is linked here |
 
 #789 (admin screen for #800) is not in the audit set; it merges right after #800.
 

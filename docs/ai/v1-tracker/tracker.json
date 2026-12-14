@@ -1108,6 +1108,63 @@
       "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
     },
     {
+      "id": "R05-T06",
+      "release": "R05",
+      "title": "Brain history view: one stock's stored answer for a past day",
+      "layers": [
+        "L7"
+      ],
+      "flows": [
+        "F03",
+        "F04",
+        "F07"
+      ],
+      "issues": [
+        229
+      ],
+      "prs": [
+        988
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "owner_approved_new_task",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/988 (frontend only: date box on the Why (AI) page reading the existing GET /brain/why/{symbol}?on=<day>; stored answer, no-record state, today unchanged)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI run 49319578337 all green at head 7a8133d7 (ci-gate, backend-checks, backend-tests, frontend, e2e, scope) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49319578337); gitleaks passed at the same head in runs 49319578315 and 49319561636; locally on 3dd12137: vitest 2054 passed, 0 failed; Playwright brain-history (desktop member/owner, phone 390 px) with neighbouring specs 48 passed"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/988#issuecomment-7699921107 (independent review at 8b156e64; no Critical/Major; Minors 1-3 fixed in 3dd12137); re-check at 7a8133d7 https://github.com/nareshgudiganti/swingtrademl/pull/988#issuecomment-7703981290 (MERGEABLE, no findings)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/988 squash-merged 14 Dec 2026 20:54 IST as 771e70bcc10b583764fa1d5220842af9df4f355e from reviewed head 7a8133d7 (owner-approved)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "source_paths": [
+        "frontend/src/trademind/pages/AIDecision.tsx",
+        "frontend/src/trademind/historyDay.ts"
+      ],
+      "acceptance": "On the Why (AI) page, a past IST day shows that day's stored answer for one stock from the existing GET /brain/why/{symbol}?on=<day>, names the day, and never starts a live brain run; a day with nothing stored says so with the server's reason; today keeps the live behaviour; access rules unchanged (trace owner-only); usable at phone width. Frontend only: no backend, schema, decision or access change; whole-day dashboard and security_id out of scope.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate.",
+      "note": "Owner approved 14 Dec 2026 (IST): register R05-T06 as a frontend-only task; it may start before R04 final acceptance (exception for R05-T06 only). Gap noted in the R04-T01 evidence (https://github.com/nareshgudiganti/swingtrademl/issues/229#issuecomment-7690333559). Merge was unblocked by #989 (88ca887a, psycopg-binary pin aligned with psycopg 3.3.10). Follow-ups, not scheduled: present-tense card subtitle and today's track record on a past answer (review Minor 4); past-day answer lacks security_id (R04 follow-up, backend)."
+    },
+    {
       "id": "R07-T02",
       "release": "R07",
       "title": "Daily pipeline and lane run-health rows",

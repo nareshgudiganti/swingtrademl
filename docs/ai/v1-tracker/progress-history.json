@@ -130,6 +130,17 @@
       "known_pr_gate_credit_percent": 63.1,
       "fully_accepted_known_tasks": 0,
       "notes": "Evening (18:30 IST; main b36c9302 after Dependabot #973-#979, #980 closed). Verification tasks R02-T01, R02-T02, R03-T01, R03-T02 and R04-T01: map and test confirmed (70% each). PR-task gate credit unchanged (21 tasks, 63.1%). R02-T04 note: no backfill-instruments after link-rename until #982 is fixed. Release gates unchanged."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #988 and #989; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "dc16124e",
+      "known_pr_gate_credit_percent": 63.2,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Late evening (~21:00 IST). New owner-approved task R05-T06 (Brain history view, frontend only; exception to start before R04 final acceptance) added: #988 merged as 771e70bc with tests, review and merge confirmed (65%). Gate credit 1,390 / 22 = 63.2% (was 1,325 / 21 = 63.1%); the change is scope (one task added) plus its progress. #989 (88ca887a) fixed the shared backend CI install. Release gates unchanged. main dc16124e also includes #990 (R02 #982), recorded by its own session."
     }
   ]
 }

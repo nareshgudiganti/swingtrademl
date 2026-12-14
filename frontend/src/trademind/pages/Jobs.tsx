@@ -6,13 +6,17 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import {
   countFailed,
+  formatDay,
   formatDuration,
   formatIST,
   formatNext,
   ingestHeadline,
   jobState,
   nextSteps,
+  scanFinalLine,
+  scanScheduledLine,
   type IngestStatus,
+  type ScanSummary,
 } from '../jobs'
 import { Card, PageHead, Tag } from '../ui'
 
@@ -90,9 +94,49 @@ export function IngestCard({ data }: { data: IngestStatus }) {
   )
 }
 
+const SKIPPED_SHOWN = 10
+
+/** "Today's scan": did the scheduled 15:45 scan run, and which run (scheduled, retry, manual) gave the result. */
+export function ScanCard({ data }: { data: ScanSummary }) {
+  const current = data.available && data.is_current
+  const tone = !current
+    ? 'amber'
+    : data.status === 'complete'
+      ? 'green'
+      : data.status === 'partial' || data.status === 'waiting' || data.status === 'running' || data.status === 'not_started'
+        ? 'amber'
+        : 'red'
+  const label = !current
+    ? 'Not yet'
+    : data.status === 'complete' || data.status === 'partial'
+      ? 'Done'
+      : data.status === 'waiting' || data.status === 'running' || data.status === 'not_started'
+        ? 'Waiting'
+        : 'Problem'
+  const skipped = current ? data.skipped_stale : []
+  const more = (data.skipped_stale_count ?? skipped.length) - Math.min(skipped.length, SKIPPED_SHOWN)
+  return (
+    <Card title="Today's scan" sub={`Trading day ${formatDay(data.current_session)}`}>
+      <p style={{ marginTop: 0 }} data-testid="scan-scheduled">
+        {scanScheduledLine(data)}
+      </p>
+      <p style={{ margin: 0 }} data-testid="scan-final">
+        <Tag tone={tone}>{label}</Tag> {scanFinalLine(data)}
+      </p>
+      {skipped.length > 0 && (
+        <p className="tm-dim" style={{ marginBottom: 0 }} data-testid="scan-skipped">
+          Skipped because their price was old: {skipped.slice(0, SKIPPED_SHOWN).join(', ')}
+          {more > 0 ? ` and ${more} more` : ''}.
+        </p>
+      )}
+    </Card>
+  )
+}
+
 export default function Jobs() {
   const q = useQuery({ queryKey: ['admin-jobs'], queryFn: api.adminJobs, refetchInterval: 30_000 })
   const ingest = useQuery({ queryKey: ['admin-jobs-ingest'], queryFn: api.adminIngest, refetchInterval: 30_000 })
+  const scan = useQuery({ queryKey: ['admin-jobs-scan'], queryFn: api.adminScanSummary, refetchInterval: 30_000 })
   const data = q.data
   const now = data ? Date.parse(data.generated_at) : Date.now()
   const failed = data ? countFailed(data.jobs) : 0
@@ -109,6 +153,9 @@ export default function Jobs() {
 
       {ingest.data && <IngestCard data={ingest.data} />}
       {ingest.isError && <p className="tm-neg">Could not load today's price check. Try again shortly.</p>}
+
+      {scan.data && <ScanCard data={scan.data} />}
+      {scan.isError && <p className="tm-neg">Could not load today's scan summary. Try again shortly.</p>}
 
       {data && (
         <>

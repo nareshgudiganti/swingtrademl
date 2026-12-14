@@ -108,6 +108,17 @@
       "known_pr_gate_credit_percent": 63.0,
       "fully_accepted_known_tasks": 0,
       "notes": "R02-T04 (#971, e0b78c82) tests, review and merge confirmed; 20 selected PR tasks (was 19). R01-T05 review confirmed (Major fixed in #964, 10619056). Merged without a tracker task: #966 c9edf844, #967 601dc4f0, #969 e3153517 (M07 option C); #758 closed unmerged as superseded. #972 blocked on CI (frozen fingerprint pins). Release gates unchanged."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #972, #981 and #984; #284 criterion 16 sample run; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "0ee0635c",
+      "known_pr_gate_credit_percent": 63.1,
+      "fully_accepted_known_tasks": 0,
+      "notes": "R06-T03 (#941, bef796d1) added with artifact, tests, review and merge confirmed: 21 selected PR tasks, 1325/21 = 63.1% (was 63.0% with 20). #972 merged (28685f01, #948 fixed). #981 merged (0ee0635c). R06-T01 criterion 16 met for the owner-approved four-setup sample (100-portfolio scale and start days 2 and 4 unverified); R06-T01 accept still pending. Release gates unchanged."
     }
   ]
 }

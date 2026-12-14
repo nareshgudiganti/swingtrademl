@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 
 import { isActionable, experimentNote, isExperiment } from '../recommendation'
 import { usePlan } from '../../lib/plan'
-import { finalWord, shownWord, ideasFrom, useBrainStatus, useLatestRun, useRunTrace, useWhy } from '../live'
+import { dayLabel, pastDay, todayIst } from '../historyDay'
+import { finalWord, shownWord, ideasFrom, useBrainStatus, useLatestRun, useRunTrace, useWhy, useWhyOn } from '../live'
 import { MODULE_PLAIN, STEP_LABEL, moduleName, traceLine, wordClassName, wordTone } from '../vocab'
 import { WhyAsOfLines } from '../WhyAsOfLines'
 import { TrackRecord, chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
@@ -28,6 +29,32 @@ export default function AIDecision() {
   )
 }
 
+/** R05-T06: which day's answer the page shows. Today = the live answer (unchanged); a past day = that day's stored one. */
+function HistoryDayPicker({ on, today, onPick }: { on: string | null; today: string; onPick: (day: string) => void }) {
+  return (
+    <div className="tm-history-day" data-part="history-day">
+      <label className="tm-history-day-field">
+        <span className="tm-dim">Brain answer for</span>
+        <input
+          type="date"
+          className="tm-input"
+          value={on ?? today}
+          max={today}
+          onChange={(e) => onPick(e.target.value)}
+          aria-label="Day of the brain's answer"
+        />
+      </label>
+      {on ? (
+        <button type="button" className="tm-btn tm-btn-ghost" onClick={() => onPick(today)}>
+          Back to today
+        </button>
+      ) : (
+        <span className="tm-dim">Today. Pick an earlier day to see what the brain said then.</span>
+      )}
+    </div>
+  )
+}
+
 function AIDecisionBody() {
   const { symbol: rawSymbol } = useParams()
   const { canManage } = usePlan()
@@ -39,54 +66,88 @@ function AIDecisionBody() {
   // same as Positions defaults to holdings[0] (F3).
   const defaultIdea = run && !rawSymbol ? ideasFrom(run)[0] : undefined
   const symbol = (rawSymbol ?? defaultIdea?.symbol ?? '').toUpperCase()
-  const fromRun = run?.decisions.find((d) => d.symbol.toUpperCase() === symbol)
+  // R05-T06: ?on=<past IST day> shows that day's stored answer. Anything else (none, today, a future or malformed day)
+  // is today: the live behaviour below, unchanged.
+  const [params, setParams] = useSearchParams()
+  const today = todayIst()
+  const on = pastDay(params.get('on'), today)
+  const pickDay = (day: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        const past = pastDay(day, today)
+        if (past) next.set('on', past)
+        else next.delete('on')
+        return next
+      },
+      { replace: true },
+    )
+  const stored = useWhyOn(status === 'live' && on && symbol ? symbol : undefined, on ?? undefined)
+  // Today only: a past day never reads today's run, its trace or a fresh live answer.
+  const fromRun = on ? undefined : run?.decisions.find((d) => d.symbol.toUpperCase() === symbol)
   // The symbol is already in the latest nightly run: read that run's stored
   // trace (fast) instead of asking the brain to reason about it again
   // (api.brainWhy triggers a fresh ~15s run). Only fall back to brainWhy
   // when the symbol isn't in the latest run.
   const runTrace = useRunTrace(ownerView && fromRun ? run?.run_id : undefined)
-  const why = useWhy(status === 'live' && !fromRun && symbol ? symbol : undefined)
+  const why = useWhy(!on && status === 'live' && !fromRun && symbol ? symbol : undefined)
+  const page = (body: ReactNode) => (
+    <div className="tm-page">
+      {symbol && <HistoryDayPicker on={on} today={today} onPick={pickDay} />}
+      {body}
+    </div>
+  )
 
   const tabs = ownerView ? OWNER_TABS : PRO_TABS
   type TabId = (typeof tabs)[number]
   const [tab, setTab] = useState<TabId>('Summary')
   const [step, setStep] = useState(0)
 
-  const stillLookingUp = fromRun ? runTrace.isLoading : why.isLoading
+  const stillLookingUp = on ? stored.isLoading : fromRun ? runTrace.isLoading : why.isLoading
   if (stillLookingUp) {
-    return (
-      <div className="tm-page">
-        <p className="tm-dim">Looking up {symbol || 'this stock'}…</p>
-      </div>
+    return page(
+      <p className="tm-dim">
+        Looking up {symbol || 'this stock'}
+        {on ? ` for ${dayLabel(on)}` : ''}…
+      </p>,
     )
   }
 
-  const lookupFailed = fromRun ? runTrace.isError : why.isError
+  const lookupFailed = on ? stored.isError : fromRun ? runTrace.isError : why.isError
   if (lookupFailed) {
-    return (
-      <div className="tm-page">
-        <Card title="Could not reach the brain">
-          <p className="tm-dim">Something went wrong talking to the brain. Try again shortly.</p>
-        </Card>
-      </div>
+    return page(
+      <Card title="Could not reach the brain">
+        <p className="tm-dim">Something went wrong talking to the brain. Try again shortly.</p>
+      </Card>,
     )
   }
 
-  const decision = fromRun ?? why.data?.decision
+  const decision = on ? stored.data?.decision : (fromRun ?? why.data?.decision)
+  if (on && !decision) {
+    // A past day with nothing stored for this stock: say so, with the server's own reason.
+    return page(
+      <Card title={symbol}>
+        <div data-part="no-stored-answer">
+          <p className="tm-strong" style={{ marginTop: 0 }}>
+            No stored answer for {symbol} on {dayLabel(on)}.
+          </p>
+          {stored.data?.note && <p className="tm-dim">{stored.data.note}</p>}
+        </div>
+      </Card>,
+    )
+  }
   if (!decision) {
     const noSymbolGiven = !rawSymbol
-    return (
-      <div className="tm-page">
-        <Card title={noSymbolGiven ? 'No ideas yet' : symbol || 'Unknown stock'}>
-          <p className="tm-dim">
-            {noSymbolGiven ? 'The brain has no ideas to show right now.' : 'No decision for this stock today.'}
-          </p>
-        </Card>
-      </div>
+    return page(
+      <Card title={noSymbolGiven ? 'No ideas yet' : symbol || 'Unknown stock'}>
+        <p className="tm-dim">
+          {noSymbolGiven ? 'The brain has no ideas to show right now.' : 'No decision for this stock today.'}
+        </p>
+      </Card>,
     )
   }
 
-  const trace = ownerView ? ((fromRun ? runTrace.data?.trace : why.data?.trace) ?? []) : []
+  const trace = ownerView ? ((on ? stored.data?.trace : fromRun ? runTrace.data?.trace : why.data?.trace) ?? []) : []
   const current = trace[step]
   const riskTrace = trace.filter((e) => e.step === 'risk')
 
@@ -99,8 +160,14 @@ function AIDecisionBody() {
   const ifTargetInr =
     decision.target != null && decision.entry_low != null && qty != null ? (decision.target - decision.entry_low) * qty : undefined
 
-  return (
-    <div className="tm-page">
+  return page(
+    <>
+      {on && (
+        <div className="tm-callout" data-part="stored-answer" style={{ marginBottom: '0.8rem' }}>
+          <div className="tm-strong">Stored answer for {dayLabel(on)}</div>
+          <div>This is what the brain said that day, read from its stored nightly run. It is not today’s advice.</div>
+        </div>
+      )}
       <div className={`tm-grid tm-ai-grid${ownerView ? '' : ' tm-ai-grid-pro'}`}>
         {ownerView && (
         <Card
@@ -155,7 +222,7 @@ function AIDecisionBody() {
 
           {tab === 'Summary' && (
             <>
-              {!fromRun && <WhyAsOfLines why={why.data} decision={decision} />}
+              {!fromRun && !on && <WhyAsOfLines why={why.data} decision={decision} />}
               {note && (
                 <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
                   <div className="tm-strong">{note.label}</div>
@@ -170,7 +237,8 @@ function AIDecisionBody() {
                   </>
                 ) : (
                   <>
-                    TradeMind {decision.kind === 'idea' ? 'recommends' : 'currently has'}{' '}
+                    {on ? `On ${dayLabel(on)}, TradeMind` : 'TradeMind'}{' '}
+                    {decision.kind === 'idea' ? (on ? 'recommended' : 'recommends') : on ? 'had' : 'currently has'}{' '}
                     <span className={wordClassName(shownWord(decision))}>{shownWord(decision)}</span> for {symbol}
                   </>
                 )}
@@ -205,6 +273,7 @@ function AIDecisionBody() {
               </div>
               <WhatWouldChange decision={decision} />
               <div style={{ marginTop: '1rem' }}>
+                {/* A past day has no "what changed since yesterday" here: runId stays unset, so no extra read. */}
                 <IdeaExplain decision={decision} runId={fromRun ? run?.run_id : undefined} />
               </div>
             </>
@@ -284,6 +353,6 @@ function AIDecisionBody() {
           )}
         </Card>
       </div>
-    </div>
+    </>,
   )
 }

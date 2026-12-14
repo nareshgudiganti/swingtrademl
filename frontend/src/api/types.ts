@@ -1814,6 +1814,9 @@ export interface BrainWhy {
   banner: BrainBanner
   decision: BrainDecision | null
   trace: BrainTraceEvent[]
+  /** Only on a past-day answer (?on=): the IST day it was stored for, and why there is no decision when there is none. */
+  stored_for?: string
+  note?: string
 }
 
 export interface BrainHealth {

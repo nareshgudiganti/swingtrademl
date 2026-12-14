@@ -1246,6 +1246,29 @@ th[aria-sort='descending'] .tm-sort-arrow {
   grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
 }
 
+/* AI page (R05-T06): pick the day of the brain's answer. Wraps on a phone. */
+.tm-history-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  margin-bottom: 0.8rem;
+}
+
+.tm-history-day-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.tm-history-day .tm-input {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px; /* a comfortable finger target on a phone */
+}
+
 /* ----------------------------------------------------------- responsive -- */
 
 @media (max-width: 1150px) {

@@ -905,7 +905,9 @@ export const api = {
   brainRunGet: (runId: string) => get<BrainRun>(`/brain/runs/${encodeURIComponent(runId)}`),
   brainRunTrace: (runId: string) =>
     get<{ run_id: string; trace: BrainTraceEvent[] }>(`/brain/runs/${encodeURIComponent(runId)}/trace`),
-  brainWhy: (symbol: string) => get<BrainWhy>(`/brain/why/${encodeURIComponent(symbol.trim().toUpperCase())}`),
+  /** No `on`: a fresh live run (slow). `on` = a past IST day (YYYY-MM-DD): that day's stored nightly answer, read only (R05-T06). */
+  brainWhy: (symbol: string, on?: string) =>
+    get<BrainWhy>(`/brain/why/${encodeURIComponent(symbol.trim().toUpperCase())}${on ? `?on=${encodeURIComponent(on)}` : ''}`),
   // What the brain really sent, newest first (the top-bar bell). Read only; owner's area.
   brainAlerts: (limit = 20) => get<BrainAlertRecord[]>(`/brain/alerts?limit=${limit}`),
   brainAlertPreview: (runId: string) =>

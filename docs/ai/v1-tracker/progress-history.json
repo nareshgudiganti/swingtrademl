@@ -152,6 +152,17 @@
       "known_pr_gate_credit_percent": 63.3,
       "fully_accepted_known_tasks": 0,
       "notes": "Night (~23:15 IST). Two owner-approved tasks added: R07-T04 (#992 price download marked failed; #997 c3e5af2e + M1 fix #1000 9cfcd7ab) and R03-T03 (15:45 scan summary on Admin → Jobs; #998 7a28861d). Tests, review and merge confirmed for both (65% each). Gate credit 1,520 / 24 = 63.3% (was 1,390 / 22 = 63.2%); the change is scope (two tasks added) plus their progress. Not deployed; release gates unchanged."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #995-#1002; git ancestry against a4536ef3; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "12c05c25",
+      "known_pr_gate_credit_percent": 63.3,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Night (~23:30 IST) closeout. No gate state changed (credit stays 1,520 / 24 = 63.3%). Evidence only: #997 CI finished green on all six backend shards and ci-gate; #995 merged (e0000520) but full verification on a main commit is not yet credited (next nightly); #999 closed as a duplicate of #998; #1001 and #1002 merged. Next release candidate inventory: 65 PRs since a4536ef3, including #969 (DEFENSIVE sizing); no migration, no trial_freeze.json change. Roadmap: the 10 Dec PRs and C4 verified in deployed a4536ef3. Not deployed; release gates unchanged."
     }
   ]
 }

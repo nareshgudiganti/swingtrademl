@@ -634,7 +634,7 @@
           "evidence": null
         }
       },
-      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review.",
+      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review. 14 Dec check: 836ecf45 (merge of the #800 branch into D24 plus one registry line) adds GET /ml/stock-intelligence/resolve/{symbol} to the trademind capability in core/capabilities.py and re-records capability_access_335.json for that route: member_pro 403 -> ok; free, plans-off free, owner preview free and tester (plans on) stay 403 with new wording. Missing evidence: one independent review of that registry line and snapshot change on the merged head 2be5479f (squash 417d440e).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -1477,9 +1477,9 @@
           "evidence": null
         }
       },
-      "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) not merged.",
+      "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) closed unmerged 14 Dec 23:14 IST.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate; close duplicate #999 (owner's call)."
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
     },
     {
       "id": "R02-T01",
@@ -2148,7 +2148,7 @@
     ],
     "open_prs": [],
     "open_pr_needs": {},
-    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges; each merge is owner-approved after CI and one independent review; production stays a4536ef3 until one release candidate gets separate deployment approval.",
+    "process": "Owner, 14 Dec 2026 (#1002, 12c05c25): every merge needs the owner's explicit approval of that PR (in chat or on the PR) after CI and one independent review; there is no standing authorization for routine PRs. R01 acceptance no longer blocks development merges (12 Dec). Production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [
       "deploying",
       "marking R01 accepted",
@@ -2169,12 +2169,14 @@
       "998": "MERGED 14 Dec 2026 23:05 IST as 7a28861d (R03-T03; review + re-check https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7708079710). Not deployed.",
       "995": "MERGED 14 Dec 2026 21:48 IST as e0000520 (R04-T01 main CI fix: brain.py registered in KEYED_MODULES; PR CI ci-gate, focused backend-tests, gitleaks passed). Full suite on a main commit not yet run; see R04-T01.",
       "996": "MERGED 14 Dec 2026 21:51 IST as 2ed2ad7b (R04-T01 tracker: security_id merged).",
-      "999": "NOT MERGED (open, CONFLICTING): duplicate of #998. It adds the same route GET /admin/jobs/scan with a different response shape and card; main already has #998's. Not in the release candidate; closing it is the owner's call."
+      "999": "CLOSED unmerged 14 Dec 2026 23:14 IST: duplicate of #998 (same route GET /admin/jobs/scan); blocker recorded https://github.com/nareshgudiganti/swingtrademl/pull/999#issuecomment-7708492562. Not in the release candidate.",
+      "1001": "MERGED 14 Dec 2026 23:15 IST as 0550fdfe (tracker: R07-T04 and R03-T03 added).",
+      "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs)."
     },
     "next_rc_inventory": {
-      "as_of_main": "7a28861dc180c2f9eb2b7b4b35100a719c3c414b",
+      "as_of_main": "12c05c25",
       "base_deployed": "a4536ef31d341499e3dd5147f919915821984692",
-      "source": "git log a4536ef3..7a28861d: 63 squash commits, every one with a PR number",
+      "source": "git log a4536ef3..12c05c25: 65 squash commits, every one with a PR number",
       "prs": [
         925,
         926,
@@ -2238,7 +2240,9 @@
         996,
         997,
         998,
-        1000
+        1000,
+        1001,
+        1002
       ],
       "needs_attention": {
         "969": "M07 DEFENSIVE sizing, option C (halve, never below the minimum position); squash-merged 13 Dec 2026 20:14 IST as e3153517 (owner-approved; review-risk re-check https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7671902481). Sizing change: confirm in the release review before deploy. No tracker task row.",
@@ -2246,7 +2250,7 @@
         "993/995": "security_id + identity-guard fix; full main run pending (R04-T01)."
       },
       "not_included": {
-        "999": "open, duplicate of #998, not mergeable"
+        "999": "closed unmerged 14 Dec 2026, duplicate of #998"
       },
       "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d."
     }

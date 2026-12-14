@@ -1,7 +1,7 @@
 # TradeMind master roadmap (authoritative)
 
 The single roadmap for Claude, Codex and the owner. It replaces the local-only roadmap file used until 9 Dec 2026 (that
-file is now history). Kept current by the Claude Feature Manager; routine PRs merge by the Integration Manager under the owner's standing authorisation; owner-gated PRs need the owner; the owner deploys and starts Codex audits. This repository is public:
+file is now history). Kept current by the Claude Feature Manager; every merge needs the owner's explicit approval of that PR (owner, 14 Dec 2026); the owner deploys and starts Codex audits. This repository is public:
 no secrets, addresses, credentials, backup locations or security details go here. Those stay in owner-held notes.
 
 - **Product:** TradeMind, a swing-trading research and paper-trading app (FastAPI + Postgres/TimescaleDB + Redis +
@@ -115,7 +115,7 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 - **Owner:** decisions, approvals (migrations, trading-sensitive changes, model activation, deploys, production).
 - **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
-  team on dependency-ready milestone work, records progress here and on board 2. Routine PRs merge by the Integration Manager under the owner's standing authorisation; owner-gated PRs need the owner (owner, 10 Dec 2026).
+  team on dependency-ready milestone work, records progress here and on board 2. Every merge needs the owner's explicit approval of that PR (owner, 14 Dec 2026).
 - **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
 - **Codex:** independent read-only technical auditor for architecture, milestone completion, critical changes, security,
   data integrity and end-to-end verification (owner, 9 Dec 2026). Codex runs when the owner starts a session; it has no
@@ -127,13 +127,11 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 The goal is the application and its milestones. PRs, CI and reviews support it.
 
 1. **Merge gate:** required CI green (`ci-gate`, gitleaks) and ONE review with no Critical or Major finding open.
-   PRs open ready for review, never as drafts. The owner merges (from Codex), and that merge is the approval; the
-   owner-tick check (`owner-gate`) was removed on 10 Dec 2026.
+   PRs open ready for review, never as drafts. The owner-tick check (`owner-gate`) was removed on 10 Dec 2026.
 2. **Severity:** Critical = safety, security, data integrity, look-ahead, migration safety. Major = wrong behaviour in
    the PR's own scope or an untested core path. Minor = cosmetic, optional hardening, docs, out-of-scope edge cases:
    recorded as a follow-up and never blocking.
-3. **Integration:** routine PRs that meet the gate are merged by the Integration Manager under the owner's standing authorisation; owner-gated PRs need the owner (owner, 10 Dec 2026). A routine PR can merge as soon as it
-   meets the gate. A PR that changes a migration, authentication or access control, trading-sensitive code (orders,
+3. **Integration:** the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). A PR that changes a migration, authentication or access control, trading-sensitive code (orders,
    sizing, stops, limits, drawdown, Brain decisions) or data integrity also needs a **Codex audit**: it carries the
    label `codex-integration-queue`, is listed under "Codex audit batch" below, and merges only after Codex reports no
    Critical/Major finding (plus the owner's approval where item 1 requires it). Branch protection and security gates
@@ -173,6 +171,7 @@ forgotten; each item says what it waits for.
 | 9 Dec 2026 | Owner-gate CI check re-enabled (it had been disabled since 5 Dec) | gated PRs (migrations, infra, auth, orders, limits, model files, frozen files) fail until the owner ticks "Owner approval" |
 | 9 Dec 2026 | Approved by name: #809 (infra counts), #800 access-control files (done: #801 and #798, retroactive, both merged) | in addition to the capreg01 migration approval |
 | 9 Dec 2026 | **Migration `capreg01` (#335, PR #800) approved** | exactly two new, empty tables: `capability_overrides` (capability_id key; state limited to `'off'` by a database CHECK; reason, updated_by, updated_at) and `plan_capabilities` (plan_key + capability_id key; allowed; reason, updated_by, updated_at). No change to any existing table or data; downgrade drops only these two. Admin overrides can only switch a capability off; protected capabilities ignore them. Ships in the same deploy as its code; a migration rollback must go with a code rollback. |
+| 14 Dec 2026 | Merge approval | the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026); replaces the 10 Dec standing authorisation |
 | 10 Dec 2026 | Roles updated | routine PRs merge by the Integration Manager under the owner's standing authorisation; owner-gated PRs need the owner; the owner starts the Codex audits and deploys |
 | 9 Dec 2026 | Codex audits critical PRs in batches | no unattended Codex automation |
 | 9 Dec 2026 | Nightly regression runs on `main` (#803, merged) | one line in `nightly.yml` |

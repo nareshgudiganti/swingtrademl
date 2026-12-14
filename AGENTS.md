@@ -30,9 +30,10 @@ At the start of each task:
   Codex never queries prod. The read-only `API_KEY` exception in `CLAUDE.md`
   applies to Claude Code only.
 - Never deploy or push to `main` directly. Merge PRs only under the merge gate
-  in `docs/ROADMAP.md` ("Delivery workflow").
+  in `docs/ROADMAP.md` ("Delivery workflow") and with the owner's explicit
+  approval of that PR (owner, 14 Dec 2026).
 - Open every PR ready for review, never as a draft (owner, 10 Dec 2026). There is
-  no owner-tick check; the owner merges from Codex.
+  no owner-tick check.
 
 ## Claude Code
 
@@ -58,8 +59,8 @@ never deploys and never touches production.
    Critical/Major fixes. Codex writes findings with file and line to the PR or
    `docs/ai/REVIEW.md`.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks) + no Critical/Major
-   open. The owner merges (from Codex); that merge is the owner's approval.
-4. The Claude Feature Manager merges routine gate-passing PRs. PRs that change a
+   open.
+4. **Merge approval:** the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are
    listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex

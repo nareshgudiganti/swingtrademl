@@ -122,7 +122,7 @@ items for new code; never claim they exist.
 - Never use bare `git stash` (stack is shared across worktrees).
 - **Pull requests (owner, 10 Dec 2026)**: open every PR **ready for review, never as a draft**, so CI runs at
   once and the PR can be merged when it is green. There is no owner-tick check any more (the `owner-gate`
-  workflow was removed); the owner merges, from Codex, and that merge is the approval.
+  workflow was removed). Merging needs the owner's explicit approval of that PR (see **Merge approval** below).
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
 ## Checks and merging (owner rules, updated 9 Dec 2026; full text in `docs/ROADMAP.md` "Delivery workflow")
@@ -133,7 +133,7 @@ items for new code; never claim they exist.
   follow-ups and never block. A re-check covers only the Critical/Major fixes.
 - Sensitive PRs (the list in `.github/scripts/sensitive_paths.py`: migrations, trading-sensitive code, frozen files,
   CI safety checks) always run the full test suite; the owner merges them and approves every production deploy.
-- The Claude Feature Manager merges routine gate-passing PRs (squash). PRs touching migrations, authentication or
+- **Merge approval:** the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). Merges are squash merges. PRs touching migrations, authentication or
   access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
   batch"). No stacked PRs; update branches by merging `main` in, never force-push.
 - A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it

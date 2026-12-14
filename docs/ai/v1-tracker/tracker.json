@@ -1375,6 +1375,113 @@
       "next": "Deploy in an approved release candidate; then the first Sunday log shows job.weekly_model_basis_drift.done and its weekly file, the daily check shows the 'Training vs serving' row, and a read-only backend/scripts/model_basis_backtest.py run on production-like history before relying on R2 warnings."
     },
     {
+      "id": "R07-T04",
+      "release": "R07",
+      "title": "Price download marked failed in Admin → Jobs when no stock downloads (#992)",
+      "layers": [
+        "L1",
+        "LX"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [
+        992
+      ],
+      "prs": [
+        997,
+        1000
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "owner_approved_new_task",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997 and https://github.com/nareshgudiganti/swingtrademl/pull/1000 (workers/jobs.py _note_ingest_failed + test_992_ingest_failed_status.py; ingest report unchanged)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "CI green on #997 head dbc1331d and #1000 head 6c18e943 (ci-gate, backend-tests 1-6, gitleaks, scope); local: 7 new + related ingest/admin jobs suites 107 passed"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997#issuecomment-7706268572 (independent review, Major M1: stocks already current were ignored, so 9 current + 1 error was marked failed); re-check on the follow-up https://github.com/nareshgudiganti/swingtrademl/pull/1000#issuecomment-7706736229 (M1 fixed, no open Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Owner decision 14 Dec: option (a). Rule on main 9cfcd7ab: failed only when fetched == 0, no stock already current, at least one stock missing, and every miss a real fetch error; records the most common error class name only. Already up-to-date, one-of-many failures and not-published-only stay ok. Minors open: a not-published + error mix stays ok (stricter than the owner wording); retry_ingest never records a failure (retry download off in prod); a later failed step overwrites the error kind; skipping ~300 Kite calls with no session is out of scope.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+    },
+    {
+      "id": "R03-T03",
+      "release": "R03",
+      "title": "15:45 scan summary on Admin → Jobs (scheduled vs retry, recovery, manual)",
+      "layers": [
+        "L2",
+        "LX"
+      ],
+      "flows": [
+        "F01",
+        "F08"
+      ],
+      "issues": [
+        357
+      ],
+      "prs": [
+        998
+      ],
+      "depends_on": [],
+      "dependency_state": "proposed_until_local_reconciliation",
+      "scope": "owner_approved_new_task",
+      "hold": false,
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 (new GET /admin/jobs/scan, services/scan_summary.py, Jobs page card; read-only, existing data, no migration, workers/jobs.py untouched)"
+        },
+        "tests": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 CI green on head 5b131c29 (ci-gate, backend-tests 1-6, frontend, e2e, gitleaks, scope); local: test_admin_scan_summary.py 18 passed, snapshot/route suites passed, vitest Jobs 32 passed, tsc clean"
+        },
+        "review": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7706791554 (independent review, Major M1: false claim about the scheduled run when a retry produced the result); re-check https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7708079710 (M1 fixed, no open Critical/Major)"
+        },
+        "merge": {
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 squash-merged 14 Dec 2026 23:05 IST as 7a28861dc180c2f9eb2b7b4b35100a719c3c414b by the Integration Manager under the AGENTS.md routine authorization (owner approved the task 14 Dec; no per-PR owner approval)"
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      },
+      "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) not merged.",
+      "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate; close duplicate #999 (owner's call)."
+    },
+    {
       "id": "R02-T01",
       "release": "R02",
       "title": "Permanent identity continuity across views",
@@ -2056,7 +2163,10 @@
       "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
       "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate.",
       "990": "MERGED 14 Dec 2026 20:54 IST as dc16124e (R02 #982 leftover-row fix, owner-approved option (b)). R02 identity implementation complete; runtime check R02-rename-runtime and acceptance pending.",
-      "993": "MERGED 14 Dec 2026 21:15 IST as 1274986a (R04-T01 follow-up: security_id on the past-day Brain answer; owner-approved option A; review: no Critical/Major). Merged at head f4441b47 before backend-tests (2) finished; that shard failed on the identity guard. Fix in #995 (open). Not deployed."
+      "993": "MERGED 14 Dec 2026 21:15 IST as 1274986a (R04-T01 follow-up: security_id on the past-day Brain answer; owner-approved option A; review: no Critical/Major). Merged at head f4441b47 before backend-tests (2) finished; that shard failed on the identity guard. Fix in #995 (open). Not deployed.",
+      "997": "MERGED 14 Dec 2026 21:53 IST as c3e5af2e by the owner (R07-T04, #992); review found Major M1 after merge, fixed in #1000.",
+      "1000": "MERGED 14 Dec 2026 23:05 IST as 9cfcd7ab (R07-T04 M1 fix; re-check https://github.com/nareshgudiganti/swingtrademl/pull/1000#issuecomment-7706736229). Not deployed.",
+      "998": "MERGED 14 Dec 2026 23:05 IST as 7a28861d (R03-T03; review + re-check https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7708079710). Not deployed."
     }
   }
 }

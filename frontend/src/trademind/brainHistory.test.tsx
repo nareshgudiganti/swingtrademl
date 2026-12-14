@@ -63,7 +63,7 @@ const stored = (over: Partial<BrainWhy> = {}): BrainWhy =>
     ...over,
   }) as BrainWhy
 
-function page(path: string, opts: { owner?: boolean; answer?: BrainWhy; day?: string; symbol?: string } = {}) {
+function page(path: string, opts: { owner?: boolean; answer?: BrainWhy; day?: string; symbol?: string; run?: BrainRun } = {}) {
   const c = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   c.setQueryData(['plan'], {
     can_manage_plans: !!opts.owner,
@@ -71,7 +71,7 @@ function page(path: string, opts: { owner?: boolean; answer?: BrainWhy; day?: st
     features: ['trademind'],
     brain_enabled: true,
   })
-  c.setQueryData(['brainLatest', 'nightly'], todayRun)
+  c.setQueryData(['brainLatest', 'nightly'], opts.run ?? todayRun)
   c.setQueryData(['brainHealth'], { enabled: true, stage: 'shadow', runs_today: 1 })
   c.setQueryData(['brainTrace', 'night-today'], { trace: [] })
   if (opts.answer) c.setQueryData(['brainWhyOn', opts.symbol ?? 'INFY', opts.day ?? PAST], opts.answer)
@@ -79,6 +79,7 @@ function page(path: string, opts: { owner?: boolean; answer?: BrainWhy; day?: st
     <QueryClientProvider client={c}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/trademind/ai" element={<AIDecision />} />
           <Route path="/trademind/ai/:symbol" element={<AIDecision />} />
         </Routes>
       </MemoryRouter>
@@ -190,5 +191,24 @@ describe('R05-T06: access rules are unchanged', () => {
     const { text } = page(`/trademind/ai/INFY?on=${PAST}`, { owner: true, answer: stored() })
     expect(text).toContain('How the brain worked through this run')
     expect(text).toContain('Stored risk step')
+  })
+})
+
+describe('R05-T06 review follow-ups', () => {
+  it('an answer the server did not mark as stored is never called a stored answer (a computer clock a day fast)', () => {
+    // The server treats the day as its today and answers live: no stored_for.
+    const live = stored({ stored_for: undefined, answered_as_of: '2026-12-10T14:32:00+05:30' })
+    const { text } = page(`/trademind/ai/INFY?on=${PAST}`, { answer: live })
+    expect(text).not.toContain('Stored answer for')
+    expect(text).not.toContain('recommended WATCH')
+    expect(text).toContain('Stored reason from 10 Dec')
+    expect(text).toContain('Back to today')
+  })
+
+  it('a past day with no stock named and no ideas today shows the plain "No ideas yet" card', () => {
+    const empty = { ...todayRun, decisions: [] } as unknown as BrainRun
+    const { text } = page(`/trademind/ai?on=${PAST}`, { run: empty })
+    expect(text).toContain('No ideas yet')
+    expect(text).not.toContain('No stored answer for')
   })
 })

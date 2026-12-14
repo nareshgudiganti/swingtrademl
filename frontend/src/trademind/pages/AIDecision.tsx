@@ -69,9 +69,11 @@ function AIDecisionBody() {
   // R05-T06: ?on=<past IST day> shows that day's stored answer. Anything else (none, today, a future or malformed day)
   // is today: the live behaviour below, unchanged.
   const [params, setParams] = useSearchParams()
+  const [step, setStep] = useState(0)
   const today = todayIst()
   const on = pastDay(params.get('on'), today)
-  const pickDay = (day: string) =>
+  const pickDay = (day: string) => {
+    setStep(0) // another day's trace can be shorter
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -82,6 +84,7 @@ function AIDecisionBody() {
       },
       { replace: true },
     )
+  }
   const stored = useWhyOn(status === 'live' && on && symbol ? symbol : undefined, on ?? undefined)
   // Today only: a past day never reads today's run, its trace or a fresh live answer.
   const fromRun = on ? undefined : run?.decisions.find((d) => d.symbol.toUpperCase() === symbol)
@@ -101,7 +104,6 @@ function AIDecisionBody() {
   const tabs = ownerView ? OWNER_TABS : PRO_TABS
   type TabId = (typeof tabs)[number]
   const [tab, setTab] = useState<TabId>('Summary')
-  const [step, setStep] = useState(0)
 
   const stillLookingUp = on ? stored.isLoading : fromRun ? runTrace.isLoading : why.isLoading
   if (stillLookingUp) {
@@ -123,7 +125,10 @@ function AIDecisionBody() {
   }
 
   const decision = on ? stored.data?.decision : (fromRun ?? why.data?.decision)
-  if (on && !decision) {
+  // Only a reply the server marked as stored is called stored. (If this computer's clock is a day fast, its
+  // "yesterday" is the server's today and the server answers live instead.)
+  const storedDay = on && stored.data?.stored_for ? on : null
+  if (on && !decision && symbol) {
     // A past day with nothing stored for this stock: say so, with the server's own reason.
     return page(
       <Card title={symbol}>
@@ -162,9 +167,9 @@ function AIDecisionBody() {
 
   return page(
     <>
-      {on && (
+      {storedDay && (
         <div className="tm-callout" data-part="stored-answer" style={{ marginBottom: '0.8rem' }}>
-          <div className="tm-strong">Stored answer for {dayLabel(on)}</div>
+          <div className="tm-strong">Stored answer for {dayLabel(storedDay)}</div>
           <div>This is what the brain said that day, read from its stored nightly run. It is not today’s advice.</div>
         </div>
       )}
@@ -222,7 +227,7 @@ function AIDecisionBody() {
 
           {tab === 'Summary' && (
             <>
-              {!fromRun && !on && <WhyAsOfLines why={why.data} decision={decision} />}
+              {!fromRun && !storedDay && <WhyAsOfLines why={on ? stored.data : why.data} decision={decision} />}
               {note && (
                 <div className="tm-callout" data-part="experiment" style={{ marginBottom: '0.6rem' }}>
                   <div className="tm-strong">{note.label}</div>
@@ -237,8 +242,8 @@ function AIDecisionBody() {
                   </>
                 ) : (
                   <>
-                    {on ? `On ${dayLabel(on)}, TradeMind` : 'TradeMind'}{' '}
-                    {decision.kind === 'idea' ? (on ? 'recommended' : 'recommends') : on ? 'had' : 'currently has'}{' '}
+                    {storedDay ? `On ${dayLabel(storedDay)}, TradeMind` : 'TradeMind'}{' '}
+                    {decision.kind === 'idea' ? (storedDay ? 'recommended' : 'recommends') : storedDay ? 'had' : 'currently has'}{' '}
                     <span className={wordClassName(shownWord(decision))}>{shownWord(decision)}</span> for {symbol}
                   </>
                 )}

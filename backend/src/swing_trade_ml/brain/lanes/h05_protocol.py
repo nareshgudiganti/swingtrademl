@@ -69,7 +69,8 @@ FEATURE_CODE_SHA256 = {
     "ml/features.py": "96250895817d90cdbd19e1b3cda2dd5e1c89e96f508dd30aaac0d2f88c7286fe",
     "ml/market_context.py": "98c7e145636128fa61ee69f43f9abaad68b582da588593823722483479636ea0",
     "ml/sector_map.py": "8fb86130f49893770c4846bb4183f4c8369fd58f1c742f166c70dca27195f54a",
-    "ml/predict.py": "4c1c53e8e2406dec3da697c1d467006794124a8a7a63b9e439910ce074113815",
+    # Re-pinned for #948 (owner approved 2026-12-14, PR #972): signal grading only; predict_instrument unchanged.
+    "ml/predict.py": "21df03580b4affe7b6f8ed0ba8c807cc6a786c2135ecf4b30154a4b625edfe25",
 }
 # Which input values score a stock. The saved models expect obv_slope as it was when they were trained
 # (OBV-level denominator, full history); production has used a different formula since 2026-10-05. The

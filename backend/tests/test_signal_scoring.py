@@ -155,8 +155,9 @@ def test_expires_with_no_hit_within_horizon(db_session):
         db_session, strat.id, inst.id, gen_at, price=100.0, stop_loss=90.0,
         take_profit=110.0, horizon_days=3,
     )
-    # Every candle stays inside the band, past the 3-day horizon.
-    for day, close in [(2, 102), (3, 103), (4, 104), (5, 105)]:
+    # Every candle stays inside the band, past the 3-day horizon. One bar per trading day (Fri 2,
+    # Mon 5, Tue 6, Wed 7 Jan): since #948 a time expiry is graded only when every horizon bar exists.
+    for day, close in [(2, 102), (5, 103), (6, 104), (7, 105)]:
         _candle(db_session, inst.id, datetime(2026, 1, day, tzinfo=UTC), close - 1, close + 1, close - 2, close)
     db_session.commit()
 

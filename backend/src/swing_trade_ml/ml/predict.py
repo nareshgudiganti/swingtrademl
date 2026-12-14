@@ -343,6 +343,18 @@ def trading_horizon_end(generated_at: datetime, horizon_days: int) -> datetime:
     return datetime.combine(day, time(23, 59), tzinfo=_IST)
 
 
+def _horizon_bars_complete(generated_at: datetime, horizon_days: int, candles: list[Candle]) -> bool:
+    """True when a daily bar exists for every trading day of the horizon (the same days
+    `trading_horizon_end` counts). Daily candles are stamped IST midnight, so compare IST dates."""
+    have = {c.ts.astimezone(_IST).date() for c in candles}
+    day = generated_at.astimezone(_IST).date()
+    for _ in range(horizon_days):
+        day = market_session.next_trading_day(day)
+        if day not in have:
+            return False
+    return True
+
+
 def evaluate_pending_signals(db: Session, interval: str = "day", now: datetime | None = None) -> int:
     """Score every not-yet-scored Signal that has a stop/target against real
     intraday price action — target hit, stop hit, or expired with no hit by
@@ -404,6 +416,11 @@ def evaluate_pending_signals(db: Session, interval: str = "day", now: datetime |
 
         if now < horizon_end + timedelta(days=2):
             continue  # horizon hasn't elapsed yet — stays open
+
+        if interval == "day" and not _horizon_bars_complete(sig.generated_at, sig.horizon_days, candles):
+            # #948 (owner rule 2026-12-13): a bar is missing inside the horizon, so the time exit is not
+            # known. Leave the outcome empty: an ungraded idea never counts as finished (M18 30-idea gate).
+            continue
 
         actual_return = forward_return_at_horizon(
             db, sig.instrument_id, sig.generated_at, sig.price, sig.horizon_days, interval, now,

@@ -561,17 +561,37 @@ def test_without_a_validated_model_finished_ideas_never_count_toward_the_gate(db
 # ---------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="#773 finding: evaluate_pending_signals scores EXPIRED_NO_HIT from the last bar it can find at or "
-    "before the horizon end, even when only a few bars exist (data missing). M09 needs the "
-    "full 15 bars. Such an outcome counts toward the 30-idea gate (ml/predict.py).",
-)
-def test_an_idea_with_missing_bars_is_not_scored_as_expired(db_session):
+@pytest.mark.parametrize("bars_present", [2, 14])  # #948: far short, and one bar short of 15
+def test_an_idea_with_missing_bars_is_not_scored_as_expired(db_session, bars_present):
+    """#773 finding, fixed by #948 (owner rule 13 Dec 2026): when the horizon's bars are incomplete
+    the outcome stays ungraded, so it never counts toward the M18 30-idea gate (compare counts
+    only outcome != None)."""
     strategy = brain_strategy(db_session, name="fb773-gap")
     inst = instrument(db_session, "FLTGAP", 977301)
     sig = signal(db_session, strategy, inst, D1)
-    _plant_bars(db_session, inst, D1, (QUIET, QUIET))  # only 2 bars exist; the other 13 never arrived
+    _plant_bars(db_session, inst, D1, (QUIET,) * bars_present)  # the other bars never arrived
     evaluate_pending_signals(db_session, now=NOW_LATE)  # weeks past the horizon
     assert sig.outcome is None  # the cautious answer: not known yet
+
+
+def test_an_idea_with_all_its_bars_still_expires_as_today(db_session):
+    """#948 control: 15 bars, no barrier touched -> EXPIRED_NO_HIT from the 15th bar's close."""
+    strategy = brain_strategy(db_session, name="fb948-full")
+    inst = instrument(db_session, "FLTFULL", 977302)
+    sig = signal(db_session, strategy, inst, D1)
+    _plant_bars(db_session, inst, D1, (QUIET,) * 14 + ((104.0, 99.0, 103.0),))
+    assert evaluate_pending_signals(db_session, now=NOW_LATE) == 1
+    assert sig.outcome == "EXPIRED_NO_HIT"
+    assert sig.outcome_pct == pytest.approx(0.03)
+    assert sig.outcome_at.astimezone(IST).date() == date(2031, 1, 27)  # 15th trading day after 6 Jan
+
+
+def test_a_barrier_hit_is_scored_even_when_later_bars_are_missing(db_session):
+    """#948 control: missing bars only hold back a time expiry, never a target or stop that did happen."""
+    strategy = brain_strategy(db_session, name="fb948-hit")
+    inst = instrument(db_session, "FLTHIT", 977303)
+    sig = signal(db_session, strategy, inst, D1)
+    _plant_bars(db_session, inst, D1, (QUIET, (108.5, 101.0, 107.0)))  # target touched on bar 2, then nothing
+    assert evaluate_pending_signals(db_session, now=NOW_LATE) == 1
+    assert sig.outcome == "TARGET_HIT"
+    assert sig.outcome_pct == pytest.approx(0.08)

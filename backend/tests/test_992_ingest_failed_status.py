@@ -78,3 +78,11 @@ def test_mix_of_not_published_and_errors_is_not_failed(world, noted):
     world.unpublished.update(symbols[1:])
     world.ingest()
     assert noted == []
+
+
+def test_stocks_already_current_plus_one_error_stays_ok(world, noted):
+    world.stocks(9, prefix="C", session=True)
+    world.errors[world.stocks(1, prefix="E")[0]] = KiteAuthError("x")
+    world.ingest()
+    assert world.ingest_record["current"] == 9 and world.ingest_record["fetched"] == 0
+    assert noted == []

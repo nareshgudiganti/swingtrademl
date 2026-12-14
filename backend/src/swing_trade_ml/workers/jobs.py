@@ -10,7 +10,9 @@ close" means anything.
 
 from __future__ import annotations
 
+import collections
 import contextlib
+import sys
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -456,7 +458,7 @@ def job_daily_ingest() -> None:
             had_before = _ingest_report_safely(
                 "had_before", lambda: ingest_report.symbols_with_session_candle(db, target)
             )
-            failures: dict[str, str] = {}  # symbol -> reason, for the report
+            failures: dict[str, str] = _FailureKinds()  # symbol -> reason, for the report
             step_errors: list[tuple[str, Exception]] = []
 
             def step(name: str, fn: Any) -> None:
@@ -547,7 +549,7 @@ def job_daily_ingest() -> None:
             # A stock download that crashed as a whole collected no per-stock reason: the stocks it
             # left without the candle get the crash's reason instead of "not published".
             crashed = [exc for name, exc in step_errors if name in ("stocks", "strategy_symbols")]
-            _write_ingest_report(
+            report = _write_ingest_report(
                 db,
                 target=target,
                 trigger="daily_ingest",
@@ -555,11 +557,51 @@ def job_daily_ingest() -> None:
                 had_before=had_before,
                 missing_reason=ingest_report.classify_error(crashed[0]) if crashed else "not_published",
             )
+            if not crashed:  # a crashed stock step is already recorded below, by its own kind
+                _note_ingest_failed(report, failures)
         if step_errors:
             name, exc = step_errors[0]
             _report_error_kind(f"daily_ingest ({name})", exc)
     except Exception as exc:  # noqa: BLE001
         _report_error_kind("daily_ingest", exc)
+
+
+class _FailureKinds(dict):
+    """The `failures` dict ingestion fills (symbol -> reason), that also keeps each error's class name.
+
+    ingestion sets an entry from inside its `except` block, so the live exception is the cause; only
+    its class name is kept (a Kite error's message can quote credentials)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.kinds: dict[str, str] = {}
+
+    def __setitem__(self, symbol: str, reason: str) -> None:
+        super().__setitem__(symbol, reason)
+        exc = sys.exc_info()[1]
+        self.kinds[symbol] = type(exc).__name__ if exc is not None else reason
+
+
+def _note_ingest_failed(report: dict[str, Any] | None, failures: dict[str, str]) -> None:
+    """#992: show the daily_ingest run as failed in Admin > Jobs when no stock could be downloaded.
+
+    Failed only if the run had stocks to download (fetched + failed > 0), none succeeded (fetched == 0)
+    and every miss is a real fetch error (listed in `failures`). Already up to date (nothing to download)
+    and "not published yet" (no error) stay ok. Records the most common error kind only; never raises.
+    """
+    try:
+        if not report or report["fetched"] or not report["failed"]:
+            return
+        missed = [f["symbol"] for f in report["failed"]]
+        if any(sym not in failures for sym in missed):
+            return
+        kinds = getattr(failures, "kinds", {})
+        counts = collections.Counter(kinds.get(sym, "UnknownError") for sym in missed)
+        kind = counts.most_common(1)[0][0]
+        log.error("job.ingest.no_stock_downloaded", error_kind=kind, stocks=len(missed))
+        job_runs.note_failure(type(kind, (Exception,), {})())
+    except Exception as exc:  # noqa: BLE001
+        log.error("job.ingest.status_failed", error_kind=type(exc).__name__)
 
 
 # ------------------------------------------------------------ the day's price-download report (#357) --

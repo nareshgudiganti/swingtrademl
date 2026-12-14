@@ -1413,7 +1413,7 @@
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization"
+          "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003)"
         },
         "deploy": {
           "state": "unknown",
@@ -1466,7 +1466,7 @@
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 squash-merged 14 Dec 2026 23:05 IST as 7a28861dc180c2f9eb2b7b4b35100a719c3c414b by the Integration Manager under the AGENTS.md routine authorization (owner approved the task 14 Dec; no per-PR owner approval)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 squash-merged 14 Dec 2026 23:05 IST as 7a28861dc180c2f9eb2b7b4b35100a719c3c414b by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003) (owner approved the task 14 Dec; no per-PR owner approval)"
         },
         "deploy": {
           "state": "unknown",

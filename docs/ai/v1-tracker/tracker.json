@@ -1393,7 +1393,8 @@
         982
       ],
       "prs": [
-        983
+        983,
+        990
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1419,8 +1420,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace a fictional security through alias/rename, history and required views with one permanent identity.",
-      "next": "Owner picks the #982 fix (a) or (b) (R02 session owns #982); then runtime check after a deploy that includes #971 (e0b78c82). Accept stays unknown until then.",
-      "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04."
+      "next": "Verify stock identity continuity at runtime after an approved deployment containing #971 and #990. Acceptance remains pending.",
+      "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04. Owner-approved option (b) merged in #990 as dc16124e."
     },
     {
       "id": "R02-T02",
@@ -1642,7 +1643,8 @@
         616
       ],
       "prs": [
-        985
+        985,
+        993
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1670,8 +1672,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). Open: past-day answer lacks security_id (separate follow-up, pinned as a strict xfail; no migration proposed); production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. #616 is a board 'Not now' ticket and is not worked.",
-      "note": ""
+      "next": "Investigate backend shard 2 on the final #993 head and verify the past-day security_id response on main. Final acceptance still depends on R02 and R03 and production verification of the evidence and M08/M10 switches.",
+      "note": "Past-day security_id merged in #993 as 1274986a. The final PR workflow failed in backend shard 2 and ci-gate: https://github.com/nareshgudiganti/swingtrademl/actions/runs/49325551645."
     },
     {
       "id": "R05-T01",
@@ -2003,7 +2005,7 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 14 Dec 2026 ~10:35 IST below (main b07ceb88 after #968).",
+    "task": "R01 deployed, acceptance pending. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
@@ -2030,9 +2032,11 @@
       "972": "MERGED 14 Dec 2026 11:09 IST as 28685f0148d143607a8b2ea3bdcb91179334604f (owner-approved; head ebdb2f8a with the owner-approved fingerprint re-pin; CI green; review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; record https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382). Not deployed.",
       "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session.",
       "983": "MERGED 14 Dec 2026 12:28 IST as b2f65d49 (R02-T01 tests only)",
-      "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "984": "MERGED 14 Dec 2026 16:27 IST as 20aec139 (R06 tracker)",
+      "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
+      "990": "R02 stock identity stale-row fix merged as dc16124e. Runtime acceptance pending.",
+      "993": "R04 historical security_id merged as 1274986a. Backend shard 2 failed on the final PR head; verification on main pending.",
       "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate."
     }
   }

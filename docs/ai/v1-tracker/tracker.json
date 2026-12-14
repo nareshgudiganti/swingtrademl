@@ -2148,7 +2148,7 @@
     ],
     "open_prs": [],
     "open_pr_needs": {},
-    "process": "Owner, 14 Dec 2026 (#1002, 12c05c25): every merge needs the owner's explicit approval of that PR (in chat or on the PR) after CI and one independent review; there is no standing authorization for routine PRs. R01 acceptance no longer blocks development merges (12 Dec). Production stays a4536ef3 until one release candidate gets separate deployment approval.",
+    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 14 Dec 2026: a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs. Production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [
       "deploying",
       "marking R01 accepted",

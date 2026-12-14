@@ -93,7 +93,7 @@ items for new code; never claim they exist.
 - **Migrations** (*proposed* rule, ADR-004): the lead owns ordering and numbering; developers do not create or
   renumber Alembic migrations. Each needs the owner's approval, nullable columns first, a downgrade and a
   clean-upgrade drill. A PR that touches `backend/alembic/**` runs the full test suite
-  (`.github/scripts/sensitive_paths.py`); the owner merges it.
+  (`.github/scripts/sensitive_paths.py`); its merge follows **Merge approval** below.
 
 ## Secrets and API keys — never read, print, log or commit
 
@@ -132,8 +132,8 @@ items for new code; never claim they exist.
 - **Merge gate:** green checks + ONE review with no Critical or Major finding open. Minor findings become
   follow-ups and never block. A re-check covers only the Critical/Major fixes.
 - Sensitive PRs (the list in `.github/scripts/sensitive_paths.py`: migrations, trading-sensitive code, frozen files,
-  CI safety checks) always run the full test suite; the owner merges them and approves every production deploy.
-- **Merge approval:** the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). Merges are squash merges. PRs touching migrations, authentication or
+  CI safety checks) always run the full test suite; their merge follows **Merge approval** below, and the owner approves every production deploy.
+- **Merge approval:** a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). Merges are squash merges. PRs touching migrations, authentication or
   access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
   batch"). No stacked PRs; update branches by merging `main` in, never force-push.
 - A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it

@@ -1332,9 +1332,12 @@
       "issues": [
         389,
         390,
-        476
+        476,
+        982
       ],
-      "prs": [],
+      "prs": [
+        983
+      ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
@@ -1346,8 +1349,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737 (13 Dec 2026: rename, lookup, history and view adapters traced on main cf093e0d; 144 existing identity tests passed)"
         },
         "test": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737 (local trace test, Flow A passes; Flow B gap is a strict xfail; not on main)"
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7688528399 (R02 session: 302 passed, 1 strict xfail); #983 tests-only squash-merged 14 Dec 2026 12:28 IST as b2f65d497db85d34e6c8a377a110a53a2b49a079 (review https://github.com/nareshgudiganti/swingtrademl/pull/983#issuecomment-7688617785). Re-run 14 Dec on main 3dad3cf6 with the R02-T02 set: 205 passed, 3 xfailed"
         },
         "accept": {
           "state": "unknown",
@@ -1359,7 +1362,7 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace a fictional security through alias/rename, history and required views with one permanent identity.",
-      "next": "Accept needs R02-T04 (#960): a rename that arrives with a new Kite token currently creates a second security. Same-token renames keep one identity in every view.",
+      "next": "Owner picks the #982 fix (a) or (b) (R02 session owns #982); then runtime check after a deploy that includes #971 (e0b78c82). Accept stays unknown until then.",
       "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04."
     },
     {
@@ -1393,12 +1396,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 (R02 session audit: dated source states services/source_freshness.py (#259); bar/score freshness and stale skips #353/#471/#390; named data-quality components services/data_quality_breakdown.py (#771); corporate-action limitation in the app (#940) and docs (#947); adjusted/split helpers imported only by the profile and the admin report)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "10 files (test_source_freshness, test_post_release_split_note, test_390_profile_corp_actions, test_data_quality_breakdown, test_corporate_actions_inputs, test_split_adjustment, test_bar_freshness, test_stale_bar_skip_353, test_390_stale_flag, test_trial_freeze): 202 passed, 2 xfailed (documented #464 gaps, steps 2-3) per the R02 session; re-run 14 Dec on main 3dad3cf6 together with test_r02_t01_acceptance: 205 passed, 3 xfailed, 0 failed"
         },
         "accept": {
           "state": "unknown",
@@ -1409,7 +1412,7 @@
         "backend/src/swing_trade_ml/workers/jobs.py"
       ],
       "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "next": "Owner acceptance. E7 is a signed-off limitation (owner decision 11 Dec), not a shipped fix: only the display/report parts and #464 step 0 shipped; steps 1-3 each need a freeze approval. Release-track docs line: docs/ROADMAP.md:110 E7 still says 'open' (should say signed off 11 Dec 2026, accepted limitation, dated plan in #464).",
       "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
     },
     {
@@ -1465,7 +1468,7 @@
       ],
       "acceptance": "After link-rename, the old and new symbol (each on its own dates) and the old and new token resolve to one security_id with the old history; refuses when the new token already holds scored history; admin safety rules tested; no schema, trading, sizing, order or brain change.",
       "next": "Deploy in an approved release candidate; then owner acceptance. Operating note: run admin link-rename after a rename with a new token BEFORE the next nightly scan scores the duplicate (after that it refuses by design).",
-      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main. Owner assigned the R02-T04 session 13 Dec; hold lifted 13 Dec ~17:30 IST (https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7671791150). Follow-up Minors from review (not scheduled): a read-only daily-check line for rename-with-new-token, a test for an unscored but referenced duplicate, refuse an ambiguous --new match."
+      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main. Owner assigned the R02-T04 session 13 Dec; hold lifted 13 Dec ~17:30 IST (https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7671791150). Follow-up Minors from review (not scheduled): a read-only daily-check line for rename-with-new-token, a test for an unscored but referenced duplicate, refuse an ambiguous --new match. 14 Dec (R02 session): after link-rename, admin backfill-instruments reopens OLD as today's symbol (#982, strict xfail in #983). Until fixed: do not run backfill-instruments after a link-rename; no link-rename for a followed stock."
     },
     {
       "id": "R03-T01",
@@ -1483,7 +1486,9 @@
         357,
         266
       ],
-      "prs": [],
+      "prs": [
+        986
+      ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
@@ -1491,12 +1496,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/357#issuecomment-7698803746 (acceptance mapped to existing tests: #949/#951 day trace, TS1/TS2 #353/#601, #755 failure report, test_scan_readiness, #925 run-health rows; one gap: both lanes on one day)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#986 tests-only trace squash-merged 14 Dec 2026 17:54 IST as 3dad3cf6e634e1c912d6ba6d27c7a3c56803369d (owner-approved; review and re-check https://github.com/nareshgudiganti/swingtrademl/pull/986#issuecomment-7698416536). On main 3dad3cf6: new file + test_5d_flow_scenarios_356 18 passed, 2 xfailed (#354/#355 pins); related scan/ingest/run-health suites 221 passed, 2 xfailed, 0 failed on 20aec139"
         },
         "accept": {
           "state": "unknown",
@@ -1509,8 +1514,8 @@
         "backend/src/swing_trade_ml/services/engine.py"
       ],
       "acceptance": "Trace a synthetic day across ingestion, scan and persisted results; distinguish legacy and research paths.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": ""
+      "next": "Owner acceptance. Open, owner decisions (not blocking development): the 15:45 legacy scan has no database scan record (.last_scan.json only; owner decision 3 'later'); #354 and #355 stay gated (frozen files).",
+      "note": "14 Dec: engineering complete for the audit scope. Minor follow-up: test_r03_t01_scan_lifecycle_trace.py:152 should read counts back from the stored scan_runs row. #266 is broader than this trace; its run-health part is #925."
     },
     {
       "id": "R03-T02",
@@ -1537,12 +1542,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/536#issuecomment-7698198526 (versions, algorithms, feature recipes and limitations mapped to code, docs/model-audit 2026-11-24 and 2026-12-12 (#950), #705 production registry evidence)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/536#issuecomment-7698198526 (19 related test files on main 20aec139, clean local *_test DB: 419 passed, 2 xfailed (#272 obv_slope skew and unfinished-bar pins), 0 failed). Nothing trained, activated or read from production"
         },
         "accept": {
           "state": "unknown",
@@ -1556,8 +1561,8 @@
         "backend/src/swing_trade_ml/ml/registry.py"
       ],
       "acceptance": "Document actual model versions, algorithms, feature recipes and limitations from code and authorized sanitized evidence; no training or activation.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
-      "note": ""
+      "next": "Owner acceptance. Owner-gated, not fixed: provenance columns (#536 item 3, migration); obv_slope and finished-bar fixes after the h05 trial (frozen); D18 (frozen brain/service.py); owner-run production artifact hashes and image check; whether a per-input formula catalogue is wanted. Small docs fixes left: docs/design/536-model-design.md:83 registry counts, docs/status/feature-218-model-creation.json.",
+      "note": "14 Dec: engineering complete for the audit scope; no PR needed."
     },
     {
       "id": "R04-T01",
@@ -1579,7 +1584,9 @@
         390,
         616
       ],
-      "prs": [],
+      "prs": [
+        985
+      ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_audit_not_implementation_authorization",
@@ -1587,12 +1594,12 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/229#issuecomment-7665667093 (13 Dec map and test on main 3d95014f)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/229#issuecomment-7690333559 (14 Dec end-to-end trace on b07ceb88: all 15 modules, permanent id through a rename, explicit 'not recorded' states); trace test #985 squash-merged 14 Dec 2026 13:17 IST as 000f611c15875b9a24b4e116ee10b7b86c8c5ec0 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/985#issuecomment-7690907134): 7 passed, 1 strict xfail (past-day answer lacks security_id)"
         },
         "accept": {
           "state": "unknown",
@@ -1606,7 +1613,7 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). Open: past-day answer lacks security_id (separate follow-up, pinned as a strict xfail; no migration proposed); production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. #616 is a board 'Not now' ticket and is not worked.",
       "note": ""
     },
     {
@@ -1965,7 +1972,11 @@
     "not_triaged": "Dependabot dependency bumps #973-#980 (opened 14 Dec): not reviewed or queued yet.",
     "merged_since_last_refresh": {
       "972": "MERGED 14 Dec 2026 11:09 IST as 28685f0148d143607a8b2ea3bdcb91179334604f (owner-approved; head ebdb2f8a with the owner-approved fingerprint re-pin; CI green; review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; record https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382). Not deployed.",
-      "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session."
+      "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session.",
+      "983": "MERGED 14 Dec 2026 12:28 IST as b2f65d49 (R02-T01 tests only)",
+      "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
+      "984": "MERGED 14 Dec 2026 16:27 IST as 20aec139 (R06 tracker)",
+      "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)"
     }
   }
 }

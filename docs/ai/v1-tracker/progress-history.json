@@ -119,6 +119,17 @@
       "known_pr_gate_credit_percent": 63.1,
       "fully_accepted_known_tasks": 0,
       "notes": "R06-T03 (#941, bef796d1) added with artifact, tests, review and merge confirmed: 21 selected PR tasks, 1325/21 = 63.1% (was 63.0% with 20). #972 merged (28685f01, #948 fixed). #981 merged (0ee0635c). R06-T01 criterion 16 met for the owner-approved four-setup sample (100-portfolio scale and start days 2 and 4 unverified); R06-T01 accept still pending. Release gates unchanged."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #983, #985, #986; R02/R03/R04 verification evidence; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "3dad3cf6",
+      "known_pr_gate_credit_percent": 63.1,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Evening (18:10 IST). Verification tasks R02-T01, R02-T02, R03-T01, R03-T02 and R04-T01: map and test confirmed (70% each). PR-task gate credit unchanged (21 tasks, 63.1%). R02-T04 note: no backfill-instruments after link-rename until #982 is fixed. Release gates unchanged."
     }
   ]
 }

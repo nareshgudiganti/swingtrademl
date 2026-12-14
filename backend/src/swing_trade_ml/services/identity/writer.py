@@ -167,10 +167,17 @@ def ensure_for_instrument(db: Session, instrument: Instrument) -> int:
 
     Order: the token alias; else the symbol's history (a RE-ISSUED token: the new token becomes another alias
     of the same security); else a new security. Idempotent.
+
+    A leftover row is never re-linked into today's symbol (#982): when the row's symbol is one this security
+    has already closed and another of its own instruments rows carries its open symbol (the row `link_rename`
+    leaves behind), the security is returned and nothing is written. A rename back on the one token still
+    follows; a rename back that leaves two rows disagreeing is the owner's `admin link-rename` step.
     """
     token = str(instrument.instrument_token)
     found = resolve(db, token=token)
     if found is not None:
+        if _is_leftover_row(db, found, instrument):
+            return found
         start = _start(db, found, instrument)
         set_symbol(db, found, instrument.tradingsymbol, start, exchange=instrument.exchange)
         return found
@@ -301,6 +308,43 @@ def _release_stray(db: Session, stray_id: int, token: str) -> None:
     for row in db.scalars(select(Instrument).where(Instrument.security_id == stray_id)):
         row.security_id = None  # relinked to the real security by the caller
     db.flush()
+
+
+def _is_leftover_row(db: Session, security_id: int, instrument: Instrument) -> bool:
+    """True when `instrument` still carries a symbol this security has closed, while ANOTHER instruments row
+    of the security's own Kite tokens carries a symbol that is open now: the old row a rename with a new
+    token leaves in v1 (#982). Reads only; v1 rows are never changed."""
+    exchange = instrument.exchange
+    clean = normalize_symbol(instrument.tradingsymbol)
+    rows = db.execute(
+        select(SecuritySymbol.symbol, SecuritySymbol.valid_to).where(
+            SecuritySymbol.security_id == security_id, SecuritySymbol.exchange == exchange
+        )
+    ).all()
+    open_symbols = {symbol for symbol, valid_to in rows if valid_to is None}
+    if not open_symbols or clean in open_symbols:
+        return False
+    if not any(symbol == clean for symbol, valid_to in rows if valid_to is not None):
+        return False  # a symbol this security never had: an ordinary rename, followed as before
+    tokens = [
+        int(t)
+        for t in db.scalars(
+            select(SecurityAlias.external_id).where(
+                SecurityAlias.security_id == security_id, SecurityAlias.provider == PROVIDER_KITE_TOKEN
+            )
+        )
+    ]
+    current = db.scalar(
+        select(Instrument.id)
+        .where(
+            Instrument.exchange == exchange,
+            Instrument.id != instrument.id,
+            Instrument.instrument_token.in_(tokens),
+            Instrument.tradingsymbol.in_(open_symbols),
+        )
+        .limit(1)
+    )
+    return current is not None
 
 
 def _start(db: Session, security_id: int, instrument: Instrument) -> date:

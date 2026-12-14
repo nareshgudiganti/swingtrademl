@@ -36,6 +36,17 @@ Horizons 5, 10 and 15 never share a key: `horizon_days` is part of every key abo
 4. A record is written once; a changed result is the next revision, an identical retry writes nothing.
 5. Account rows (positions, tracking) are per account; identity answers "which stock", not "whose".
 
+## Renames with a new Kite token (R02-T04 #960, #982)
+- The owner joins them with `identity.admin link-rename --old OLD --new NEW --from DATE`. The OLD `instruments` row
+  stays in v1 as it is (still active).
+- Re-linking that leftover row (`backfill-instruments`, `backfill-scores`, the tracker's score history, a watchlist
+  add, a ledger write: all go through `writer.ensure_for_instrument`) returns the same `security_id` and writes
+  nothing: a symbol the stock has closed is not reopened while another of its own rows carries its open symbol.
+- A rename back on the one token (A -> B -> A, same token) is followed by the nightly as usual.
+- A rename back that involves the leftover row (back to OLD on its old token, or on a third token the sync moved onto
+  the OLD row) is the owner's explicit step: `link-rename --old NEW --new OLD --from DATE`. Until then the nightly
+  leaves it alone (the stock keeps NEW). Tests: `backend/tests/test_r02_t01_acceptance.py`.
+
 ## Known gaps (no migration proposed yet)
 - `instruments.security_id` is only filled by `identity.admin` backfill; `ensure_for_instrument` leaves it empty, so
   resolution falls back to token + symbol. Minimum fix: have `ensure_for_instrument` set it (no schema change; needs owner review).

@@ -1137,7 +1137,7 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "CI run 49319578337 all green at head 7a8133d7 (ci-gate, backend-checks, backend-tests, frontend, e2e, scope, gitleaks) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49319578337); locally on 3dd12137: vitest 2054 passed, 0 failed; Playwright brain-history (desktop member/owner, phone 390 px) with neighbouring specs 48 passed"
+          "evidence": "CI run 49319578337 all green at head 7a8133d7 (ci-gate, backend-checks, backend-tests, frontend, e2e, scope) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49319578337); gitleaks passed at the same head in runs 49319578315 and 49319561636; locally on 3dd12137: vitest 2054 passed, 0 failed; Playwright brain-history (desktop member/owner, phone 390 px) with neighbouring specs 48 passed"
         },
         "review": {
           "state": "confirmed",

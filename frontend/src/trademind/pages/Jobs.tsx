@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import {
   countFailed,
+  formatDay,
   formatDuration,
   formatIST,
   formatNext,
@@ -115,7 +116,7 @@ export function ScanCard({ data }: { data: ScanSummary }) {
   const skipped = current ? data.skipped_stale : []
   const more = (data.skipped_stale_count ?? skipped.length) - Math.min(skipped.length, SKIPPED_SHOWN)
   return (
-    <Card title="Today's scan" sub={`Trading day ${data.current_session}`}>
+    <Card title="Today's scan" sub={`Trading day ${formatDay(data.current_session)}`}>
       <p style={{ marginTop: 0 }} data-testid="scan-scheduled">
         {scanScheduledLine(data)}
       </p>

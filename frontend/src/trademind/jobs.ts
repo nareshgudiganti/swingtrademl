@@ -236,8 +236,7 @@ export function scanScheduledLine(s: ScanSummary): string {
     if (s.status === 'running') return `${label} ${at}, still running.`
     return `${label} ${at}, finished the scan.`
   }
-  if ((s.attempts ?? 0) > 1) return `${label} ${at}, waited: prices not ready. A later run took over.`
-  return `${label} ${at}, found the scan already done.`
+  return `${label} ${at}. The scan itself was carried out by ${scanWho(s)}.`
 }
 
 /** Line 2: the result as it stands now, and who produced it. */
@@ -246,7 +245,7 @@ export function scanFinalLine(s: ScanSummary): string {
   if (!s.is_current) {
     return `No scan recorded yet for ${formatDay(s.current_session)}. The last record is from ${formatDay(s.target_session)}.`
   }
-  const when = formatTimeIST(s.last_run_at)
+  const when = formatIST(s.last_run_at)
   const who = scanWho(s)
   switch (s.status) {
     case 'complete':

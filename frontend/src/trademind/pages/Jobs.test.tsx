@@ -144,7 +144,7 @@ describe("Admin > Jobs, today's scan", () => {
   it('scheduled run finished: says so, with counts', () => {
     const html = render(<ScanCard data={scan} />)
     expect(html).toContain('Scheduled 15:45 scan: ran at 15:45, finished the scan.')
-    expect(html).toContain('done by the scheduled 15:45 run at 15:46 using 14 Dec prices')
+    expect(html).toContain('done by the scheduled 15:45 run at 14 Dec, 15:46 using 14 Dec prices')
     expect(html).toContain('checked 214 · skipped 6 (old prices) · 0 errors')
     expect(html).toContain('AAA, BBB')
   })
@@ -153,10 +153,17 @@ describe("Admin > Jobs, today's scan", () => {
     const html = render(
       <ScanCard data={{ ...scan, produced_by: 'retry', attempts: 3, last_run_at: '2026-12-14T16:20:00+05:30', errors: 1 }} />,
     )
-    expect(html).toContain('ran at 15:45, waited: prices not ready. A later run took over.')
-    expect(html).toContain('done by a retry (3rd try) at 16:20 using 14 Dec prices')
+    expect(html).toContain('ran at 15:45. The scan itself was carried out by a retry (3rd try).')
+    expect(html).toContain('done by a retry (3rd try) at 14 Dec, 16:20 using 14 Dec prices')
     expect(html).toContain('1 error')
     expect(html).not.toContain('1 errors')
+  })
+
+  it('a retry on the first try makes no claim about what the scheduled run did', () => {
+    const html = render(<ScanCard data={{ ...scan, produced_by: 'retry', attempts: 1 }} />)
+    expect(html).toContain('ran at 15:45. The scan itself was carried out by a retry (1st try).')
+    expect(html).not.toContain('waited')
+    expect(html).not.toContain('already done')
   })
 
   it('manual run with no scheduled run today', () => {
@@ -164,14 +171,14 @@ describe("Admin > Jobs, today's scan", () => {
       <ScanCard data={{ ...scan, produced_by: 'manual', scheduled: { ...scan.scheduled, ran_today: false, started_at: null, status: null } }} />,
     )
     expect(html).toContain('Scheduled 15:45 scan: has not run today.')
-    expect(html).toContain('done by a manual run at 15:46')
+    expect(html).toContain('done by a manual run at 14 Dec, 15:46')
   })
 
   it('gave up shows the recorded reason', () => {
     const html = render(
       <ScanCard data={{ ...scan, status: 'gave_up', waiting_reason: '12 of 220 stocks have no price', produced_by: 'retry', attempts: 5 }} />,
     )
-    expect(html).toContain('Gave up: no scan for 14 Dec (12 of 220 stocks have no price). Last tried by a retry (5th try)')
+    expect(html).toContain('Gave up: no scan for 14 Dec (12 of 220 stocks have no price). Last tried by a retry (5th try) at 14 Dec, 15:46')
   })
 
   it("an older day's record is not shown as today's", () => {

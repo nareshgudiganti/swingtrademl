@@ -141,6 +141,17 @@
       "known_pr_gate_credit_percent": 63.2,
       "fully_accepted_known_tasks": 0,
       "notes": "Late evening (~21:00 IST). New owner-approved task R05-T06 (Brain history view, frontend only; exception to start before R04 final acceptance) added: #988 merged as 771e70bc with tests, review and merge confirmed (65%). Gate credit 1,390 / 22 = 63.2% (was 1,325 / 21 = 63.1%); the change is scope (one task added) plus its progress. #989 (88ca887a) fixed the shared backend CI install. Release gates unchanged. main dc16124e also includes #990 (R02 #982), recorded by its own session."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #997, #998 and #1000; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "7a28861d",
+      "known_pr_gate_credit_percent": 63.3,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Night (~23:15 IST). Two owner-approved tasks added: R07-T04 (#992 price download marked failed; #997 c3e5af2e + M1 fix #1000 9cfcd7ab) and R03-T03 (15:45 scan summary on Admin → Jobs; #998 7a28861d). Tests, review and merge confirmed for both (65% each). Gate credit 1,520 / 24 = 63.3% (was 1,390 / 22 = 63.2%); the change is scope (two tasks added) plus their progress. Not deployed; release gates unchanged."
     }
   ]
 }

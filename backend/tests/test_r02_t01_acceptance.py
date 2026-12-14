@@ -104,7 +104,7 @@ def test_admin_link_rename_after_the_nightly_made_a_stray_keeps_one_id_with_all_
     db.expire_all()
     assert writer.ensure_for_instrument(db, _inst(db, "R02ACCNEW")) == sid  # the next nightly keeps it
     # The 5-day nightly (`horizon_nightly._link`) skips any instrument whose token already resolves, so it never
-    # re-links the leftover OLD row. A direct re-link of that row is the gap pinned by the xfail below.
+    # re-links the leftover OLD row. A direct re-link of that row is covered below (#982).
 
     # Both tokens, and each symbol on its own dates, are one permanent id
     assert resolve(db, token=403_101) == sid
@@ -196,16 +196,35 @@ def test_admin_link_rename_refuses_a_duplicate_with_horizon_history_exits_1_and_
     ]  # old history intact
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="R02-T04 follow-up: after link-rename the leftover OLD instruments row stays active, and re-linking it "
-    "(admin backfill-instruments, or any ensure_for_instrument on it) reopens OLD as today's symbol",
-)
+def _symbol_rows(db, sid: int) -> list[tuple]:
+    db.expire_all()
+    return db.execute(
+        select(SecuritySymbol.symbol, SecuritySymbol.valid_from, SecuritySymbol.valid_to)
+        .where(SecuritySymbol.security_id == sid)
+        .order_by(SecuritySymbol.valid_from, SecuritySymbol.id)
+    ).all()
+
+
+def _linked(db, monkeypatch, token: int, old: str, new: str, effective_from=TODAY):
+    """OLD (token) renamed to NEW with a new token (token + 98), joined by the owner step on `effective_from`."""
+    sid, old_row = _seed_old(db, monkeypatch, token, old)
+    _sync(db, monkeypatch, _row(token + 98, new))
+    new_row = _inst(db, new)
+    writer.link_rename(db, sid, new_row, effective_from)
+    db.flush()
+    return sid, old_row, new_row
+
+
 def test_after_link_rename_backfill_instruments_keeps_the_new_symbol_as_todays(db_session, monkeypatch):
+    """#982: the leftover OLD instruments row stays in v1 (and active), but re-linking it never reopens OLD."""
     db = db_session
-    sid, _ = _seed_old(db, monkeypatch, 403_401, "R02ACCOLDJ")
-    _sync(db, monkeypatch, _row(403_499, "R02ACCNEWJ"))
-    writer.link_rename(db, sid, _inst(db, "R02ACCNEWJ"), TODAY)
+    sid, old_row, _ = _linked(db, monkeypatch, 403_401, "R02ACCOLDJ", "R02ACCNEWJ")
+    history = _symbol_rows(db, sid)
+    assert history == [
+        ("R02ACCOLDJ", writer.EARLIEST, TODAY - timedelta(days=1)),
+        ("R02ACCNEWJ", TODAY, None),
+    ]
+    securities = db.scalar(select(func.count()).select_from(Security))
 
     writer.backfill_instruments(db)  # the documented admin command, run any time after the link
     writer.ensure_for_instrument(db, _inst(db, "R02ACCNEWJ"))  # and the nightly after it
@@ -213,4 +232,100 @@ def test_after_link_rename_backfill_instruments_keeps_the_new_symbol_as_todays(d
 
     assert resolve(db, symbol="R02ACCNEWJ", on_date=TODAY) == sid
     assert get_ref(db, sid, on_date=TODAY).symbol == "R02ACCNEWJ"
-    assert resolve(db, symbol="R02ACCOLDJ", on_date=TODAY) is None  # fails today: OLD reopened
+    assert resolve(db, symbol="R02ACCOLDJ", on_date=TODAY) is None
+    # The permanent id and its history are intact: one id, both tokens, the same two symbol rows, the old score
+    assert _symbol_rows(db, sid) == history
+    assert db.scalar(select(func.count()).select_from(Security)) == securities
+    assert resolve(db, token=403_401) == resolve(db, token=403_499) == sid
+    assert resolve(db, symbol="R02ACCOLDJ", on_date=OLD_DAY) == sid
+    assert [r.session_date for r in ledger.history(db, sid, horizon_days=5)] == [OLD_DAY]
+    v1 = db.get(Instrument, old_row.id)  # the v1 row is untouched
+    assert (v1.tradingsymbol, v1.instrument_token, v1.is_active) == ("R02ACCOLDJ", 403_401, True)
+
+
+def test_every_relink_of_the_leftover_old_row_returns_the_same_id_and_writes_nothing(db_session, monkeypatch):
+    """Every caller named in #982 (the tracker's `score_history`, the watchlist add, `ledger` writes, the
+    backfills) reaches the stale row through `ensure_for_instrument`: repeated, it changes nothing."""
+    db = db_session
+    sid, old_row, _ = _linked(db, monkeypatch, 403_501, "R02ACCOLDK", "R02ACCNEWK")
+    history = _symbol_rows(db, sid)
+
+    for _ in range(3):
+        assert writer.ensure_for_instrument(db, db.get(Instrument, old_row.id)) == sid
+    assert _symbol_rows(db, sid) == history
+    assert consumers.security_for_symbol(db, "R02ACCNEWK", on=TODAY) == sid
+
+
+def test_a_rename_back_on_the_same_token_still_reopens_the_old_symbol_automatically(db_session, monkeypatch):
+    """A -> B -> A when Kite keeps the one token: no other row holds the open symbol, so the nightly follows it."""
+    db = db_session
+    sid, inst = _seed_old(db, monkeypatch, 403_601, "R02ACCA")
+    _sync(db, monkeypatch, _row(403_601, "R02ACCB"))
+    writer.set_symbol(db, sid, "R02ACCB", TODAY - timedelta(days=3))  # what the nightly wrote 3 days ago
+    _sync(db, monkeypatch, _row(403_601, "R02ACCA"))  # and back, the same token
+    back = _inst(db, "R02ACCA")
+    assert back.id == inst.id
+
+    assert writer.ensure_for_instrument(db, back) == sid
+    assert get_ref(db, sid, on_date=TODAY).symbol == "R02ACCA"
+    assert resolve(db, symbol="R02ACCA", on_date=TODAY) == sid
+    assert resolve(db, symbol="R02ACCA", on_date=OLD_DAY) == sid
+    assert resolve(db, symbol="R02ACCB", on_date=TODAY - timedelta(days=1)) == sid
+
+
+def test_rename_back_with_a_new_token_goes_through_admin_link_rename(db_session, monkeypatch, cli, capsys):
+    """The explicit rename-back path: OLD -> NEW (new token, linked), then back to OLD with a third token.
+
+    The sync moves the third token onto the stored OLD row (same company). The nightly cannot place it (OLD is
+    closed, and a new security for it would clash with the stock's own OLD history), so it is left for review
+    and nothing is written; the owner then runs
+    `link-rename --old NEW --new OLD`, which reopens OLD on that date. Afterwards the leftover NEW row is the
+    stale one and its re-link never reopens NEW."""
+    db = db_session
+    first = TODAY - timedelta(days=3)
+    sid, old_row, _ = _linked(db, monkeypatch, 403_701, "R02ACCOLDL", "R02ACCNEWL", effective_from=first)
+    _sync(db, monkeypatch, _row(403_797, "R02ACCOLDL"))  # renamed back: a third token, the old symbol
+    back = _inst(db, "R02ACCOLDL")
+    assert back.id == old_row.id and back.instrument_token == 403_797
+    securities = db.scalar(select(func.count()).select_from(Security))
+    assert writer.backfill_instruments(db)["skipped"] >= 1  # the nightly/backfill before the owner step
+    assert resolve(db, token=403_797) is None
+    assert db.scalar(select(func.count()).select_from(Security)) == securities  # no second identity
+
+    assert cli("link-rename", "--old", "R02ACCNEWL", "--new", "R02ACCOLDL", "--from", TODAY.isoformat()) == 0
+    capsys.readouterr()
+    db.expire_all()
+    writer.backfill_instruments(db)  # re-links every row, the leftover NEW one included
+    assert writer.ensure_for_instrument(db, _inst(db, "R02ACCOLDL")) == sid  # the next nightly keeps it
+
+    assert _symbol_rows(db, sid) == [
+        ("R02ACCOLDL", writer.EARLIEST, first - timedelta(days=1)),
+        ("R02ACCNEWL", first, TODAY - timedelta(days=1)),
+        ("R02ACCOLDL", TODAY, None),
+    ]
+    assert resolve(db, token=403_701) == resolve(db, token=403_799) == resolve(db, token=403_797) == sid
+    assert resolve(db, symbol="R02ACCNEWL", on_date=TODAY) is None
+    assert resolve(db, symbol="R02ACCNEWL", on_date=first) == sid
+    assert [r.session_date for r in ledger.history(db, sid, horizon_days=5)] == [OLD_DAY]
+
+
+def test_rename_back_on_an_older_token_needs_the_owner_step_then_holds(db_session, monkeypatch):
+    """Back to OLD on its OLD token: in v1 that looks exactly like the leftover row, so the nightly does not
+    reopen OLD by itself (#982); the owner step does, and the leftover NEW row then stays closed."""
+    db = db_session
+    first = TODAY - timedelta(days=3)
+    sid, old_row, _ = _linked(db, monkeypatch, 403_801, "R02ACCOLDM", "R02ACCNEWM", effective_from=first)
+    writer.ensure_for_instrument(db, db.get(Instrument, old_row.id))
+    assert get_ref(db, sid, on_date=TODAY).symbol == "R02ACCNEWM"  # not reopened by the nightly
+
+    writer.link_rename(db, sid, db.get(Instrument, old_row.id), TODAY)  # the owner says: renamed back today
+    db.flush()
+    writer.backfill_instruments(db)
+    db.expire_all()
+
+    assert get_ref(db, sid, on_date=TODAY).symbol == "R02ACCOLDM"
+    assert _symbol_rows(db, sid) == [
+        ("R02ACCOLDM", writer.EARLIEST, first - timedelta(days=1)),
+        ("R02ACCNEWM", first, TODAY - timedelta(days=1)),
+        ("R02ACCOLDM", TODAY, None),
+    ]

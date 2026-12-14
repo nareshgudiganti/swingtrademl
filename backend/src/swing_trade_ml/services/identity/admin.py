@@ -12,7 +12,9 @@ What each does: `backfill-instruments` gives every equity instrument a security 
 `score-coverage` only COUNTS how many old score rows the ledger already covers (is a backfill needed?);
 `link-rename` (R02-T04, #960) joins a renamed stock that came with a NEW Kite token to its existing security:
 NEW and its token become that security's from the date given, OLD ends the day before. It refuses, writing
-nothing, when the new token already belongs to a security with its own history.
+nothing, when the new token already belongs to a security with its own history. The old instruments row stays
+in v1, and re-linking it (any backfill or nightly) never reopens OLD (#982). A rename BACK to OLD therefore is
+not followed by itself when that leftover row is involved: run `link-rename --old NEW --new OLD --from DATE`.
 
 Safety, in plain words:
 * It refuses to run unless the database is a local `*_test` database, OR the command carries

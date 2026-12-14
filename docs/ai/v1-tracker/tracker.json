@@ -634,7 +634,7 @@
           "evidence": null
         }
       },
-      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review.",
+      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review. 14 Dec check: 836ecf45 (merge of the #800 branch into D24 plus one registry line) adds GET /ml/stock-intelligence/resolve/{symbol} to the trademind capability in core/capabilities.py and re-records capability_access_335.json for that route: member_pro 403 -> ok; free, plans-off free, owner preview free and tester (plans on) stay 403 with new wording. Missing evidence: one independent review of that registry line and snapshot change on the merged head 2be5479f (squash 417d440e).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
     },
@@ -1405,7 +1405,7 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "CI green on #997 head dbc1331d and #1000 head 6c18e943 (ci-gate, backend-tests 1-6, gitleaks, scope); local: 7 new + related ingest/admin jobs suites 107 passed"
+          "evidence": "#997 head dbc1331d: CI run 49333735602 passed in full (ci-gate, backend-tests 1-6, backend-checks, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49333735602). Shards 1-5 were still running when #997 was merged at 21:53 IST and finished green after it. #1000 head 6c18e943: CI run 49337795878 passed (ci-gate, backend-tests 1-6, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Local: 7 new + related ingest/admin jobs suites 107 passed"
         },
         "review": {
           "state": "confirmed",
@@ -1477,9 +1477,9 @@
           "evidence": null
         }
       },
-      "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) not merged.",
+      "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) closed unmerged 14 Dec 23:14 IST.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate; close duplicate #999 (owner's call)."
+      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
     },
     {
       "id": "R02-T01",
@@ -1780,8 +1780,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); its verification is pending until the main CI fix #995 is merged and backend-tests pass on main. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
-      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. The one-line fix (82177f97, pushed after the merge) is in #995. Verification pending; deploy and accept unchanged."
+      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
+      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged."
     },
     {
       "id": "R05-T01",
@@ -2163,10 +2163,96 @@
       "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
       "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate.",
       "990": "MERGED 14 Dec 2026 20:54 IST as dc16124e (R02 #982 leftover-row fix, owner-approved option (b)). R02 identity implementation complete; runtime check R02-rename-runtime and acceptance pending.",
-      "993": "MERGED 14 Dec 2026 21:15 IST as 1274986a (R04-T01 follow-up: security_id on the past-day Brain answer; owner-approved option A; review: no Critical/Major). Merged at head f4441b47 before backend-tests (2) finished; that shard failed on the identity guard. Fix in #995 (open). Not deployed.",
-      "997": "MERGED 14 Dec 2026 21:53 IST as c3e5af2e by the owner (R07-T04, #992); review found Major M1 after merge, fixed in #1000.",
+      "993": "MERGED 14 Dec 2026 21:15 IST as 1274986a (R04-T01 follow-up: security_id on the past-day Brain answer; owner-approved option A; review: no Critical/Major). Merged at head f4441b47 before backend-tests (2) finished; that shard failed on the identity guard. Fixed by #995 (merged e0000520). Not deployed.",
+      "997": "MERGED 14 Dec 2026 21:53 IST as c3e5af2e by the owner (R07-T04, #992). CI run 49333735602 on head dbc1331d: ci-gate and backend-tests 1-6 all passed (shards 1-5 finished after the merge). Review found Major M1 after merge, fixed in #1000.",
       "1000": "MERGED 14 Dec 2026 23:05 IST as 9cfcd7ab (R07-T04 M1 fix; re-check https://github.com/nareshgudiganti/swingtrademl/pull/1000#issuecomment-7706736229). Not deployed.",
-      "998": "MERGED 14 Dec 2026 23:05 IST as 7a28861d (R03-T03; review + re-check https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7708079710). Not deployed."
+      "998": "MERGED 14 Dec 2026 23:05 IST as 7a28861d (R03-T03; review + re-check https://github.com/nareshgudiganti/swingtrademl/pull/998#issuecomment-7708079710). Not deployed.",
+      "995": "MERGED 14 Dec 2026 21:48 IST as e0000520 (R04-T01 main CI fix: brain.py registered in KEYED_MODULES; PR CI ci-gate, focused backend-tests, gitleaks passed). Full suite on a main commit not yet run; see R04-T01.",
+      "996": "MERGED 14 Dec 2026 21:51 IST as 2ed2ad7b (R04-T01 tracker: security_id merged).",
+      "999": "CLOSED unmerged 14 Dec 2026 23:14 IST: duplicate of #998 (same route GET /admin/jobs/scan); blocker recorded https://github.com/nareshgudiganti/swingtrademl/pull/999#issuecomment-7708492562. Not in the release candidate.",
+      "1001": "MERGED 14 Dec 2026 23:15 IST as 0550fdfe (tracker: R07-T04 and R03-T03 added).",
+      "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs)."
+    },
+    "next_rc_inventory": {
+      "as_of_main": "12c05c25",
+      "base_deployed": "a4536ef31d341499e3dd5147f919915821984692",
+      "source": "git log a4536ef3..12c05c25: 65 squash commits, every one with a PR number",
+      "prs": [
+        925,
+        926,
+        927,
+        928,
+        929,
+        933,
+        934,
+        935,
+        936,
+        937,
+        939,
+        940,
+        941,
+        942,
+        943,
+        944,
+        945,
+        946,
+        947,
+        949,
+        950,
+        951,
+        955,
+        956,
+        957,
+        958,
+        959,
+        961,
+        962,
+        963,
+        964,
+        965,
+        966,
+        967,
+        968,
+        969,
+        970,
+        971,
+        972,
+        973,
+        974,
+        975,
+        976,
+        977,
+        978,
+        979,
+        981,
+        983,
+        984,
+        985,
+        986,
+        987,
+        988,
+        989,
+        990,
+        991,
+        993,
+        994,
+        995,
+        996,
+        997,
+        998,
+        1000,
+        1001,
+        1002
+      ],
+      "needs_attention": {
+        "969": "M07 DEFENSIVE sizing, option C (halve, never below the minimum position); squash-merged 13 Dec 2026 20:14 IST as e3153517 (owner-approved; review-risk re-check https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7671902481). Sizing change: confirm in the release review before deploy. No tracker task row.",
+        "972": "Owner-gated #948 fix (28685f01); freeze exception approved.",
+        "993/995": "security_id + identity-guard fix; full main run pending (R04-T01)."
+      },
+      "not_included": {
+        "999": "closed unmerged 14 Dec 2026, duplicate of #998"
+      },
+      "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d."
     }
   }
 }

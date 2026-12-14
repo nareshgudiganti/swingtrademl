@@ -1969,14 +1969,14 @@
       "marking R01 accepted",
       "merging without the owner's approval of that PR"
     ],
-    "not_triaged": "Dependabot dependency bumps #973-#980 (opened 14 Dec): not reviewed or queued yet.",
     "merged_since_last_refresh": {
       "972": "MERGED 14 Dec 2026 11:09 IST as 28685f0148d143607a8b2ea3bdcb91179334604f (owner-approved; head ebdb2f8a with the owner-approved fingerprint re-pin; CI green; review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; record https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382). Not deployed.",
       "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session.",
       "983": "MERGED 14 Dec 2026 12:28 IST as b2f65d49 (R02-T01 tests only)",
       "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "984": "MERGED 14 Dec 2026 16:27 IST as 20aec139 (R06 tracker)",
-      "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)"
+      "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
+      "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate."
     }
   }
 }

@@ -126,10 +126,10 @@
       "scope_state": "baseline_proposal_not_owner_approved",
       "overall_v1_percent": null,
       "production_reported": "a4536ef3",
-      "main_head": "3dad3cf6",
+      "main_head": "b36c9302",
       "known_pr_gate_credit_percent": 63.1,
       "fully_accepted_known_tasks": 0,
-      "notes": "Evening (18:10 IST). Verification tasks R02-T01, R02-T02, R03-T01, R03-T02 and R04-T01: map and test confirmed (70% each). PR-task gate credit unchanged (21 tasks, 63.1%). R02-T04 note: no backfill-instruments after link-rename until #982 is fixed. Release gates unchanged."
+      "notes": "Evening (18:30 IST; main b36c9302 after Dependabot #973-#979, #980 closed). Verification tasks R02-T01, R02-T02, R03-T01, R03-T02 and R04-T01: map and test confirmed (70% each). PR-task gate credit unchanged (21 tasks, 63.1%). R02-T04 note: no backfill-instruments after link-rename until #982 is fixed. Release gates unchanged."
     }
   ]
 }

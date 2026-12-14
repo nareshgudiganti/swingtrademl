@@ -336,6 +336,7 @@ def test_a_cached_registry_is_bound_to_its_module_modes():
 _L1 = "#697 L1, https://github.com/nareshgudiganti/swingtrademl/pull/731#issuecomment-7435916996"
 _L35 = "L3-L5 (#697), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/733#issuecomment-7440632399"
 _L2 = "L2 (#697), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/734#issuecomment-7441467202"
+_R06T01 = "#948 (R06-T01), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736"
 _T5 = "#697 T5 display-only formatting, owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/735#issuecomment-7452641441"
 _M07C = "#758 option C (defensive floor), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7669473887"
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
@@ -352,6 +353,7 @@ APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/reader.py": ("335f32e09e328ed5", _L2),
     "brain/modules/m08_decide/engine.py": ("6c3f01fb6a485191", _T5),
     "brain/modules/m07_risk/allocator.py": ("9423acf8f9a34313", _M07C),
+    "ml/predict.py": ("21df03580b4affe7", _R06T01),
 }
 
 

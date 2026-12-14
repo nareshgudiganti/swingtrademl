@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from swing_trade_ml.api.deps import require_owner
+from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.services import scan_readiness
 from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
 from swing_trade_ml.workers import heartbeat, job_runs
@@ -140,4 +141,115 @@ def ingest_status() -> dict[str, Any]:
         "current_session": current_session,
         "is_current": record.get("target_session") == current_session,
         "stocks": _stock_rows(record.get("stocks")),
+    }
+
+
+# ---------------------------------------------------------------- the 15:45 scheduled scan --
+
+# Which scheduled job wrote the scan record, by the record's `trigger`. A manual scan has no job.
+_SCAN_JOB_FOR_TRIGGER = {
+    "scheduled": "signal_scan",
+    "retry": "scan_retry",
+    "recovery": "scan_recovery",
+    "manual": None,
+}
+_SCAN_STATUSES = ("not_started", "waiting", "running", "partial", "complete", "gave_up", "interrupted")
+
+
+def _int_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _str_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _ist_day(iso: Any) -> str | None:
+    """The India-time date of an ISO time, or None if it is not one."""
+    if not isinstance(iso, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(iso)
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(IST).date().isoformat()
+
+
+_SCHEDULED_FIELDS = (
+    "last_started_at",
+    "last_finished_at",
+    "last_status",
+    "last_error_kind",
+    "last_missed_at",
+    "running_since",
+)
+
+
+def _scheduled_run(run: Any, session: str) -> dict[str, Any]:
+    run = run if isinstance(run, dict) else {}
+    out: dict[str, Any] = {f: _str_or_none(run.get(f)) for f in _SCHEDULED_FIELDS}
+    # The 15:45 run for a session starts on that session's own day (IST).
+    out["ran_for_session"] = _ist_day(out["last_started_at"]) == session
+    out["missed_for_session"] = _ist_day(out["last_missed_at"]) == session
+    return out
+
+
+def _scan_result(record: dict[str, Any], session: str) -> dict[str, Any]:
+    status = record.get("status")
+    prices_ready = record.get("prices_ready")
+    return {
+        "target_session": _str_or_none(record.get("target_session")),
+        "is_current": record.get("target_session") == session,
+        "trigger": record.get("trigger") if record.get("trigger") in _SCAN_JOB_FOR_TRIGGER else None,
+        "status": status if status in _SCAN_STATUSES else None,
+        "recorded_at": _str_or_none(record.get("ts")),
+        "attempts": _int_or_none(record.get("attempts")),
+        "prices_ready": prices_ready if isinstance(prices_ready, bool) else None,
+        "required_count": _int_or_none(record.get("required_count")),
+        "arrived_count": _int_or_none(record.get("arrived_count")),
+        "missing_count": _int_or_none(record.get("missing_count")),
+        # Every stock the strategies looked at, stale ones included (services/engine.py counts them all).
+        "stocks_checked": _int_or_none(record.get("instruments_evaluated")),
+        "signals_generated": _int_or_none(record.get("signals_generated")),
+        "skipped_stale_count": _int_or_none(record.get("skipped_stale_count")),
+        # The scan stores only how many stocks raised an error; the messages stay in the log and the alert.
+        "error_count": _int_or_none(record.get("errors")),
+        # The scan's own plain-English reason (prices late, deadline passed); never an error message.
+        "reason": _str_or_none(record.get("waiting_reason")),
+    }
+
+
+@router.get("/scan")
+def scan_status() -> dict[str, Any]:
+    """The 15:45 scheduled scan, for Admin > Jobs: did it run for the session, on that session's prices,
+    how many stocks it checked or skipped as stale, and why it waited or failed. Read only.
+
+    `scheduled` is the 15:45 job's last run (Redis). `latest` is the last scan record (`.last_scan.json`),
+    which a retry, the start-up recovery or a manual scan may have written instead; then `latest_run` names
+    that run so it is shown apart from the scheduled one. Listed fields only, never error text."""
+    session = scan_readiness.target_session(datetime.now(UTC)).isoformat()
+    runs, runs_available = job_runs.read_runs()
+    runs = runs if isinstance(runs, dict) else {}
+    record = heartbeat.read_last_scan()
+    latest = _scan_result(record, session) if isinstance(record, dict) else None
+    latest_run = None
+    if latest and latest["trigger"] not in (None, "scheduled"):
+        job_id = _SCAN_JOB_FOR_TRIGGER[latest["trigger"]]
+        run = runs.get(job_id) if job_id else None
+        run = run if isinstance(run, dict) else {}
+        latest_run = {
+            "trigger": latest["trigger"],
+            "job_id": job_id,
+            "last_started_at": _str_or_none(run.get("last_started_at")),
+            "last_status": _str_or_none(run.get("last_status")),
+            "last_error_kind": _str_or_none(run.get("last_error_kind")),
+        }
+    return {
+        "current_session": session,
+        "runs_available": runs_available,
+        "scheduled": _scheduled_run(runs.get("signal_scan"), session),
+        "latest": latest,
+        "latest_run": latest_run,
     }

@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { IngestStatus } from '../jobs'
-import Jobs, { IngestCard } from './Jobs'
+import type { IngestStatus, ScanStatus } from '../jobs'
+import Jobs, { IngestCard, ScanCard } from './Jobs'
 
 vi.mock('../../api/client', () => ({
-  api: { adminJobs: vi.fn(), adminIngest: vi.fn() },
+  api: { adminJobs: vi.fn(), adminIngest: vi.fn(), adminScan: vi.fn() },
 }))
 
 const LOGIN = { reason_text: 'the Zerodha login has expired', next_step: 'Log in to Kite. The next retry downloads the missing prices.' }
@@ -59,9 +59,10 @@ const none: IngestStatus = {
   is_current: false,
 }
 
-const render = (node: React.ReactNode, seed?: IngestStatus) => {
+const render = (node: React.ReactNode, seed?: IngestStatus, scanSeed?: ScanStatus) => {
   const qc = new QueryClient()
   if (seed) qc.setQueryData(['admin-jobs-ingest'], seed)
+  if (scanSeed) qc.setQueryData(['admin-jobs-scan'], scanSeed)
   return renderToStaticMarkup(
     <QueryClientProvider client={qc}>
       <MemoryRouter>{node}</MemoryRouter>
@@ -114,5 +115,154 @@ describe("Admin > Jobs, today's prices", () => {
     const html = render(<Jobs />, missing)
     expect(html).toContain('Today&#x27;s prices')
     expect(html).toContain('3 of 52 stocks are missing today&#x27;s price')
+  })
+})
+
+// ---------------------------------------------------------------- the 15:45 scheduled scan --
+
+const ranToday: ScanStatus = {
+  current_session: '2026-12-14',
+  runs_available: true,
+  scheduled: {
+    last_started_at: '2026-12-14T10:15:00+00:00', // 15:45 IST
+    last_finished_at: '2026-12-14T10:17:10+00:00',
+    last_status: 'ok',
+    last_error_kind: null,
+    last_missed_at: null,
+    running_since: null,
+    ran_for_session: true,
+    missed_for_session: false,
+  },
+  latest: {
+    target_session: '2026-12-14',
+    is_current: true,
+    trigger: 'scheduled',
+    status: 'complete',
+    recorded_at: '2026-12-14T15:47:10+05:30',
+    attempts: 1,
+    prices_ready: true,
+    required_count: 52,
+    arrived_count: 52,
+    missing_count: 0,
+    stocks_checked: 104,
+    signals_generated: 3,
+    skipped_stale_count: 1,
+    error_count: 0,
+    reason: null,
+  },
+  latest_run: null,
+}
+
+describe('Admin > Jobs, 15:45 scheduled scan', () => {
+  it("today's scheduled run: status, time, trading day, prices and counts", () => {
+    const html = render(<ScanCard data={ranToday} />)
+    expect(html).toContain('15:45 scheduled scan')
+    expect(html).toContain('Trading day 2026-12-14')
+    expect(html).toContain('>Ran<')
+    expect(html).toContain('started 14 Dec, 15:45')
+    expect(html).toContain('>Done<')
+    expect(html).toContain('the 15:45 scheduled run')
+    expect(html).toContain('52 of 52 stocks had the day&#x27;s price')
+    expect(html).toContain('Stocks checked: 104')
+    expect(html).toContain('Skipped, price too old: 1')
+    expect(html).toContain('Errors: 0')
+    expect(html).not.toContain('scan-latest-run')
+  })
+
+  it("yesterday's result is not shown as today's", () => {
+    const data: ScanStatus = {
+      ...ranToday,
+      scheduled: { ...ranToday.scheduled, last_started_at: '2026-12-11T10:15:00+00:00', ran_for_session: false },
+      latest: { ...ranToday.latest!, target_session: '2026-12-11', is_current: false },
+    }
+    const html = render(<ScanCard data={data} />)
+    expect(html).toContain('Not run yet')
+    expect(html).toContain('last ran 11 Dec, 15:45')
+    expect(html).toContain('No scan result yet for this trading day. The last one was for 2026-12-11.')
+    expect(html).not.toContain('Stocks checked')
+  })
+
+  it('a missed 15:45 run followed by a successful retry is shown separately', () => {
+    const data: ScanStatus = {
+      ...ranToday,
+      scheduled: {
+        ...ranToday.scheduled,
+        last_started_at: '2026-12-11T10:15:00+00:00',
+        last_missed_at: '2026-12-14T10:15:00+00:00',
+        ran_for_session: false,
+        missed_for_session: true,
+      },
+      latest: { ...ranToday.latest!, trigger: 'retry', attempts: 2 },
+      latest_run: {
+        trigger: 'retry',
+        job_id: 'scan_retry',
+        last_started_at: '2026-12-14T10:30:00+00:00',
+        last_status: 'ok',
+        last_error_kind: null,
+      },
+    }
+    const html = render(<ScanCard data={data} />)
+    expect(html).toContain('>Missed<')
+    expect(html).toContain('was due 14 Dec, 15:45; it did not start')
+    expect(html).toContain('data-testid="scan-latest-run"')
+    expect(html).toContain('The latest result came from a retry (waiting for late prices), started 14 Dec, 16:00')
+    expect(html).toContain('>Done<')
+  })
+
+  it('waiting for prices: shows how many arrived and the reason', () => {
+    const data: ScanStatus = {
+      ...ranToday,
+      latest: {
+        ...ranToday.latest!,
+        status: 'waiting',
+        prices_ready: false,
+        arrived_count: 40,
+        missing_count: 12,
+        stocks_checked: 0,
+        skipped_stale_count: null,
+        reason: '12 of 52 stocks do not have the 14 Dec price yet',
+      },
+    }
+    const html = render(<ScanCard data={data} />)
+    expect(html).toContain('Waiting for prices')
+    expect(html).toContain('40 of 52 stocks had the day&#x27;s price (12 missing)')
+    expect(html).toContain('Why: 12 of 52 stocks do not have the 14 Dec price yet')
+    expect(html).toContain('Skipped, price too old: —')
+  })
+
+  it('failed: the scheduled run shows the kind of error, and the error count is shown', () => {
+    const data: ScanStatus = {
+      ...ranToday,
+      scheduled: { ...ranToday.scheduled, last_status: 'failed', last_error_kind: 'OperationalError' },
+      latest: { ...ranToday.latest!, status: 'interrupted', error_count: 2 },
+    }
+    const html = render(<ScanCard data={data} />)
+    expect(html).toContain('>Failed<')
+    expect(html).toContain('database problem')
+    expect(html).toContain('Stopped part-way')
+    expect(html).toContain('Errors: 2')
+  })
+
+  it('gave up and run records unavailable', () => {
+    const data: ScanStatus = {
+      ...ranToday,
+      runs_available: false,
+      latest: { ...ranToday.latest!, status: 'gave_up', reason: 'prices did not arrive by 17:00 IST' },
+    }
+    const html = render(<ScanCard data={data} />)
+    expect(html).toContain('the run records could not be read')
+    expect(html).toContain('Did not run')
+    expect(html).toContain('Why: prices did not arrive by 17:00 IST')
+  })
+
+  it('no scan recorded yet', () => {
+    const html = render(<ScanCard data={{ ...ranToday, latest: null }} />)
+    expect(html).toContain('No scan result recorded yet.')
+  })
+
+  it('the Jobs page shows the card from the scan query', () => {
+    const html = render(<Jobs />, undefined, ranToday)
+    expect(html).toContain('15:45 scheduled scan')
+    expect(html).toContain('Stocks checked: 104')
   })
 })

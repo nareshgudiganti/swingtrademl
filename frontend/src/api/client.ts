@@ -144,7 +144,7 @@ import {
 } from './stockIntelligence'
 import type { MyCapabilities } from '../lib/capabilities'
 import type { AlertSettings, AlertSettingsUpdate } from '../trademind/alerts'
-import type { AdminJobs, IngestStatus } from '../trademind/jobs'
+import type { AdminJobs, IngestStatus, ScanStatus } from '../trademind/jobs'
 import type { AuthOptions, InviteForm } from '../auth/authRules'
 import type { DeletionStatus } from '../lib/deletionRules'
 import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
@@ -491,6 +491,7 @@ export const api = {
   // ---------------------------------------- scheduled jobs (owner, read-only) --
   adminJobs: () => get<AdminJobs>('/admin/jobs'),
   adminIngest: () => get<IngestStatus>('/admin/jobs/ingest'),
+  adminScan: () => get<ScanStatus>('/admin/jobs/scan'),
   // Urgent Telegram alerts that did not get through (#516; owner, read-only).
   adminAlertHealth: () => get<AlertHealth>('/admin/alert-health'),
 

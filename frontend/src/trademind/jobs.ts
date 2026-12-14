@@ -154,3 +154,105 @@ export function formatNext(iso: string | null | undefined, nowMs: number): strin
 export function countFailed(jobs: JobRow[]): number {
   return jobs.filter((j) => jobState(j).label === 'Failed').length
 }
+
+// ------------------------------------------------------------------ the 15:45 scheduled scan --
+
+export type ScanTrigger = 'scheduled' | 'retry' | 'recovery' | 'manual'
+
+/** The 15:45 job's last run, from the run records. The two flags compare its date with the trading day. */
+export type ScanScheduledRun = {
+  last_started_at: string | null
+  last_finished_at: string | null
+  last_status: string | null
+  last_error_kind: string | null
+  last_missed_at: string | null
+  running_since: string | null
+  ran_for_session: boolean
+  missed_for_session: boolean
+}
+
+/** The last scan result the bot recorded. A field the record does not carry is null, never a guessed zero. */
+export type ScanResult = {
+  target_session: string | null
+  is_current: boolean
+  trigger: ScanTrigger | null
+  status: string | null
+  recorded_at: string | null
+  attempts: number | null
+  prices_ready: boolean | null
+  required_count: number | null
+  arrived_count: number | null
+  missing_count: number | null
+  stocks_checked: number | null
+  signals_generated: number | null
+  skipped_stale_count: number | null
+  error_count: number | null
+  reason: string | null
+}
+
+/** The run that wrote the latest result when it was not the 15:45 one (a retry, the start-up check or by hand). */
+export type ScanLatestRun = {
+  trigger: ScanTrigger
+  job_id: string | null
+  last_started_at: string | null
+  last_status: string | null
+  last_error_kind: string | null
+}
+
+/** GET /admin/jobs/scan (owner, read only). */
+export type ScanStatus = {
+  current_session: string
+  runs_available: boolean
+  scheduled: ScanScheduledRun
+  latest: ScanResult | null
+  latest_run: ScanLatestRun | null
+}
+
+type Label = { label: string; tone: Tone; detail?: string }
+
+const SCAN_STATES: Record<string, Label> = {
+  complete: { label: 'Done', tone: 'green' },
+  partial: { label: 'Partly done', tone: 'amber', detail: "some stocks did not have the day's price" },
+  waiting: { label: 'Waiting for prices', tone: 'amber' },
+  running: { label: 'Running', tone: 'blue' },
+  gave_up: { label: 'Did not run', tone: 'red' },
+  interrupted: { label: 'Stopped part-way', tone: 'red', detail: 'it was not re-run, so nothing is doubled' },
+  not_started: { label: 'Not started', tone: 'violet' },
+}
+
+/** What the recorded scan status means, as a short label and a colour. */
+export function scanState(status: string | null | undefined): Label {
+  return (status && SCAN_STATES[status]) || { label: 'Unknown', tone: 'violet' }
+}
+
+const TRIGGER_WORDS: Record<ScanTrigger, string> = {
+  scheduled: 'the 15:45 scheduled run',
+  retry: 'a retry (waiting for late prices)',
+  recovery: 'the start-up check (the worker was down at 15:45)',
+  manual: 'a scan started by hand',
+}
+
+export function triggerWords(trigger: ScanTrigger | null | undefined): string {
+  return trigger ? TRIGGER_WORDS[trigger] : 'an unknown run'
+}
+
+/** Did the 15:45 run happen for this trading day, and how did it end. */
+export function scheduledState(s: ScanStatus): Label {
+  const run = s.scheduled
+  if (!s.runs_available) return { label: 'Unknown', tone: 'amber', detail: 'the run records could not be read' }
+  if (run.running_since) return { label: 'Running', tone: 'blue', detail: `since ${formatIST(run.running_since)}` }
+  if (run.ran_for_session) {
+    if (run.last_status === 'failed') {
+      return { label: 'Failed', tone: 'red', detail: errorWords(run.last_error_kind) }
+    }
+    return { label: 'Ran', tone: 'green', detail: `started ${formatIST(run.last_started_at)}` }
+  }
+  if (run.missed_for_session) {
+    return { label: 'Missed', tone: 'amber', detail: `was due ${formatIST(run.last_missed_at)}; it did not start` }
+  }
+  return {
+    label: 'Not run yet',
+    tone: 'violet',
+    detail: run.last_started_at ? `last ran ${formatIST(run.last_started_at)}` : 'no run recorded yet',
+  }
+}

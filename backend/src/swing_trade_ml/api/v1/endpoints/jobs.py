@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from swing_trade_ml.api.deps import require_owner
-from swing_trade_ml.services import scan_readiness
+from swing_trade_ml.services import scan_readiness, scan_summary
 from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
 from swing_trade_ml.workers import heartbeat, job_runs
 from swing_trade_ml.workers.scheduler import list_jobs
@@ -141,3 +141,19 @@ def ingest_status() -> dict[str, Any]:
         "is_current": record.get("target_session") == current_session,
         "stocks": _stock_rows(record.get("stocks")),
     }
+
+
+@router.get("/scan")
+def scan_summary_status() -> dict[str, Any]:
+    """Today's daily scan, for Admin > Jobs: did the scheduled 15:45 job run, and which run (scheduled, retry,
+    manual or start-up recovery) produced the current result. Read only; counts and fixed sentences, never
+    error text. The record is the latest attempt's, so an older day's record has `is_current` false."""
+    now = datetime.now(UTC)
+    runs, runs_available = job_runs.read_runs()
+    return scan_summary.build(
+        heartbeat.read_last_scan(),
+        runs,
+        runs_available,
+        now,
+        scan_readiness.target_session(now).isoformat(),
+    )

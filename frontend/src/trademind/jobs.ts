@@ -154,3 +154,120 @@ export function formatNext(iso: string | null | undefined, nowMs: number): strin
 export function countFailed(jobs: JobRow[]): number {
   return jobs.filter((j) => jobState(j).label === 'Failed').length
 }
+
+// ---------------------------------------------------------------- Today's scan (R03) --
+
+export type ScanTrigger = 'scheduled' | 'retry' | 'recovery' | 'manual'
+
+/** GET /admin/jobs/scan: the daily scan, from the scan record (latest attempt) and the 15:45 job's own run. */
+export type ScanSummary = {
+  available: boolean
+  today: string
+  current_session: string
+  /** False when the scan record is for an older trading day, not the one the app expects now. */
+  is_current: boolean
+  runs_available: boolean
+  scheduled: { ran_today: boolean; started_at: string | null; status: 'ok' | 'failed' | null; error_kind: string | null }
+  target_session: string | null
+  status: 'not_started' | 'waiting' | 'running' | 'partial' | 'complete' | 'gave_up' | 'interrupted' | 'unknown' | null
+  produced_by: ScanTrigger | null
+  attempts: number | null
+  last_run_at: string | null
+  prices_ready: boolean | null
+  waiting_reason: string | null
+  required_count: number | null
+  arrived_count: number | null
+  instruments_evaluated: number | null
+  skipped_stale_count: number | null
+  skipped_stale: string[]
+  /** A count only; the error text is never sent. */
+  errors: number | null
+  signals_generated: number | null
+}
+
+const ORDINALS = ['', '1st', '2nd', '3rd']
+const ordinal = (n: number) => ORDINALS[n] ?? `${n}th`
+
+const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short' })
+/** "2026-12-12" -> "12 Dec". Anything else is returned as it is. */
+export function formatDay(day: string | null | undefined): string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return day ?? '—'
+  return DAY_FORMAT.format(new Date(`${day}T00:00:00Z`))
+}
+
+/** "2026-12-14T16:20:00+05:30" -> "16:20" (IST). */
+export function formatTimeIST(iso: string | null | undefined): string {
+  const t = formatIST(iso)
+  return t === '—' ? t : (t.split(', ')[1] ?? t)
+}
+
+/** Who produced the current result, in plain words. */
+export function scanWho(s: ScanSummary): string {
+  switch (s.produced_by) {
+    case 'scheduled':
+      return 'the scheduled 15:45 run'
+    case 'retry':
+      return s.attempts ? `a retry (${ordinal(s.attempts)} try)` : 'a retry'
+    case 'recovery':
+      return s.attempts && s.attempts > 1 ? `start-up recovery (${ordinal(s.attempts)} try)` : 'start-up recovery'
+    case 'manual':
+      return s.attempts && s.attempts > 1 ? `a manual run (${ordinal(s.attempts)} try)` : 'a manual run'
+    default:
+      return 'an unknown run'
+  }
+}
+
+/** Line 1: did the scheduled 15:45 job run today, and what came of it. */
+export function scanScheduledLine(s: ScanSummary): string {
+  const label = 'Scheduled 15:45 scan:'
+  const run = s.scheduled
+  if (!run.ran_today) {
+    return s.runs_available
+      ? `${label} has not run today.`
+      : `${label} unknown (the run records could not be read).`
+  }
+  const at = `ran at ${formatTimeIST(run.started_at)}`
+  if (run.status === 'failed') return `${label} ${at} but failed (${errorWords(run.error_kind)}).`
+  if (!s.available || !s.is_current) return `${label} ${at}. No result recorded for this trading day yet.`
+  if (s.produced_by === 'scheduled') {
+    if (s.status === 'waiting') return `${label} ${at}, waited: prices not ready.`
+    if (s.status === 'gave_up') return `${label} ${at}, gave up.`
+    if (s.status === 'interrupted') return `${label} ${at}, stopped part-way.`
+    if (s.status === 'running') return `${label} ${at}, still running.`
+    return `${label} ${at}, finished the scan.`
+  }
+  if ((s.attempts ?? 0) > 1) return `${label} ${at}, waited: prices not ready. A later run took over.`
+  return `${label} ${at}, found the scan already done.`
+}
+
+/** Line 2: the result as it stands now, and who produced it. */
+export function scanFinalLine(s: ScanSummary): string {
+  if (!s.available) return 'No scan has been recorded yet.'
+  if (!s.is_current) {
+    return `No scan recorded yet for ${formatDay(s.current_session)}. The last record is from ${formatDay(s.target_session)}.`
+  }
+  const when = formatTimeIST(s.last_run_at)
+  const who = scanWho(s)
+  switch (s.status) {
+    case 'complete':
+    case 'partial': {
+      const parts = [`Final result: done by ${who} at ${when} using ${formatDay(s.target_session)} prices`]
+      if (s.instruments_evaluated != null) parts.push(`checked ${s.instruments_evaluated}`)
+      if (s.skipped_stale_count != null) parts.push(`skipped ${s.skipped_stale_count} (old prices)`)
+      if (s.errors != null) parts.push(`${s.errors} ${s.errors === 1 ? 'error' : 'errors'}`)
+      return parts.join(' · ')
+    }
+    case 'waiting':
+      return `Not done yet: waiting for prices${s.waiting_reason ? ` (${s.waiting_reason})` : ''}. Last tried by ${who} at ${when}.`
+    case 'gave_up':
+      return `Gave up: no scan for ${formatDay(s.target_session)}${s.waiting_reason ? ` (${s.waiting_reason})` : ''}. Last tried by ${who} at ${when}.`
+    case 'interrupted':
+      return `Stopped part-way (${who}, ${when}). It was not re-run, so no signal is doubled.`
+    case 'running':
+      return `Running now (started by ${who} at ${when}).`
+    case 'not_started':
+      return 'The scan has not started for this trading day.'
+    default:
+      return `Last record: ${who} at ${when}.`
+  }
+}

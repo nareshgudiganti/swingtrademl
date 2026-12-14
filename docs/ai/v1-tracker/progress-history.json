@@ -86,6 +86,17 @@
       "known_pr_gate_credit_percent": 57.6,
       "fully_accepted_known_tasks": 0,
       "notes": "Tests confirmed for R01-T01–T08 and R01-T10 (green CI with test jobs run on each merged head); independent review confirmed for R01-T02, T03, T04, and for R01-T06, T08, T10 through owner-requested reviews after merge; reported only for R01-T01 (re-check of fixed findings not on record) and R01-T07 (access change after the reviewed head); R01-T05 not credited (review after merge found an open Major, fix #964). R07-T03 and R06-T02 are merged on GitHub (#926 ec815cdb, #934 a5b0ae58) but their tracker merge gates are not updated here, so the 57.6% understates them. Release gates unchanged."
+    },
+    {
+      "date": "2026-12-13",
+      "source": "GitHub PR, review and Actions state for #926 and #934; QA R07-T01 run (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7665833232); no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "fdeb1870",
+      "known_pr_gate_credit_percent": 62.4,
+      "fully_accepted_known_tasks": 0,
+      "notes": "R07-T03 and R06-T02 tests, review and merge confirmed (merged 13 Dec as ec815cdb and a5b0ae58). Verification task R07-T01 map and test confirmed (70%) from the QA run on 3d95014f (1248 passed, 0 failed); accept stays with the owner (E6, E8, P4b). Release gates unchanged. Reconciled with main fdeb1870 (#970 6052280a, #963 fdeb1870: R05-T01 evidence, no change to PR-task gate credit)."
     }
   ]
 }

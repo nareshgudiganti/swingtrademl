@@ -1314,7 +1314,7 @@
       },
       "note": "Added 14 Dec: DEV-QUEUE linked #941 to R06-T03 but the row was missing from this tracker. #526 part R2. R2 runs inside job_weekly_model_drift (workers/jobs.py:1824, Sun 10:30 IST); daily-check row 'Training vs serving' (services/brain_daily_check.py:621). Owner D-O2 settings 1.0 / 0.5 / 2.0 / 20 / 15 (core/config.py:364-368), to be revisited after about four weekly runs. Minor, no PR: no separate test for an artifact checksum mismatch.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Deploy in an approved release candidate; then the first Sunday log shows job.weekly_model_basis_drift.done and its weekly file, the daily check shows the 'Training vs serving' row, and a read-only scripts/model_basis_backtest.py run on production-like history before relying on R2 warnings."
+      "next": "Deploy in an approved release candidate; then the first Sunday log shows job.weekly_model_basis_drift.done and its weekly file, the daily check shows the 'Training vs serving' row, and a read-only backend/scripts/model_basis_backtest.py run on production-like history before relying on R2 warnings."
     },
     {
       "id": "R02-T01",

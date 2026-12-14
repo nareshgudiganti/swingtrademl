@@ -60,7 +60,7 @@ never deploys and never touches production.
    `docs/ai/REVIEW.md`.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks) + no Critical/Major
    open.
-4. **Merge approval:** the owner explicitly approves merging that PR (in chat or on the PR) after the merge gate is met; then the owner or the Integration Manager merges it. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). PRs that change a
+4. **Merge approval:** a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are
    listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex

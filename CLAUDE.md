@@ -157,8 +157,8 @@ items for new code; never claim they exist.
 
 ## Merging (owner rules, 9 Dec 2026; replaces the 4 Dec `dev-integration` batch flow, which is retired)
 
-Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (the Feature Manager merges;
-critical PRs need a Codex audit first). A merge never deploys: production deploys come only from `main`, each with the
+Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (only the session named in the owner's approval merges, see
+**Merge approval** above; critical PRs need a Codex audit first). A merge never deploys: production deploys come only from `main`, each with the
 owner's approval.
 
 **The owner's explicit approval is required, by name,** for any PR that touches trading decisions, sizing, stops,

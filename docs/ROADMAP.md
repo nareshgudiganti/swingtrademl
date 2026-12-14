@@ -138,7 +138,7 @@ The goal is the application and its milestones. PRs, CI and reviews support it.
 3. **Integration:** a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). A PR that changes a migration, authentication or access control, trading-sensitive code (orders,
    sizing, stops, limits, drawdown, Brain decisions) or data integrity also needs a **Codex audit**: it carries the
    label `codex-integration-queue`, is listed under "Codex audit batch" below, and merges only after Codex reports no
-   Critical/Major finding (plus the owner's approval where item 1 requires it). Branch protection and security gates
+   Critical/Major finding, and then needs the owner's approval like every PR. Branch protection and security gates
    are never bypassed.
 4. **One review per PR.** A re-check covers only the fixes for Critical/Major findings.
 5. **No stacked PRs.** Each PR branches from `main`. Branches are updated by merging `main` in (no force-push).

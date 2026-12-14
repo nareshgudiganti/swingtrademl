@@ -180,7 +180,7 @@
       "exit": "Trace identity, freshness, data quality and historical continuity; respect frozen gaps.",
       "state": "proposed",
       "dependency_state": "proposed",
-      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01."
+      "note": "Order is a proposed planning dependency, not an absolute block on approved independent held work. Release-critical safety remains R01. Owner instruction 14 Dec 2026 (IST): R02 stock identity implementation is complete (#971, #990); R02 release acceptance stays pending."
     },
     {
       "id": "R03",
@@ -1393,7 +1393,8 @@
         982
       ],
       "prs": [
-        983
+        983,
+        990
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1419,8 +1420,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace a fictional security through alias/rename, history and required views with one permanent identity.",
-      "next": "Owner picks the #982 fix (a) or (b) (R02 session owns #982); then runtime check after a deploy that includes #971 (e0b78c82). Accept stays unknown until then.",
-      "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04."
+      "next": "Implementation complete. Run post-deploy check R02-rename-runtime after the next approved deployment that contains #971 (e0b78c82) and #990 (dc16124e). Owner acceptance stays pending.",
+      "note": "Audit 13 Dec 2026 (IST): gap found and owner approved option (a) on 13 Dec 2026, recorded as R02-T04. Owner-approved option (b) merged in #990 as dc16124e. Owner instruction 14 Dec 2026 (IST): treat the R02 stock identity implementation (#971 link-rename + #990 leftover-row fix) as complete; no further identity code is planned under R02-T01."
     },
     {
       "id": "R02-T02",
@@ -1469,7 +1470,7 @@
         "backend/src/swing_trade_ml/workers/jobs.py"
       ],
       "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
-      "next": "Owner acceptance. E7 is a signed-off limitation (owner decision 11 Dec), not a shipped fix: only the display/report parts and #464 step 0 shipped; steps 1-3 each need a freeze approval. Release-track docs line: docs/ROADMAP.md:110 E7 still says 'open' (should say signed off 11 Dec 2026, accepted limitation, dated plan in #464).",
+      "next": "Owner acceptance. E7 is recorded as an accepted limitation (owner sign-off 11 Dec 2026, #464, valid only for RC a4536ef3; recorded on owner instruction 14 Dec 2026), not a shipped fix: only the display/report parts and #464 step 0 shipped. The remaining #464 steps stay behind their individual owner freeze approvals: step 1 (16 Dec), step 2 (18 Dec), step 3 (22 Dec, also a risk review), step 4 not before ~28 Jan 2027. No step is authorized by this tracker.",
       "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
     },
     {
@@ -1524,8 +1525,8 @@
         "backend/src/swing_trade_ml/services/identity/admin.py"
       ],
       "acceptance": "After link-rename, the old and new symbol (each on its own dates) and the old and new token resolve to one security_id with the old history; refuses when the new token already holds scored history; admin safety rules tested; no schema, trading, sizing, order or brain change.",
-      "next": "Deploy in an approved release candidate; then owner acceptance. Operating note: run admin link-rename after a rename with a new token BEFORE the next nightly scan scores the duplicate (after that it refuses by design).",
-      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main. Owner assigned the R02-T04 session 13 Dec; hold lifted 13 Dec ~17:30 IST (https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7671791150). Follow-up Minors from review (not scheduled): a read-only daily-check line for rename-with-new-token, a test for an unscored but referenced duplicate, refuse an ambiguous --new match. 14 Dec (R02 session): after link-rename, admin backfill-instruments reopens OLD as today's symbol (#982, strict xfail in #983). Until fixed: do not run backfill-instruments after a link-rename; no link-rename for a followed stock."
+      "next": "Implementation complete. Deploy in an approved release candidate, run post-deploy check R02-rename-runtime, then owner acceptance. Operating note: run admin link-rename after a rename with a new token BEFORE the next nightly scan scores the duplicate (after that it refuses by design).",
+      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main. Owner assigned the R02-T04 session 13 Dec; hold lifted 13 Dec ~17:30 IST (https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7671791150). Follow-up Minors from review (not scheduled): a read-only daily-check line for rename-with-new-token, a test for an unscored but referenced duplicate, refuse an ambiguous --new match. 14 Dec (R02 session): after link-rename, admin backfill-instruments reopens OLD as today's symbol (#982, strict xfail in #983). Fixed by #990 (dc16124e, merged 14 Dec 2026 20:54 IST). Until a deployment contains #990: do not run backfill-instruments after a link-rename; no link-rename for a followed stock."
     },
     {
       "id": "R03-T01",
@@ -1642,7 +1643,8 @@
         616
       ],
       "prs": [
-        985
+        985,
+        993
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1670,8 +1672,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). Open: past-day answer lacks security_id (separate follow-up, pinned as a strict xfail; no migration proposed); production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. #616 is a board 'Not now' ticket and is not worked.",
-      "note": ""
+      "next": "Investigate backend shard 2 on the final #993 head and verify the past-day security_id response on main. Final acceptance still depends on R02 and R03 and production verification of the evidence and M08/M10 switches.",
+      "note": "Past-day security_id merged in #993 as 1274986a. The final PR workflow failed in backend shard 2 and ci-gate: https://github.com/nareshgudiganti/swingtrademl/actions/runs/49325551645."
     },
     {
       "id": "R05-T01",
@@ -1929,7 +1931,7 @@
       "state": "confirmed",
       "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439",
-      "evidence_note": "Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes."
+      "evidence_note": "Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes. Owner instruction 14 Dec 2026 (IST): record E7 as an accepted limitation (docs/ROADMAP.md E7 row updated in PR #994); the remaining #464 steps keep their individual freeze approvals. Scope: the 11 Dec sign-off applies only to RC a4536ef3; it does not carry to a new release candidate, which needs a fresh owner sign-off."
     },
     {
       "id": "E8",
@@ -1973,6 +1975,24 @@
       "state": "unknown",
       "evidence": null,
       "evidence_note": "Unverified. broker_authenticated was false right after the restart, as expected until the 06:15 IST auto-login. No evidence yet that a later auto-login succeeded."
+    },
+    {
+      "id": "R02-rename-runtime",
+      "release": "R02",
+      "title": "Stock identity after a rename: link-rename (#971) and the leftover-row fix (#990), one runtime pass",
+      "state": "pending",
+      "due": "After the next approved deployment whose SHA contains e0b78c82 (#971) and dc16124e (#990); step 5 BEFORE that deployment; steps 4 and 6 after its first weekday evening jobs.",
+      "evidence": null,
+      "evidence_note": "Not run, and not part of PR #994 (no deployment or production check here): production is on a4536ef3, which contains neither commit. Steps 1-2 need no database access; steps 3-6 are production reads under the owner's authorization; step 7 writes and is the owner's own step, only if a real rename with a new Kite token has happened. Record the date, SHA and outcome of each step; never paste a database URL or credential.",
+      "checklist": [
+        "1. Deployed SHA: read the running SHA (sanitized) and confirm git merge-base --is-ancestor holds for e0b78c82 and dc16124e. Stop if either is missing.",
+        "2. Command present: python -m swing_trade_ml.services.identity.admin --help lists link-rename, and 'link-rename --help' shows --old, --new and --from.",
+        "3. Safety guard: identity.admin score-coverage without --owner-approved, against the production database, prints 'refused' and writes nothing (the message must not show the URL).",
+        "4. No reopened symbols: read-only SQL on security_symbols finds no security with more than one row where valid_to IS NULL, and no security_symbols row opened since the deployment re-uses a symbol its security had already closed, unless it is a known rename back; check after the first evening tracker/scan run (this is the #982 path that #990 fixes).",
+        "5. Per-stock history baseline: choose the affected stock (each stock renamed in the window; if none, one ordinary followed stock) and BEFORE the deployment record, read only, for its security_id: score_ledger row count and first/last session_date, and stock_score_history row count and first/last as_of for each of its instrument ids (old and new token). A global score-coverage figure is context only; it can hide a loss for one stock.",
+        "6. Per-stock history preserved: after the first evening run, the same reads for that stock show counts equal or higher, the same first dates, no day that had a row before now missing, and every instrument id still resolving to the same security_id; the stock page, the watchlist and the score history show one stock with that full history.",
+        "7. Only if a rename with a new Kite token has happened since the last deployment (owner step): --owner-approved --dry-run link-rename --old OLD --new NEW --from DATE, check the counts, then the real run BEFORE the next nightly scan. Afterwards: the security's history equals the OLD history plus the NEW history from step 5 (nothing lost, first date unchanged, OLD dates still under OLD), backfill-instruments --dry-run shows no change to the OLD row, and steps 4 and 6 still hold. If no such rename happened, record 'no rename in window' and rely on the CI evidence (test_r02_t01_acceptance, identity tests)."
+      ]
     }
   ],
   "deferred": [
@@ -2003,7 +2023,7 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 14 Dec 2026 ~10:35 IST below (main b07ceb88 after #968).",
+    "task": "R01 deployed, acceptance pending. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
@@ -2030,9 +2050,11 @@
       "972": "MERGED 14 Dec 2026 11:09 IST as 28685f0148d143607a8b2ea3bdcb91179334604f (owner-approved; head ebdb2f8a with the owner-approved fingerprint re-pin; CI green; review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; record https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382). Not deployed.",
       "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session.",
       "983": "MERGED 14 Dec 2026 12:28 IST as b2f65d49 (R02-T01 tests only)",
-      "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "984": "MERGED 14 Dec 2026 16:27 IST as 20aec139 (R06 tracker)",
+      "985": "MERGED 14 Dec 2026 13:17 IST as 000f611c (R04-T01 trace test)",
       "986": "MERGED 14 Dec 2026 17:54 IST as 3dad3cf6 (R03-T01 trace test)",
+      "990": "MERGED 14 Dec 2026 20:54 IST as dc16124e (R02 #982 leftover-row fix, owner-approved option (b)). R02 identity implementation complete; runtime check R02-rename-runtime and acceptance pending.",
+      "993": "R04 historical security_id merged as 1274986a. Backend shard 2 failed on the final PR head; verification on main pending.",
       "973-979": "MERGED 14 Dec 2026 17:55 IST: Dependabot bumps #973-#979 (305de8db..b36c9302; pyotp, @tanstack/react-query, psycopg, idna, @typescript-eslint/eslint-plugin, uvicorn, cryptography 50->51). #980 closed unmerged. In the next release candidate."
     }
   }

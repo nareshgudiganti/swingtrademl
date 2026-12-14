@@ -97,6 +97,17 @@
       "known_pr_gate_credit_percent": 62.4,
       "fully_accepted_known_tasks": 0,
       "notes": "R07-T03 and R06-T02 tests, review and merge confirmed (merged 13 Dec as ec815cdb and a5b0ae58). Verification task R07-T01 map and test confirmed (70%) from the QA run on 3d95014f (1248 passed, 0 failed); accept stays with the owner (E6, E8, P4b). Release gates unchanged. Reconciled with main fdeb1870 (#970 6052280a, #963 fdeb1870: R05-T01 evidence, no change to PR-task gate credit)."
+    },
+    {
+      "date": "2026-12-14",
+      "source": "GitHub PR, review and Actions state for #964, #966, #967, #968, #969, #971, #972 and #758; no production access",
+      "scope_state": "baseline_proposal_not_owner_approved",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "b07ceb88",
+      "known_pr_gate_credit_percent": 63.0,
+      "fully_accepted_known_tasks": 0,
+      "notes": "R02-T04 (#971, e0b78c82) tests, review and merge confirmed; 20 selected PR tasks (was 19). R01-T05 review confirmed (Major fixed in #964, 10619056). Merged without a tracker task: #966 c9edf844, #967 601dc4f0, #969 e3153517 (M07 option C); #758 closed unmerged as superseded. #972 blocked on CI (frozen fingerprint pins). Release gates unchanged."
     }
   ]
 }

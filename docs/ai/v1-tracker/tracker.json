@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-13",
+  "as_of_date": "2026-12-14",
   "scope_state": "baseline_proposal_not_owner_approved",
   "repository": "nareshgudiganti/swingtrademl",
   "authority": {
@@ -491,7 +491,8 @@
       ],
       "issues": [],
       "prs": [
-        917
+        917,
+        964
       ],
       "depends_on": [
         "R01-T04"
@@ -510,8 +511,8 @@
           "evidence": "CI run 48758739920 green on head e581647c (focused backend-tests shard passed; the PR changes source_freshness.py and its test) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48758739920)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7668345512 (owner-requested independent review after merge, one Major), fixed by #964: independent review https://github.com/nareshgudiganti/swingtrademl/pull/964#issuecomment-7668411568 on head 799e4554, no Critical/Major; CI run 49082960873 green on that head; squash-merged 13 Dec 2026 17:18 IST as 106190568e6a4f640b9a87d77f32d1f8f87166d1 (owner-approved; record https://github.com/nareshgudiganti/swingtrademl/pull/964#issuecomment-7671648482)"
         },
         "merge": {
           "state": "confirmed",
@@ -526,9 +527,9 @@
           "evidence": null
         }
       },
-      "note": "Review not credited: the owner-requested independent review after merge (https://github.com/nareshgudiganti/swingtrademl/pull/917#issuecomment-7668345512, main ec815cdb) found one confirmed Major: a morning feed run with a failed feed is recorded ok, so a source can show ok_quiet instead of stale. Fix is open in #964.",
+      "note": "Review credited 14 Dec 2026: the Major found by the review after merge (a feed run with a failed feed recorded ok) is fixed in #964, which was independently reviewed and merged (10619056, 13 Dec 17:18 IST). Not deployed.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+      "next": "Verify RC inclusion of 19ccd6ab and 10619056 and runtime after authorized deployment."
     },
     {
       "id": "R01-T06",
@@ -1176,7 +1177,7 @@
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_held_existing_work",
-      "hold": true,
+      "hold": false,
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1193,7 +1194,7 @@
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 squash-merged 13 Dec 2026 11:22 IST as ec815cdbedca285c26745f7b8d7207970c4d4427 (owner-approved, including the production infra files)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 squash-merged 13 Dec 2026 11:22 IST as ec815cdbedca285c26745f7b8d7207970c4d4427 (owner approval recorded as the owner-approved label on #926, added 13 Dec 2026 11:21 IST before the merge: https://github.com/nareshgudiganti/swingtrademl/pull/926; it covers the production infra files docker-compose.prod.yml and infra/deploy/daily-backup.sh)"
         },
         "deploy": {
           "state": "unknown",
@@ -1230,7 +1231,7 @@
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_held_existing_work",
-      "hold": true,
+      "hold": false,
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1424,28 +1425,30 @@
       "issues": [
         960
       ],
-      "prs": [],
+      "prs": [
+        971
+      ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "owner_approved_new_task",
-      "hold": true,
+      "hold": false,
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/971 (PR artifact exists; writer.link_rename + admin link-rename subcommand + tests)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "CI run 49107772233 green on head 1c6c6ad3 (ci-gate passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49107772233); reviewer re-ran every identity test file at that head on a local *_test database: 255 passed"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/971#issuecomment-7672024484 (independent review on head 1c6c6ad3: no Critical/Major, 3 Minors as follow-up)"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/971 squash-merged 13 Dec 2026 20:17 IST as e0b78c82 (owner-approved, pinned to head 1c6c6ad3; record https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7687877195)"
         },
         "deploy": {
           "state": "unknown",
@@ -1461,8 +1464,8 @@
         "backend/src/swing_trade_ml/services/identity/admin.py"
       ],
       "acceptance": "After link-rename, the old and new symbol (each on its own dates) and the old and new token resolve to one security_id with the old history; refuses when the new token already holds scored history; admin safety rules tested; no schema, trading, sizing, order or brain change.",
-      "next": "Starts when R02 is eligible in the approved order and the coordinator assigns it.",
-      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main."
+      "next": "Deploy in an approved release candidate; then owner acceptance. Operating note: run admin link-rename after a rename with a new token BEFORE the next nightly scan scores the duplicate (after that it refuses by design).",
+      "note": "Owner approved 13 Dec 2026 (option (a) of the R02-T01 audit, https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7666489737). Not R02-T03: that id was the #464 corporate-action steps in the 11 Dec local tracker, folded into R02-T02 on main. Owner assigned the R02-T04 session 13 Dec; hold lifted 13 Dec ~17:30 IST (https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7671791150). Follow-up Minors from review (not scheduled): a read-only daily-check line for rename-with-new-token, a test for an unscored but referenced duplicate, refuse an ambiguous --new match."
     },
     {
       "id": "R03-T01",
@@ -1707,8 +1710,8 @@
         "frontend/src/trademind/pages/PaperObservatory.tsx"
       ],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
-      "next": "Owner acceptance. Open before it: #284 criterion 16 (only setup-19, 4 portfolios, has run; owner decides between the 100-portfolio dry run and a reduced acceptance scope), owner check of the production forward-run switch (PAPER_FORWARD_ENABLED). #948 fixed in #972 (28685f01, not deployed). Optional Admin observatory card (design section 6 item 2) is out of R06 (owner, 14 Dec).",
-      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off). 14 Dec: #948 fixed by PR #972, squash-merged as 28685f0148d143607a8b2ea3bdcb91179334604f at 11:09 IST (owner-approved: rule and ml/predict.py freeze exception 13 Dec, fingerprint re-pin 14 Dec https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736); CI green on ebdb2f8a; independent review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; verified on main 28685f01 (xfail removed, 104 targeted tests passed) https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382. Not deployed."
+      "next": "Owner acceptance. Open before it: owner check of the production forward-run switch (PAPER_FORWARD_ENABLED); deploy in an approved release candidate (#972 28685f01 not deployed). Criterion 16 met for the owner-approved sample only. Optional Admin observatory card (design section 6 item 2) is out of R06 (owner, 14 Dec).",
+      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off). 14 Dec: #948 fixed by PR #972, squash-merged as 28685f0148d143607a8b2ea3bdcb91179334604f at 11:09 IST (owner-approved: rule and ml/predict.py freeze exception 13 Dec, fingerprint re-pin 14 Dec https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736); CI green on ebdb2f8a; independent review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; verified on main 28685f01 (xfail removed, 104 targeted tests passed) https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382. Not deployed. 14 Dec: criterion 16 met for the owner-approved reduced scope: Run P and Run R on setup-01 (Rs 10K), setup-10 (Rs 1L), setup-19 (Rs 10L) and setup-31 (Rs 1Cr), start day 0, on main 28685f01, throwaway clone of the local development copy; both repeat identically (and a third pass matched), 0 cash/equity mismatches over 338 portfolio-days, customer tables unchanged, nothing stored, no Brain modules dropped; runtime 1 h 40 min (P) and 56 min (R); Rs 10K refuses every buy (minimum position) https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7691982855. Unverified: 100-portfolio scale, start days 2 and 4, the other 7 balances."
     },
     {
       "id": "R07-T01",
@@ -1936,7 +1939,7 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 13 Dec 2026 ~17:00 IST below (main fdeb1870 after #970 and #963).",
+    "task": "R01 deployed, acceptance pending (release track, separate from development merges since 12 Dec). Development: merged work waits for one release candidate; open PRs as of 14 Dec 2026 ~10:35 IST below (main b07ceb88 after #968).",
     "type": "verification_only",
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
@@ -1951,27 +1954,18 @@
       "R01 is not accepted; only the owner can accept it",
       "Approved V1 scope and full dependency map not yet reconciled"
     ],
-    "open_prs": [
-      964,
-      966,
-      967,
-      968,
-      969,
-      758
-    ],
-    "open_pr_needs": {
-      "964": "#917 review Major fix: independent review done, ci-gate green; owner approval",
-      "966": "#885 review Minor (frontend label): independent review done, ci-gate green; owner approval",
-      "967": "#911 review Minors (tests): independent review done, ci-gate green; owner approval",
-      "968": "R07-T01 gates + tracker refresh (tracker docs): main fdeb1870 merged in after #963; one independent review, fresh CI, owner approval",
-      "969": "M07 DEFENSIVE sizing option C (owner chose C on 13 Dec): risk review and one independent review, then owner approval (sizing change)",
-      "758": "design note; the owner chose option C of sizing decision #776 on 13 Dec (built in #969); update or close after #969"
-    },
+    "open_prs": [],
+    "open_pr_needs": {},
     "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges; each merge is owner-approved after CI and one independent review; production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [
       "deploying",
       "marking R01 accepted",
       "merging without the owner's approval of that PR"
-    ]
+    ],
+    "not_triaged": "Dependabot dependency bumps #973-#980 (opened 14 Dec): not reviewed or queued yet.",
+    "merged_since_last_refresh": {
+      "972": "MERGED 14 Dec 2026 11:09 IST as 28685f0148d143607a8b2ea3bdcb91179334604f (owner-approved; head ebdb2f8a with the owner-approved fingerprint re-pin; CI green; review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; record https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382). Not deployed.",
+      "981": "MERGED 14 Dec 2026 14:26 IST as 0ee0635cea24352c23dd7c8e3c6c6c504b45d172 (owner-approved; reviewed head 427cb4d5). The R02 tracker input in https://github.com/nareshgudiganti/swingtrademl/pull/981#issuecomment-7688552752 was not applied; it stays with the R02 session."
+    }
   }
 }

@@ -388,8 +388,8 @@
           "evidence": "CI run 48732378506 green on head 740f3ff9 (backend-tests 6 of 6 shards passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48732378506)"
         },
         "review": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583 (fixes for independent-review findings)"
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7727923984 (15 Dec 2026, owner-approved independent review by a session that wrote no commit on #800: range d6f607cb..740f3ff9, squash 1d354072, including the unchecked fixes e5daf170 and 5cf7587c; CI run 48732378506; local on main c5d2c6ef: 10 test files 816 passed, 1 skipped; APPROVE, no Critical/Major, Minors m1 per-request reads, m2 Admin-tab grants not mirrored to the saved plan for a code rollback). Earlier: https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583"
         },
         "merge": {
           "state": "confirmed",
@@ -404,9 +404,9 @@
           "evidence": null
         }
       },
-      "note": "Review reported, not confirmed: review findings on #800 were fixed with tests (handoff https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7553354539; later fixes https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583), but no published review verdict or re-check of those fixes is on record.",
+      "note": "Review confirmed 15 Dec 2026 (owner-approved independent review, V1 scope approval): verdict APPROVE on the full range d6f607cb..740f3ff9 (squash 1d354072), including the two review fixes that had no re-check (e5daf170, 5cf7587c). No Critical or Major. Minor follow-ups, not blocking: m1 each member request reads the plan grants twice; m2 an Admin-tab plan grant is not mirrored to subscription_plans.features, so a code rollback of #335 would drop it.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
+      "next": "Verify runtime after E1 (production runs a4536ef3, which contains the merge); owner acceptance with R01."
     },
     {
       "id": "R01-T02",
@@ -814,8 +814,8 @@
           "evidence": "CI run 48742645995 green on head 5e1c3f2a; local test_deploy_safety.py 115 passed on d4c85f88 (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7727924573 (15 Dec 2026, owner-approved independent review by a session that wrote no commit on #875: range 1d354072..5e1c3f2a, squash 71fd8ccc; CI run 48742645995; local on main c5d2c6ef: test_deploy_safety.py inside 816 passed, 1 skipped; APPROVE, no Critical/Major, Minor m1 'newest' ordered by image build time)"
         },
         "merge": {
           "state": "confirmed",
@@ -830,9 +830,9 @@
           "evidence": null
         }
       },
-      "note": "No independent review on record (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804); a retroactive review is the owner's call.",
+      "note": "Review confirmed 15 Dec 2026 (owner-approved independent review, V1 scope approval): verdict APPROVE on 1d354072..5e1c3f2a (squash 71fd8ccc). The prune runs only after a verified deploy, in a subshell that cannot trigger the rollback traps, always keeps this deploy's own set, and uses plain docker rmi. Minor m1 (not blocking): 'newest' is ordered by image build time, which matches deploy order in normal use.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
+      "next": "Verify runtime after E1 (production runs a4536ef3, which contains the merge); owner acceptance with R01."
     },
     {
       "id": "R01-T10",
@@ -916,8 +916,8 @@
           "evidence": "CI run 48731272020 green on head e4e3464b (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7727925168 (15 Dec 2026, owner-approved independent review by a session that did not write #924: range df42ec10..e4e3464b, squash 079a2386; CI run 48731272020 incl. frontend and e2e; local on main c5d2c6ef: vitest historyPaperReport + paperReport 16 passed, tsc clean; APPROVE, no findings)"
         },
         "merge": {
           "state": "confirmed",
@@ -932,9 +932,9 @@
           "evidence": null
         }
       },
-      "note": "Review not verifiable: the \"Integration merge check\" comment on e4e3464b has no review text (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063).",
+      "note": "Review confirmed 15 Dec 2026 (owner-approved independent review, V1 scope approval): verdict APPROVE on df42ec10..e4e3464b (squash 079a2386), no findings. It replaces the 'Integration merge check' comment 7650946063, which had no review text.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
+      "next": "Verify runtime after E1 (production runs a4536ef3, which contains the merge); owner acceptance with R01."
     },
     {
       "id": "R04-T02",
@@ -1874,8 +1874,8 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
-      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837)."
+      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification still not credited: it needs the first passing NIGHTLY full regression (workflow 'nightly') on a main commit at or after e0000520. Run 49378346659 (86b734cc) is the dependency-audit workflow, not that run. Supporting, not credited: PR CI runs 49337795878 (#1000) and 49358329837 (#1006), six backend shards each. Runtime acceptance pending. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
+      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837). 15 Dec ~13:30 IST (V1 review closeout): run 49378346659 on main 86b734cc passed, but it is the weekly dependency-audit workflow (pip-audit and npm audit, 2 jobs, 1 minute; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49378346659), not the nightly full regression (nightly.yml -> test.yml). Linked as supporting evidence only; it does not meet the rule above. No nightly has run on a main commit containing e0000520 yet (latest nightly 49249948700 on 0ee0635c)."
     },
     {
       "id": "R05-T01",
@@ -2249,8 +2249,7 @@
       "E6: owner role/security check; link the exact result lines and the tested build SHA (#426)",
       "P4b-evening and P4b-morning checks (morning includes the first scheduled backup with the off-server alarm)",
       "P4b-kite-login evidence",
-      "R04-T01: first passing nightly on a main commit containing e0000520",
-      "Independent reviews approved 15 Dec: R01-T01, R01-T09, R01-T11 (R01-T07 done)"
+      "R04-T01: first passing NIGHTLY full regression on a main commit containing e0000520 (run 49378346659 on 86b734cc is the dependency-audit workflow, not this)"
     ],
     "blockers": [
       "E6, E8 and the P4b checks need owner-run or authorized production evidence",

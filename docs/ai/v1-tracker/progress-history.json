@@ -174,6 +174,17 @@
       "known_pr_gate_credit_percent": 63.8,
       "fully_accepted_known_tasks": 0,
       "notes": "Morning. Owner approved the V1 scope: 33 rows (24 code, 9 verification incl. R08-T01); decisions A on #464, #536, permanent scan history, frozen changes, D18 and criterion 16 (four-account sample kept, limits recorded). R01-T07 review confirmed (+10): gate credit 1,530 / 24 = 63.8% (was 1,520 / 24 = 63.3%). E8 confirmed with the owner's 14 Dec backup and restore evidence. E6 stays pending. #1006 added to R07-T04 (gates unchanged). R04-T01 nightly not yet run. Not deployed; no freeze change, deployment or final acceptance authorized."
+    },
+    {
+      "date": "2026-12-15",
+      "source": "Independent reviews posted on #800, #875 and #924; GitHub Actions state for runs 48732378506, 48742645995, 48731272020, 49378346659 and the nightly workflow; local test runs on main c5d2c6ef; no production access",
+      "scope_state": "owner_approved_2026_12_15",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "c5d2c6ef",
+      "known_pr_gate_credit_percent": 65.0,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Afternoon, V1 review closeout. R01-T01 (#800), R01-T09 (#875) and R01-T11 (#924) independent reviews: all APPROVE, no Critical or Major; review gates confirmed (+30): 1,560 / 24 = 65.0% (was 1,530 / 24 = 63.8%). R04-T01: run 49378346659 on 86b734cc is the dependency-audit workflow, not the nightly full regression; supporting only, verification and runtime acceptance stay pending. Not deployed; no freeze change, deployment or final acceptance authorized."
     }
   ]
 }

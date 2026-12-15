@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-from swing_trade_ml.services import public_verdict, recommendation_status, why_not_trade
+from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status, why_not_trade
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -129,6 +129,7 @@ def _side(
         overruled_word=d.overruled_word,
         banner_mode=run.banner_mode if run is not None else None,
         trend=public_verdict.trend_lookup(db, run, d.symbol) if db is not None else None,
+        shared_holdings=holding_privacy.lazy(db, run),
     )
     side.update(public)
     side["brain_word"] = public["word"]

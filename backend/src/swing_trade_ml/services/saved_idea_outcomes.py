@@ -29,7 +29,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import public_verdict, recommendation_status, watchlist_identity
+from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status, watchlist_identity
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import recommendation
 from swing_trade_ml.services.identity.intelligence_reads import instrument_ids_for
@@ -58,7 +58,7 @@ def _published(run: BrainRun | None) -> str | None:
 
 
 def _decision_evidence(
-    decision: BrainDecision, run: BrainRun | None, research_experiment: bool
+    db: Session, decision: BrainDecision, run: BrainRun | None, research_experiment: bool
 ) -> dict[str, Any]:
     # A saved list is read by any account: show only what a non-owner may see (no account figures).
     public = public_verdict.public_fields(
@@ -69,6 +69,7 @@ def _decision_evidence(
         reasons=decision.reasons or [],
         overruled_word=decision.overruled_word,
         banner_mode=run.banner_mode if run is not None else None,
+        shared_holdings=holding_privacy.lazy(db, run),
     )
     return {
         "decision_id": decision.id,
@@ -146,7 +147,7 @@ def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, d
             experiment = recommendation_status.classify_in_run(decision, run).status == (
                 recommendation_status.RESEARCH_EXPERIMENT
             )
-            brain = _decision_evidence(decision, run, experiment)
+            brain = _decision_evidence(db, decision, run, experiment)
         signal_out = _signal_evidence(signal) if signal is not None else None
         out[r.id] = {
             "found": brain is not None or signal_out is not None,

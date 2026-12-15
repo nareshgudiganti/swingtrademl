@@ -429,7 +429,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
     """
     from swing_trade_ml.core.market_session import next_trading_day
     from swing_trade_ml.db.models.brain import BrainDecision
-    from swing_trade_ml.services import public_verdict, recommendation_status
+    from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status
     from swing_trade_ml.strategies.brain import effective_word, why
 
     symbol = symbol.upper()
@@ -500,6 +500,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 reasons=dec.reasons,
                 overruled_word=dec.overruled_word,
                 banner_mode=run.banner_mode,
+                shared_holdings=holding_privacy.lazy(db, run),
             )
         )
         if dec.overruled_word:

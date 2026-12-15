@@ -177,11 +177,14 @@ def _is_risk_line(reason: Any) -> bool:
     return isinstance(reason, str) and reason.strip().startswith(RISK_PREFIX)
 
 
-def scrub_reasons(reasons: Iterable[str]) -> list[str]:
+def scrub_reasons(reasons: Iterable[str], shared_holdings: Any = frozenset()) -> list[str]:
     """The stored reasons without any account figure: capacity lines are dropped, other risk-gate lines become
-    PUBLIC_RISK_LINE (once)."""
+    PUBLIC_RISK_LINE (once). Lines written from the book's holdings follow services/holding_privacy.py: kept,
+    relabelled, only for a holding in `shared_holdings` (none when the caller does not know)."""
+    from swing_trade_ml.services.holding_privacy import public_holding_lines
+
     out: list[str] = []
-    for r in reasons:
+    for r in public_holding_lines(reasons or [], shared_holdings):
         if is_owner_pause(r):
             if PUBLIC_PAUSE_LINE not in out:
                 out.append(PUBLIC_PAUSE_LINE)
@@ -203,9 +206,12 @@ def public_fields(
     overruled_word: str | None = None,
     banner_mode: str | None = None,
     trend: Callable[[], str | None] | None = None,
+    shared_holdings: Any = frozenset(),
 ) -> dict[str, Any]:
     """The decision fields a non-owner may see: the stock verdict, reasons and downgrade without the account's
-    numbers. `downgraded_from` / `downgrade_reason` are dropped when the downgrade was capacity-only."""
+    numbers. `downgraded_from` / `downgrade_reason` are dropped when the downgrade was capacity-only.
+    `shared_holdings`: the run's shared practice holdings, or holding_privacy.lazy(db, run) to read them only
+    when a reason names a holding (services/holding_privacy.py)."""
     reasons = list(reasons or [])
     verdict = stock_verdict(
         kind=kind,
@@ -228,7 +234,7 @@ def public_fields(
         shown_from, shown_reason = downgraded_from, downgrade_reason
     return {
         "word": verdict.word,
-        "reasons": scrub_reasons(reasons),
+        "reasons": scrub_reasons(reasons, shared_holdings),
         "downgraded_from": shown_from,
         "downgrade_reason": shown_reason,
     }

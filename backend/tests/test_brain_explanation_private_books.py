@@ -166,10 +166,11 @@ def test_a_member_never_sees_the_variety_line(client, world):
 
 
 def test_a_live_book_run_never_names_a_real_holding_to_a_member(client, world):
+    # A member may not read a live-book run at all (book-level access on every run read, 16 Dec).
     r = client.get("/api/v1/brain/runs/pb-live", headers=world["pro"])
-    assert r.status_code == 200, r.text
-    for d in r.json()["decisions"]:
-        _no_holding_detail(d["reasons"], REAL)
+    assert r.status_code == 403, r.text
+    # Even where a non-owner's reasons are built for such a run, the real holding is never named.
+    _no_holding_detail(public_verdict.scrub_reasons(["Strong trend.", m14(REAL)], frozenset()), REAL)
 
 
 def test_free_and_signed_out_callers_get_no_answer(client, world):

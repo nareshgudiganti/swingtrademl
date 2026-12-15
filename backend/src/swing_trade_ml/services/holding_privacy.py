@@ -23,15 +23,18 @@ import re
 from collections.abc import Callable, Iterable
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Position
 
 _MOVES_WITH = re.compile(r"^Moves closely with (?P<partner>\S+), which you already hold(?P<rest>.*)$", re.S)
 _VARIETY = "Adds variety:"
+# Anything that reads like a holding line but does not parse cleanly is left out (fails toward hiding).
+_LOOKS_LIKE_HOLDING = ("Moves closely with", "which you already hold", "everything you hold")
 PRACTICE_LABEL = "which TradeMind's practice portfolio holds"
 _CACHE_KEY = "holding_privacy.shared"
 _PRIVATE_KEY = "holding_privacy.private_strategies"
@@ -65,7 +68,12 @@ def shared_holdings(db: Session, run: BrainRun | None) -> frozenset[str]:
         .where(
             Position.mode == run.book,
             Position.entry_at <= when,
-            or_(Position.exit_at.is_(None), Position.exit_at > when),
+            # Still open, or sold after the run. A closed row with no sell time is bad data: not counted, so
+            # the line is left out (missing or invalid holding data always hides, never reveals).
+            or_(
+                and_(Position.exit_at.is_(None), Position.status == PositionStatus.OPEN),
+                Position.exit_at > when,
+            ),
         )
     ).all()
     out = frozenset(
@@ -99,7 +107,7 @@ def public_holding_lines(reasons: Iterable[str], shared: Shared = frozenset()) -
             if is_shared(m.group("partner")):
                 out.append(f"Moves closely with {m.group('partner')}, {PRACTICE_LABEL}{m.group('rest')}")
             continue
-        if r.strip().startswith(_VARIETY):
+        if r.strip().startswith(_VARIETY) or any(marker in r for marker in _LOOKS_LIKE_HOLDING):
             continue
         out.append(r)
     return out

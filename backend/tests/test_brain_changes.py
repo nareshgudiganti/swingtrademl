@@ -16,7 +16,7 @@ from swing_trade_ml.services import brain_changes
 from swing_trade_ml.services.plans import set_plans_enabled
 
 HEADERS = {"X-API-Key": "test-api-key"}
-BOOK = "ux11t"  # its own book, so other tests' runs in the shared test database never match
+BOOK = "paper"  # a made-up book is private to every reader (brain.py::can_read_book)
 # 15:50 IST on two trading days (Tue, Wed), far from any real run.
 TUE = datetime(2031, 3, 11, 10, 20, tzinfo=UTC)
 WED = datetime(2031, 3, 12, 10, 20, tzinfo=UTC)

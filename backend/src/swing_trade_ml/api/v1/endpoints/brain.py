@@ -22,6 +22,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services import (
+    holding_privacy,
     no_score_reason,
     public_verdict,
     recommendation_status,
@@ -227,8 +228,9 @@ def _decision_out(
         out["why_not"] = why_not_trade.why_not_trade(out)  # #242: from the fields shown, worked out once
         out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # the level the decision itself stored
         return out
-    # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text.
-    public = public_verdict.public_fields(**fields)
+    # A non-owner gets the stock's verdict and nothing of the account: no size, no room, no limit text, and no
+    # holding they may not see (services/holding_privacy.py).
+    public = public_verdict.public_fields(**fields, shared_holdings=holding_privacy.lazy(db, run))
     out.update(public)
     out["qty"] = 0
     recommendation_status.without_quantity_if_not_actionable(out, status)  # qty None, levels labelled "plan"
@@ -242,6 +244,14 @@ def _decision_out(
     out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
     out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # from the lines shown, as for the owner
     return out
+
+
+def require_book_access(principal: Principal, book: str) -> None:
+    """Any book but the brain's paper book is for a signed-in owner allowed to see the real account
+    (can_see_real_account, as on every real-account route, #414): a run of the live book reads the owner's
+    real Zerodha holdings. The shared API key is paper-only here."""
+    if book != "paper" and (principal.via_api_key or not principal.can_see_real_account):
+        raise HTTPException(403, "This is a private account. You don't have access.")
 
 
 def _banner_out(run: BrainRun, owner: bool) -> dict:
@@ -604,8 +614,7 @@ def holding_track(
     REAL_ACCOUNT_USERS only (can_see_real_account, as on every other real-account
     route; any other owner login is refused, #414). The shared API key is
     paper-only here: nothing in the repo calls this route with it for another book."""
-    if book != "paper" and (principal.via_api_key or not principal.can_see_real_account):
-        raise HTTPException(403, "This is a private account. You don't have access.")
+    require_book_access(principal, book)
     from swing_trade_ml.brain.modules.m15_tracker.store import track_rows
 
     symbol = symbol.strip().upper()
@@ -811,6 +820,7 @@ def why(
 ) -> dict:
     from swing_trade_ml.strategies import brain as brain_strategy
 
+    require_book_access(principal, book)
     if on is not None:
         today = brain_strategy.today_ist()
         if on > today:

@@ -1874,7 +1874,7 @@
         "backend/src/swing_trade_ml/db/models/identity.py"
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
-      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification still not credited: it needs the first passing NIGHTLY full regression (workflow 'nightly') on a main commit at or after e0000520. Run 49378346659 (86b734cc) is the dependency-audit workflow, not that run. Supporting, not credited: PR CI runs 49337795878 (#1000) and 49358329837 (#1006), six backend shards each. Runtime acceptance pending. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
+      "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification CREDITED 15 Dec: nightly full regression run 49536382392 (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49536382392), started by hand (workflow_dispatch, owner-approved) on main 673bdb08, which contains e0000520; 17:37-17:48 IST, success. Backend six shards 11,937 passed, 101 skipped, 17 xfailed, 0 failed; e2e 327 passed; frontend passed. Run 49378346659 (86b734cc) is the dependency-audit workflow and supports only. Earlier PR CI runs 49337795878 (#1000) and 49358329837 (#1006) also support. Runtime acceptance pending. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
       "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837). 15 Dec ~13:30 IST (V1 review closeout): run 49378346659 on main 86b734cc passed, but it is the weekly dependency-audit workflow (pip-audit and npm audit, 2 jobs, 1 minute; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49378346659), not the nightly full regression (nightly.yml -> test.yml). Linked as supporting evidence only; it does not meet the rule above. No nightly has run on a main commit containing e0000520 yet (latest nightly 49249948700 on 0ee0635c)."
     },
     {
@@ -2237,6 +2237,14 @@
     {
       "item": "Groww totals, Finance, Mutual Funds, SaaS/billing and broker expansion",
       "reason": "Parked or out of V1; no new integrations or financial execution"
+    },
+    {
+      "item": "#800 review minors: (m1) the plan grants are read twice per request; (m2) grants set on the Admin tab are not copied back to subscription_plans.features, so a code rollback would drop them",
+      "reason": "Independent review 15 Dec (https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7727923984): Minor, non-blocking follow-ups after V1"
+    },
+    {
+      "item": "#875 review minor: 'keep newest 3' images are ordered by image build time",
+      "reason": "Independent review 15 Dec (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7727924573): Minor, non-blocking follow-up"
     }
   ],
   "next_action": {
@@ -2248,8 +2256,7 @@
       "E2: post and link the sanitized 10-flow summary",
       "E6: owner role/security check; link the exact result lines and the tested build SHA (#426)",
       "P4b-evening and P4b-morning checks (morning includes the first scheduled backup with the off-server alarm)",
-      "P4b-kite-login evidence",
-      "R04-T01: first passing NIGHTLY full regression on a main commit containing e0000520 (run 49378346659 on 86b734cc is the dependency-audit workflow, not this)"
+      "P4b-kite-login evidence"
     ],
     "blockers": [
       "E6, E8 and the P4b checks need owner-run or authorized production evidence",

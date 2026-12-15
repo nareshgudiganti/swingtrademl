@@ -2201,11 +2201,11 @@
       "release": "R05",
       "title": "Brain privacy by role on the deployed build (#1010, #1011)",
       "state": "pending",
-      "due": "After the approved deployment of an RC containing 62689470 (#1010) and the #1011 merge commit",
+      "due": "After the approved deployment of an RC containing 62689470 (#1010) and bb62bb55 (#1011)",
       "evidence": null,
       "evidence_note": "Owner-run or owner-authorized read-only check with test logins; record only pass/fail per role and the running SHA. Keep request details out of public comments.",
       "checklist": [
-        "1. Running SHA (sanitized) contains 62689470 and the #1011 merge commit.",
+        "1. Running SHA (sanitized) contains 62689470 (#1010) and bb62bb55 (#1011).",
         "2. Pro test login: a stock page and the idea screens show no holding outside TradeMind's practice portfolio; a shared practice holding reads 'TradeMind's practice portfolio holds'.",
         "3. Pro and tester logins: a request for any book but paper, or for a run of another book, is refused.",
         "4. Owner login named in REAL_ACCOUNT_USERS: answers unchanged.",
@@ -2268,8 +2268,7 @@
     "task": "R01 deployed, acceptance pending. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
-      "V1 privacy: merge #1011 (owner approval at its reviewed head), then a nightly full regression on the merge commit",
-      "Release candidate: the #1011 merge commit; ten-flow QA and the access matrix on it; owner E7 re-sign for that exact SHA (the 11 Dec sign-off covers a4536ef3 only)",
+      "Proposed release candidate bb62bb5511a5d569d3c89215fa00ea9032ef23f0 (main after #1011): nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 green (backend 12,030 passed, 0 failed; e2e 327; frontend 2,064); isolated paper-mode ten-flow QA, the access matrix and the seven-role Brain privacy step passed 15 Dec 2026. Needs the owner's E7 re-sign for that exact SHA (the 11 Dec sign-off covers a4536ef3 only)",
       "Owner deployment approval for that RC (separate from any merge approval)",
       "E1: link a sanitized read-back of the running SHA",
       "E2: post and link the sanitized 10-flow summary",
@@ -2282,12 +2281,8 @@
       "R01 is not accepted; only the owner can accept it",
       "Dependency order between releases is still a proposal; V1 scope approved 15 Dec 2026"
     ],
-    "open_prs": [
-      1011
-    ],
-    "open_pr_needs": {
-      "1011": "Book-level access on every Brain run read; stock brief and holding data fail safe (owner-approved follow-up to #1010). Needs CI, independent review, then the owner's merge approval at a stated head. Owner, 16 Dec: required before the V1 deployment."
-    },
+    "open_prs": [],
+    "open_pr_needs": {},
     "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 14 Dec 2026: a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs. Production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [
       "any freeze change",
@@ -2316,7 +2311,8 @@
       "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs).",
       "1008": "MERGED 15 Dec 2026 17:37 IST as 673bdb085623b829f41af98e02534f5bd05be6ee (owner-approved; tracker only).",
       "1009": "MERGED 15 Dec 2026 20:35 IST as 0ad6bd8d0e289ff9f3887ae2f282abc3bc6d98b0 (owner merge; tracker only; independent review https://github.com/nareshgudiganti/swingtrademl/pull/1009#issuecomment-7739509720).",
-      "1010": "MERGED 15 Dec 2026 21:24 IST as 626894702d42cd34427bbfaebfa358463f48e88d from reviewed head af9690157ebe48f5adc06234a97e41dcb0cec770 (owner-approved privacy fix: Brain explanations keep holdings a reader may not see out of member answers; review https://github.com/nareshgudiganti/swingtrademl/pull/1010#issuecomment-7740710332; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49578823616 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49582760728 on the merge commit: backend 11,951 passed, 0 failed; e2e 327). Not deployed."
+      "1010": "MERGED 15 Dec 2026 21:24 IST as 626894702d42cd34427bbfaebfa358463f48e88d from reviewed head af9690157ebe48f5adc06234a97e41dcb0cec770 (owner-approved privacy fix: Brain explanations keep holdings a reader may not see out of member answers; review https://github.com/nareshgudiganti/swingtrademl/pull/1010#issuecomment-7740710332; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49578823616 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49582760728 on the merge commit: backend 11,951 passed, 0 failed; e2e 327). Not deployed.",
+      "1011": "MERGED 15 Dec 2026 23:00 IST as bb62bb5511a5d569d3c89215fa00ea9032ef23f0 from reviewed head 30d47b5040a6eac514d7c6c00ac1b6f54ea6efbc (owner-approved; squash-merge pinned to that head; book-level access on every Brain run read, stock brief and holding data fail safe; review https://github.com/nareshgudiganti/swingtrademl/pull/1011#issuecomment-7743365571, no Critical or Major; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49598445656 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 on the merge commit: backend 12,030 passed, 0 failed; e2e 327; frontend 2,064). Review Minors are follow-ups. Not deployed."
     },
     "next_rc_inventory": {
       "as_of_main": "86b734cc",

@@ -1875,7 +1875,7 @@
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
       "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification CREDITED 15 Dec: nightly full regression run 49536382392 (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49536382392), started by hand (workflow_dispatch, owner-approved) on main 673bdb08, which contains e0000520; 17:37-17:48 IST, success. Backend six shards 11,937 passed, 101 skipped, 17 xfailed, 0 failed; e2e 327 passed; frontend passed. Run 49378346659 (86b734cc) is the dependency-audit workflow and supports only. Earlier PR CI runs 49337795878 (#1000) and 49358329837 (#1006) also support. Runtime acceptance pending. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
-      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837). 15 Dec ~13:30 IST (V1 review closeout): run 49378346659 on main 86b734cc passed, but it is the weekly dependency-audit workflow (pip-audit and npm audit, 2 jobs, 1 minute; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49378346659), not the nightly full regression (nightly.yml -> test.yml). Linked as supporting evidence only; it does not meet the rule above. No nightly has run on a main commit containing e0000520 yet (latest nightly 49249948700 on 0ee0635c)."
+      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837). 15 Dec ~13:30 IST (V1 review closeout): run 49378346659 on main 86b734cc passed, but it is the weekly dependency-audit workflow (pip-audit and npm audit, 2 jobs, 1 minute; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49378346659), not the nightly full regression (nightly.yml -> test.yml). Linked as supporting evidence only; it does not meet the rule above. 15 Dec: nightly 49536382392 on 673bdb08 (contains e0000520) passed 17:37-17:48 IST; full verification credited (see next)."
     },
     {
       "id": "R05-T01",
@@ -2195,6 +2195,22 @@
         "6. Per-stock history preserved: after the first evening run, the same reads for that stock show counts equal or higher, the same first dates, no day that had a row before now missing, and every instrument id still resolving to the same security_id; the stock page, the watchlist and the score history show one stock with that full history.",
         "7. Only if a rename with a new Kite token has happened since the last deployment (owner step): --owner-approved --dry-run link-rename --old OLD --new NEW --from DATE, check the counts, then the real run BEFORE the next nightly scan. Afterwards: the security's history equals the OLD history plus the NEW history from step 5 (nothing lost, first date unchanged, OLD dates still under OLD), backfill-instruments --dry-run shows no change to the OLD row, and steps 4 and 6 still hold. If no such rename happened, record 'no rename in window' and rely on the CI evidence (test_r02_t01_acceptance, identity tests)."
       ]
+    },
+    {
+      "id": "PRIV-roles",
+      "release": "R05",
+      "title": "Brain privacy by role on the deployed build (#1010, #1011)",
+      "state": "pending",
+      "due": "After the approved deployment of an RC containing 62689470 (#1010) and bb62bb55 (#1011)",
+      "evidence": null,
+      "evidence_note": "Owner-run or owner-authorized read-only check with test logins; record only pass/fail per role and the running SHA. Keep request details out of public comments.",
+      "checklist": [
+        "1. Running SHA (sanitized) contains 62689470 (#1010) and bb62bb55 (#1011).",
+        "2. Pro test login: a stock page and the idea screens show no holding outside TradeMind's practice portfolio; a shared practice holding reads 'TradeMind's practice portfolio holds'.",
+        "3. Pro and tester logins: a request for any book but paper, or for a run of another book, is refused.",
+        "4. Owner login named in REAL_ACCOUNT_USERS: answers unchanged.",
+        "5. Free login and signed out: refused as before."
+      ]
     }
   ],
   "deferred": [
@@ -2252,6 +2268,8 @@
     "task": "R01 deployed, acceptance pending. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
+      "Proposed release candidate bb62bb5511a5d569d3c89215fa00ea9032ef23f0 (main after #1011): nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 green (backend 12,030 passed, 0 failed; e2e 327; frontend 2,064); isolated paper-mode ten-flow QA, the access matrix and the seven-role Brain privacy step passed 15 Dec 2026. Needs the owner's E7 re-sign for that exact SHA (the 11 Dec sign-off covers a4536ef3 only)",
+      "Owner deployment approval for that RC (separate from any merge approval)",
       "E1: link a sanitized read-back of the running SHA",
       "E2: post and link the sanitized 10-flow summary",
       "E6: owner role/security check; link the exact result lines and the tested build SHA (#426)",
@@ -2290,7 +2308,11 @@
       "996": "MERGED 14 Dec 2026 21:51 IST as 2ed2ad7b (R04-T01 tracker: security_id merged).",
       "999": "CLOSED unmerged 14 Dec 2026 23:14 IST: duplicate of #998 (same route GET /admin/jobs/scan); blocker recorded https://github.com/nareshgudiganti/swingtrademl/pull/999#issuecomment-7708492562. Not in the release candidate.",
       "1001": "MERGED 14 Dec 2026 23:15 IST as 0550fdfe (tracker: R07-T04 and R03-T03 added).",
-      "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs)."
+      "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs).",
+      "1008": "MERGED 15 Dec 2026 17:37 IST as 673bdb085623b829f41af98e02534f5bd05be6ee (owner-approved; tracker only).",
+      "1009": "MERGED 15 Dec 2026 20:35 IST as 0ad6bd8d0e289ff9f3887ae2f282abc3bc6d98b0 (owner merge; tracker only; independent review https://github.com/nareshgudiganti/swingtrademl/pull/1009#issuecomment-7739509720).",
+      "1010": "MERGED 15 Dec 2026 21:24 IST as 626894702d42cd34427bbfaebfa358463f48e88d from reviewed head af9690157ebe48f5adc06234a97e41dcb0cec770 (owner-approved privacy fix: Brain explanations keep holdings a reader may not see out of member answers; review https://github.com/nareshgudiganti/swingtrademl/pull/1010#issuecomment-7740710332; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49578823616 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49582760728 on the merge commit: backend 11,951 passed, 0 failed; e2e 327). Not deployed.",
+      "1011": "MERGED 15 Dec 2026 23:00 IST as bb62bb5511a5d569d3c89215fa00ea9032ef23f0 from reviewed head 30d47b5040a6eac514d7c6c00ac1b6f54ea6efbc (owner-approved; squash-merge pinned to that head; book-level access on every Brain run read, stock brief and holding data fail safe; review https://github.com/nareshgudiganti/swingtrademl/pull/1011#issuecomment-7743365571, no Critical or Major; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49598445656 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 on the merge commit: backend 12,030 passed, 0 failed; e2e 327; frontend 2,064). Review Minors are follow-ups. Not deployed."
     },
     "next_rc_inventory": {
       "as_of_main": "86b734cc",

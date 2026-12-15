@@ -112,7 +112,7 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 | E5 | Market data fresh on a trading day (#246) | **met** | — |
 | E6 | Security closed with production evidence (#426, #414) | open | owner: production role check + access-log review |
 | E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | **accepted limitation**: owner sign-off 11 Dec 2026 with a dated plan in #464, valid only for release candidate a4536ef3 (a new candidate needs a fresh sign-off; recorded 14 Dec 2026); not a fix, #464 stays open | owner: each remaining #464 step (1 on 16 Dec, 2 on 18 Dec, 3 on 22 Dec with a risk review) needs its own freeze approval |
-| E8 | Off-server backup proven, or the gap signed off (#256) | open; restore drill now checks row totals (#801) | owner: off-server copy + one recovery, or sign-off |
+| E8 | Off-server backup proven, or the gap signed off (#256) | **met 14 Dec 2026** (owner-run, sanitized: Daily backup run 49287324238 `DAILY BACKUP OK (off-server: ok)`; restore drill from the Drive copy `RESTORE DRILL PASSED`, https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370); restore drill checks row totals (#801) | owner: check the first scheduled backup with the off-server alarm (P4b-morning) |
 | E9 | Board matches code; status names the deployed commit (#217) | open, after E1 | Feature Manager |
 
 ## Roles

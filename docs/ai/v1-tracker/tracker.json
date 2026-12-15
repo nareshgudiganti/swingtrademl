@@ -1,7 +1,100 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-14",
-  "scope_state": "baseline_proposal_not_owner_approved",
+  "as_of_date": "2026-12-15",
+  "scope_state": "owner_approved_2026_12_15",
+  "scope_approval": {
+    "date": "2026-12-15",
+    "approved_by": "owner (in chat, 15 Dec 2026 IST)",
+    "counts": {
+      "total": 33,
+      "code": 24,
+      "verification_or_acceptance": 9,
+      "code_ids": [
+        "R01-T01",
+        "R01-T02",
+        "R01-T03",
+        "R01-T04",
+        "R01-T05",
+        "R01-T06",
+        "R01-T07",
+        "R01-T08",
+        "R01-T09",
+        "R01-T10",
+        "R01-T11",
+        "R04-T02",
+        "R05-T02",
+        "R05-T03",
+        "R05-T04",
+        "R05-T05",
+        "R05-T06",
+        "R07-T02",
+        "R07-T03",
+        "R06-T02",
+        "R06-T03",
+        "R07-T04",
+        "R03-T03",
+        "R02-T04"
+      ],
+      "verification_ids": [
+        "R02-T01",
+        "R02-T02",
+        "R03-T01",
+        "R03-T02",
+        "R04-T01",
+        "R05-T01",
+        "R06-T01",
+        "R07-T01",
+        "R08-T01"
+      ],
+      "note": "R08-T01 (final V1 engineering acceptance) is one of the 9 verification rows."
+    },
+    "in_scope": "All 33 rows. The 24 code rows go through deploy in one approved release candidate and runtime acceptance; the 9 verification rows need acceptance only, with no new code. R08-T01 comes last.",
+    "decisions": [
+      {
+        "item": "#464 corporate actions",
+        "choice": "A",
+        "meaning": "V1 ships with the recorded unadjusted split/bonus price limitation. Steps 1-3 continue outside the V1 gate, each behind its own owner freeze approval (step 3 also a risk review); step 4 after V1. E7 needs a fresh owner sign-off for the next release candidate."
+      },
+      {
+        "item": "#536 provenance columns (item 3)",
+        "choice": "A",
+        "meaning": "After V1 (needs a migration). R03-T02 feature recipes count as code + golden tests + the 12 Dec model inputs table; no per-input formula catalogue."
+      },
+      {
+        "item": "Permanent scan history (15:45 legacy scan has no database record)",
+        "choice": "A",
+        "meaning": "Stays 'later' (owner decision 3); known V1 limitation. .last_scan.json plus the R03-T03 Admin -> Jobs summary are the V1 evidence."
+      },
+      {
+        "item": "Frozen changes: obv_slope skew, finished-bar check (ml/features.py, ml/predict.py), #354/#355",
+        "choice": "A",
+        "meaning": "After the h05 trial, each with its own owner freeze approval; listed as known limitations in R08-T01."
+      },
+      {
+        "item": "D18 (same-day nightly rerun overwrites feature_snapshots; brain/service.py frozen)",
+        "choice": "A",
+        "meaning": "Known V1 limitation; avoid same-day reruns. No freeze exception."
+      },
+      {
+        "item": "R06-T01 criterion 16 (100-portfolio run)",
+        "choice": "A",
+        "meaning": "Criterion 16 stays at the previously owner-approved four-account sample (14 Dec). Limits recorded on R06-T01; the 100-portfolio scale is after V1."
+      }
+    ],
+    "reviews_approved": {
+      "note": "Owner approved independent reviews of four R01 rows, starting with R01-T07.",
+      "R01-T07": "done 15 Dec 2026: https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7727427358 (no Critical/Major)",
+      "R01-T01": "pending",
+      "R01-T09": "pending",
+      "R01-T11": "pending"
+    },
+    "not_authorized": [
+      "any freeze change",
+      "deployment",
+      "final release acceptance (R01 or V1)",
+      "new implementation beyond the approved reviews and evidence"
+    ]
+  },
   "repository": "nareshgudiganti/swingtrademl",
   "authority": {
     "roadmap": "docs/ROADMAP.md",
@@ -16,7 +109,7 @@
     "last_reported_production": "a4536ef3",
     "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/48808988791 (Deploy to production, owner-started, RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692, 11 Dec 2026 20:32-20:39 IST, deploy and smoke passed). Previous reported production: 1712199d. No independent read-back of the running SHA linked; see E1.",
     "last_observed_release_merge": "a4536ef31d341499e3dd5147f919915821984692",
-    "main_head": "d4c85f88abcefb16fc0cf56ebaab440da6b133a4 (origin/main, fetched 12 Dec 2026 16:55 IST; production stays a4536ef3)",
+    "main_head": "86b734cc8aa536bba1f3228a89b72aba395484bb (origin/main, fetched 15 Dec 2026 07:37 IST; production stays a4536ef3)",
     "pr_metadata": "11 Dec GitHub connector lookup, 11 current release PRs merged and 8 post-release PRs open; #758 design only. 12 Dec 2026 (owner process change: R01 acceptance no longer blocks development merges): 17 PRs squash-merged to main 13:03-16:50 IST, each owner-approved, none deployed; queue of record https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247",
     "registry_counts": {
       "application": 14,
@@ -313,7 +406,7 @@
       },
       "note": "Review reported, not confirmed: review findings on #800 were fixed with tests (handoff https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7553354539; later fixes https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7581918274 and https://github.com/nareshgudiganti/swingtrademl/pull/800#issuecomment-7584426583), but no published review verdict or re-check of those fixes is on record.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
     },
     {
       "id": "R01-T02",
@@ -618,8 +711,8 @@
           "evidence": "CI run 48743857709 green on head 2be5479f (backend-tests 6 of 6 shards, frontend and e2e passed) (https://github.com/nareshgudiganti/swingtrademl/actions/runs/48743857709)"
         },
         "review": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7586791130 (independent review on head 4a69cc4b; no Critical/Major)"
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7586791130 (review on head 4a69cc4b) plus https://github.com/nareshgudiganti/swingtrademl/pull/906#issuecomment-7727427358 (15 Dec 2026, owner-requested independent review of 836ecf45 on merged head 2be5479f: the registry line carries the reviewed head's own rule; the resolve route has the same access as /ml/stock-intelligence/{security_id} for all 10 principals; no Critical/Major)"
         },
         "merge": {
           "state": "confirmed",
@@ -634,9 +727,9 @@
           "evidence": null
         }
       },
-      "note": "Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review. 14 Dec check: 836ecf45 (merge of the #800 branch into D24 plus one registry line) adds GET /ml/stock-intelligence/resolve/{symbol} to the trademind capability in core/capabilities.py and re-records capability_access_335.json for that route: member_pro 403 -> ok; free, plans-off free, owner preview free and tester (plans on) stay 403 with new wording. Missing evidence: one independent review of that registry line and snapshot change on the merged head 2be5479f (squash 417d440e).",
+      "note": "Review confirmed 15 Dec 2026 (owner-approved review, V1 scope approval): Review reported, not confirmed: after the reviewed head 4a69cc4b, commit 836ecf45 moved the resolve route into the capability registry (an access-rule change) and no review of it is on record. The later browser verdict is acceptance evidence, not code review. 14 Dec check: 836ecf45 (merge of the #800 branch into D24 plus one registry line) adds GET /ml/stock-intelligence/resolve/{symbol} to the trademind capability in core/capabilities.py and re-records capability_access_335.json for that route: member_pro 403 -> ok; free, plans-off free, owner preview free and tester (plans on) stay 403 with new wording. Missing evidence: one independent review of that registry line and snapshot change on the merged head 2be5479f (squash 417d440e).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+      "next": "Verify runtime after E1 (production runs a4536ef3, which contains 417d440e); owner acceptance with R01."
     },
     {
       "id": "R01-T08",
@@ -739,7 +832,7 @@
       },
       "note": "No independent review on record (https://github.com/nareshgudiganti/swingtrademl/pull/875#issuecomment-7650945804); a retroactive review is the owner's call.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
     },
     {
       "id": "R01-T10",
@@ -841,7 +934,7 @@
       },
       "note": "Review not verifiable: the \"Integration merge check\" comment on e4e3464b has no review text (https://github.com/nareshgudiganti/swingtrademl/pull/924#issuecomment-7650946063).",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Attach existing test/review evidence; verify RC inclusion and runtime after authorized deployment."
+      "next": "Independent review approved by the owner 15 Dec 2026 (V1 scope approval); not done yet. Then verify runtime after E1 (in a4536ef3); owner acceptance with R01."
     },
     {
       "id": "R04-T02",
@@ -1342,7 +1435,7 @@
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
       "scope": "candidate_held_existing_work",
-      "hold": true,
+      "hold": false,
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1377,7 +1470,7 @@
     {
       "id": "R07-T04",
       "release": "R07",
-      "title": "Price download marked failed in Admin → Jobs when no stock downloads (#992)",
+      "title": "Price download marked failed in Admin → Jobs when no stock downloads (#992; #1006)",
       "layers": [
         "L1",
         "LX"
@@ -1391,7 +1484,8 @@
       ],
       "prs": [
         997,
-        1000
+        1000,
+        1006
       ],
       "depends_on": [],
       "dependency_state": "proposed_until_local_reconciliation",
@@ -1401,19 +1495,19 @@
       "gates": {
         "artifact": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997 and https://github.com/nareshgudiganti/swingtrademl/pull/1000 (workers/jobs.py _note_ingest_failed + test_992_ingest_failed_status.py; ingest report unchanged)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997 and https://github.com/nareshgudiganti/swingtrademl/pull/1000 (workers/jobs.py _note_ingest_failed + test_992_ingest_failed_status.py; ingest report unchanged); https://github.com/nareshgudiganti/swingtrademl/pull/1006 (_note_ingest_failed: mixed real errors + not-published misses now mark the run failed)"
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "#997 head dbc1331d: CI run 49333735602 passed in full (ci-gate, backend-tests 1-6, backend-checks, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49333735602). Shards 1-5 were still running when #997 was merged at 21:53 IST and finished green after it. #1000 head 6c18e943: CI run 49337795878 passed (ci-gate, backend-tests 1-6, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Local: 7 new + related ingest/admin jobs suites 107 passed"
+          "evidence": "#997 head dbc1331d: CI run 49333735602 passed in full (ci-gate, backend-tests 1-6, backend-checks, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49333735602). Shards 1-5 were still running when #997 was merged at 21:53 IST and finished green after it. #1000 head 6c18e943: CI run 49337795878 passed (ci-gate, backend-tests 1-6, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Local: 7 new + related ingest/admin jobs suites 107 passed. #1006 head b7eb5a6c: CI run 49358329837 passed (ci-gate, backend-tests 1-6, backend-checks, gitleaks, scope; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837); local 9 + 61 passed per the review"
         },
         "review": {
           "state": "confirmed",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997#issuecomment-7706268572 (independent review, Major M1: stocks already current were ignored, so 9 current + 1 error was marked failed); re-check on the follow-up https://github.com/nareshgudiganti/swingtrademl/pull/1000#issuecomment-7706736229 (M1 fixed, no open Critical/Major)"
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/997#issuecomment-7706268572 (independent review, Major M1: stocks already current were ignored, so 9 current + 1 error was marked failed); re-check on the follow-up https://github.com/nareshgudiganti/swingtrademl/pull/1000#issuecomment-7706736229 (M1 fixed, no open Critical/Major); #1006 https://github.com/nareshgudiganti/swingtrademl/pull/1006#issuecomment-7709520855 (head b7eb5a6c, no Critical/Major; one Minor: test docstring still states the old rule)"
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003)"
+          "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003); #1006 squash-merged 15 Dec 2026 00:05 IST as 86b734cc8aa536bba1f3228a89b72aba395484bb (head b7eb5a6c)"
         },
         "deploy": {
           "state": "unknown",
@@ -1424,7 +1518,7 @@
           "evidence": null
         }
       },
-      "note": "Owner decision 14 Dec: option (a). Rule on main 9cfcd7ab: failed only when fetched == 0, no stock already current, at least one stock missing, and every miss a real fetch error; records the most common error class name only. Already up-to-date, one-of-many failures and not-published-only stay ok. Minors open: a not-published + error mix stays ok (stricter than the owner wording); retry_ingest never records a failure (retry download off in prod); a later failed step overwrites the error kind; skipping ~300 Kite calls with no session is out of scope.",
+      "note": "Owner decision 14 Dec: option (a). Rule on main 9cfcd7ab: failed only when fetched == 0, no stock already current, at least one stock missing, and every miss a real fetch error; records the most common error class name only. Already up-to-date, one-of-many failures and not-published-only stay ok. Rule since #1006 (86b734cc, 15 Dec): failed when nothing was fetched, no stock already current, and at least one miss is a real download error (other misses may be not published); publication delays alone stay ok. Minors open: #1006 test docstring states the old rule; retry_ingest never records a failure (retry download off in prod); a later failed step overwrites the error kind; skipping ~300 Kite calls with no session is out of scope.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
       "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
     },
@@ -1577,7 +1671,7 @@
         "backend/src/swing_trade_ml/workers/jobs.py"
       ],
       "acceptance": "Show dated source coverage, explicit unavailable/stale states and documented corporate-action limitation; no frozen wiring.",
-      "next": "Owner acceptance. E7 is recorded as an accepted limitation (owner sign-off 11 Dec 2026, #464, valid only for RC a4536ef3; recorded on owner instruction 14 Dec 2026), not a shipped fix: only the display/report parts and #464 step 0 shipped. The remaining #464 steps stay behind their individual owner freeze approvals: step 1 (16 Dec), step 2 (18 Dec), step 3 (22 Dec, also a risk review), step 4 not before ~28 Jan 2027. No step is authorized by this tracker.",
+      "next": "Owner acceptance. E7 is recorded as an accepted limitation (owner sign-off 11 Dec 2026, #464, valid only for RC a4536ef3; recorded on owner instruction 14 Dec 2026), not a shipped fix: only the display/report parts and #464 step 0 shipped. The remaining #464 steps stay behind their individual owner freeze approvals: step 1 (16 Dec), step 2 (18 Dec), step 3 (22 Dec, also a risk review), step 4 not before ~28 Jan 2027. No step is authorized by this tracker. Scope (owner, 15 Dec): #464 decision A, the fix is outside the V1 gate; E7 needs a fresh sign-off for the next release candidate.",
       "note": "E7 sign-off (owner, #464, 11 Dec 2026) recorded in the #464 docs by PR #947, squash-merged 12 Dec 2026 15:39 IST as ff92e8fd9dc5052c47dde99a7cba08e27537f013 (owner-approved; independent review https://github.com/nareshgudiganti/swingtrademl/pull/947#issuecomment-7648461157). Map/test gates left for verification evidence. PR #940 (#464 step 0 split_note) squash-merged 12 Dec 2026 16:28 IST as 20e066daf241e86a43b1c3d2e9e8b5557bbf6a27 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621364805 found one Major, cleared by re-check https://github.com/nareshgudiganti/swingtrademl/pull/940#issuecomment-7621603346)."
     },
     {
@@ -1679,7 +1773,7 @@
         "backend/src/swing_trade_ml/services/engine.py"
       ],
       "acceptance": "Trace a synthetic day across ingestion, scan and persisted results; distinguish legacy and research paths.",
-      "next": "Owner acceptance. Open, owner decisions (not blocking development): the 15:45 legacy scan has no database scan record (.last_scan.json only; owner decision 3 'later'); #354 and #355 stay gated (frozen files).",
+      "next": "Owner acceptance. Open, owner decisions (not blocking development): the 15:45 legacy scan has no database scan record (.last_scan.json only; owner decision 3 'later'); #354 and #355 stay gated (frozen files). Scope (owner, 15 Dec): permanent scan history stays 'later' (decision A, known V1 limitation); #354/#355 after the h05 trial with their own freeze approvals.",
       "note": "14 Dec: engineering complete for the audit scope. Minor follow-up: test_r03_t01_scan_lifecycle_trace.py:152 should read counts back from the stored scan_runs row. #266 is broader than this trace; its run-health part is #925."
     },
     {
@@ -1726,7 +1820,7 @@
         "backend/src/swing_trade_ml/ml/registry.py"
       ],
       "acceptance": "Document actual model versions, algorithms, feature recipes and limitations from code and authorized sanitized evidence; no training or activation.",
-      "next": "Owner acceptance. Owner-gated, not fixed: provenance columns (#536 item 3, migration); obv_slope and finished-bar fixes after the h05 trial (frozen); D18 (frozen brain/service.py); owner-run production artifact hashes and image check; whether a per-input formula catalogue is wanted. Small docs fixes left: docs/design/536-model-design.md:83 registry counts, docs/status/feature-218-model-creation.json.",
+      "next": "Owner acceptance. Owner-gated, not fixed: provenance columns (#536 item 3, migration); obv_slope and finished-bar fixes after the h05 trial (frozen); D18 (frozen brain/service.py); owner-run production artifact hashes and image check; whether a per-input formula catalogue is wanted. Small docs fixes left: docs/design/536-model-design.md:83 registry counts, docs/status/feature-218-model-creation.json. Scope (owner, 15 Dec): #536 provenance columns after V1 (A); obv_slope and finished-bar fixes after the h05 trial (A); D18 a known limitation (A); feature recipes = code + golden tests + 12 Dec inputs table, no per-input catalogue. Still open: owner-run production artifact hashes, image vs constraints.txt, GIT_SHA; the two small docs fixes.",
       "note": "14 Dec: engineering complete for the audit scope; no PR needed."
     },
     {
@@ -1781,7 +1875,7 @@
       ],
       "acceptance": "Trace registered modules, evidence lineage, one historical answer source and explicit missing-data states on synthetic fixtures; preserve frozen logic.",
       "next": "Owner acceptance (owner, 14 Dec: final acceptance pending R02 and R03). security_id on the past-day answer: MERGED in #993 (1274986a); the main CI fix #995 is merged (e0000520). Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Production switches BRAIN_DECISION_EVIDENCE and M08/M10 (#699) unverified. Not deployed. #616 is a board 'Not now' ticket and is not worked.",
-      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged."
+      "note": "14 Dec: security_id follow-up (owner-approved option A) squash-merged as #993 1274986a at 21:15 IST from head f4441b47, before backend-tests (2) finished. That shard then failed (run 49325551645): test_identity_cross_module.py::test_the_keyed_modules_are_the_known_ones, brain.py not registered in KEYED_MODULES. Caused by #993, not flaky; reproduced on main 1274986a. #995 (one-line KEYED_MODULES registration) squash-merged 14 Dec 2026 21:48 IST as e0000520. Full verification not credited: no full backend run on a main commit that contains e0000520 exists yet (the last nightly ran on 0ee0635c, 14 Dec 14:32 IST, before #993; push to main runs secret-scan only). Supporting, not credited: PR #1000's CI run 49337795878 (branch contains e0000520) passed all six backend shards and ci-gate (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49337795878). Credit verification after the first passing nightly on main at or after e0000520. Deploy and accept unchanged. 15 Dec 07:37 IST: still no nightly on a main commit containing e0000520 (latest nightly 49249948700 on 0ee0635c, 14 Dec 14:32 IST; the 02:00 IST schedule has been starting about 12 hours late). Further supporting, not credited: #1006 CI run 49358329837 (base 3c8d2528 contains e0000520) passed all six backend shards (https://github.com/nareshgudiganti/swingtrademl/actions/runs/49358329837)."
     },
     {
       "id": "R05-T01",
@@ -1884,8 +1978,8 @@
         "frontend/src/trademind/pages/PaperObservatory.tsx"
       ],
       "acceptance": "Use existing synthetic fixtures to verify isolation, traceability and reproducibility; forward runs remain off and no validation verdict invented.",
-      "next": "Owner acceptance. Open before it: owner check of the production forward-run switch (PAPER_FORWARD_ENABLED); deploy in an approved release candidate (#972 28685f01 not deployed). Criterion 16 met for the owner-approved sample only. Optional Admin observatory card (design section 6 item 2) is out of R06 (owner, 14 Dec).",
-      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off). 14 Dec: #948 fixed by PR #972, squash-merged as 28685f0148d143607a8b2ea3bdcb91179334604f at 11:09 IST (owner-approved: rule and ml/predict.py freeze exception 13 Dec, fingerprint re-pin 14 Dec https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736); CI green on ebdb2f8a; independent review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; verified on main 28685f01 (xfail removed, 104 targeted tests passed) https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382. Not deployed. 14 Dec: criterion 16 met for the owner-approved reduced scope: Run P and Run R on setup-01 (Rs 10K), setup-10 (Rs 1L), setup-19 (Rs 10L) and setup-31 (Rs 1Cr), start day 0, on main 28685f01, throwaway clone of the local development copy; both repeat identically (and a third pass matched), 0 cash/equity mismatches over 338 portfolio-days, customer tables unchanged, nothing stored, no Brain modules dropped; runtime 1 h 40 min (P) and 56 min (R); Rs 10K refuses every buy (minimum position) https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7691982855. Unverified: 100-portfolio scale, start days 2 and 4, the other 7 balances."
+      "next": "Owner acceptance. Open before it: owner check of the production forward-run switch (PAPER_FORWARD_ENABLED); deploy in an approved release candidate (#972 28685f01 not deployed). Criterion 16: four-account sample only (owner, 15 Dec), limits in the note. Optional Admin observatory card is out of R06 (owner, 14 Dec).",
+      "note": "13 Dec: criteria map re-run on a5b0ae58 corrects the 11 Dec map: criterion 1 evidence is test_simulation_rule_versions.py (Run P reads DEFAULT_POLICY), and criterion 16 is partly evidenced on #677 (4-portfolio dry run, 4 Dec) but not met. Filter recheck on cf093e0d: https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666346193. PAPER_FORWARD_ENABLED unchanged (off). 14 Dec: #948 fixed by PR #972, squash-merged as 28685f0148d143607a8b2ea3bdcb91179334604f at 11:09 IST (owner-approved: rule and ml/predict.py freeze exception 13 Dec, fingerprint re-pin 14 Dec https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736); CI green on ebdb2f8a; independent review https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7674490053 and re-check https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688384634; verified on main 28685f01 (xfail removed, 104 targeted tests passed) https://github.com/nareshgudiganti/swingtrademl/issues/948#issuecomment-7688879382. Not deployed. 14 Dec: criterion 16 met for the owner-approved reduced scope: Run P and Run R on setup-01 (Rs 10K), setup-10 (Rs 1L), setup-19 (Rs 10L) and setup-31 (Rs 1Cr), start day 0, on main 28685f01, throwaway clone of the local development copy; both repeat identically (and a third pass matched), 0 cash/equity mismatches over 338 portfolio-days, customer tables unchanged, nothing stored, no Brain modules dropped; runtime 1 h 40 min (P) and 56 min (R); Rs 10K refuses every buy (minimum position) https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7691982855. Unverified: 100-portfolio scale, start days 2 and 4, the other 7 balances. 15 Dec 2026 (owner, V1 scope approval, decision 6 = A): criterion 16 stays at the four-account sample approved 14 Dec. Recorded limits: four balances only (Rs 10K, 1L, 10L, 1Cr; the other 7 balances not run); start day 0 only (days 2 and 4 not run); not run at 100-portfolio scale; one window (5 Aug - 9 Sep 2026, 26 sessions, 13 scored), 49 stocks, one model (swing_classifier v2), all scores 'unverified'; a throwaway clone of the local development copy, not production data; diagnostics only, not strategy evidence; the Rs 10K account refuses every buy (minimum position). The 100-portfolio run is after V1."
     },
     {
       "id": "R07-T01",
@@ -1979,7 +2073,7 @@
       },
       "source_paths": [],
       "acceptance": "All mandatory approved deliverables accepted; reproduce end-to-end synthetic and authorized read-only runtime evidence; explicitly list deferred items and research verdicts.",
-      "next": "Reconcile existing code and acceptance evidence first; only approved missing work becomes implementation.",
+      "next": "Scope approved 15 Dec 2026 (33 rows: 24 code, 9 verification incl. this one). Map last, after the other rows; list as known limitations: #464 (E7), #536 provenance columns, permanent scan history, obv_slope/finished-bar/#354/#355, D18, criterion 16 sample limits.",
       "note": ""
     }
   ],
@@ -2030,7 +2124,7 @@
       "state": "pending",
       "evidence_needed": "Owner-run sanitized result; no public access-log details",
       "evidence": null,
-      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. Owner step: packet O1, run backend/scripts/e6_role_check.py with owner, tester and Free-member tokens kept local; expected 'Summary: 88 pass, 0 fail' and 'RESULT: PASS.'; post only those two lines (on #426)."
+      "evidence_note": "Pending (owner, 15 Dec 2026): stays pending until the exact result lines ('Summary: 88 pass, 0 fail' and 'RESULT: PASS.') and the build they were tested against (production SHA) are both linked on #426. No owner evidence on GitHub as of 15 Dec 07:37 IST (last #426 comment 8 Dec). Owner step: packet O1, run backend/scripts/e6_role_check.py with owner, tester and Free-member tokens kept local; post only those two lines and the SHA."
     },
     {
       "id": "E7",
@@ -2045,10 +2139,10 @@
       "id": "E8",
       "release": "R01",
       "title": "Off-server backup plus recovery",
-      "state": "pending",
+      "state": "confirmed",
       "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
-      "evidence": null,
-      "evidence_note": "Owner step after the 11 Dec deploy. No owner evidence on GitHub as of 12 Dec 2026. The last Daily backup run (48746363731, 11 Dec 14:06 IST, success) was before the deploy and is not recovery evidence. Recorded as two parts: (a) backup creation, packet O3 steps 1-3 ('DAILY BACKUP OK (off-server: ok)' and the .enc file in the Drive folder); (b) restore verification, O3 step 4 (restore-drill.sh into a scratch directory on the server, 'RESTORE DRILL PASSED'). Either part missing keeps E8 open; a temporary risk acceptance needs the owner's dated decision (O3 step 6)."
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370",
+      "evidence_note": "Both parts evidenced, owner-run and sanitized, 14 Dec 2026 IST (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370). (a) Backup creation: manual Daily backup run 49287324238 (14 Dec 18:04 IST, head b36c9302, success; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49287324238); its log shows 'DAILY BACKUP OK (off-server: ok)' (read 15 Dec). Encrypted copy to Google Drive; passphrase kept off-server by the owner. (b) Restore: that Drive copy fetched to the droplet, decrypted and restored by restore-drill.sh into a throwaway container: 11/11 key tables equal to live, candles hypertable ok, 0 errors, 'RESTORE DRILL PASSED' (owner-reported). Alarm /root/.backup-offsite-required switched on; the first scheduled nightly with it (14 Dec 23:00 IST) is still to be checked (P4b-morning). Earlier: no owner evidence on GitHub as of 12 Dec; the 11 Dec run 48746363731 was before the deploy."
     },
     {
       "id": "E9",
@@ -2105,8 +2199,28 @@
   ],
   "deferred": [
     {
-      "item": "#464/#770 frozen wiring; #536 schema provenance",
-      "reason": "Separate owner/freeze/migration decisions; no changes authorized by tracker"
+      "item": "#464 steps 1-4 (corporate actions); #770 frozen wiring",
+      "reason": "Owner 15 Dec: outside the V1 gate (decision A); each step keeps its own freeze approval. E7 re-sign per release candidate."
+    },
+    {
+      "item": "#536 provenance columns (item 3)",
+      "reason": "Owner 15 Dec: after V1 (decision A); needs a migration approval."
+    },
+    {
+      "item": "Permanent scan history for the 15:45 legacy scan",
+      "reason": "Owner 15 Dec: stays 'later' (decision A); known V1 limitation."
+    },
+    {
+      "item": "obv_slope skew, finished-bar check, #354/#355",
+      "reason": "Owner 15 Dec: after the h05 trial (decision A), each with its own freeze approval."
+    },
+    {
+      "item": "D18 feature_snapshots overwrite on a same-day rerun",
+      "reason": "Owner 15 Dec: known V1 limitation (decision A); no freeze exception."
+    },
+    {
+      "item": "R06-T01 criterion 16 at 100-portfolio scale, start days 2 and 4, other 7 balances",
+      "reason": "Owner 15 Dec: after V1 (decision A); the four-account sample stands."
     },
     {
       "item": "D7/D13/D8; forward observation; model activation",
@@ -2114,19 +2228,15 @@
     },
     {
       "item": "M5 predictive validation / 5D future verdict",
-      "reason": "Time-gated research, not software acceptance; roadmap M5 exit remains pending unless owner approves revised engineering scope"
+      "reason": "Time-gated research, not software acceptance; reported separately in R08-T01"
     },
     {
       "item": "M6 news/fundamentals/macro",
-      "reason": "Provider and terms decision; proposed exclusion from engineering V1, pending owner scope approval"
+      "reason": "Excluded from engineering V1 (owner scope approval 15 Dec)"
     },
     {
       "item": "Groww totals, Finance, Mutual Funds, SaaS/billing and broker expansion",
-      "reason": "Reconcile existing scope and parked items; no new integrations or financial execution"
-    },
-    {
-      "item": "#758",
-      "reason": "Design-only open PR; owner decision, not implementation progress"
+      "reason": "Parked or out of V1; no new integrations or financial execution"
     }
   ],
   "next_action": {
@@ -2136,21 +2246,24 @@
     "remaining": [
       "E1: link a sanitized read-back of the running SHA",
       "E2: post and link the sanitized 10-flow summary",
-      "E6: owner role/security check",
-      "E8: owner off-server backup and recovery",
-      "P4b-evening and P4b-morning checks",
-      "P4b-kite-login evidence"
+      "E6: owner role/security check; link the exact result lines and the tested build SHA (#426)",
+      "P4b-evening and P4b-morning checks (morning includes the first scheduled backup with the off-server alarm)",
+      "P4b-kite-login evidence",
+      "R04-T01: first passing nightly on a main commit containing e0000520",
+      "Independent reviews approved 15 Dec: R01-T01, R01-T09, R01-T11 (R01-T07 done)"
     ],
     "blockers": [
       "E6, E8 and the P4b checks need owner-run or authorized production evidence",
       "R01 is not accepted; only the owner can accept it",
-      "Approved V1 scope and full dependency map not yet reconciled"
+      "Dependency order between releases is still a proposal; V1 scope approved 15 Dec 2026"
     ],
     "open_prs": [],
     "open_pr_needs": {},
     "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 14 Dec 2026: a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs. Production stays a4536ef3 until one release candidate gets separate deployment approval.",
     "not_authorized": [
+      "any freeze change",
       "deploying",
+      "final release acceptance",
       "marking R01 accepted",
       "merging without the owner's approval of that PR"
     ],
@@ -2174,9 +2287,9 @@
       "1002": "MERGED 14 Dec 2026 23:21 IST as 12c05c25 (docs: one merge-approval rule; the owner explicitly approves each PR; no standing authorization for routine PRs)."
     },
     "next_rc_inventory": {
-      "as_of_main": "12c05c25",
+      "as_of_main": "86b734cc",
       "base_deployed": "a4536ef31d341499e3dd5147f919915821984692",
-      "source": "git log a4536ef3..12c05c25: 65 squash commits, every one with a PR number",
+      "source": "git log a4536ef3..86b734cc: 69 squash commits, every one with a PR number",
       "prs": [
         925,
         926,
@@ -2242,7 +2355,11 @@
         998,
         1000,
         1001,
-        1002
+        1002,
+        1003,
+        1004,
+        1005,
+        1006
       ],
       "needs_attention": {
         "969": "M07 DEFENSIVE sizing, option C (halve, never below the minimum position); squash-merged 13 Dec 2026 20:14 IST as e3153517 (owner-approved; review-risk re-check https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7671902481). Sizing change: confirm in the release review before deploy. No tracker task row.",
@@ -2252,7 +2369,7 @@
       "not_included": {
         "999": "closed unmerged 14 Dec 2026, duplicate of #998"
       },
-      "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d."
+      "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d. 12c05c25..86b734cc (#1003-#1006): no alembic migration and no trial_freeze.json change (checked 15 Dec)."
     }
   }
 }

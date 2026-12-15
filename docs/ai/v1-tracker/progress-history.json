@@ -163,6 +163,17 @@
       "known_pr_gate_credit_percent": 63.3,
       "fully_accepted_known_tasks": 0,
       "notes": "Night (~23:30 IST) closeout. No gate state changed (credit stays 1,520 / 24 = 63.3%). Evidence only: #997 CI finished green on all six backend shards and ci-gate; #995 merged (e0000520) but full verification on a main commit is not yet credited (next nightly); #999 closed as a duplicate of #998; #1001 and #1002 merged. Next release candidate inventory: 65 PRs since a4536ef3, including #969 (DEFENSIVE sizing); no migration, no trial_freeze.json change. Roadmap: the 10 Dec PRs and C4 verified in deployed a4536ef3. Not deployed; release gates unchanged."
+    },
+    {
+      "date": "2026-12-15",
+      "source": "Owner V1 scope approval in chat; GitHub PR, review and Actions state for #906, #1006, #256, nightly runs; no production access",
+      "scope_state": "owner_approved_2026_12_15",
+      "overall_v1_percent": null,
+      "production_reported": "a4536ef3",
+      "main_head": "86b734cc",
+      "known_pr_gate_credit_percent": 63.8,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Morning. Owner approved the V1 scope: 33 rows (24 code, 9 verification incl. R08-T01); decisions A on #464, #536, permanent scan history, frozen changes, D18 and criterion 16 (four-account sample kept, limits recorded). R01-T07 review confirmed (+10): gate credit 1,530 / 24 = 63.8% (was 1,520 / 24 = 63.3%). E8 confirmed with the owner's 14 Dec backup and restore evidence. E6 stays pending. #1006 added to R07-T04 (gates unchanged). R04-T01 nightly not yet run. Not deployed; no freeze change, deployment or final acceptance authorized."
     }
   ]
 }

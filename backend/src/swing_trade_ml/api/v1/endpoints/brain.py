@@ -246,12 +246,26 @@ def _decision_out(
     return out
 
 
-def require_book_access(principal: Principal, book: str) -> None:
+def can_read_book(principal: Principal, book: str | None) -> bool:
     """Any book but the brain's paper book is for a signed-in owner allowed to see the real account
     (can_see_real_account, as on every real-account route, #414): a run of the live book reads the owner's
-    real Zerodha holdings. The shared API key is paper-only here."""
-    if book != "paper" and (principal.via_api_key or not principal.can_see_real_account):
+    real Zerodha holdings. The shared API key is paper-only here. An unknown book is private."""
+    return book == "paper" or (not principal.via_api_key and principal.can_see_real_account)
+
+
+def require_book_access(principal: Principal, book: str | None) -> None:
+    if not can_read_book(principal, book):
         raise HTTPException(403, "This is a private account. You don't have access.")
+
+
+def readable_run(db, principal: Principal, run_id: str) -> BrainRun:
+    """The run, for a reader allowed to see its book (404 when there is no such run, 403 when the book is
+    not theirs). Every route that takes a run id reads its run through this."""
+    run = db.get(BrainRun, run_id)
+    if run is None:
+        raise HTTPException(404, "No such run.")
+    require_book_access(principal, run.book)
+    return run
 
 
 def _banner_out(run: BrainRun, owner: bool) -> dict:
@@ -420,6 +434,7 @@ def latest(
         run = service.latest_run(db, kind, include_replays)
     if run is None:
         raise HTTPException(404, "The brain has not run yet.")
+    require_book_access(principal, run.book)
     return _run_out(db, run, owner=principal.is_owner)
 
 
@@ -430,7 +445,12 @@ def list_runs(
     kind: str | None = Query(None),
     limit: int = Query(20, ge=1, le=100),
 ) -> list[dict]:
-    return [_run_summary(db, r, owner=principal.is_owner) for r in service.list_runs(db, kind, limit)]
+    # A run of a book the reader may not see is left out of the list.
+    return [
+        _run_summary(db, r, owner=principal.is_owner)
+        for r in service.list_runs(db, kind, limit)
+        if can_read_book(principal, r.book)
+    ]
 
 
 @router.get("/runs/{run_id}/market")
@@ -441,9 +461,7 @@ def get_run_market(
     run (services/market_context.py). A non-owner reads the reason the way the run banner shows it."""
     from swing_trade_ml.services import market_context
 
-    run = db.get(BrainRun, run_id)
-    if run is None:
-        raise HTTPException(404, "No such run.")
+    run = readable_run(db, principal, run_id)
     out = market_context.market_context(db, run)
     out["reason"] = _banner_out(run, principal.is_owner)["headline"]
     return out
@@ -451,9 +469,7 @@ def get_run_market(
 
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
-    run = db.get(BrainRun, run_id)
-    if run is None:
-        raise HTTPException(404, "No such run.")
+    run = readable_run(db, principal, run_id)
     return _run_out(db, run, owner=principal.is_owner)
 
 
@@ -464,6 +480,9 @@ def overrule(
     db: DbSession,
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> dict:
+    stored = db.get(BrainDecision, decision_id)
+    if stored is not None:
+        readable_run(db, principal, stored.run_id)  # a decision of a book the caller may not see: refused
     try:
         # Feature 4 X6: who overruled comes from the credential, never from the body.
         d = service.overrule(db, decision_id, payload.word, payload.reason, actor_name(principal))
@@ -666,25 +685,23 @@ def recent_alerts(db: DbSession, limit: int = Query(20, ge=1, le=50)) -> list[di
 
 
 @router.get("/runs/{run_id}/alerts")
-def alert_preview(run_id: str, db: DbSession) -> dict:
+def alert_preview(
+    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]
+) -> dict:
     """What this run would tell the owner on Telegram (nothing is sent)."""
-    if db.get(BrainRun, run_id) is None:
-        raise HTTPException(404, "No such run.")
+    readable_run(db, principal, run_id)
     return alerts.preview(db, run_id)
 
 
 @router.post("/runs/{run_id}/alerts/send")
-def alert_send(run_id: str, db: DbSession) -> dict:
-    if db.get(BrainRun, run_id) is None:
-        raise HTTPException(404, "No such run.")
+def alert_send(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
+    readable_run(db, principal, run_id)
     return alerts.send(db, run_id)
 
 
 @router.get("/runs/{run_id}/trace")
-def run_trace(run_id: str, db: DbSession) -> dict:
-    run = db.get(BrainRun, run_id)
-    if run is None:
-        raise HTTPException(404, "No such run.")
+def run_trace(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
+    run = readable_run(db, principal, run_id)
     return {"run_id": run.id, "trace": run.trace}
 
 

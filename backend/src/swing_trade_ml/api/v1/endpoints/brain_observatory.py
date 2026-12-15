@@ -13,7 +13,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.api.deps import require_owner
+from swing_trade_ml.api.deps import Principal, get_principal, require_owner
+from swing_trade_ml.api.v1.endpoints.brain import require_book_access
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import recommendation_status, trial_seal
 from swing_trade_ml.services.brain_observatory import (
@@ -163,10 +164,11 @@ def runs(
 
 
 @router.get("/runs/{run_id}")
-def run_detail(run_id: str, db: ReadOnlyDb) -> dict:
+def run_detail(run_id: str, db: ReadOnlyDb, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     r = queries.run(db, run_id)
     if r is None:
         raise HTTPException(404, "No such run.")
+    require_book_access(principal, r.book)
     rows = health.module_rows(r.kind, r.modules, r.trace, health.current_step_map())
     fallbacks = health.step_fallbacks(r.trace)
     wc = counts.word_counts([(k, w, n) for _, k, w, n in queries.word_rows(db, [r.id])])
@@ -227,6 +229,7 @@ def _decision_brief(d, run=None) -> dict:
 def stocks(
     run_id: str,
     db: ReadOnlyDb,
+    principal: Annotated[Principal, Depends(get_principal)],
     after_id: int | None = None,
     limit: int = Query(200, ge=1, le=queries.PAGE_MAX),
     symbol: str | None = None,
@@ -234,6 +237,7 @@ def stocks(
     run = queries.run(db, run_id)
     if run is None:
         raise HTTPException(404, "No such run.")
+    require_book_access(principal, run.book)
     rows = queries.decisions(db, run_id, after_id, limit, symbol)
     page, more = rows[:limit], len(rows) > limit
     return redact_response(
@@ -263,11 +267,14 @@ def _evidence(d) -> dict:
 
 
 @router.get("/runs/{run_id}/stocks/{decision_id}")
-def stock_detail(run_id: str, decision_id: int, db: ReadOnlyDb) -> dict:
+def stock_detail(
+    run_id: str, decision_id: int, db: ReadOnlyDb, principal: Annotated[Principal, Depends(get_principal)]
+) -> dict:
     d = queries.decision(db, decision_id)
     r = queries.run(db, run_id)
     if d is None or r is None or d.run_id != run_id:
         raise HTTPException(404, "No such decision in this run.")
+    require_book_access(principal, r.book)
     snap = queries.snapshot_for_run(db, run_id, d.symbol)
     quality = r.quality or {}
     day = schedule.run_day(r.as_of)

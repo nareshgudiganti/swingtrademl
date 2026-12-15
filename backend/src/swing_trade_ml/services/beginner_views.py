@@ -441,12 +441,13 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
     current = run is not None and _run_is_current(run, today)
     dec = None
     if current:
-        # Prefer the idea over a holding row, like strategies.brain.todays_decisions.
+        # Prefer the idea over a holding row, like strategies.brain.todays_decisions. A holding row is the
+        # house book's own position: the owner's only, never a non-owner's (as on the /brain routes).
+        stmt = select(BrainDecision).where(BrainDecision.run_id == run.id, BrainDecision.symbol == symbol)
+        if not owner:
+            stmt = stmt.where(BrainDecision.kind == "idea")
         dec = db.scalars(
-            select(BrainDecision)
-            .where(BrainDecision.run_id == run.id, BrainDecision.symbol == symbol)
-            .order_by(case((BrainDecision.kind == "idea", 0), else_=1), BrainDecision.id.desc())
-            .limit(1)
+            stmt.order_by(case((BrainDecision.kind == "idea", 0), else_=1), BrainDecision.id.desc()).limit(1)
         ).first()
 
     events = upcoming_events(db, [symbol], today)
@@ -527,7 +528,9 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "entry_high": dec.entry_high,
                 "target": dec.target,
                 "stop": dec.stop,
-                "qty": None if (dec.kind == "idea" and not status.actionable) else dec.qty,
+                # The quantity is sized to the house book's account: the owner's only (0 for anyone else, as
+                # api/v1/endpoints/brain.py::_decision_out gives a non-owner).
+                "qty": None if (dec.kind == "idea" and not status.actionable) else (dec.qty if owner else 0),
                 "horizon_days": dec.horizon_days,
                 **recommendation_status.contract_fields(dec, status),
                 "confidence": dec.confidence,
@@ -578,6 +581,11 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 money = _gap(
                     "No money figures: this is a research experiment, not a recommendation",
                     "No buy is suggested, so there is nothing to size",
+                )
+            elif not owner:
+                money = _gap(
+                    "No money figures: they come from the size of the owner's own practice account",
+                    "The amounts are worked out from one account's size, which is private to its owner",
                 )
             elif money["available"]:
                 money = {

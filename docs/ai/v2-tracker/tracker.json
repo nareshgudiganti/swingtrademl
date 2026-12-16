@@ -226,7 +226,12 @@
       "scope": "kickoff_read_only",
       "status": "ready",
       "requirement": "Read current code, routes, tests and V1 tracker; map each V2 candidate to reuse, extension or gap with file/line evidence.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
@@ -259,8 +264,18 @@
       "scope": "kickoff_read_only",
       "status": "ready",
       "requirement": "Map #464, #536, scan history, D18, frozen feature gaps and observatory limits to existing issues; preserve their approval gates.",
-      "source_paths": [],
-      "issues": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
+      "issues": [
+        464,
+        536,
+        354,
+        355
+      ],
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "deduplicated deferred register",
@@ -292,7 +307,12 @@
       "scope": "kickoff_read_only",
       "status": "ready",
       "requirement": "Map Brain, DatedReader, identity, capability registry, frozen files and release boundaries; identify isolation requirements.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
@@ -329,7 +349,12 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reconcile candidate inventory, scope, milestones, dependencies and exclusions; obtain explicit scope approval.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -364,7 +389,12 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Locate actual DevCenter source; add independent version selector, evidence checklist, next tasks and blocker filters; use the existing UI.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json",
+        "AGENTS.md",
+        "CLAUDE.md"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -411,8 +441,14 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse issue #464; audit open steps and approved scope; no frozen changes.",
-      "source_paths": [],
-      "issues": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
+      "issues": [
+        464,
+        770
+      ],
       "prs": [],
       "approval_gate": "Existing #464 approvals; frozen changes excluded from this task",
       "acceptance": "dated limitation and synthetic data quality evidence",
@@ -446,8 +482,13 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse #536; propose identity, data source and as-of lineage; no migration in this design task.",
-      "source_paths": [],
-      "issues": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
+      "issues": [
+        536
+      ],
       "prs": [],
       "approval_gate": "Separate migration approval required for implementation",
       "acceptance": "reviewed schema proposal, migration risk and rollback plan",
@@ -481,7 +522,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Audit Admin Jobs and existing scan artifacts; specify append-only history and failure states.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -516,7 +560,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map D18 overwrite limitation; propose read-only historical evidence without touching frozen storage.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "Any frozen implementation separately gated",
@@ -551,7 +598,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse freshness and coverage services; expose missing, stale and conflicting data in educational research views.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -599,7 +649,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Compose authorized dated identity and source metadata from existing read paths.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -646,7 +699,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map existing Brain response contracts, score ledger and explanation service; avoid a second decision engine.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -682,7 +738,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse stored evidence and capability/book access rules in one read-only interface.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -729,7 +788,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Compare existing dated explanation records; never recompute historical decisions.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -776,7 +838,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Expose source freshness, missing evidence and conflicting records as descriptive diagnostics.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -824,7 +889,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Expose dated evidence from existing sources in a common read model.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -871,7 +939,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Verify screens and assistant use the same authorized evidence contract.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -918,7 +989,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map existing model registry, provenance, drift and parity dashboards.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -953,7 +1027,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Read already-authorized historical evaluation outputs; show sample size, limitations and uncertainty without recommendations.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1000,7 +1077,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1047,7 +1127,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Expose approved historical metadata and documented feature descriptions; no new scoring or retraining.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1094,8 +1177,14 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Record obv_slope, finished-bar and #354/#355 constraints and trial completion dependency.",
-      "source_paths": [],
-      "issues": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
+      "issues": [
+        354,
+        355
+      ],
       "prs": [],
       "approval_gate": "Post-trial and individual owner approval for any future frozen change",
       "acceptance": "dated issue references; no research change",
@@ -1129,7 +1218,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Specify read-only, evidence-grounded educational Q&A; no personalized recommendations, order actions or private data exposure.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1165,7 +1257,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Prototype question answering over authorized stored educational research and system documentation; no decision generation.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1212,7 +1307,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Test prompt injection, unsupported claims, missing evidence and role access.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1259,7 +1357,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Add read-only questions, sources and feedback in an isolated UI.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1307,7 +1408,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map existing observatory and approved historical research records; no new experiment activation.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1343,7 +1447,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Record descriptive observations and data limitations from historical or synthetic research.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1390,7 +1497,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse R06-T01; design isolated synthetic scale test for deferred 100-account coverage.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1425,7 +1535,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Run approved isolated synthetic fixture tests, not production or active research lanes.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1460,7 +1573,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map current Home, Stock, Reports, admin and observatory screen components.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1496,7 +1612,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Show historical source-backed context and limitations; reuse existing stock UI and identity.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1545,7 +1664,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Integrate historical diagnostics and learning views using existing permissions.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1594,7 +1716,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Verify frontend renders server-owned evidence without duplicate calculation.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1629,7 +1754,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Assess public-source company disclosures and data licensing; no purchase or connection.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1665,7 +1793,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Design read-only source metadata and citation adapter using existing stack; do not activate feeds.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "Provider and architecture approval before any implementation",
@@ -1700,7 +1831,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Prototype with public-domain or synthetic fixtures only; no live feeds or new infrastructure.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1747,7 +1881,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Audit job health, backup evidence, API performance and existing load tests.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1782,9 +1919,17 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Map #800 and #875 minors to current issues; propose tests and fixes without changing access policy.",
-      "source_paths": [],
-      "issues": [],
-      "prs": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
+      "issues": [
+        335
+      ],
+      "prs": [
+        800,
+        875
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "deduplicated follow-up record and review",
       "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
@@ -1817,7 +1962,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Reuse job health and monitoring for read-only service diagnostics.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1865,7 +2013,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Run synthetic workload tests; check cache boundaries and authorization.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1900,7 +2051,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Review backup and restoration test coverage in isolated test environment.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -1944,11 +2098,14 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Run approved-scope full regression on one isolated release candidate; scope exclusions explicitly reconciled first.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
-      "acceptance": "pinned SHA, test evidence, security and compatibility checks",
+      "acceptance": "pinned SHA, test evidence, security and compatibility checks; every approved in-scope task must have its required pre-deployment gates confirmed or a dated approved exclusion",
       "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
       "gate_profile": "verification",
       "gates": {
@@ -1979,7 +2136,10 @@
       "scope": "proposed",
       "status": "blocked",
       "requirement": "Verify approved scope, release evidence, known limitations and owner acceptance; no automatic deployment.",
-      "source_paths": [],
+      "source_paths": [
+        "docs/ROADMAP.md",
+        "docs/ai/v1-tracker/tracker.json"
+      ],
       "issues": [],
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
@@ -2023,5 +2183,6 @@
     "New infrastructure or provider purchase without separate approval",
     "Frozen V1 changes and research protocol changes",
     "V1 release acceptance or deployment through V2 tracker"
-  ]
+  ],
+  "source_reference_note": "Initial source_paths identify planning documents only, not audited implementation paths. Issue and PR links are existing work references, not V2 completion evidence."
 }

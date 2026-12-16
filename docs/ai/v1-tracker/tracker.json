@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-15",
+  "as_of_date": "2026-12-16",
   "scope_state": "owner_approved_2026_12_15",
   "scope_approval": {
     "date": "2026-12-15",
@@ -2142,7 +2142,7 @@
       "state": "confirmed",
       "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370",
-      "evidence_note": "Both parts evidenced, owner-run and sanitized, 14 Dec 2026 IST (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370). (a) Backup creation: manual Daily backup run 49287324238 (14 Dec 18:04 IST, head b36c9302, success; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49287324238); its log shows 'DAILY BACKUP OK (off-server: ok)' (read 15 Dec). Encrypted copy to Google Drive; passphrase kept off-server by the owner. (b) Restore: that Drive copy fetched to the droplet, decrypted and restored by restore-drill.sh into a throwaway container: 11/11 key tables equal to live, candles hypertable ok, 0 errors, 'RESTORE DRILL PASSED' (owner-reported). Alarm /root/.backup-offsite-required switched on; the first scheduled nightly with it (14 Dec 23:00 IST) is still to be checked (P4b-morning). Earlier: no owner evidence on GitHub as of 12 Dec; the 11 Dec run 48746363731 was before the deploy."
+      "evidence_note": "Both parts evidenced, owner-run and sanitized, 14 Dec 2026 IST (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370). (a) Backup creation: manual Daily backup run 49287324238 (14 Dec 18:04 IST, head b36c9302, success; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49287324238); its log shows 'DAILY BACKUP OK (off-server: ok)' (read 15 Dec). Encrypted copy to Google Drive; passphrase kept off-server by the owner. (b) Restore: that Drive copy fetched to the droplet, decrypted and restored by restore-drill.sh into a throwaway container: 11/11 key tables equal to live, candles hypertable ok, 0 errors, 'RESTORE DRILL PASSED' (owner-reported). Alarm /root/.backup-offsite-required switched on. Scheduled verification, separate from this confirmation: the first scheduled nightly with the alarm (14 Dec 23:00 IST schedule, started 15 Dec 18:54 IST, run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769) logged 'DAILY BACKUP OK (off-server: ok)' (read 16 Dec). The server-side looks (daily-last.txt, Telegram, digest) stay pending under P4b-morning. Earlier: no owner evidence on GitHub as of 12 Dec; the 11 Dec run 48746363731 was before the deploy."
     },
     {
       "id": "E9",
@@ -2168,7 +2168,7 @@
       "title": "Next morning: Daily backup, backup freshness, digest all-clear, alerts",
       "state": "pending",
       "evidence": null,
-      "evidence_note": "Read-only checks N5-N8 of packet P4b. No Daily backup run after the deploy is on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec."
+      "evidence_note": "Read-only checks N5-N8 of packet P4b. No Daily backup run after the deploy is on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec. 16 Dec: N5 evidenced on GitHub: the scheduled 14 Dec 23:00 IST Daily backup ran 15 Dec 18:54 IST (about 20 hours late), run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769, 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending (owner looks / authorized read). State stays pending until N6-N8."
     },
     {
       "id": "P4b-kite-login",
@@ -2185,7 +2185,7 @@
       "state": "pending",
       "due": "After the next approved deployment whose SHA contains e0b78c82 (#971) and dc16124e (#990); step 5 BEFORE that deployment; steps 4 and 6 after its first weekday evening jobs.",
       "evidence": null,
-      "evidence_note": "Not run, and not part of PR #994 (no deployment or production check here): production is on a4536ef3, which contains neither commit. Steps 1-2 need no database access; steps 3-6 are production reads under the owner's authorization; step 7 writes and is the owner's own step, only if a real rename with a new Kite token has happened. Record the date, SHA and outcome of each step; never paste a database URL or credential.",
+      "evidence_note": "Not run, and not part of PR #994 (no deployment or production check here): production is on a4536ef3, which contains neither commit. Steps 1-2 need no database access; steps 3-6 are production reads under the owner's authorization; step 7 writes and is the owner's own step, only if a real rename with a new Kite token has happened. Record the date, SHA and outcome of each step; never paste a database URL or credential. 16 Dec: read-only baseline SQL for steps 4-5 prepared in the local ops folder (docs/ai/ops/R02-PRE-DEPLOY-BASELINE.sql, main checkout, not pushed); not yet run anywhere.",
       "checklist": [
         "1. Deployed SHA: read the running SHA (sanitized) and confirm git merge-base --is-ancestor holds for e0b78c82 and dc16124e. Stop if either is missing.",
         "2. Command present: python -m swing_trade_ml.services.identity.admin --help lists link-rename, and 'link-rename --help' shows --old, --new and --from.",
@@ -2201,7 +2201,7 @@
       "release": "R05",
       "title": "Brain privacy by role on the deployed build (#1010, #1011)",
       "state": "pending",
-      "due": "After the approved deployment of an RC containing 62689470 (#1010) and bb62bb55 (#1011)",
+      "due": "After the approved deployment of RC bb62bb55 (contains 62689470 #1010 and bb62bb55 #1011)",
       "evidence": null,
       "evidence_note": "Owner-run or owner-authorized read-only check with test logins; record only pass/fail per role and the running SHA. Keep request details out of public comments.",
       "checklist": [
@@ -2268,16 +2268,18 @@
     "task": "R01 deployed, acceptance pending. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
-      "Proposed release candidate bb62bb5511a5d569d3c89215fa00ea9032ef23f0 (main after #1011): nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 green (backend 12,030 passed, 0 failed; e2e 327; frontend 2,064); isolated paper-mode ten-flow QA, the access matrix and the seven-role Brain privacy step passed 15 Dec 2026. Needs the owner's E7 re-sign for that exact SHA (the 11 Dec sign-off covers a4536ef3 only)",
-      "Owner deployment approval for that RC (separate from any merge approval)",
-      "E1: link a sanitized read-back of the running SHA",
-      "E2: post and link the sanitized 10-flow summary",
-      "E6: owner role/security check; link the exact result lines and the tested build SHA (#426)",
-      "P4b-evening and P4b-morning checks (morning includes the first scheduled backup with the off-server alarm)",
-      "P4b-kite-login evidence"
+      "Release candidate bb62bb5511a5d569d3c89215fa00ea9032ef23f0 (main after #1011): nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 green (backend 12,030 passed, 0 failed; e2e 327; frontend 2,064); isolated paper-mode ten-flow QA, the access matrix and the seven-role Brain privacy step passed 15 Dec 2026. main 80d3614a differs only in docs/ai/v1-tracker. The deploy workflow deploys the commit it is dispatched on.",
+      "Owner E7 re-sign for bb62bb5511a5d569d3c89215fa00ea9032ef23f0 (the 11 Dec sign-off covers a4536ef3 only)",
+      "Owner decision on the h05 protocol hash before the deploy (next_rc_inventory.needs_attention 972-h05)",
+      "R02-rename-runtime step 5: per-stock history baseline BEFORE the deploy (read only, owner-run or owner-authorized)",
+      "Owner deployment approval for that RC (separate from any merge approval); allowed window: not 09:00-16:30 IST on weekdays",
+      "After deploy: E1 running-SHA read-back, E2 sanitized 10-flow summary, E6 (#426), P4b evening/morning, P4b-kite-login, PRIV-roles, R02-rename-runtime steps 1-4 and 6, E9 board reconcile",
+      "Then R01-R07 runtime acceptance, before asking for R08 final V1 acceptance"
     ],
     "blockers": [
-      "E6, E8 and the P4b checks need owner-run or authorized production evidence",
+      "E6, the P4b checks, PRIV-roles and R02-rename-runtime need owner-run or authorized production evidence",
+      "h05 watch run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49528621903 (15 Dec 16:52 IST, a delayed 14 Dec schedule): the 14 Dec h05 session was not recorded by its 09:00 IST 15 Dec cut-off; cause needs a read of the production h05 report. The 15 Dec line in the same alert was a timing artefact (the report counts a session from 15:40 IST; the job records it from 18:30 IST). Research lane only; no V1 code in the RC changes the h05 job or report.",
+      "GitHub scheduled watches start hours late (h05 watch, Daily check watch, Daily backup): they are late alarms, not timely ones",
       "R01 is not accepted; only the owner can accept it",
       "Dependency order between releases is still a proposal; V1 scope approved 15 Dec 2026"
     ],
@@ -2315,9 +2317,9 @@
       "1011": "MERGED 15 Dec 2026 23:00 IST as bb62bb5511a5d569d3c89215fa00ea9032ef23f0 from reviewed head 30d47b5040a6eac514d7c6c00ac1b6f54ea6efbc (owner-approved; squash-merge pinned to that head; book-level access on every Brain run read, stock brief and holding data fail safe; review https://github.com/nareshgudiganti/swingtrademl/pull/1011#issuecomment-7743365571, no Critical or Major; full run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49598445656 on the head and nightly https://github.com/nareshgudiganti/swingtrademl/actions/runs/49603522862 on the merge commit: backend 12,030 passed, 0 failed; e2e 327; frontend 2,064). Review Minors are follow-ups. Not deployed."
     },
     "next_rc_inventory": {
-      "as_of_main": "86b734cc",
+      "as_of_main": "bb62bb55",
       "base_deployed": "a4536ef31d341499e3dd5147f919915821984692",
-      "source": "git log a4536ef3..86b734cc: 69 squash commits, every one with a PR number",
+      "source": "git log a4536ef3..bb62bb55 (checked 16 Dec 2026): 74 squash commits, every one with a PR number. main 80d3614a = bb62bb55 plus #1012 (docs/ai/v1-tracker only).",
       "prs": [
         925,
         926,
@@ -2387,17 +2389,23 @@
         1003,
         1004,
         1005,
-        1006
+        1006,
+        1007,
+        1008,
+        1009,
+        1010,
+        1011
       ],
       "needs_attention": {
         "969": "M07 DEFENSIVE sizing, option C (halve, never below the minimum position); squash-merged 13 Dec 2026 20:14 IST as e3153517 (owner-approved; review-risk re-check https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7671902481). Sizing change: confirm in the release review before deploy. No tracker task row.",
         "972": "Owner-gated #948 fix (28685f01); freeze exception approved.",
-        "993/995": "security_id + identity-guard fix; full main run pending (R04-T01)."
+        "993/995": "security_id + identity-guard fix; full main run pending (R04-T01).",
+        "972-h05": "The #948 re-pin of ml/predict.py in h05_protocol.FEATURE_CODE_SHA256 is part of the h05 protocol hash: protocol_hash() is 7796b0ad... at a4536ef3 and aa3fa090... at bb62bb55 (checked 16 Dec 2026). The lane only records while LANE_H05_ACCEPTED_PROTOCOL_HASH equals the current hash, so after deploying bb62bb55 the h05 lane refuses until the owner sets the new value in production (owner-gated production configuration). Owner decision needed before the deploy."
       },
       "not_included": {
         "999": "closed unmerged 14 Dec 2026, duplicate of #998"
       },
-      "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d. 12c05c25..86b734cc (#1003-#1006): no alembic migration and no trial_freeze.json change (checked 15 Dec)."
+      "checks": "No alembic migration and no backend/tests/trial_freeze.json change between a4536ef3 and 7a28861d. 12c05c25..86b734cc (#1003-#1006): no alembic migration and no trial_freeze.json change (checked 15 Dec). a4536ef3..bb62bb55 (16 Dec): no alembic migration, no trial_freeze.json change; config additive only (new settings with defaults: BACKUP_STATUS_DIR, BACKUP_OVERDUE_HOURS, MODEL_PARITY_BUDGET_SECONDS, RUN_HEALTH_*, MODEL_BASIS_*), docker-compose.prod.yml adds a read-only mount of /root/backups/status; frozen-file changes are the owner-approved ml/predict.py fingerprint re-pins (#972)."
     }
   }
 }

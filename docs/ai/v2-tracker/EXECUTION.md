@@ -21,3 +21,9 @@ The Feature Manager reconciles these into V2-M00-T04 and obtains dated scope app
 ## Governance
 
 Follow AGENTS.md, CLAUDE.md and docs/ROADMAP.md. No standing merge approval. Do not push to main directly, alter V1 frozen files or run production operations. Use existing modules, storage and permissions; no new services by default. The tracker is a proposal, not an authoritative replacement for the roadmap. On scope approval, reconcile milestones with the roadmap via a reviewed PR. Local handoff and queue stay local.
+
+## Expanded scope reconciliation (16 Dec 2026)
+
+The tracker now has 58 candidates in the same ten milestones. Fourteen candidate records were added; existing tasks were expanded to cover source provenance, historical coverage, reproducibility, privacy and original issue references. The three kickoff audits remain the only ready tasks. Use the layer crosswalk and future/research registers; update evidence only when verified. No candidate is automatically an implementation assignment.
+
+The [DevCenter preview](devcenter-preview.html) is a static, standalone dashboard snapshot derived from V1 and V2 tracker data. It has no hosting or production access; it is not the deployed website. The actual DevCenter source and hosting ownership still need to be identified. Integrate the same schema with the existing dashboard rather than creating a second permanent dashboard. The architecture document is [APPLICATION-ARCHITECTURE.md](APPLICATION-ARCHITECTURE.md).

@@ -1,0 +1,159 @@
+# TradeMind V2 — Release and architecture tracker
+
+**16 Dec 2026 | Expanded proposed scope | Existing 10 milestones | No new version**
+
+V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The [machine-readable tracker](tracker.json) is the source of this inventory. [Architecture](APPLICATION-ARCHITECTURE.md) and [DevCenter preview](devcenter-preview.html) accompany it. The authoritative roadmap and repository governance remain unchanged until approved updates.
+
+## Status
+
+| Measure | Value |
+|---|---:|
+| Candidate tasks | 58 |
+| Existing milestones | 10 |
+| Ready read-only audits | 3 |
+| Dependency-blocked candidates | 55 |
+| Confirmed completed V2 tasks | 0 |
+| Overall percentage | Not applicable — scope not approved |
+
+The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
+
+## Milestones and task map
+
+| Milestone | Scope | Priority | Tasks |
+|---|---|---|---:|
+| V2-M00 | Architecture and foundation | P0 | 6 |
+| V2-M01 | Data intelligence and quality | P0 | 9 |
+| V2-M02 | Central intelligence evidence | P0 | 6 |
+| V2-M03 | ML observability and diagnostics | P0 | 6 |
+| V2-M04 | AI research assistant | P1 | 5 |
+| V2-M05 | Research learning and evidence | P1 | 5 |
+| V2-M06 | Application experience | P1 | 6 |
+| V2-M07 | External educational research data | P2 | 3 |
+| V2-M08 | Platform reliability and scale | P1 | 9 |
+| V2-M09 | V2 integration and acceptance | P0 | 3 |
+
+### V2-M00 — Architecture and foundation
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M00-T01 | Audit current capability inventory | P0 | LX, L6 | None | [#217](https://github.com/nareshgudiganti/swingtrademl/issues/217), [#258](https://github.com/nareshgudiganti/swingtrademl/issues/258), [#340](https://github.com/nareshgudiganti/swingtrademl/issues/340) |
+| V2-M00-T02 | Audit V1 deferred requirements | P0 | LX, L6 | None | [#464](https://github.com/nareshgudiganti/swingtrademl/issues/464), [#536](https://github.com/nareshgudiganti/swingtrademl/issues/536), [#354](https://github.com/nareshgudiganti/swingtrademl/issues/354), [#355](https://github.com/nareshgudiganti/swingtrademl/issues/355) |
+| V2-M00-T03 | Audit boundaries and V1 isolation | P0 | LX, L6 | None | [#413](https://github.com/nareshgudiganti/swingtrademl/issues/413), [#418](https://github.com/nareshgudiganti/swingtrademl/issues/418) |
+| V2-M00-T04 | Approve V2 scope and dependencies | P0 | LX, L6 | V2-M00-T01, V2-M00-T02, V2-M00-T03 | Audit to map |
+| V2-M00-T05 | DevCenter V2 tracker integration | P0 | LX, L6 | V2-M00-T04 | Audit to map |
+| V2-M00-T06 | Architecture and API documentation reconciliation | P0 | LX, L6 | V2-M00-T03, V2-M00-T04 | [#418](https://github.com/nareshgudiganti/swingtrademl/issues/418), [#397](https://github.com/nareshgudiganti/swingtrademl/issues/397) |
+
+### V2-M01 — Data intelligence and quality
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M01-T01 | Corporate action quality follow-up | P0 | L1, L2 | V2-M00-T04 | [#464](https://github.com/nareshgudiganti/swingtrademl/issues/464), [#770](https://github.com/nareshgudiganti/swingtrademl/issues/770) |
+| V2-M01-T02 | Data provenance design | P0 | L1, L2 | V2-M00-T04 | [#536](https://github.com/nareshgudiganti/swingtrademl/issues/536) |
+| V2-M01-T03 | Permanent scan history design | P0 | L1, L2 | V2-M00-T04 | Audit to map |
+| V2-M01-T04 | Immutable snapshot design | P0 | L1, L2 | V2-M00-T04 | [#355](https://github.com/nareshgudiganti/swingtrademl/issues/355) |
+| V2-M01-T05 | Data quality diagnostics | P0 | L1, L2 | V2-M00-T04 | [#618](https://github.com/nareshgudiganti/swingtrademl/issues/618), [#259](https://github.com/nareshgudiganti/swingtrademl/issues/259) |
+| V2-M01-T06 | Unified research context | P0 | L1, L2 | V2-M01-T05, V2-M01-T02 | Audit to map |
+| V2-M01-T07 | Historical universe and point-in-time coverage | P0 | L1, L2 | V2-M00-T04, V2-M01-T02 | [#770](https://github.com/nareshgudiganti/swingtrademl/issues/770) |
+| V2-M01-T08 | Calendar and session integrity | P0 | L1, L2 | V2-M00-T04 | [#315](https://github.com/nareshgudiganti/swingtrademl/issues/315) |
+| V2-M01-T09 | Source reconciliation assessment | P1 | L1, L2 | V2-M01-T05, V2-M07-T01 | Audit to map |
+
+### V2-M02 — Central intelligence evidence
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M02-T01 | Evidence contract audit | P0 | L4, L5, L6 | V2-M00-T04 | [#229](https://github.com/nareshgudiganti/swingtrademl/issues/229), [#616](https://github.com/nareshgudiganti/swingtrademl/issues/616) |
+| V2-M02-T02 | Authorized evidence retrieval | P0 | L4, L5, L6 | V2-M02-T01, V2-M01-T06 | Audit to map |
+| V2-M02-T03 | Historical explanation comparison | P0 | L4, L5, L6 | V2-M02-T02 | Audit to map |
+| V2-M02-T04 | Evidence completeness and contradictions | P0 | L4, L5, L6 | V2-M02-T02 | Audit to map |
+| V2-M02-T05 | Research evidence timeline | P0 | L4, L5, L6 | V2-M02-T03, V2-M02-T04 | Audit to map |
+| V2-M02-T06 | Cross-screen consistency | P0 | L4, L5, L6 | V2-M02-T05 | Audit to map |
+
+### V2-M03 — ML observability and diagnostics
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M03-T01 | Model registry and lineage audit | P0 | L3 | V2-M00-T04 | [#218](https://github.com/nareshgudiganti/swingtrademl/issues/218), [#526](https://github.com/nareshgudiganti/swingtrademl/issues/526) |
+| V2-M03-T02 | Historical evaluation diagnostics | P0 | L3 | V2-M03-T01 | Audit to map |
+| V2-M03-T03 | Train/serve and drift visibility | P0 | L3 | V2-M03-T01 | Audit to map |
+| V2-M03-T04 | Model version and feature metadata | P0 | L3 | V2-M03-T01 | Audit to map |
+| V2-M03-T05 | Frozen research gap register | P0 | L3 | V2-M00-T04 | [#354](https://github.com/nareshgudiganti/swingtrademl/issues/354), [#355](https://github.com/nareshgudiganti/swingtrademl/issues/355), [#342](https://github.com/nareshgudiganti/swingtrademl/issues/342) |
+| V2-M03-T06 | Model environment reproducibility | P0 | L3 | V2-M03-T01 | [#525](https://github.com/nareshgudiganti/swingtrademl/issues/525), [#383](https://github.com/nareshgudiganti/swingtrademl/issues/383) |
+
+### V2-M04 — AI research assistant
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M04-T01 | Assistant safety and contract | P1 | L4, L5, L6, L7, LX | V2-M02-T01 | Audit to map |
+| V2-M04-T02 | Evidence-grounded question answering | P1 | L4, L5, L6, L7, LX | V2-M04-T01, V2-M02-T02 | Audit to map |
+| V2-M04-T03 | Assistant evaluation suite | P1 | L4, L5, L6, L7, LX | V2-M04-T02 | Audit to map |
+| V2-M04-T04 | Assistant UI and feedback | P1 | L4, L5, L6, L7, LX | V2-M04-T03 | Audit to map |
+| V2-M04-T05 | AI usage, resource and privacy controls | P1 | L4, L5, L6, L7, LX | V2-M04-T01 | Audit to map |
+
+### V2-M05 — Research learning and evidence
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M05-T01 | Historical outcome evidence audit | P1 | L3, L4, L5, L7 | V2-M00-T04, V2-M03-T01 | [#266](https://github.com/nareshgudiganti/swingtrademl/issues/266), [#351](https://github.com/nareshgudiganti/swingtrademl/issues/351) |
+| V2-M05-T02 | Research journal and limitations | P1 | L3, L4, L5, L7 | V2-M05-T01, V2-M02-T02 | Audit to map |
+| V2-M05-T03 | Observatory scale test design | P1 | L3, L4, L5, L7 | V2-M05-T01 | Audit to map |
+| V2-M05-T04 | Synthetic observatory scale verification | P1 | L3, L4, L5, L7 | V2-M05-T03 | Audit to map |
+| V2-M05-T05 | Unified historical validation view | P1 | L3, L4, L5, L7 | V2-M05-T01, V2-M02-T02, V2-M03-T02 | [#351](https://github.com/nareshgudiganti/swingtrademl/issues/351), [#266](https://github.com/nareshgudiganti/swingtrademl/issues/266) |
+
+### V2-M06 — Application experience
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M06-T01 | Screen and UX reuse audit | P1 | L5, L6, L7 | V2-M00-T04 | [#248](https://github.com/nareshgudiganti/swingtrademl/issues/248), [#320](https://github.com/nareshgudiganti/swingtrademl/issues/320), [#334](https://github.com/nareshgudiganti/swingtrademl/issues/334) |
+| V2-M06-T02 | Research overview and profile | P1 | L5, L6, L7 | V2-M06-T01, V2-M02-T05 | Audit to map |
+| V2-M06-T03 | Research and diagnostics navigation | P1 | L5, L6, L7 | V2-M06-T01, V2-M03-T03, V2-M05-T02 | Audit to map |
+| V2-M06-T04 | Consistent screen evidence | P1 | L5, L6, L7 | V2-M06-T02, V2-M06-T03, V2-M02-T06 | Audit to map |
+| V2-M06-T05 | Notification preferences and delivery diagnostics | P1 | L5, L6, L7 | V2-M06-T01, V2-M08-T01 | [#251](https://github.com/nareshgudiganti/swingtrademl/issues/251) |
+| V2-M06-T06 | Company research and fundamentals placeholders | P2 | L5, L6, L7 | V2-M06-T01, V2-M07-T03 | [#334](https://github.com/nareshgudiganti/swingtrademl/issues/334) |
+
+### V2-M07 — External educational research data
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M07-T01 | Provider and licensing assessment | P2 | L1, L2, L5 | V2-M00-T04 | Audit to map |
+| V2-M07-T02 | Source adapter design | P2 | L1, L2, L5 | V2-M07-T01, V2-M01-T06 | Audit to map |
+| V2-M07-T03 | Synthetic source integration prototype | P2 | L1, L2, L5 | V2-M07-T02 | Audit to map |
+
+### V2-M08 — Platform reliability and scale
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M08-T01 | Reliability and performance baseline | P1 | LX, L1, L6 | V2-M00-T04 | [#337](https://github.com/nareshgudiganti/swingtrademl/issues/337), [#344](https://github.com/nareshgudiganti/swingtrademl/issues/344), [#404](https://github.com/nareshgudiganti/swingtrademl/issues/404) |
+| V2-M08-T02 | Capability and rollback follow-ups | P1 | LX, L1, L6 | V2-M08-T01 | [#335](https://github.com/nareshgudiganti/swingtrademl/issues/335), [#414](https://github.com/nareshgudiganti/swingtrademl/issues/414) |
+| V2-M08-T03 | Observability improvements | P1 | LX, L1, L6 | V2-M08-T01 | Audit to map |
+| V2-M08-T04 | Performance and isolation tests | P1 | LX, L1, L6 | V2-M08-T01, V2-M02-T02 | Audit to map |
+| V2-M08-T05 | Recovery verification design | P1 | LX, L1, L6 | V2-M08-T01 | Audit to map |
+| V2-M08-T06 | Database schema and migration debt reconciliation | P0 | LX, L1, L6 | V2-M00-T04 | [#422](https://github.com/nareshgudiganti/swingtrademl/issues/422), [#423](https://github.com/nareshgudiganti/swingtrademl/issues/423) |
+| V2-M08-T07 | Job restart, retries and record integrity | P0 | LX, L1, L6 | V2-M08-T01, V2-M01-T08 | [#315](https://github.com/nareshgudiganti/swingtrademl/issues/315), [#404](https://github.com/nareshgudiganti/swingtrademl/issues/404) |
+| V2-M08-T08 | Legacy cleanup and consolidation audit | P1 | LX, L1, L6 | V2-M00-T04, V2-M08-T01 | [#392](https://github.com/nareshgudiganti/swingtrademl/issues/392), [#393](https://github.com/nareshgudiganti/swingtrademl/issues/393), [#394](https://github.com/nareshgudiganti/swingtrademl/issues/394), [#395](https://github.com/nareshgudiganti/swingtrademl/issues/395), [#396](https://github.com/nareshgudiganti/swingtrademl/issues/396), [#397](https://github.com/nareshgudiganti/swingtrademl/issues/397), [#398](https://github.com/nareshgudiganti/swingtrademl/issues/398), [#399](https://github.com/nareshgudiganti/swingtrademl/issues/399), [#400](https://github.com/nareshgudiganti/swingtrademl/issues/400), [#401](https://github.com/nareshgudiganti/swingtrademl/issues/401), [#402](https://github.com/nareshgudiganti/swingtrademl/issues/402), [#403](https://github.com/nareshgudiganti/swingtrademl/issues/403), [#405](https://github.com/nareshgudiganti/swingtrademl/issues/405) |
+| V2-M08-T09 | Sanitized support diagnostics | P1 | LX, L1, L6 | V2-M08-T01, V2-M04-T01 | [#376](https://github.com/nareshgudiganti/swingtrademl/issues/376) |
+
+### V2-M09 — V2 integration and acceptance
+
+| ID | Task | Priority | Layer(s) | Dependencies | Existing issues |
+|---|---|---|---|---|---|
+| V2-M09-T01 | Integrated QA and regression | P0 | L1, L2, L3, L4, L5, L6, L7, LX | V2-M01-T06, V2-M02-T06, V2-M03-T04, V2-M04-T04, V2-M05-T04, V2-M06-T04, V2-M07-T03, V2-M08-T03, V2-M08-T04, V2-M08-T05, V2-M00-T05, V2-M01-T01, V2-M01-T03, V2-M01-T04, V2-M03-T05, V2-M08-T02, V2-M00-T06, V2-M01-T07, V2-M01-T09, V2-M03-T06, V2-M04-T05, V2-M05-T05, V2-M06-T05, V2-M06-T06, V2-M08-T06, V2-M08-T07, V2-M08-T08, V2-M08-T09 | [#346](https://github.com/nareshgudiganti/swingtrademl/issues/346), [#348](https://github.com/nareshgudiganti/swingtrademl/issues/348), [#356](https://github.com/nareshgudiganti/swingtrademl/issues/356) |
+| V2-M09-T02 | Release readiness and acceptance | P0 | L1, L2, L3, L4, L5, L6, L7, LX | V2-M09-T03 | Audit to map |
+| V2-M09-T03 | Cross-layer architecture and traceability acceptance | P0 | L1, L2, L3, L4, L5, L6, L7, LX | V2-M00-T06, V2-M09-T01 | Audit to map |
+
+## Deferred product backlog
+
+- **Groww totals and reconciliation:** parked; not V2 implementation.
+- **Finance and Mutual Funds:** parked; owner scope decision.
+- **Customer onboarding expansion, commercial plans and real billing:** parked; separate product and compliance decision.
+- **Additional broker integrations and any financial execution:** excluded; no implementation or activation.
+- **M19 personalized user Brain, extra data feeds and new infrastructure:** deferred; separate scope/architecture decision.
+
+## Separate research register
+
+- **h05 trial verdict, missing-session evidence and protocol continuity:** time-gated; not V2 progress.
+- **D7/D13/D8 and model activation:** separate research policy; not authorized.
+- **#464/#770 frozen wiring, obv_slope, finished bars, #342/#354/#355 and D18:** individual freeze/approval boundaries retained; V2 audit only.
+
+## Acceptance
+
+Each approved task must have dated, applicable evidence before receiving gate credit. V2-M09-T01 depends on terminal tasks across all candidate milestones; before implementation, reconcile the approved scope and explicit exclusions and recompute dependencies. V2-M09-T03 checks architecture traceability before final acceptance T02. V1 acceptance, production operations, migrations and research freeze exceptions are never authorized by this tracker. No model activation or financial execution.

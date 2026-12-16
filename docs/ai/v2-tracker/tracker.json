@@ -1,0 +1,2027 @@
+{
+  "schema_version": 1,
+  "version": "V2",
+  "as_of_date": "2026-12-16",
+  "scope_state": "proposed; read-only kickoff authorized",
+  "baseline": {
+    "main_at_planning": "27e010b187829bb7165732bdfedd372b1fe68175",
+    "v1_release_candidate": "bb62bb5511a5d569d3c89215fa00ea9032ef23f0",
+    "v1_acceptance": "pending; separate track",
+    "sources": [
+      "docs/ROADMAP.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "docs/ai/v1-tracker/tracker.json"
+    ]
+  },
+  "authority": "docs/ROADMAP.md and repository rules prevail. No direct pushes to main. No merge, deployment, migration, production access, research activation or freeze exception authorized by this tracker.",
+  "scoring": {
+    "rule": "No progress percentage until scope approved; only evidence-confirmed applicable gates count. Unconfirmed means not verified, not necessarily absent. Exclude deferred/unapproved scope. Derive readiness from dependencies and approval gates, not manually assigned percentages.",
+    "code": [
+      {
+        "id": "artifact",
+        "weight": 20
+      },
+      {
+        "id": "tests",
+        "weight": 20
+      },
+      {
+        "id": "review",
+        "weight": 10
+      },
+      {
+        "id": "merge",
+        "weight": 15
+      },
+      {
+        "id": "deploy",
+        "weight": 15
+      },
+      {
+        "id": "accept",
+        "weight": 20
+      }
+    ],
+    "audit": [
+      {
+        "id": "map",
+        "weight": 40
+      },
+      {
+        "id": "review",
+        "weight": 30
+      },
+      {
+        "id": "accept",
+        "weight": 30
+      }
+    ],
+    "verification": [
+      {
+        "id": "map",
+        "weight": 30
+      },
+      {
+        "id": "test",
+        "weight": 40
+      },
+      {
+        "id": "accept",
+        "weight": 30
+      }
+    ],
+    "gate_states": [
+      "confirmed",
+      "reported",
+      "unknown",
+      "pending"
+    ]
+  },
+  "releases": [
+    {
+      "id": "V2-M00",
+      "title": "Architecture and foundation",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "state": "planning_ready",
+      "tasks": [
+        "V2-M00-T01",
+        "V2-M00-T02",
+        "V2-M00-T03",
+        "V2-M00-T04",
+        "V2-M00-T05"
+      ]
+    },
+    {
+      "id": "V2-M01",
+      "title": "Data intelligence and quality",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "state": "proposed",
+      "tasks": [
+        "V2-M01-T01",
+        "V2-M01-T02",
+        "V2-M01-T03",
+        "V2-M01-T04",
+        "V2-M01-T05",
+        "V2-M01-T06"
+      ]
+    },
+    {
+      "id": "V2-M02",
+      "title": "Central intelligence evidence",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "state": "proposed",
+      "tasks": [
+        "V2-M02-T01",
+        "V2-M02-T02",
+        "V2-M02-T03",
+        "V2-M02-T04",
+        "V2-M02-T05",
+        "V2-M02-T06"
+      ]
+    },
+    {
+      "id": "V2-M03",
+      "title": "ML observability and diagnostics",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "state": "proposed",
+      "tasks": [
+        "V2-M03-T01",
+        "V2-M03-T02",
+        "V2-M03-T03",
+        "V2-M03-T04",
+        "V2-M03-T05"
+      ]
+    },
+    {
+      "id": "V2-M04",
+      "title": "AI research assistant",
+      "priority": "P1",
+      "lane": "AI / Backend",
+      "state": "proposed",
+      "tasks": [
+        "V2-M04-T01",
+        "V2-M04-T02",
+        "V2-M04-T03",
+        "V2-M04-T04"
+      ]
+    },
+    {
+      "id": "V2-M05",
+      "title": "Research learning and evidence",
+      "priority": "P1",
+      "lane": "Research / QA",
+      "state": "proposed",
+      "tasks": [
+        "V2-M05-T01",
+        "V2-M05-T02",
+        "V2-M05-T03",
+        "V2-M05-T04"
+      ]
+    },
+    {
+      "id": "V2-M06",
+      "title": "Application experience",
+      "priority": "P1",
+      "lane": "Frontend",
+      "state": "proposed",
+      "tasks": [
+        "V2-M06-T01",
+        "V2-M06-T02",
+        "V2-M06-T03",
+        "V2-M06-T04"
+      ]
+    },
+    {
+      "id": "V2-M07",
+      "title": "External educational research data",
+      "priority": "P2",
+      "lane": "Data / Feature Manager",
+      "state": "proposed",
+      "tasks": [
+        "V2-M07-T01",
+        "V2-M07-T02",
+        "V2-M07-T03"
+      ]
+    },
+    {
+      "id": "V2-M08",
+      "title": "Platform reliability and scale",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "state": "proposed",
+      "tasks": [
+        "V2-M08-T01",
+        "V2-M08-T02",
+        "V2-M08-T03",
+        "V2-M08-T04",
+        "V2-M08-T05"
+      ]
+    },
+    {
+      "id": "V2-M09",
+      "title": "V2 integration and acceptance",
+      "priority": "P0",
+      "lane": "Integration Manager / QA",
+      "state": "proposed",
+      "tasks": [
+        "V2-M09-T01",
+        "V2-M09-T02"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "V2-M00-T01",
+      "release": "V2-M00",
+      "title": "Audit current capability inventory",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "kind": "audit",
+      "depends_on": [],
+      "scope": "kickoff_read_only",
+      "status": "ready",
+      "requirement": "Read current code, routes, tests and V1 tracker; map each V2 candidate to reuse, extension or gap with file/line evidence.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Read-only planning authorized; no merge or production action",
+      "acceptance": "reviewed capability map",
+      "next": "Read-only audit; record source and test references",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M00-T02",
+      "release": "V2-M00",
+      "title": "Audit V1 deferred requirements",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "kind": "audit",
+      "depends_on": [],
+      "scope": "kickoff_read_only",
+      "status": "ready",
+      "requirement": "Map #464, #536, scan history, D18, frozen feature gaps and observatory limits to existing issues; preserve their approval gates.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Read-only planning authorized; no merge or production action",
+      "acceptance": "deduplicated deferred register",
+      "next": "Read-only audit; record source and test references",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M00-T03",
+      "release": "V2-M00",
+      "title": "Audit boundaries and V1 isolation",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "kind": "audit",
+      "depends_on": [],
+      "scope": "kickoff_read_only",
+      "status": "ready",
+      "requirement": "Map Brain, DatedReader, identity, capability registry, frozen files and release boundaries; identify isolation requirements.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Read-only planning authorized; no merge or production action",
+      "acceptance": "reviewed boundary map",
+      "next": "Read-only audit; record source and test references",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M00-T04",
+      "release": "V2-M00",
+      "title": "Approve V2 scope and dependencies",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T01",
+        "V2-M00-T02",
+        "V2-M00-T03"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reconcile candidate inventory, scope, milestones, dependencies and exclusions; obtain explicit scope approval.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "dated scope approval and approved task graph",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M00-T05",
+      "release": "V2-M00",
+      "title": "DevCenter V2 tracker integration",
+      "priority": "P0",
+      "lane": "Architecture / Feature Manager",
+      "kind": "code",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Locate actual DevCenter source; add independent version selector, evidence checklist, next tasks and blocker filters; use the existing UI.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T01",
+      "release": "V2-M01",
+      "title": "Corporate action quality follow-up",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse issue #464; audit open steps and approved scope; no frozen changes.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Existing #464 approvals; frozen changes excluded from this task",
+      "acceptance": "dated limitation and synthetic data quality evidence",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T02",
+      "release": "V2-M01",
+      "title": "Data provenance design",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse #536; propose identity, data source and as-of lineage; no migration in this design task.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Separate migration approval required for implementation",
+      "acceptance": "reviewed schema proposal, migration risk and rollback plan",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T03",
+      "release": "V2-M01",
+      "title": "Permanent scan history design",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Audit Admin Jobs and existing scan artifacts; specify append-only history and failure states.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed contract and replay fixtures",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T04",
+      "release": "V2-M01",
+      "title": "Immutable snapshot design",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map D18 overwrite limitation; propose read-only historical evidence without touching frozen storage.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Any frozen implementation separately gated",
+      "acceptance": "reviewed versioning contract and synthetic test design",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T05",
+      "release": "V2-M01",
+      "title": "Data quality diagnostics",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "code",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse freshness and coverage services; expose missing, stale and conflicting data in educational research views.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "fixtures show explicit unavailable states; no change to decisions",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M01-T06",
+      "release": "V2-M01",
+      "title": "Unified research context",
+      "priority": "P0",
+      "lane": "Data engineering",
+      "kind": "code",
+      "depends_on": [
+        "V2-M01-T05",
+        "V2-M01-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Compose authorized dated identity and source metadata from existing read paths.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "identity, as-of and missing-data tests pass",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T01",
+      "release": "V2-M02",
+      "title": "Evidence contract audit",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map existing Brain response contracts, score ledger and explanation service; avoid a second decision engine.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "one reviewed reuse map",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T02",
+      "release": "V2-M02",
+      "title": "Authorized evidence retrieval",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "code",
+      "depends_on": [
+        "V2-M02-T01",
+        "V2-M01-T06"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse stored evidence and capability/book access rules in one read-only interface.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "role and cross-account isolation tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T03",
+      "release": "V2-M02",
+      "title": "Historical explanation comparison",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "code",
+      "depends_on": [
+        "V2-M02-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Compare existing dated explanation records; never recompute historical decisions.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "golden historical evidence and missing-data tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T04",
+      "release": "V2-M02",
+      "title": "Evidence completeness and contradictions",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "code",
+      "depends_on": [
+        "V2-M02-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Expose source freshness, missing evidence and conflicting records as descriptive diagnostics.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "no fabricated facts; source trace tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T05",
+      "release": "V2-M02",
+      "title": "Research evidence timeline",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "code",
+      "depends_on": [
+        "V2-M02-T03",
+        "V2-M02-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Expose dated evidence from existing sources in a common read model.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "stable identity and chronological provenance",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M02-T06",
+      "release": "V2-M02",
+      "title": "Cross-screen consistency",
+      "priority": "P0",
+      "lane": "Backend intelligence",
+      "kind": "code",
+      "depends_on": [
+        "V2-M02-T05"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Verify screens and assistant use the same authorized evidence contract.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "cross-screen golden and privacy tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M03-T01",
+      "release": "V2-M03",
+      "title": "Model registry and lineage audit",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map existing model registry, provenance, drift and parity dashboards.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed inventory with gaps",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M03-T02",
+      "release": "V2-M03",
+      "title": "Historical evaluation diagnostics",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "kind": "code",
+      "depends_on": [
+        "V2-M03-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Read already-authorized historical evaluation outputs; show sample size, limitations and uncertainty without recommendations.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "fixtures show metrics with appropriate caveats",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M03-T03",
+      "release": "V2-M03",
+      "title": "Train/serve and drift visibility",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "kind": "code",
+      "depends_on": [
+        "V2-M03-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "synthetic mismatch and stale-report tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M03-T04",
+      "release": "V2-M03",
+      "title": "Model version and feature metadata",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "kind": "code",
+      "depends_on": [
+        "V2-M03-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Expose approved historical metadata and documented feature descriptions; no new scoring or retraining.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "metadata lineage tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M03-T05",
+      "release": "V2-M03",
+      "title": "Frozen research gap register",
+      "priority": "P0",
+      "lane": "ML engineering / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Record obv_slope, finished-bar and #354/#355 constraints and trial completion dependency.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Post-trial and individual owner approval for any future frozen change",
+      "acceptance": "dated issue references; no research change",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M04-T01",
+      "release": "V2-M04",
+      "title": "Assistant safety and contract",
+      "priority": "P1",
+      "lane": "AI / Backend",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M02-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Specify read-only, evidence-grounded educational Q&A; no personalized recommendations, order actions or private data exposure.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed refusal, authorization and citation contract",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M04-T02",
+      "release": "V2-M04",
+      "title": "Evidence-grounded question answering",
+      "priority": "P1",
+      "lane": "AI / Backend",
+      "kind": "code",
+      "depends_on": [
+        "V2-M04-T01",
+        "V2-M02-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Prototype question answering over authorized stored educational research and system documentation; no decision generation.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "citation, unsupported-answer and privacy fixture tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M04-T03",
+      "release": "V2-M04",
+      "title": "Assistant evaluation suite",
+      "priority": "P1",
+      "lane": "AI / Backend",
+      "kind": "code",
+      "depends_on": [
+        "V2-M04-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Test prompt injection, unsupported claims, missing evidence and role access.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "repeatable adversarial and accuracy test evidence",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M04-T04",
+      "release": "V2-M04",
+      "title": "Assistant UI and feedback",
+      "priority": "P1",
+      "lane": "AI / Backend",
+      "kind": "code",
+      "depends_on": [
+        "V2-M04-T03"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Add read-only questions, sources and feedback in an isolated UI.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "accessible role-aware UI and no transaction controls",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M05-T01",
+      "release": "V2-M05",
+      "title": "Historical outcome evidence audit",
+      "priority": "P1",
+      "lane": "Research / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04",
+        "V2-M03-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map existing observatory and approved historical research records; no new experiment activation.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed read-only inventory",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M05-T02",
+      "release": "V2-M05",
+      "title": "Research journal and limitations",
+      "priority": "P1",
+      "lane": "Research / QA",
+      "kind": "code",
+      "depends_on": [
+        "V2-M05-T01",
+        "V2-M02-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Record descriptive observations and data limitations from historical or synthetic research.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "source-linked records and access tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M05-T03",
+      "release": "V2-M05",
+      "title": "Observatory scale test design",
+      "priority": "P1",
+      "lane": "Research / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M05-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse R06-T01; design isolated synthetic scale test for deferred 100-account coverage.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed resource budget and test protocol",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M05-T04",
+      "release": "V2-M05",
+      "title": "Synthetic observatory scale verification",
+      "priority": "P1",
+      "lane": "Research / QA",
+      "kind": "verification",
+      "depends_on": [
+        "V2-M05-T03"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Run approved isolated synthetic fixture tests, not production or active research lanes.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reproducible resource and isolation results",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M06-T01",
+      "release": "V2-M06",
+      "title": "Screen and UX reuse audit",
+      "priority": "P1",
+      "lane": "Frontend",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map current Home, Stock, Reports, admin and observatory screen components.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed reuse map",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M06-T02",
+      "release": "V2-M06",
+      "title": "Research overview and profile",
+      "priority": "P1",
+      "lane": "Frontend",
+      "kind": "code",
+      "depends_on": [
+        "V2-M06-T01",
+        "V2-M02-T05"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Show historical source-backed context and limitations; reuse existing stock UI and identity.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "desktop/mobile and role tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M06-T03",
+      "release": "V2-M06",
+      "title": "Research and diagnostics navigation",
+      "priority": "P1",
+      "lane": "Frontend",
+      "kind": "code",
+      "depends_on": [
+        "V2-M06-T01",
+        "V2-M03-T03",
+        "V2-M05-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Integrate historical diagnostics and learning views using existing permissions.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "navigation and accessibility checks",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M06-T04",
+      "release": "V2-M06",
+      "title": "Consistent screen evidence",
+      "priority": "P1",
+      "lane": "Frontend",
+      "kind": "verification",
+      "depends_on": [
+        "V2-M06-T02",
+        "V2-M06-T03",
+        "V2-M02-T06"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Verify frontend renders server-owned evidence without duplicate calculation.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "golden UI and access tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M07-T01",
+      "release": "V2-M07",
+      "title": "Provider and licensing assessment",
+      "priority": "P2",
+      "lane": "Data / Feature Manager",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Assess public-source company disclosures and data licensing; no purchase or connection.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed terms, privacy, provenance and cost comparison",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M07-T02",
+      "release": "V2-M07",
+      "title": "Source adapter design",
+      "priority": "P2",
+      "lane": "Data / Feature Manager",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M07-T01",
+        "V2-M01-T06"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Design read-only source metadata and citation adapter using existing stack; do not activate feeds.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "Provider and architecture approval before any implementation",
+      "acceptance": "approved architecture and synthetic fixtures",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M07-T03",
+      "release": "V2-M07",
+      "title": "Synthetic source integration prototype",
+      "priority": "P2",
+      "lane": "Data / Feature Manager",
+      "kind": "code",
+      "depends_on": [
+        "V2-M07-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Prototype with public-domain or synthetic fixtures only; no live feeds or new infrastructure.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "source timestamp, citation and error tests",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M08-T01",
+      "release": "V2-M08",
+      "title": "Reliability and performance baseline",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M00-T04"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Audit job health, backup evidence, API performance and existing load tests.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed baseline and prioritized gaps",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M08-T02",
+      "release": "V2-M08",
+      "title": "Capability and rollback follow-ups",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M08-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Map #800 and #875 minors to current issues; propose tests and fixes without changing access policy.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "deduplicated follow-up record and review",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M08-T03",
+      "release": "V2-M08",
+      "title": "Observability improvements",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "kind": "code",
+      "depends_on": [
+        "V2-M08-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Reuse job health and monitoring for read-only service diagnostics.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "failure and recovery fixtures",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "code",
+      "gates": {
+        "artifact": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "tests": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "merge": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "deploy": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M08-T04",
+      "release": "V2-M08",
+      "title": "Performance and isolation tests",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "kind": "verification",
+      "depends_on": [
+        "V2-M08-T01",
+        "V2-M02-T02"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Run synthetic workload tests; check cache boundaries and authorization.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reproducible performance and isolation evidence",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M08-T05",
+      "release": "V2-M08",
+      "title": "Recovery verification design",
+      "priority": "P1",
+      "lane": "Platform / QA",
+      "kind": "audit",
+      "depends_on": [
+        "V2-M08-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Review backup and restoration test coverage in isolated test environment.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "reviewed recovery checklist; no production access",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "audit",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "review": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M09-T01",
+      "release": "V2-M09",
+      "title": "Integrated QA and regression",
+      "priority": "P0",
+      "lane": "Integration Manager / QA",
+      "kind": "verification",
+      "depends_on": [
+        "V2-M01-T06",
+        "V2-M02-T06",
+        "V2-M03-T04",
+        "V2-M04-T04",
+        "V2-M05-T04",
+        "V2-M06-T04",
+        "V2-M07-T03",
+        "V2-M08-T03",
+        "V2-M08-T04",
+        "V2-M08-T05"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Run approved-scope full regression on one isolated release candidate; scope exclusions explicitly reconciled first.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "pinned SHA, test evidence, security and compatibility checks",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    },
+    {
+      "id": "V2-M09-T02",
+      "release": "V2-M09",
+      "title": "Release readiness and acceptance",
+      "priority": "P0",
+      "lane": "Integration Manager / QA",
+      "kind": "verification",
+      "depends_on": [
+        "V2-M09-T01"
+      ],
+      "scope": "proposed",
+      "status": "blocked",
+      "requirement": "Verify approved scope, release evidence, known limitations and owner acceptance; no automatic deployment.",
+      "source_paths": [],
+      "issues": [],
+      "prs": [],
+      "approval_gate": "V2 scope approval and existing repository gates",
+      "acceptance": "dated acceptance decision; deployment remains a separate approval",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "gate_profile": "verification",
+      "gates": {
+        "map": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "test": {
+          "state": "unknown",
+          "evidence": null
+        },
+        "accept": {
+          "state": "unknown",
+          "evidence": null
+        }
+      }
+    }
+  ],
+  "summary": {
+    "candidate_tasks": 44,
+    "ready_read_only": 3,
+    "blocked_on_dependencies": 41,
+    "confirmed_complete": 0,
+    "overall_percent": null
+  },
+  "next_action": {
+    "type": "read_only_audit",
+    "ready_task_ids": [
+      "V2-M00-T01",
+      "V2-M00-T02",
+      "V2-M00-T03"
+    ],
+    "after": "V2-M00-T04 scope approval; then dependency-ready work subject to existing gates"
+  },
+  "out_of_scope": [
+    "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",
+    "New infrastructure or provider purchase without separate approval",
+    "Frozen V1 changes and research protocol changes",
+    "V1 release acceptance or deployment through V2 tracker"
+  ]
+}

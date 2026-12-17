@@ -17,6 +17,10 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
 
+### Kickoff audits (17 Dec 2026)
+
+V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it, 6 are genuine gaps (the AI assistant and the provider decision), 4 are process and 1 is deferred. Findings that remove work are marked resolved so that existing functionality is not scheduled again. The details and isolation rules are in [KICKOFF-AUDITS.md](KICKOFF-AUDITS.md), with each task's `audit` field in [tracker.json](tracker.json). The audit gates stay `reported` until the independent review confirms them. Scope remains **Proposed** until the owner approves it (V2-M00-T04) and the Wave 1 kickoff.
+
 ## Milestones and task map
 
 | Milestone | Scope | Priority | Tasks |

@@ -1,6 +1,6 @@
 # TradeMind application architecture — V1 foundation and V2 evolution
 
-**16 Dec 2026 | Repository-source map and proposed target architecture**  
+**16 Dec 2026 | Repository-source map and proposed target architecture**
 Status: planning documentation, not a production verification or complete code audit. V1 RC `bb62bb55`; latest main observed `27e010b1`; last reported production `a4536ef3`. V2 adds to the same modular application. The authoritative roadmap, `CLAUDE.md` and `AGENTS.md` prevail. This document does not authorize changes to production, research, financial execution or protected code.
 
 ## 1. Architecture at a glance

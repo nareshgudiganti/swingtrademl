@@ -32,6 +32,7 @@ function model(over: Partial<RegistryModel> = {}, auc: number | null = null): Re
       trained_at: null,
       calibration: 'Unknown',
       model_file_fingerprint: 'Unknown',
+      card: null,
     },
     registry_status: 'ACTIVE',
     active_strategies: [],
@@ -125,6 +126,47 @@ describe('model registry page', () => {
     const s = data()
     s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ active_strategies: null })]
     expect(render(s)).toContain('Unknown (strategies could not be read)')
+  })
+
+  it('shows the model card kept with the model, and says Not recorded for anything it did not record', () => {
+    const base = model()
+    const carded = (card: RegistryModel['provenance']['card']) =>
+      model({ provenance: { ...base.provenance, card } })
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      carded({
+        git_sha: '0123456789abcdef0123456789abcdef01234567',
+        git_dirty: false,
+        feature_code_sha256: 'fc'.repeat(32),
+        libraries: { python: '3.12.4', lightgbm: '4.5.0', 'scikit-learn': null },
+        seed: 42,
+      }),
+      carded({ git_sha: 'feedfacecafe', git_dirty: true, feature_code_sha256: null, libraries: null, seed: null }),
+      carded({ git_sha: null, git_dirty: null, feature_code_sha256: null, libraries: {}, seed: null }),
+      carded({ git_sha: 'abcdef0123456789', git_dirty: null, feature_code_sha256: null, libraries: null, seed: 7 }),
+    ]
+    const html = render(s)
+    expect(html).toContain('<dt class="muted">Code version</dt><dd style="margin:0">0123456789 · no uncommitted changes</dd>')
+    expect(html).toContain('feedfaceca · had uncommitted changes')
+    expect(html).toContain('<dt class="muted">Code version</dt><dd style="margin:0">Not recorded</dd>')
+    expect(html).toContain('abcdef0123 · uncommitted changes not recorded')
+    expect(html).toContain('<dt class="muted">Feature code fingerprint</dt><dd style="margin:0">Not recorded</dd>')
+    expect(html).toContain('<dt class="muted">Feature code fingerprint</dt><dd style="margin:0">fcfcfcfcfc</dd>')
+    expect(html).toContain('python 3.12.4 · lightgbm 4.5.0 · scikit-learn not installed')
+    expect(html).toContain('<dt class="muted">Libraries</dt><dd style="margin:0">Not recorded</dd>')
+    // both the null list and the empty {} list say Not recorded
+    expect(html.split('<dt class="muted">Libraries</dt><dd style="margin:0">Not recorded</dd>').length - 1).toBe(3)
+    expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">42</dd>')
+    expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">Not recorded</dd>')
+    // the card section no longer says Unknown; other registry labels are unchanged
+    expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
+  })
+
+  it('says plainly when a model has no card stored with it', () => {
+    const html = render(data())
+    expect(html).toContain('<dt class="muted">Model card</dt>')
+    expect(html).toContain('Not stored with this model. A card kept in a separate file is not shown here.')
+    expect(html).not.toContain('Code version')
   })
 
   it('lists unassigned models read only, and says they are never guessed', () => {

@@ -33,6 +33,44 @@ function strategiesText(m: RegistryModel): string {
   return m.active_strategies.map((s) => `${s.strategy} (${s.mode}, ${s.execution_mode})`).join(', ')
 }
 
+type ModelCard = NonNullable<RegistryModel['provenance']['card']>
+
+function codeVersionText(c: ModelCard): string {
+  if (!c.git_sha) return 'Not recorded'
+  const changes =
+    c.git_dirty === null ? 'uncommitted changes not recorded' : c.git_dirty ? 'had uncommitted changes' : 'no uncommitted changes'
+  return `${c.git_sha.slice(0, 10)} · ${changes}`
+}
+
+function librariesText(libs: ModelCard['libraries']): string {
+  const entries = Object.entries(libs ?? {})
+  if (entries.length === 0) return 'Not recorded'
+  return entries.map(([name, v]) => `${name} ${v ?? 'not installed'}`).join(' · ')
+}
+
+/** The model card stored with the model's registry record (V2-M03-T04 G1). Read-only; never guessed. */
+function CardRows({ card }: { card: RegistryModel['provenance']['card'] }) {
+  if (card === null)
+    return (
+      <>
+        <dt className="muted">Model card</dt>
+        <dd style={{ margin: 0 }}>Not stored with this model. A card kept in a separate file is not shown here.</dd>
+      </>
+    )
+  return (
+    <>
+      <dt className="muted">Code version</dt>
+      <dd style={{ margin: 0 }}>{codeVersionText(card)}</dd>
+      <dt className="muted">Feature code fingerprint</dt>
+      <dd style={{ margin: 0 }}>{card.feature_code_sha256 ? card.feature_code_sha256.slice(0, 10) : 'Not recorded'}</dd>
+      <dt className="muted">Libraries</dt>
+      <dd style={{ margin: 0 }}>{librariesText(card.libraries)}</dd>
+      <dt className="muted">Random seed</dt>
+      <dd style={{ margin: 0 }}>{card.seed ?? 'Not recorded'}</dd>
+    </>
+  )
+}
+
 function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }) {
   const p = m.provenance
   const h = m.evidence.historical
@@ -67,6 +105,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <dd style={{ margin: 0 }}>{p.calibration}</dd>
         <dt className="muted">Model file fingerprint</dt>
         <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{p.model_file_fingerprint}</dd>
+        <CardRows card={p.card} />
       </dl>
       <div>
         <div className="muted">Historical evidence</div>

@@ -1515,10 +1515,12 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1017
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Slice G5 only (show the model role on the Model Registry page, frontend only; owner coding approval 17 Dec 2026): PR #1017, branch feature/v2-m03-t04-g5-registry-role at 475be33b. Focused test 14/14 and tsc clean at 475be33b; independent review 0 Critical/Major. PR closed by owner decision under the V1 release gate (V2 code stays off main until V1 RC bb62bb55 is accepted and the release rule is settled); branch kept. On reopen: merge main in, recheck CI, review the merge diff, owner merge approval. Task gates stay unconfirmed: G5 is one slice and is not merged. Other slices each need their own owner approval.",
       "gate_profile": "code",
       "gates": {
         "artifact": {

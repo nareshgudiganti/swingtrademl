@@ -36,15 +36,15 @@ function strategiesText(m: RegistryModel): string {
 type ModelCard = NonNullable<RegistryModel['provenance']['card']>
 
 function codeVersionText(c: ModelCard): string {
-  if (!c.git_sha) return 'Unknown'
+  if (!c.git_sha) return 'Not recorded'
   const changes =
-    c.git_dirty === null ? 'uncommitted changes unknown' : c.git_dirty ? 'had uncommitted changes' : 'no uncommitted changes'
+    c.git_dirty === null ? 'uncommitted changes not recorded' : c.git_dirty ? 'had uncommitted changes' : 'no uncommitted changes'
   return `${c.git_sha.slice(0, 10)} · ${changes}`
 }
 
 function librariesText(libs: ModelCard['libraries']): string {
   const entries = Object.entries(libs ?? {})
-  if (entries.length === 0) return 'Unknown'
+  if (entries.length === 0) return 'Not recorded'
   return entries.map(([name, v]) => `${name} ${v ?? 'not installed'}`).join(' · ')
 }
 
@@ -62,11 +62,11 @@ function CardRows({ card }: { card: RegistryModel['provenance']['card'] }) {
       <dt className="muted">Code version</dt>
       <dd style={{ margin: 0 }}>{codeVersionText(card)}</dd>
       <dt className="muted">Feature code fingerprint</dt>
-      <dd style={{ margin: 0 }}>{card.feature_code_sha256 ? card.feature_code_sha256.slice(0, 10) : 'Unknown'}</dd>
+      <dd style={{ margin: 0 }}>{card.feature_code_sha256 ? card.feature_code_sha256.slice(0, 10) : 'Not recorded'}</dd>
       <dt className="muted">Libraries</dt>
       <dd style={{ margin: 0 }}>{librariesText(card.libraries)}</dd>
       <dt className="muted">Random seed</dt>
-      <dd style={{ margin: 0 }}>{card.seed ?? 'Unknown'}</dd>
+      <dd style={{ margin: 0 }}>{card.seed ?? 'Not recorded'}</dd>
     </>
   )
 }

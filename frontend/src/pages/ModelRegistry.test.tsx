@@ -128,7 +128,7 @@ describe('model registry page', () => {
     expect(render(s)).toContain('Unknown (strategies could not be read)')
   })
 
-  it('shows the model card kept with the model, and says Unknown for anything it did not record', () => {
+  it('shows the model card kept with the model, and says Not recorded for anything it did not record', () => {
     const base = model()
     const carded = (card: RegistryModel['provenance']['card']) =>
       model({ provenance: { ...base.provenance, card } })
@@ -143,16 +143,23 @@ describe('model registry page', () => {
       }),
       carded({ git_sha: 'feedfacecafe', git_dirty: true, feature_code_sha256: null, libraries: null, seed: null }),
       carded({ git_sha: null, git_dirty: null, feature_code_sha256: null, libraries: {}, seed: null }),
+      carded({ git_sha: 'abcdef0123456789', git_dirty: null, feature_code_sha256: null, libraries: null, seed: 7 }),
     ]
     const html = render(s)
     expect(html).toContain('<dt class="muted">Code version</dt><dd style="margin:0">0123456789 · no uncommitted changes</dd>')
     expect(html).toContain('feedfaceca · had uncommitted changes')
-    expect(html).toContain('<dt class="muted">Code version</dt><dd style="margin:0">Unknown</dd>')
+    expect(html).toContain('<dt class="muted">Code version</dt><dd style="margin:0">Not recorded</dd>')
+    expect(html).toContain('abcdef0123 · uncommitted changes not recorded')
+    expect(html).toContain('<dt class="muted">Feature code fingerprint</dt><dd style="margin:0">Not recorded</dd>')
     expect(html).toContain('<dt class="muted">Feature code fingerprint</dt><dd style="margin:0">fcfcfcfcfc</dd>')
     expect(html).toContain('python 3.12.4 · lightgbm 4.5.0 · scikit-learn not installed')
-    expect(html).toContain('<dt class="muted">Libraries</dt><dd style="margin:0">Unknown</dd>')
+    expect(html).toContain('<dt class="muted">Libraries</dt><dd style="margin:0">Not recorded</dd>')
+    // both the null list and the empty {} list say Not recorded
+    expect(html.split('<dt class="muted">Libraries</dt><dd style="margin:0">Not recorded</dd>').length - 1).toBe(3)
     expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">42</dd>')
-    expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">Unknown</dd>')
+    expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">Not recorded</dd>')
+    // the card section no longer says Unknown; other registry labels are unchanged
+    expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
   })
 
   it('says plainly when a model has no card stored with it', () => {

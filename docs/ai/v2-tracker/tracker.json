@@ -1347,7 +1347,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner accepted 17 Dec 2026 at 9be8a79c, audit only. Carried notes: section 1 cites db/models/ml.py:37-97 but the class ends at :99; the activation guard test is unverified beyond its docstring"
+          "evidence": "Owner accepted 17 Dec 2026 at 9be8a79c, audit only. Carried notes: section 1 cites db/models/ml.py:37-97, but the column list runs to :99 and the MLModel class to :110; the activation guard test is unverified beyond its docstring"
         }
       },
       "layers": [

@@ -33,11 +33,23 @@ function strategiesText(m: RegistryModel): string {
   return m.active_strategies.map((s) => `${s.strategy} (${s.mode}, ${s.execution_mode})`).join(', ')
 }
 
+/** Plain-English meaning of each recorded role (backend `services/model_registry.py` ROLES). */
+const ROLE_MEANING: Record<'fold' | 'final' | 'prod', string> = {
+  fold: 'one slice of a history test',
+  final: 'frozen after a passed history test',
+  prod: 'marked as the production model',
+}
+
 /** The role the registry API returns. A role read only from the model's name is labelled as not recorded. */
 function roleText(r: RegistryModel['role']): string {
-  if (r.recorded) return `Role: ${r.role}`
-  if (r.role === 'fold') return 'Role: fold (from the name, not recorded)'
-  return 'Role: not recorded'
+  if (r.role === 'unmarked') return 'Role: not recorded'
+  const meaning = ROLE_MEANING[r.role]
+  return r.recorded ? `Role: ${r.role} (${meaning})` : `Role: ${r.role} (${meaning}; from the name, not recorded)`
+}
+
+/** Recorded roles get their own badge colour; a role that is not recorded is flagged. */
+function roleBadgeClass(r: RegistryModel['role']): string {
+  return r.recorded && r.role !== 'unmarked' ? 'badge badge-on' : 'badge badge-watch'
 }
 
 function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }) {
@@ -50,7 +62,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
           #{p.model_id} {p.name} {p.version}
         </strong>{' '}
         <span className="badge badge-off">Registry status: {m.registry_status}</span>{' '}
-        <span className="badge badge-off">{roleText(m.role)}</span>
+        <span className={roleBadgeClass(m.role)}>{roleText(m.role)}</span>
       </div>
       <div className="muted">
         Asks: reach +{((p.target_return_pct ?? 0) * 100).toFixed(0)}% within {p.horizon_days} days

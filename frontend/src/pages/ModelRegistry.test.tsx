@@ -132,14 +132,34 @@ describe('model registry page', () => {
     const s = data()
     s.slots.find((x) => x.slot_key === '5d-large')!.models = [
       model(),
+      model({ role: { role: 'final', recorded: true } }),
+      model({ role: { role: 'fold', recorded: true } }),
       model({ role: { role: 'fold', recorded: false } }),
       model({ role: { role: 'unmarked', recorded: false } }),
     ]
     const html = render(s)
-    expect(html).toContain('Role: prod<')
-    expect(html).toContain('Role: fold (from the name, not recorded)')
-    expect(html).toContain('Role: not recorded')
+    expect(html).toContain('Role: prod (marked as the production model)<')
+    expect(html).toContain('Role: final (frozen after a passed history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test; from the name, not recorded)<')
+    expect(html).toContain('Role: not recorded<')
     expect(html).not.toContain('Role: unmarked')
+  })
+
+  it('styles the role badge apart from the registry status badge, and flags roles that are not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('<span class="badge badge-off">Registry status: ACTIVE</span>')
+    expect(html).toContain('<span class="badge badge-on">Role: prod (marked as the production model)</span>')
+    expect(html).toContain(
+      '<span class="badge badge-watch">Role: fold (one slice of a history test; from the name, not recorded)</span>',
+    )
+    expect(html).toContain('<span class="badge badge-watch">Role: not recorded</span>')
   })
 
   it('lists unassigned models read only, and says they are never guessed', () => {

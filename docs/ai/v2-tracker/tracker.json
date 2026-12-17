@@ -963,20 +963,20 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "one reviewed reuse map; shared-contract reuse and duplicate-logic register",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Audit accepted 17 Dec 2026 at 6bfd1eb2 (audit only). Follow-up coding slices each need their own owner approval; V2 code stays off main until V1 is accepted (D1).",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M02-T01.md (read-only, base 96278103; corrected version 6bfd1eb2, 17 Dec 2026)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 17 Dec 2026: 9c884725 changes needed (2 Major, 7 Minor, 0 Critical); re-check of 6bfd1eb2 acceptable with minors, M1 (frozen-file boundary: strategies/brain.py and m03_state/state.py are frozen) and M2 (score-history reads are not as_of-bounded) fixed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted 17 Dec 2026 at 6bfd1eb2, audit only. Carried minors: backfilled rows carry the backfill time as scored_at (V2-M02-T02 must decide treatment); bounded_ledger_history forwards until; same-day nightly re-run caveat"
         }
       },
       "layers": [
@@ -1019,7 +1019,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2175,20 +2175,20 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed reuse map; screen inventory and existing test references",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Audit accepted 17 Dec 2026 at 835f7eca (audit only). Follow-up coding slices each need their own owner approval; V2 code stays off main until V1 is accepted (D1).",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M06-T01.md (read-only, base 96278103; corrected version 835f7eca, 17 Dec 2026)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 17 Dec 2026: 79b08d3d changes needed (1 Major, 6 Minor, 0 Critical); re-check of 835f7eca acceptable with minors, M1 (public/auth and owner routes missing from the inventory) fixed; route sweep complete"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted 17 Dec 2026 at 835f7eca, audit only. Carried minors: /horizon-picks is refused only by the API; /plans gate location; duplicate /settings note"
         }
       },
       "layers": [
@@ -2598,20 +2598,20 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed baseline and prioritized gaps; baseline including actual known issues and reproducible local checks",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Audit accepted 17 Dec 2026 at 80c0135b (audit only). Follow-up coding slices each need their own owner approval; V2 code stays off main until V1 is accepted (D1).",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M08-T01.md (read-only, base 96278103; corrected version 80c0135b, 17 Dec 2026)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 17 Dec 2026: 16e44cc2 changes needed (2 Major, 11 Minor, 0 Critical); re-check of 80c0135b acceptable with minors, M1 (stored load-test baseline docs/design/349-load-test.md and the unmeasured #824 fix; re-run load_test_349.py) and M2 (backup-overdue alert exists; real gap is start lateness vs the 26 h limit, owner decision in V2-M08-T05) fixed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted 17 Dec 2026 at 80c0135b, audit only. Carried minors: deps.py:102-105 range; \"slot inferred\" wording; deps.py comment 85%/5% vs doc 82%/4%"
         }
       },
       "layers": [
@@ -3042,20 +3042,20 @@
       "prs": [],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reviewed diagram set, source anchors and doc supersession map",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Audit accepted 17 Dec 2026 at fbee245d (audit only). Follow-up coding slices each need their own owner approval; V2 code stays off main until V1 is accepted (D1).",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M00-T06.md (read-only, base 96278103; corrected version fbee245d, 17 Dec 2026)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 17 Dec 2026: d659011f changes needed (2 Major, 8 Minor, 0 Critical); re-check of fbee245d acceptable with minors, M1 (doc supersession map + README precedence loop) and M2 (V1 counts derivable from gate_profile: 24 code / 9 verification, 8/9 confirmed) fixed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted 17 Dec 2026 at fbee245d, audit only. Carried minors: section 7 count prose; mark the assistant node as planned; the README proposal must also change line 8; README :31 is :36"
         }
       },
       "layers": [
@@ -3877,13 +3877,8 @@
   },
   "next_action": {
     "type": "read_only_audit",
-    "ready_task_ids": [
-      "V2-M02-T01",
-      "V2-M06-T01",
-      "V2-M08-T01",
-      "V2-M00-T06"
-    ],
-    "after": "V2-M03-T01 already accepted (17 Dec 2026). Next: independent review and owner acceptance of each remaining Wave 1 audit; each coding slice needs its own owner approval; V2 code stays off main until V1 is accepted (D1)"
+    "ready_task_ids": [],
+    "after": "All five Wave 1 audits accepted (V2-M03-T01 at 9be8a79c; V2-M02-T01 6bfd1eb2, V2-M00-T06 fbee245d, V2-M06-T01 835f7eca, V2-M08-T01 80c0135b; 17 Dec 2026). Next: owner approval for the next coding slice (P0 V2-M03-T03 / V2-M03-T02; P1 V2-M08-T03 now dependency-ready); each coding slice needs its own owner approval; V2 code stays off main until V1 is accepted (D1)"
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

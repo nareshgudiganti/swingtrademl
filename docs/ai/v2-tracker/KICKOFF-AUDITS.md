@@ -27,7 +27,6 @@ comes first.
 
 ### Findings that add or correct work
 
-- **Privacy:** the observatory list endpoints are owner-only but do not filter by book (noted in the #1011 review). This is proposed under V2-M02-T04.
 - **V2-M08-T02:** its anchor #335 is the wrong scope. The proposal is two follow-up issues for the #800 and #875 Minors, opened only on owner approval.
 - **Missing issue links:**
   - #266 and #526 â†’ V2-M03-T03
@@ -97,7 +96,7 @@ Board "Not now" tickets are excluded and are not referenced by any V2 task.
 | V2-M02-T01 Evidence contract audit | reuse | brain/contracts.py (frozen), brain/evidence.py, score_evidence.py; why_not_trade.py, blocked_idea_reasons.py, what_would_change.py, no_score_reason.py, similar_case_evidence.py; api/v1/endpoints/brain.py /brain/why | Audit only. | — |
 | V2-M02-T02 Authorized evidence retrieval | extend | brain.py can_read_book, readable_run; api/capability_gate.py, services/holding_privacy.py; test_brain_run_book_access.py, test_status_book_privacy.py | Thin read facade over existing access rules; no policy change. | — |
 | V2-M02-T03 Historical explanation comparison | reuse | services/brain_changes.py, /brain/why?on=; services/brain_score_trail.py | Only arbitrary-date comparison is new. | Stored-record comparison already exists. |
-| V2-M02-T04 Evidence completeness and contradictions | extend | services/score_consistency.py; brain_observatory/evidence.py, health.py | Add: observatory list endpoints filter by book (privacy gap noted in the #1011 review). | — |
+| V2-M02-T04 Evidence completeness and contradictions | extend | services/score_consistency.py; brain_observatory/evidence.py, health.py | Extend services/score_consistency.py and brain_observatory evidence/health as descriptive diagnostics only; no policy change. | — |
 | V2-M02-T05 Research evidence timeline | extend | services/research_lifecycle.py; services/identity/ledger.py; api/v1/endpoints/brain_observatory.py | Compose existing pieces; no new store. | — |
 | V2-M02-T06 Cross-screen consistency | reuse | services/score_consistency.py (INT-06); test_score_consistency.py, test_390_views_agree.py | Extend surfaces only. | Cross-screen score consistency check already exists. |
 

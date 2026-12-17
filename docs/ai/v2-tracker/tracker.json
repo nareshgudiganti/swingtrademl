@@ -260,7 +260,7 @@
       "gates": {
         "map": {
           "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (capability map, 17 Dec 2026); confirmed after independent review"
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (capability map, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
           "state": "unknown",
@@ -315,7 +315,7 @@
       "gates": {
         "map": {
           "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (deferred register, 17 Dec 2026); confirmed after independent review"
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (deferred register, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
           "state": "unknown",
@@ -376,7 +376,7 @@
       "gates": {
         "map": {
           "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (boundary map, 17 Dec 2026); confirmed after independent review"
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (boundary map, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
           "state": "unknown",
@@ -786,7 +786,6 @@
         "backend/src/swing_trade_ml/services/source_freshness.py"
       ],
       "issues": [
-        618,
         259
       ],
       "prs": [],
@@ -1166,7 +1165,7 @@
           "services/score_consistency.py",
           "brain_observatory/evidence.py, health.py"
         ],
-        "proposed_change": "Add: observatory list endpoints filter by book (privacy gap noted in the #1011 review).",
+        "proposed_change": "Extend services/score_consistency.py and brain_observatory evidence/health as descriptive diagnostics only; no policy change.",
         "resolved_findings": [],
         "source": "docs/ai/v2-tracker/KICKOFF-AUDITS.md"
       }

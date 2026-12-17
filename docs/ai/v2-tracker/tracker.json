@@ -1478,12 +1478,10 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [
-        1025
-      ],
+      "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "synthetic mismatch and stale-report tests",
-      "next": "Slice 1 (Train/serve checks on the admin Models screen, from the existing parity/drift/basis-drift reports) MERGED by the owner 17 Dec 2026: PR #1025 head 0e730eff -> 4e3ffa3b. Independent review at 8d0a2d46 mergeable with 5 Minors, all fixed in 0e730eff; re-check mergeable. Task gates stay unconfirmed: further slices each need their own owner approval. Not deployed.",
+      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3882,7 +3880,7 @@
   "next_action": {
     "type": "read_only_audit",
     "ready_task_ids": [],
-    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed. Nine tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T03 (next slice), V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated.",
+    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Nine tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved, except V2-M03-T03, whose status PR #1026 sets): P0 code V2-M03-T02, V2-M03-T03 (next slice), V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated.",
     "dependency_ready_task_ids": [
       "V2-M03-T02",
       "V2-M03-T03",

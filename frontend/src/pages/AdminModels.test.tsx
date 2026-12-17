@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import adminSource from './AdminUsers.tsx?raw'
 import pageSource from './AdminModels.tsx?raw'
-import { ModelOverviewView, type ModelOverview } from './AdminModels'
+import { ModelOverviewView, type ModelOverview, type TrainServe, type TrainServeReport } from './AdminModels'
 
 const DATA: ModelOverview = {
   horizons: {
@@ -40,5 +40,64 @@ describe('admin model overview', () => {
     expect(html).toContain('not scheduled (switched off)')
     expect(html).toContain('not reporting')
     expect(html).not.toContain('<button')
+  })
+})
+
+const report = (key: string, state: TrainServeReport['state'], extra: Partial<TrainServeReport> = {}): TrainServeReport => ({
+  key, title: `${key} report`, state, report_day: null, written_at: null, written_at_source: null, file: null,
+  summary: `${key} summary`, models: [], ...extra,
+})
+
+describe('train/serve evidence (V2-M03-T03)', () => {
+  it('shows each state in its own words with the report date and time', () => {
+    const train_serve: TrainServe = {
+      stale_after_days: 9,
+      reports: [
+        report('parity', 'passing', {
+          report_day: '2026-12-13', written_at: '2026-12-13T03:00:00+00:00', written_at_source: 'file', file: 'model-parity-2026-W50.json',
+          models: [{ name: 'swing_5d', state: 'passing', note: 'matches' }],
+        }),
+        report('drift', 'mismatch', {
+          report_day: '2026-12-13', written_at: '2026-12-13T03:00:00+00:00', written_at_source: 'report',
+          models: [{ name: 'swing_5d', state: 'mismatch', note: 'alarm' }],
+        }),
+        report('basis_drift', 'stale', { report_day: '2026-11-29', written_at: '2026-11-29T03:00:00+00:00', written_at_source: 'report' }),
+      ],
+    }
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve }} />)
+    expect(html).toContain('Passing')
+    expect(html).toContain('Mismatch or failed check')
+    expect(html).toContain('Stale: not current')
+    expect(html).toContain('Report for 2026-12-13')
+    expect(html).toContain('Report for 2026-11-29')
+    expect(html).toContain('13/12/2026') // written time in IST
+    expect(html).toContain('(file time)')
+    expect(html).toContain('swing_5d: mismatch (alarm)')
+    expect(html).toContain('model-parity-2026-W50.json')
+  })
+
+  it('shows missing evidence as unavailable, never as passing', () => {
+    const train_serve: TrainServe = {
+      stale_after_days: 9,
+      reports: [report('parity', 'unavailable'), report('drift', 'unavailable'), report('basis_drift', 'unavailable')],
+    }
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve }} />)
+    expect(html.match(/Not available: no evidence/g)).toHaveLength(3)
+    expect(html).toContain('No report date')
+    expect(html).not.toContain('Passing')
+  })
+
+  it('says the evidence is not available when the server sends none', () => {
+    const html = renderToStaticMarkup(<ModelOverviewView data={DATA} />)
+    expect(html).toContain('Train/serve checks')
+    expect(html).toContain('Not available: the server sent no train/serve evidence.')
+    expect(html).not.toContain('Passing')
+  })
+
+  it('treats a state word it does not know as unavailable', () => {
+    const odd = { ...report('parity', 'unavailable'), state: 'great' as TrainServeReport['state'] }
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve: { stale_after_days: 9, reports: [odd] } }} />)
+    expect(html).toContain('Not available: no evidence')
+    expect(html).not.toContain('Passing')
   })
 })

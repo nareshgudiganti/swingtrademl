@@ -30,14 +30,78 @@ export type JobRow = {
   last_started_at: string | null
   last_status: string | null
 }
+// V2-M03-T03: the three weekly train/serve reports (parity, input drift, training vs serving), read from files.
+export type EvidenceState = 'passing' | 'mismatch' | 'stale' | 'unavailable'
+export type TrainServeReport = {
+  key: string
+  title: string
+  state: EvidenceState
+  report_day: string | null
+  written_at: string | null
+  written_at_source: 'report' | 'file' | null
+  file: string | null
+  summary: string
+  models: { name: string; state: EvidenceState; note: string }[]
+}
+export type TrainServe = { stale_after_days: number; reports: TrainServeReport[] }
 export type ModelOverview = {
   horizons: Record<string, ModelRow[]>
   jobs: { worker_alive: boolean; runs_available: boolean; rows: JobRow[] }
+  /** Optional: an older server sends none, and that reads as "not available", never as passing. */
+  train_serve?: TrainServe
   not_recorded: string[]
 }
 
 const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST' : 'unknown'
+
+// Only these exact words are a pass. Anything else, including a word this page does not know, is "not available".
+const STATE_LABEL: Record<EvidenceState, string> = {
+  passing: 'Passing',
+  mismatch: 'Mismatch or failed check',
+  stale: 'Stale: not current',
+  unavailable: 'Not available: no evidence',
+}
+const stateOf = (s: string): EvidenceState => (s in STATE_LABEL ? (s as EvidenceState) : 'unavailable')
+
+export function TrainServeView({ data }: { data: TrainServe | undefined }) {
+  return (
+    <section>
+      <h3>Train/serve checks</h3>
+      {!data ? (
+        <p role="alert">Not available: the server sent no train/serve evidence.</p>
+      ) : (
+        <>
+          <p>
+            From the weekly reports. A report older than {data.stale_after_days} days is stale. Missing evidence never
+            counts as a pass. This only shows information; no model or trade changes.
+          </p>
+          {data.reports.map((r) => {
+            const state = stateOf(r.state)
+            return (
+              <div className="card" key={r.key} data-state={state}>
+                <strong>{r.title}</strong>: {STATE_LABEL[state]}
+                <ul>
+                  <li>
+                    {r.report_day ? `Report for ${r.report_day}` : 'No report date'}
+                    {r.written_at ? `, written ${when(r.written_at)}${r.written_at_source === 'file' ? ' (file time)' : ''}` : ''}
+                    {r.file ? ` (${r.file})` : ''}
+                  </li>
+                  <li>{r.summary}</li>
+                  {r.models.map((m) => (
+                    <li key={m.name}>
+                      {m.name}: {stateOf(m.state)} ({m.note})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
+        </>
+      )}
+    </section>
+  )
+}
 
 export function ModelOverviewView({ data }: { data: ModelOverview }) {
   return (
@@ -69,6 +133,7 @@ export function ModelOverviewView({ data }: { data: ModelOverview }) {
           ))}
         </section>
       ))}
+      <TrainServeView data={data.train_serve} />
       <h3>Scheduled runs</h3>
       {!data.jobs.worker_alive && <p role="alert">The background worker is not reporting, so run times may be missing.</p>}
       <ul>

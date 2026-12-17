@@ -101,3 +101,39 @@ describe('train/serve evidence (V2-M03-T03)', () => {
     expect(html).not.toContain('Passing')
   })
 })
+
+describe('train/serve evidence review follow-ups', () => {
+  it('treats inherited object words like toString as unavailable, not as a blank label', () => {
+    for (const word of ['toString', 'constructor', '__proto__']) {
+      const odd = { ...report('parity', 'unavailable'), state: word as TrainServeReport['state'] }
+      const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve: { stale_after_days: 9, reports: [odd] } }} />)
+      expect(html).toContain('Not available: no evidence')
+    }
+  })
+
+  it('marks the model rows of a stale report as an old result', () => {
+    const stale = report('drift', 'stale', {
+      report_day: '2026-11-29', models: [{ name: 'swing_5d', state: 'passing', note: 'ok' }],
+    })
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve: { stale_after_days: 9, reports: [stale] } }} />)
+    expect(html).toContain('swing_5d: passing (ok), as of 2026-11-29 (not current)')
+  })
+
+  it('does not add the old-result note to a current report', () => {
+    const fresh = report('drift', 'passing', {
+      report_day: '2026-12-13', models: [{ name: 'swing_5d', state: 'passing', note: 'ok' }],
+    })
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve: { stale_after_days: 9, reports: [fresh] } }} />)
+    expect(html).not.toContain('not current)')
+  })
+
+  it('keys model rows so a repeated model name is not a duplicate key', () => {
+    expect(pageSource).not.toContain('key={m.name}')
+    const twice = report('drift', 'mismatch', {
+      models: [{ name: 'a', state: 'mismatch', note: 'alarm' }, { name: 'a', state: 'passing', note: 'ok' }],
+    })
+    const html = renderToStaticMarkup(<ModelOverviewView data={{ ...DATA, train_serve: { stale_after_days: 9, reports: [twice] } }} />)
+    expect(html).toContain('a: mismatch (alarm)')
+    expect(html).toContain('a: passing (ok)')
+  })
+})

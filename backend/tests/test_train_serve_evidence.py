@@ -255,3 +255,29 @@ def test_the_admin_overview_shows_unavailable_when_reading_fails(monkeypatch: py
     assert [r["key"] for r in got["reports"]] == ["parity", "drift", "basis_drift"]
     assert {r["state"] for r in got["reports"]} == {tse.UNAVAILABLE}
     assert all("RuntimeError" in r["summary"] for r in got["reports"])
+
+
+def test_age_is_counted_in_ist_days_like_the_report_writers(tmp_path: Path) -> None:
+    # 17 Dec 20:00 UTC is 18 Dec 01:30 IST. A report stamped 8 Dec (IST) is 10 IST days old: stale,
+    # although only 9 UTC days have passed.
+    late_night = datetime(2026, 12, 17, 20, 0, tzinfo=UTC)
+    _all_passing(tmp_path, date(2026, 12, 8))
+    assert {r["state"] for r in tse.build(tmp_path, late_night)["reports"]} == {tse.STALE}
+
+
+def test_stale_outranks_a_mismatch_and_keeps_the_old_rows(tmp_path: Path) -> None:
+    old = TODAY - timedelta(days=12)
+    _write(
+        tmp_path,
+        "model-drift-2026-W49.json",
+        _drift(old, [{"name": "swing_5d", "status": "alarm", "alarms": [{"feature": "rsi_14", "psi": 0.4}]}]),
+    )
+    _write(
+        tmp_path,
+        "model-parity-2026-W49.json",
+        {"day": old.isoformat(), "status": "cannot_verify", "reason": "hash differs", "groups": {}},
+    )
+    reports = _by_key(tse.build(tmp_path, NOW))
+    assert reports["drift"]["state"] == tse.STALE
+    assert reports["drift"]["models"] == [{"name": "swing_5d", "state": tse.MISMATCH, "note": "alarm"}]
+    assert reports["parity"]["state"] == tse.STALE

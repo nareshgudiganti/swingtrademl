@@ -23,8 +23,11 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from swing_trade_ml.services import model_basis_drift, model_drift, model_parity
+
+IST = ZoneInfo("Asia/Kolkata")
 
 PASSING = "passing"
 MISMATCH = "mismatch"
@@ -126,7 +129,7 @@ def _one(key: str, title: str, latest: Any, directory: Path, now: datetime) -> d
     out["report_day"] = made.isoformat()
     out["written_at"], out["written_at_source"] = _written_at(path, report)
     out["models"] = rows
-    age = (now.date() - made).days
+    age = (now.astimezone(IST).date() - made).days  # the writers stamp "day" with the IST date
     if age < 0:
         out["summary"] = f"The latest report is dated {made.isoformat()}, after today, so it is not trusted."
         return out

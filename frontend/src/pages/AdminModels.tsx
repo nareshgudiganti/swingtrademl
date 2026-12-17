@@ -62,7 +62,7 @@ const STATE_LABEL: Record<EvidenceState, string> = {
   stale: 'Stale: not current',
   unavailable: 'Not available: no evidence',
 }
-const stateOf = (s: string): EvidenceState => (s in STATE_LABEL ? (s as EvidenceState) : 'unavailable')
+const stateOf = (s: string): EvidenceState => (Object.hasOwn(STATE_LABEL, s) ? (s as EvidenceState) : 'unavailable')
 
 export function TrainServeView({ data }: { data: TrainServe | undefined }) {
   return (
@@ -88,9 +88,10 @@ export function TrainServeView({ data }: { data: TrainServe | undefined }) {
                     {r.file ? ` (${r.file})` : ''}
                   </li>
                   <li>{r.summary}</li>
-                  {r.models.map((m) => (
-                    <li key={m.name}>
+                  {r.models.map((m, i) => (
+                    <li key={`${i}-${m.name}`}>
                       {m.name}: {stateOf(m.state)} ({m.note})
+                      {state === 'stale' ? `, as of ${r.report_day ?? 'an unknown day'} (not current)` : ''}
                     </li>
                   ))}
                 </ul>

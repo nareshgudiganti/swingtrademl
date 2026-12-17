@@ -2350,6 +2350,8 @@ export interface RegistryEvidenceItem {
 
 export interface RegistryModel {
   slot: string | null
+  /** From services/model_registry.role_of: a stored role is "recorded"; a fold-style name alone is not. */
+  role: { role: HorizonModelRole; recorded: boolean }
   provenance: {
     model_id: number
     name: string

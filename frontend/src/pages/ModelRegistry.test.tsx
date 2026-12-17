@@ -13,6 +13,7 @@ const NONE = { value: null, note: 'Not measured' }
 function model(over: Partial<RegistryModel> = {}, auc: number | null = null): RegistryModel {
   return {
     slot: '5d-large',
+    role: { role: 'prod', recorded: true },
     provenance: {
       model_id: 2,
       name: 'swing_classifier',
@@ -125,6 +126,20 @@ describe('model registry page', () => {
     const s = data()
     s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ active_strategies: null })]
     expect(render(s)).toContain('Unknown (strategies could not be read)')
+  })
+
+  it('shows the model role the registry returns, and says when it is not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('Role: prod<')
+    expect(html).toContain('Role: fold (from the name, not recorded)')
+    expect(html).toContain('Role: not recorded')
+    expect(html).not.toContain('Role: unmarked')
   })
 
   it('lists unassigned models read only, and says they are never guessed', () => {

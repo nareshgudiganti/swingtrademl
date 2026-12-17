@@ -33,6 +33,13 @@ function strategiesText(m: RegistryModel): string {
   return m.active_strategies.map((s) => `${s.strategy} (${s.mode}, ${s.execution_mode})`).join(', ')
 }
 
+/** The role the registry API returns. A role read only from the model's name is labelled as not recorded. */
+function roleText(r: RegistryModel['role']): string {
+  if (r.recorded) return `Role: ${r.role}`
+  if (r.role === 'fold') return 'Role: fold (from the name, not recorded)'
+  return 'Role: not recorded'
+}
+
 function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }) {
   const p = m.provenance
   const h = m.evidence.historical
@@ -42,7 +49,8 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <strong>
           #{p.model_id} {p.name} {p.version}
         </strong>{' '}
-        <span className="badge badge-off">Registry status: {m.registry_status}</span>
+        <span className="badge badge-off">Registry status: {m.registry_status}</span>{' '}
+        <span className="badge badge-off">{roleText(m.role)}</span>
       </div>
       <div className="muted">
         Asks: reach +{((p.target_return_pct ?? 0) * 100).toFixed(0)}% within {p.horizon_days} days

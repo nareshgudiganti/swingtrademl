@@ -256,6 +256,74 @@ def test_an_empty_model_shows_none_for_what_is_not_stored(reg):
     )
 
 
+# --------------------------------------------------------------- 3b. model card kept in the row (V2-M03-T04 G1)
+
+ROW_CARD = {
+    "card_version": 1,
+    "feature_code_sha256": "fc" * 32,
+    "git": {"sha": "0123456789abcdef0123456789abcdef01234567", "dirty": False},
+    "training": {"seed": 42, "invoked_by": "cli"},
+    "libraries": {"python": "3.12.4", "lightgbm": "4.5.0", "scikit-learn": None},
+    "artifact_sha256": "ab" * 32,
+}
+
+
+def test_a_card_kept_in_the_row_is_shown_as_stored(reg):
+    p = svc.provenance(model(reg, metrics={"card": ROW_CARD}))
+    assert p["card"] == {
+        "git_sha": "0123456789abcdef0123456789abcdef01234567",
+        "git_dirty": False,
+        "feature_code_sha256": "fc" * 32,
+        "libraries": {"python": "3.12.4", "lightgbm": "4.5.0", "scikit-learn": None},
+        "seed": 42,
+    }
+
+
+def test_a_model_without_a_row_card_says_so_and_no_sidecar_file_is_read(reg, monkeypatch, tmp_path):
+    f = tmp_path / "m.joblib"
+    f.write_bytes(b"x")
+    (tmp_path / "m.joblib.card.json").write_text('{"git": {"sha": "deadbeef"}}', encoding="utf-8")
+    m = model(reg, artifact_path=str(f), metrics={"roc_auc": 0.6})
+
+    def boom(*a, **k):
+        raise AssertionError("no file may be read for the card")
+
+    monkeypatch.setattr(builtins, "open", boom)
+    monkeypatch.setattr(Path, "open", boom)
+    monkeypatch.setattr(Path, "read_text", boom)
+    monkeypatch.setattr(Path, "read_bytes", boom)
+    assert svc.provenance(m)["card"] is None
+    assert svc.provenance(model(reg, "swing_classifier", "v2", metrics=None))["card"] is None
+    assert svc.provenance(model(reg, "swing_classifier", "v3", metrics={"card": "x"}))["card"] is None
+
+
+def test_card_values_of_the_wrong_type_are_none_never_guessed(reg):
+    bad = {
+        "feature_code_sha256": 7,
+        "git": {"sha": 123, "dirty": "yes"},
+        "training": {"seed": "42"},
+        "libraries": {"python": 3.12, "numpy": "2.1.0"},
+    }
+    p = svc.provenance(model(reg, metrics={"card": bad}))
+    assert p["card"] == {
+        "git_sha": None,
+        "git_dirty": None,
+        "feature_code_sha256": None,
+        "libraries": {"numpy": "2.1.0"},
+        "seed": None,
+    }
+    empty = svc.provenance(
+        model(reg, "swing_classifier", "v2", metrics={"card": {"git": "x", "training": None}})
+    )
+    assert empty["card"] == {
+        "git_sha": None,
+        "git_dirty": None,
+        "feature_code_sha256": None,
+        "libraries": None,
+        "seed": None,
+    }
+
+
 # --------------------------------------------------------------- 5. metrics honesty
 
 
@@ -441,6 +509,10 @@ def test_the_owner_reads_the_slots_and_a_model(client, reg):
     )
     one = client.get(f"/api/v1/model-registry/models/{m.id}", headers=own).json()
     assert one["slot"] == "5d-large" and one["registry_status"] == "ACTIVE"
+    assert one["provenance"]["card"] is None
+    carded = model(reg, "swing_classifier", "v2", metrics={"card": ROW_CARD})
+    got = client.get(f"/api/v1/model-registry/models/{carded.id}", headers=own).json()
+    assert got["provenance"]["card"]["git_sha"] == ROW_CARD["git"]["sha"]
     assert client.get("/api/v1/model-registry/models/999999", headers=own).status_code == 404
 
 

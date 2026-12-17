@@ -108,6 +108,38 @@ def calibration_status(metrics: Any) -> str:
     return "Calibrated" if metrics.get("calibration") else "No calibration recorded"
 
 
+def _str_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
+    """The model card kept in the row (`metrics["card"]`, written by ml/train.py), read-only (V2-M03-T04 G1).
+
+    None when the row holds no card. Cards kept only in a sidecar file beside the model are not read here
+    (a separate design decision). A stored value of the wrong type is None, never guessed.
+    """
+    card = metrics.get("card")
+    if not isinstance(card, dict):
+        return None
+    git = card.get("git") if isinstance(card.get("git"), dict) else {}
+    training = card.get("training") if isinstance(card.get("training"), dict) else {}
+    libs = card.get("libraries")
+    seed = training.get("seed")
+    dirty = git.get("dirty")
+    return {
+        "git_sha": _str_or_none(git.get("sha")),
+        "git_dirty": dirty if isinstance(dirty, bool) else None,
+        "feature_code_sha256": _str_or_none(card.get("feature_code_sha256")),
+        # A library that was not installed is stored as None and shown so; any other non-text value is dropped.
+        "libraries": (
+            {k: v for k, v in libs.items() if isinstance(k, str) and (v is None or isinstance(v, str))}
+            if isinstance(libs, dict)
+            else None
+        ),
+        "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
+    }
+
+
 def provenance(m: MLModel) -> dict[str, Any]:
     metrics = m.metrics if isinstance(m.metrics, dict) else {}
     features = list(m.feature_names or [])
@@ -134,6 +166,7 @@ def provenance(m: MLModel) -> dict[str, Any]:
         "calibration": calibration_status(m.metrics),
         # Only a fingerprint stored at training time counts. The file is never read here.
         "model_file_fingerprint": stored_file_fp if isinstance(stored_file_fp, str) else "Unknown",
+        "card": row_card(metrics),
     }
 
 

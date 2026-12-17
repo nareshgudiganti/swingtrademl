@@ -2369,6 +2369,15 @@ export interface RegistryModel {
     trained_at: string | null
     calibration: string
     model_file_fingerprint: string
+    /** The model card stored in the registry row (metrics.card); null when the row holds none. Read-only. */
+    card: {
+      git_sha: string | null
+      git_dirty: boolean | null
+      feature_code_sha256: string | null
+      /** Package name to version; null means the package was not installed when the model was trained. */
+      libraries: Record<string, string | null> | null
+      seed: number | null
+    } | null
   }
   registry_status: string
   active_strategies: { strategy: string; mode: string; execution_mode: string }[] | null

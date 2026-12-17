@@ -2,7 +2,36 @@
   "schema_version": 1,
   "version": "V2",
   "as_of_date": "2026-12-17",
-  "scope_state": "proposed expanded scope; read-only kickoff authorized; no implementation approvals inferred",
+  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1)",
+  "scope_approval": {
+    "date": "2026-12-17",
+    "approved_by": "owner",
+    "recorded_in": "V2-M00-T04",
+    "basis": "Feature Manager decision packet V2-M00-T04 (local working file, not in the repository); its decisions are recorded here",
+    "wave1": {
+      "task_ids": [
+        "V2-M02-T01",
+        "V2-M03-T01",
+        "V2-M06-T01",
+        "V2-M08-T01",
+        "V2-M00-T06"
+      ],
+      "kind": "read-only audits on base 96278103; each writes only docs/ai/v2-tracker/audits/<ID>.md",
+      "not_approved": [
+        "V2-M01-T03"
+      ]
+    },
+    "decisions": {
+      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner.",
+      "D2": "#618 (Not now) is not linked to V2-M01-T05; the task stays verification of existing data-quality exposure. Applied in #1016.",
+      "D3": "Pending: whether #616 is parked. Its link on V2-M02-T01 stays until the owner rules.",
+      "D4": "Approved scope changes: M01-T03 re-scoped to recording the 15:45 legacy scan in scan_runs; M01-T06 and M02-T02 extend stock_intelligence.py (no new service); M02-T03, M02-T06 and M03-T03 reuse existing code; M03-T05 folded into the V2-M00-T02 register; M08-T06 folded into #422/#423; M08-T02 drops #335. Recorded in each task's audit.proposed_change; requirement texts not yet rewritten.",
+      "D5": "Pending: where DevCenter lives.",
+      "D6": "Deferred: no new GitHub issues for now.",
+      "D7": "Pending: board vs CLAUDE.md Not-now mismatches; until ruled, both lists count as parked."
+    },
+    "limits": "Approves scope only. Each coding slice needs its own owner approval; no merge, deployment, migration, production access, model activation or freeze exception is authorized."
+  },
   "baseline": {
     "main_at_planning": "27e010b187829bb7165732bdfedd372b1fe68175",
     "v1_release_candidate": "bb62bb5511a5d569d3c89215fa00ea9032ef23f0",
@@ -432,20 +461,20 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "dated scope approval and approved task graph",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Scope approved 17 Dec 2026 (see scope_approval). Open: D3, D5 and D7 owner decisions; D4 requirement texts to be rewritten in a later tracker update.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Feature Manager decision packet V2-M00-T04, 17 Dec 2026 (local working file); decisions recorded in scope_approval"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "No independent review of the decision packet recorded; V2-M00-T01..T03 review gates also pending"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner approved the V2 scope with the D4 changes and the exact Wave 1 list on 17 Dec 2026 (afternoon IST); see scope_approval"
         }
       },
       "layers": [
@@ -3847,11 +3876,12 @@
   "next_action": {
     "type": "read_only_audit",
     "ready_task_ids": [
-      "V2-M00-T01",
-      "V2-M00-T02",
-      "V2-M00-T03"
+      "V2-M02-T01",
+      "V2-M06-T01",
+      "V2-M08-T01",
+      "V2-M00-T06"
     ],
-    "after": "V2-M00-T04 scope approval; then dependency-ready work subject to existing gates"
+    "after": "V2-M03-T01 already accepted (17 Dec 2026). Next: independent review and owner acceptance of each remaining Wave 1 audit; each coding slice needs its own owner approval; V2 code stays off main until V1 is accepted (D1)"
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

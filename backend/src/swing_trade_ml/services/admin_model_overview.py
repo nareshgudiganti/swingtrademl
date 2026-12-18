@@ -48,8 +48,12 @@ def _or(value: Any, missing: str = NOT_RECORDED) -> Any:
 
 
 def _jobs() -> dict[str, Any]:
+    from swing_trade_ml.services.job_overdue import job_on_time
+
     registered = {j["id"]: j for j in list_jobs() if j.get("id")}
     runs, runs_available = job_runs.read_runs()
+    worker_alive = heartbeat.is_alive()
+    now = datetime.now(UTC)
     rows = []
     for job_id, about in JOBS.items():
         job = registered.get(job_id)
@@ -66,9 +70,16 @@ def _jobs() -> dict[str, Any]:
                 "last_started_at": run.get("last_started_at"),
                 "last_finished_at": run.get("last_finished_at"),
                 "last_status": run.get("last_status"),
+                **job_on_time(
+                    job.get("trigger") if job else None,
+                    run,
+                    now=now,
+                    runs_available=runs_available,
+                    worker_alive=worker_alive,
+                ),
             }
         )
-    return {"worker_alive": heartbeat.is_alive(), "runs_available": runs_available, "rows": rows}
+    return {"worker_alive": worker_alive, "runs_available": runs_available, "rows": rows}
 
 
 def _brain_usage(last_horizon_rec: tuple | None, lane_pick_day: Any) -> dict[str, Any]:

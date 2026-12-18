@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends
 from swing_trade_ml.api.deps import require_owner
 from swing_trade_ml.services import scan_readiness, scan_summary
 from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
+from swing_trade_ml.services.job_overdue import job_on_time
 from swing_trade_ml.workers import heartbeat, job_runs
 from swing_trade_ml.workers.scheduler import list_jobs
 
@@ -38,6 +39,8 @@ _RUN_FIELDS = (
 def scheduled_jobs() -> dict[str, Any]:
     registered = {j["id"]: j for j in list_jobs() if j.get("id")}
     runs, runs_available = job_runs.read_runs()
+    worker_alive = heartbeat.is_alive()
+    now = datetime.now(UTC)
     rows = []
     for job_id in sorted(set(registered) | set(runs), key=job_runs.order_key):
         job = registered.get(job_id)
@@ -53,11 +56,15 @@ def scheduled_jobs() -> dict[str, Any]:
                 "schedule": job_runs.describe_schedule(trigger) if trigger else None,
                 "next_run": job.get("next_run") if job else None,
                 **{f: run.get(f) for f in _RUN_FIELDS},
+                # V2-M08-T03: did it start when expected? Additive, read only.
+                **job_on_time(
+                    trigger, run, now=now, runs_available=runs_available, worker_alive=worker_alive
+                ),
             }
         )
     return {
-        "generated_at": datetime.now(UTC).isoformat(),
-        "worker_alive": heartbeat.is_alive(),
+        "generated_at": now.isoformat(),
+        "worker_alive": worker_alive,
         "runs_available": runs_available,
         "jobs": rows,
     }

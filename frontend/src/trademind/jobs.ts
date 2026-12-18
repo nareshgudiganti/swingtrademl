@@ -16,7 +16,13 @@ export type JobRow = {
   running_since: string | null
   last_missed_at: string | null
   last_skipped_at: string | null
+  /** V2-M08-T03: did the job start when its schedule said it should? Judged by the server, never guessed here. */
+  on_time_state?: OnTimeState | null
+  on_time_text?: string | null
+  expected_at?: string | null
 }
+
+export type OnTimeState = 'on_time' | 'running' | 'failed' | 'overdue' | 'never_ran' | 'not_due' | 'unknown'
 
 export type AdminJobs = {
   generated_at: string
@@ -133,6 +139,7 @@ const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 
 /** What the last run means, as a short label and a colour. */
 export function jobState(job: JobRow): { label: string; tone: Tone; detail?: string } {
   if (job.running_since) return { label: 'Running', tone: 'blue', detail: `since ${formatIST(job.running_since)}` }
+  if (job.on_time_state === 'overdue') return { label: 'Overdue', tone: 'red', detail: job.on_time_text ?? undefined }
   const started = ms(job.last_started_at)
   if (job.last_missed_at && !(ms(job.last_missed_at) <= started)) {
     return { label: 'Missed', tone: 'amber', detail: `was due ${formatIST(job.last_missed_at)}` }
@@ -153,6 +160,28 @@ export function formatNext(iso: string | null | undefined, nowMs: number): strin
 
 export function countFailed(jobs: JobRow[]): number {
   return jobs.filter((j) => jobState(j).label === 'Failed').length
+}
+
+// States the server judged as answered: nothing missing. Anything else (overdue, never ran, unknown, or no
+// state at all from an older server) is not "on time", so the card never claims it by default.
+const ANSWERED = new Set<OnTimeState>(['on_time', 'running', 'failed', 'not_due'])
+
+/** The job card's one line: failures on the last run, then scheduled jobs that did not start when expected. */
+export function jobsSummary(failed: number, jobs: JobRow[]): string {
+  const fail =
+    failed === 0
+      ? 'None failed on their last run.'
+      : `${failed} failed on ${failed === 1 ? 'its' : 'their'} last run.`
+  const scheduled = jobs.filter((j) => j.registered)
+  const overdue = scheduled.filter((j) => j.on_time_state === 'overdue').length
+  const neverRan = scheduled.filter((j) => j.on_time_state === 'never_ran').length
+  const answered = scheduled.filter((j) => j.on_time_state && ANSWERED.has(j.on_time_state)).length
+  const unchecked = scheduled.length - answered - overdue - neverRan
+  const parts: string[] = []
+  if (overdue) parts.push(`${overdue} did not start when expected.`)
+  if (neverRan) parts.push(`${neverRan} ${neverRan === 1 ? 'has' : 'have'} no run recorded although one was due.`)
+  if (unchecked) parts.push(`${unchecked} could not be checked.`)
+  return [fail, ...(parts.length ? parts : ['All started when expected.'])].join(' ')
 }
 
 // ---------------------------------------------------------------- Today's scan (R03) --

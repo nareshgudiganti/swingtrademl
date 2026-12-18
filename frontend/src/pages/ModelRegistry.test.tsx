@@ -289,3 +289,96 @@ describe('wiring', () => {
     expect(appSource).not.toMatch(/to: '\/model-registry'/)
   })
 })
+
+// V2-M03-T02 slice 2: a stored AUC or precision is measured, a fill-in (hidden, with the reason) or ambiguous
+// (the stored number kept with its label, never a range).
+describe('history test: measured values vs stored fill-ins', () => {
+  const AUC_FILL = 'Not measured: the test set had only one outcome, so the stored 0.5 is a fill-in.'
+  const AUC_UNSURE = 'Stored as 0.500; the row does not show whether this was measured or is the fill-in for a test set with one outcome.'
+  const PREC_FILL = 'Not measured: the model made no positive calls in the test, so the stored 0.0 is a fill-in.'
+  const LINE_UNSURE = 'Stored as 0.0%; the row does not show whether any confident calls were made, so this may be a fill-in.'
+  const ok = { status: 'measured' as const, reason: null }
+
+  function page(evaluation: RegistryEvaluation, over: Partial<RegistryModel> = {}): string {
+    const base = model()
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ provenance: { ...base.provenance, evaluation }, ...over })]
+    return render(s)
+  }
+  const dd = (label: string, html: string) => html.match(new RegExp(`${label}</dt><dd style="margin:0">([^<]*)<`))?.[1]
+
+  it('hides a fill-in AUC and precision and says why, with no number', () => {
+    const html = page({
+      ...EMPTY_EVAL,
+      held_out: { accuracy: 0.9, precision: null, recall: null, f1: null, roc_auc: null },
+      checks: {
+        held_out_roc_auc: { status: 'placeholder', reason: AUC_FILL },
+        held_out_precision: { status: 'placeholder', reason: PREC_FILL },
+        at_threshold_precision: null,
+      },
+    })
+    expect(dd('AUC', html)).toBe(AUC_FILL)
+    expect(dd('Precision \\(standard cut-off\\)', html)).toBe(PREC_FILL)
+    expect(dd('AUC', html)).not.toContain('0.500')
+  })
+
+  it('keeps an ambiguous stored number with its label and gives it no range', () => {
+    const html = page({
+      ...EMPTY_EVAL,
+      at_threshold: { precision: 0, n_signals: null, interval_95: null },
+      held_out: { accuracy: null, precision: null, recall: null, f1: null, roc_auc: 0.5 },
+      checks: {
+        held_out_roc_auc: { status: 'ambiguous', reason: AUC_UNSURE },
+        held_out_precision: null,
+        at_threshold_precision: { status: 'ambiguous', reason: LINE_UNSURE },
+      },
+    })
+    expect(dd('AUC', html)).toBe(`0.500 (${AUC_UNSURE})`)
+    expect(dd('Confident calls', html)).toBe(`0.0% (${LINE_UNSURE})`)
+    expect(dd('Confident calls', html)).not.toContain('95% range')
+  })
+
+  it('shows a measured 0.5 AUC as a plain number', () => {
+    const html = page({
+      ...EMPTY_EVAL,
+      held_out: { accuracy: null, precision: null, recall: null, f1: null, roc_auc: 0.5 },
+      checks: { held_out_roc_auc: ok, held_out_precision: null, at_threshold_precision: null },
+    })
+    expect(dd('AUC', html)).toBe('0.500')
+  })
+
+  it('labels ambiguous window values and counts only measured windows in the precision spread', () => {
+    const fold = FULL_EVAL.walk_forward.folds[0]!
+    const html = page({
+      ...FULL_EVAL,
+      walk_forward: {
+        ...FULL_EVAL.walk_forward,
+        n_folds: 2,
+        n_scored: 2,
+        folds: [
+          { ...fold, checks: { roc_auc: ok, precision: ok } },
+          { ...fold, fold: 2, roc_auc: 0.5, precision: 0, n_signals: null, interval_95: null,
+            checks: { roc_auc: { status: 'ambiguous', reason: AUC_UNSURE }, precision: { status: 'ambiguous', reason: LINE_UNSURE } } },
+        ],
+      },
+    })
+    expect(html).toContain(`AUC 0.500 (${AUC_UNSURE})`)
+    expect(html).toContain(`0.0% (${LINE_UNSURE})`)
+    expect(html).toMatch(/Precision per window<\/dt><dd style="margin:0">lowest [^<]* \(from 1 window\)</)
+  })
+
+  it('shows a labelled evidence value with its note, and a measured one alone', () => {
+    const labelled = { label: 'Held-out AUC (one historical split; not top-5 performance)', value: 0.5, note: AUC_UNSURE }
+    expect(metricText(labelled)).toBe(`0.500 (${AUC_UNSURE})`)
+    expect(metricText({ label: 'x', value: 0.61 })).toBe('0.610')
+    expect(metricText({ label: 'x', value: null, note: AUC_FILL })).toBe(AUC_FILL)
+  })
+
+  it('treats a missing check like before (older server) and adds no verdict words or colours', () => {
+    const html = page(FULL_EVAL)
+    expect(dd('AUC', html)).toBe('0.610')
+    const block = html.slice(html.indexOf('data-testid="history-test"'))
+    expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|\bpass|\bfail|verdict|approved|buy|safe/)
+    expect(html).not.toMatch(/color:\s*(red|green)/)
+  })
+})

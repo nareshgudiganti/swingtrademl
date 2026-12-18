@@ -1471,7 +1471,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "held",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1483,32 +1483,32 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "synthetic mismatch and stale-report tests",
-      "next": "Slice 1 only (owner coding approval 17 Dec 2026): the admin Models screen shows the newest model_parity, model_drift and model_basis_drift reports as passing, mismatch or failed check, stale (over 9 IST days) or not available, with report day and written time; missing evidence never reads as passing. Additive train_serve key on the existing admin-only /admin/console/models (MfaAdmin unchanged); no new route, no access, scoring, training, feature, job or daily-check change; no ml/features.py, ml/predict.py or h05 change. PR #1025, branch feature/v2-m03-t03-train-serve-view at 0e730eff, merged by the owner 17 Dec 2026 23:33 IST as 4e3ffa3b (not deployed). Checks at 0e730eff: backend 80 passed, vitest 10/10, tsc, eslint, ruff clean; PR CI jobs passed (ci-gate still pending at merge). Independent review at 8d0a2d46 0 Critical/Major, 5 Minors fixed in 0e730eff, re-check mergeable. Task gates stay unconfirmed until the owner accepts slice 1 as the whole task; deploy waits for the V1 release rule.",
+      "next": "Owner accepted slice 1 as the whole task on 18 Dec 2026: the admin Models screen shows the newest model_parity, model_drift and model_basis_drift reports as passing, mismatch or failed check, stale (over 9 IST days) or not available, with report day and written time; missing evidence never reads as passing (PR #1025, 0e730eff -> 4e3ffa3b). Status held: only the deploy gate is open, waiting for the owner's deploy decision under the restated V1 release rule (D1). Not in scope and not planned: the daily-check rows (V1 path) still return ok for no report or a 10-14-day-old report; changing them needs its own owner approval.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "services/train_serve_evidence.py + admin Models screen section (AdminModels.tsx), PR #1025 head 0e730eff, merged as 4e3ffa3b"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "At 0e730eff: backend 80 passed (synthetic mismatch, stale incl. IST-day age, missing/damaged/partial evidence), vitest 10/10, tsc/eslint/ruff clean; post-merge 4e3ffa3b: backend 83 passed, vitest AdminModels+ModelRegistry 24/24 (18 Dec 2026)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 17 Dec 2026 at 8d0a2d46: mergeable with minors, 0 Critical/Major; 5 Minors fixed in 0e730eff; independent re-check mergeable, 0 new findings"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "PR #1025 merged by the owner 17 Dec 2026 23:33 IST as 4e3ffa3b (head 0e730eff); PR CI jobs passed, ci-gate passed 23:34 IST just after the merge"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Not deployed. Waits for the owner's deploy decision and the restated V1 release rule (D1)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted slice 1 as the whole task on 18 Dec 2026 (no further slice planned)"
         }
       },
       "layers": [
@@ -3874,18 +3874,18 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 3,
-    "blocked_on_dependencies": 50,
+    "blocked_on_dependencies": 49,
+    "held_awaiting_deploy": 1,
     "confirmed_complete": 5,
     "overall_percent": null,
-    "dependency_ready_awaiting_owner_approval": 9
+    "dependency_ready_awaiting_owner_approval": 8
   },
   "next_action": {
     "type": "read_only_audit",
     "ready_task_ids": [],
-    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Nine tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T03 (next slice), V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated.",
+    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Eight tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated. 18 Dec 2026: owner accepted V2-M03-T03 slice 1 as the whole task; status held until deploy (only the deploy gate is open).",
     "dependency_ready_task_ids": [
       "V2-M03-T02",
-      "V2-M03-T03",
       "V2-M03-T04",
       "V2-M03-T06",
       "V2-M04-T01",

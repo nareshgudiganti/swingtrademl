@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { countFailed, errorWords, formatDuration, formatIST, formatNext, jobState, type JobRow } from './jobs'
+import {
+  countFailed,
+  countOverdue,
+  errorWords,
+  formatDuration,
+  formatIST,
+  formatNext,
+  jobState,
+  jobsSummary,
+  type JobRow,
+} from './jobs'
 
 const base: JobRow = {
   id: 'daily_ingest',
@@ -66,6 +76,31 @@ describe('jobState', () => {
   })
   it('counts failed jobs', () => {
     expect(countFailed([base, { ...base, last_status: 'failed' }, { ...base, last_status: 'ok' }])).toBe(1)
+  })
+  it('a job that did not start when expected shows Overdue with the server sentence (V2-M08-T03)', () => {
+    const text = 'Overdue: expected at 16:30 on 17 Dec, no start since 16:30 on 16 Dec.'
+    const job = {
+      ...base,
+      last_status: 'ok' as const,
+      last_started_at: '2026-12-16T11:00:00Z',
+      on_time_state: 'overdue' as const,
+      on_time_text: text,
+    }
+    expect(jobState(job)).toEqual({ label: 'Overdue', tone: 'red', detail: text })
+    // Running still wins: a job that is running now is not overdue.
+    expect(jobState({ ...job, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Running')
+  })
+  it('other on-time states keep the existing labels', () => {
+    const run = { ...base, last_status: 'ok' as const, last_started_at: '2026-12-17T11:00:00Z' }
+    expect(jobState({ ...run, on_time_state: 'on_time', on_time_text: 'Started on time.' }).label).toBe('OK')
+    expect(jobState({ ...base, on_time_state: 'unknown', on_time_text: 'Unknown.' }).label).toBe('Not run yet')
+  })
+  it('counts overdue jobs and says it in the card line', () => {
+    const late = { ...base, on_time_state: 'overdue' as const, on_time_text: 'Overdue.' }
+    expect(countOverdue([base, late, late])).toBe(2)
+    expect(jobsSummary(0, 0)).toBe('None failed on their last run. All started when expected.')
+    expect(jobsSummary(1, 2)).toBe('1 failed on its last run. 2 did not start when expected.')
+    expect(jobsSummary(3, 1)).toBe('3 failed on their last run. 1 did not start when expected.')
   })
 })
 

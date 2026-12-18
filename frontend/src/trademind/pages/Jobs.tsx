@@ -6,12 +6,14 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import {
   countFailed,
+  countOverdue,
   formatDay,
   formatDuration,
   formatIST,
   formatNext,
   ingestHeadline,
   jobState,
+  jobsSummary,
   nextSteps,
   scanFinalLine,
   scanScheduledLine,
@@ -140,6 +142,7 @@ export default function Jobs() {
   const data = q.data
   const now = data ? Date.parse(data.generated_at) : Date.now()
   const failed = data ? countFailed(data.jobs) : 0
+  const overdue = data ? countOverdue(data.jobs) : 0
 
   return (
     <div className="tm-page tm-grid">
@@ -175,7 +178,7 @@ export default function Jobs() {
 
           <Card
             title={`${data.jobs.length} scheduled jobs`}
-            sub={failed ? `${failed} failed on their last run.` : 'None failed on their last run.'}
+            sub={jobsSummary(failed, overdue)}
           >
             {data.jobs.length === 0 ? (
               <p className="tm-dim">The worker has not sent its job list yet.</p>

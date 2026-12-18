@@ -11,9 +11,10 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 3 |
-| Dependency-blocked candidates | 50 |
-| Of those, dependencies met, waiting for owner approval | 9 |
-| Confirmed completed V2 tasks | 5 (Wave 1 audits) |
+| Dependency-blocked candidates | 48 |
+| Of those, dependencies met, waiting for owner approval | 7 |
+| Accepted, held until deploy | 1 (V2-M03-T03, accepted 18 Dec 2026) |
+| Confirmed completed V2 tasks | 6 (Wave 1 audits + V2-M03-T06 audit, 18 Dec 2026) |
 | Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.

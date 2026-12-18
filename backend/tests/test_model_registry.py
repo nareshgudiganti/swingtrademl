@@ -256,6 +256,143 @@ def test_an_empty_model_shows_none_for_what_is_not_stored(reg):
     )
 
 
+# --------------------------------------------------------------- 3c. history test shown as stored (V2-M03-T02)
+
+HIST = {
+    "test_rows": 1200,
+    "train_rows": 9000,
+    "threshold": 0.6,
+    "confident_signal_count": 100,
+    "precision_at_threshold": 0.5,
+    "embargo_days": 15,
+    "asof_cutoff": "2026-06-30T00:00:00+00:00",
+    "split": {"test_start": "2026-01-02T00:00:00", "test_end": "2026-06-30T00:00:00", "purged_rows": 7},
+    "walk_forward": [
+        {
+            "fold": 1,
+            "skipped": False,
+            "n_test": 400,
+            "test_start": "a",
+            "test_end": "b",
+            "metrics": {"roc_auc": 0.55, "precision_at_threshold": 0.4, "confident_signal_count": 50},
+        },
+        {
+            "fold": 2,
+            "skipped": False,
+            "n_test": 500,
+            "metrics": {"roc_auc": 0.65, "precision_at_threshold": 0.6, "confident_signal_count": 40},
+        },
+        {
+            "fold": 3,
+            "skipped": False,
+            "n_test": 300,
+            "metrics": {"roc_auc": 0.60, "precision_at_threshold": 0.0, "confident_signal_count": 0},
+        },
+        {"fold": 4, "skipped": True, "reason": "test window has only one class", "n_test": 10},
+    ],
+}
+
+
+def test_wilson_interval_known_values():
+    iv = svc.wilson_interval(0.5, 100)
+    assert iv["low"] == pytest.approx(0.4038, abs=1e-3) and iv["high"] == pytest.approx(0.5962, abs=1e-3)
+    zero = svc.wilson_interval(0.0, 10)
+    assert zero["low"] == 0.0 and zero["high"] == pytest.approx(0.2775, abs=1e-3)
+    assert svc.wilson_interval(0.5, 0) is None and svc.wilson_interval(None, 10) is None
+    assert svc.wilson_interval(1.5, 10) is None and svc.wilson_interval(0.5, None) is None
+
+
+def test_a_populated_history_test_is_shown_as_stored(reg):
+    m = model(reg, metrics=HIST, accuracy=0.7, precision=0.5, recall=0.4, f1_score=0.44, roc_auc=0.61)
+    e = svc.provenance(m)["evaluation"]
+    assert (e["n_test"], e["n_train"], e["embargo_days"], e["threshold"]) == (1200, 9000, 15, 0.6)
+    assert e["test_start"] == "2026-01-02T00:00:00" and e["asof_cutoff"].startswith("2026-06-30")
+    assert e["at_threshold"]["n_signals"] == 100 and e["at_threshold"]["precision"] == 0.5
+    assert e["at_threshold"]["interval_95"]["low"] == pytest.approx(0.4038, abs=1e-3)
+    assert e["held_out"] == {"accuracy": 0.7, "precision": 0.5, "recall": 0.4, "f1": 0.44, "roc_auc": 0.61}
+    wf = e["walk_forward"]
+    assert (wf["n_folds"], wf["n_scored"]) == (4, 3)
+    assert wf["spread"]["roc_auc"] == {"min": 0.55, "median": 0.60, "max": 0.65}
+    assert wf["spread"]["n_test"] == {"min": 300.0, "median": 400.0, "max": 500.0}
+    # the fold with no confident calls has no precision (its stored 0.0 is a placeholder) and no range
+    assert wf["folds"][2]["precision"] is None and wf["folds"][2]["interval_95"] is None
+    assert wf["spread"]["precision"] == {"min": 0.4, "median": 0.5, "max": 0.6}
+    assert wf["folds"][3]["scored"] is False and wf["folds"][3]["skipped_reason"].startswith("test window")
+
+
+def test_a_model_with_no_history_test_data_is_all_none(reg):
+    for m in (model(reg, metrics=None), model(reg, "swing_classifier", "v2", metrics={})):
+        e = svc.provenance(m)["evaluation"]
+        assert e["n_test"] is None and e["test_start"] is None and e["threshold"] is None
+        assert e["at_threshold"] == {"precision": None, "n_signals": None, "interval_95": None}
+        assert set(e["held_out"].values()) == {None}
+        assert e["walk_forward"]["n_folds"] == 0 and e["walk_forward"]["spread"]["roc_auc"] is None
+
+
+def test_partial_history_keeps_what_is_there_and_no_range_without_counts(reg):
+    e = svc.provenance(model(reg, metrics={"precision_at_threshold": 0.7, "test_rows": 50}, roc_auc=0.58))[
+        "evaluation"
+    ]
+    assert e["n_test"] == 50 and e["at_threshold"]["precision"] == 0.7
+    assert e["at_threshold"]["interval_95"] is None and e["at_threshold"]["n_signals"] is None
+    assert e["held_out"]["roc_auc"] == 0.58 and e["held_out"]["accuracy"] is None
+    zero = svc.provenance(
+        model(
+            reg,
+            "swing_classifier",
+            "v2",
+            metrics={"precision_at_threshold": 0.0, "confident_signal_count": 0},
+        )
+    )
+    assert zero["evaluation"]["at_threshold"] == {"precision": None, "n_signals": 0, "interval_95": None}
+
+
+def test_history_values_of_the_wrong_type_are_none_never_guessed(reg):
+    bad = {
+        "test_rows": True,
+        "train_rows": "9000",
+        "embargo_days": -1,
+        "threshold": "0.6",
+        "confident_signal_count": 2.5,
+        "precision_at_threshold": True,
+        "asof_cutoff": 5,
+        "split": {"test_start": 3, "test_end": None},
+        "walk_forward": [
+            "x",
+            {"fold": "1", "skipped": False, "n_test": True, "metrics": {"roc_auc": "0.6"}},
+            7,
+        ],
+    }
+    e = svc.provenance(model(reg, metrics=bad, roc_auc=None))["evaluation"]
+    assert (
+        e["n_test"] is None and e["n_train"] is None and e["embargo_days"] is None and e["threshold"] is None
+    )
+    assert e["asof_cutoff"] is None and e["test_start"] is None
+    assert e["at_threshold"] == {"precision": None, "n_signals": None, "interval_95": None}
+    f = e["walk_forward"]["folds"]
+    assert len(f) == 1 and f[0]["fold"] is None and f[0]["n_test"] is None and f[0]["roc_auc"] is None
+    assert (
+        svc.provenance(model(reg, "swing_classifier", "v2", metrics={"walk_forward": "nope", "split": []}))[
+            "evaluation"
+        ]["walk_forward"]["n_folds"]
+        == 0
+    )
+
+
+def test_the_history_test_reads_no_file_and_no_holdout_registry(reg, monkeypatch, tmp_path):
+    f = tmp_path / "m.joblib"
+    f.write_bytes(b"x")
+
+    def boom(*a, **k):
+        raise AssertionError("no file may be read")
+
+    monkeypatch.setattr(builtins, "open", boom)
+    monkeypatch.setattr(Path, "open", boom)
+    monkeypatch.setattr(Path, "read_text", boom)
+    monkeypatch.setattr(Path, "read_bytes", boom)
+    assert svc.provenance(model(reg, artifact_path=str(f), metrics=HIST))["evaluation"]["n_test"] == 1200
+
+
 # --------------------------------------------------------------- 3b. model card kept in the row (V2-M03-T04 G1)
 
 ROW_CARD = {
@@ -513,6 +650,12 @@ def test_the_owner_reads_the_slots_and_a_model(client, reg):
     carded = model(reg, "swing_classifier", "v2", metrics={"card": ROW_CARD})
     got = client.get(f"/api/v1/model-registry/models/{carded.id}", headers=own).json()
     assert got["provenance"]["card"]["git_sha"] == ROW_CARD["git"]["sha"]
+    hist = model(reg, "swing_classifier", "v3", metrics=HIST)
+    ev = client.get(f"/api/v1/model-registry/models/{hist.id}", headers=own).json()["provenance"][
+        "evaluation"
+    ]
+    assert ev["n_test"] == 1200 and ev["at_threshold"]["interval_95"] is not None
+    assert one["provenance"]["evaluation"]["n_test"] is None and one["provenance"]["model_id"] == m.id
     assert client.get("/api/v1/model-registry/models/999999", headers=own).status_code == 404
 
 
@@ -679,3 +822,12 @@ def test_the_migration_touches_no_other_table():
     assert 'create_table(\n            "model_research_slots"' in src
     assert "alter_table" not in src and "drop_table" not in src and "add_column" not in src
     assert not any(w in src.lower() for w in ("insert into ml_models", "update ml_models", "strategies"))
+
+
+def test_a_non_finite_number_is_not_a_number_here():
+    assert svc._num(float("nan")) is None and svc._num(float("inf")) is None and svc._num(True) is None
+    assert svc._num(0) == 0.0 and svc._count(3) == 3 and svc._count(True) is None
+
+
+def test_a_huge_integer_is_not_recorded_rather_than_an_error():
+    assert svc._num(10**400) is None

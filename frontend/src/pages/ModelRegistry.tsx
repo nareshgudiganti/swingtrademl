@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, ApiError } from '../api/client'
-import type { RegistryEvidenceItem, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
+import type {
+  RegistryEvaluation,
+  RegistryEvidenceItem,
+  RegistryModel,
+  RegistryRange,
+  RegistrySlot,
+  RegistrySlots,
+} from '../api/types'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
 import { useIsOwner } from '../lib/plan'
@@ -71,6 +78,103 @@ function CardRows({ card }: { card: RegistryModel['provenance']['card'] }) {
   )
 }
 
+const NOT_RECORDED = 'Not recorded'
+
+function num(v: number | null, digits = 3): string {
+  return v === null ? NOT_RECORDED : v.toFixed(digits)
+}
+
+function pct(v: number | null): string {
+  return v === null ? NOT_RECORDED : `${(v * 100).toFixed(1)}%`
+}
+
+function whole(v: number | null): string {
+  return v === null ? NOT_RECORDED : v.toLocaleString('en-US')
+}
+
+function range(r: RegistryRange | null, f: (v: number) => string): string {
+  return r === null ? NOT_RECORDED : `lowest ${f(r.min)} · middle ${f(r.median)} · highest ${f(r.max)}`
+}
+
+/** The per-window precision spread, with how many windows it covers (windows with no confident calls are left out). */
+function precisionWindowsText(wf: RegistryEvaluation['walk_forward']): string {
+  const k = wf.folds.filter((f) => f.scored && f.precision !== null).length
+  if (wf.spread.precision === null || k === 0) return NOT_RECORDED
+  return `${range(wf.spread.precision, (v) => pct(v))} (from ${k} ${k === 1 ? 'window' : 'windows'})`
+}
+
+function dayText(v: string | null): string {
+  return v ? formatDate(v) : NOT_RECORDED
+}
+
+function precisionText(p: RegistryEvaluation['at_threshold']): string {
+  if (p.n_signals === 0) return 'No confident calls were made in this test'
+  if (p.precision === null) return NOT_RECORDED
+  const base = `${pct(p.precision)} of ${p.n_signals === null ? 'an unrecorded number of' : whole(p.n_signals)} confident calls were right`
+  return p.interval_95
+    ? `${base} · 95% range ${pct(p.interval_95.low)} to ${pct(p.interval_95.high)}`
+    : `${base} · range not available`
+}
+
+/** The model's own stored history test, shown with its sample sizes and doubt. No verdict, no advice (V2-M03-T02). */
+function HistoryTest({ e }: { e: RegistryEvaluation }) {
+  const wf = e.walk_forward
+  const row = (label: string, value: string) => (
+    <>
+      <dt className="muted">{label}</dt>
+      <dd style={{ margin: 0 }}>{value}</dd>
+    </>
+  )
+  return (
+    <div data-testid="history-test" style={{ marginTop: 6 }}>
+      <div className="muted">History test (one past period, as stored with this model)</div>
+      <dl style={{ margin: '4px 0', display: 'grid', gridTemplateColumns: 'minmax(120px,170px) 1fr', gap: '2px 10px' }}>
+        {row('Test period', e.test_start || e.test_end ? `${dayText(e.test_start)} to ${dayText(e.test_end)}` : NOT_RECORDED)}
+        {row('Test rows', whole(e.n_test))}
+        {row('Training rows', whole(e.n_train))}
+        {row('Gap before test', e.embargo_days === null ? NOT_RECORDED : `${e.embargo_days} trading days`)}
+        {row('Data cut-off', dayText(e.asof_cutoff))}
+        {row('Confidence line', num(e.threshold, 2))}
+        {row('Confident calls', precisionText(e.at_threshold))}
+        {row('Accuracy', pct(e.held_out.accuracy))}
+        {row('Precision (standard cut-off)', pct(e.held_out.precision))}
+        {row('Recall', pct(e.held_out.recall))}
+        {row('F1 score', num(e.held_out.f1))}
+        {row('AUC', num(e.held_out.roc_auc))}
+        {row(
+          'Rolling test windows',
+          wf.n_folds === 0 ? NOT_RECORDED : `${wf.n_scored} of ${wf.n_folds} scored`,
+        )}
+        {wf.n_scored > 0 && (
+          <>
+            {row('Rows per window', range(wf.spread.n_test, whole2))}
+            {row('AUC per window', range(wf.spread.roc_auc, (v) => v.toFixed(3)))}
+            {row('Precision per window', precisionWindowsText(wf))}
+          </>
+        )}
+      </dl>
+      {wf.folds.length > 0 && (
+        <ul style={{ margin: '2px 0 4px', paddingLeft: 18 }}>
+          {wf.folds.map((f, i) => (
+            <li key={i}>
+              Window {f.fold ?? '?'}: {f.scored ? `${whole(f.n_test)} rows · AUC ${num(f.roc_auc)} · ${precisionText(f)}` : `not scored${f.skipped_reason ? ` (${f.skipped_reason})` : ''}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="muted" style={{ fontSize: 12 }}>
+        Limits: this is one past period, not a live result. Few rows or few confident calls give a wide range. The
+        range treats each confident call as separate; calls on the same days or over overlapping periods tend to move
+        together, so the true range is wider. A different version of this model may behave differently.
+      </div>
+    </div>
+  )
+}
+
+function whole2(v: number): string {
+  return Math.round(v).toLocaleString('en-US')
+}
+
 function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }) {
   const p = m.provenance
   const h = m.evidence.historical
@@ -126,6 +230,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
             {h.drawdown.label}: <strong>{metricText(h.drawdown)}</strong>
           </li>
         </ul>
+        <HistoryTest e={p.evaluation} />
         <div className="muted">Forward evidence (kept separate)</div>
         <div>{forward ?? 'Not measured: no forward test for this slot'}</div>
       </div>

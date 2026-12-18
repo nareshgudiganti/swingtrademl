@@ -96,6 +96,13 @@ function range(r: RegistryRange | null, f: (v: number) => string): string {
   return r === null ? NOT_RECORDED : `lowest ${f(r.min)} · middle ${f(r.median)} · highest ${f(r.max)}`
 }
 
+/** The per-window precision spread, with how many windows it covers (windows with no confident calls are left out). */
+function precisionWindowsText(wf: RegistryEvaluation['walk_forward']): string {
+  const k = wf.folds.filter((f) => f.scored && f.precision !== null).length
+  if (wf.spread.precision === null || k === 0) return NOT_RECORDED
+  return `${range(wf.spread.precision, (v) => pct(v))} (from ${k} ${k === 1 ? 'window' : 'windows'})`
+}
+
 function dayText(v: string | null): string {
   return v ? formatDate(v) : NOT_RECORDED
 }
@@ -125,7 +132,7 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         {row('Test period', e.test_start || e.test_end ? `${dayText(e.test_start)} to ${dayText(e.test_end)}` : NOT_RECORDED)}
         {row('Test rows', whole(e.n_test))}
         {row('Training rows', whole(e.n_train))}
-        {row('Gap before test', e.embargo_days === null ? NOT_RECORDED : `${e.embargo_days} days`)}
+        {row('Gap before test', e.embargo_days === null ? NOT_RECORDED : `${e.embargo_days} trading days`)}
         {row('Data cut-off', dayText(e.asof_cutoff))}
         {row('Confidence line', num(e.threshold, 2))}
         {row('Confident calls', precisionText(e.at_threshold))}
@@ -135,14 +142,14 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         {row('F1 score', num(e.held_out.f1))}
         {row('AUC', num(e.held_out.roc_auc))}
         {row(
-          'Earlier test windows',
+          'Rolling test windows',
           wf.n_folds === 0 ? NOT_RECORDED : `${wf.n_scored} of ${wf.n_folds} scored`,
         )}
         {wf.n_scored > 0 && (
           <>
             {row('Rows per window', range(wf.spread.n_test, whole2))}
             {row('AUC per window', range(wf.spread.roc_auc, (v) => v.toFixed(3)))}
-            {row('Precision per window', range(wf.spread.precision, (v) => pct(v)))}
+            {row('Precision per window', precisionWindowsText(wf))}
           </>
         )}
       </dl>
@@ -156,8 +163,9 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         </ul>
       )}
       <div className="muted" style={{ fontSize: 12 }}>
-        Limits: this is one past period, not a live result. Few rows or few confident calls give a wide range. A
-        different version of this model may behave differently.
+        Limits: this is one past period, not a live result. Few rows or few confident calls give a wide range. The
+        range treats each confident call as separate; calls on the same days or over overlapping periods tend to move
+        together, so the true range is wider. A different version of this model may behave differently.
       </div>
     </div>
   )

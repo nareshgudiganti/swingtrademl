@@ -149,7 +149,10 @@ def _num(value: Any) -> float | None:
     """A finite real number, else None. A bool is not a number."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value) if math.isfinite(value) else None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:  # an int too large for a float
+        return None
 
 
 def _count(value: Any) -> int | None:

@@ -208,7 +208,9 @@ describe('model registry page', () => {
     expect(html).toContain('50.0% of 100 confident calls were right')
     expect(html).toContain('95% range 40.4% to 59.6%')
     expect(html).toContain('<dt class="muted">Test rows</dt><dd style="margin:0">1,200</dd>')
-    expect(html).toContain('<dt class="muted">Gap before test</dt><dd style="margin:0">15 days</dd>')
+    expect(html).toContain('<dt class="muted">Gap before test</dt><dd style="margin:0">15 trading days</dd>')
+    expect(html).toContain('<dt class="muted">Rolling test windows</dt>')
+    expect(html).toMatch(/Precision per window<\/dt><dd style="margin:0">lowest [^<]* \(from 1 window\)</)
     expect(html).toContain('1 of 2 scored')
     expect(html).toContain('not scored (test window has only one class)')
     expect(html).toContain('lowest 0.550 · middle 0.550 · highest 0.550')
@@ -219,6 +221,8 @@ describe('model registry page', () => {
     expect(html).toContain('<dt class="muted">Test period</dt><dd style="margin:0">Not recorded</dd>')
     expect(html.split('one past period, not a live result').length - 1).toBe(4)
     expect(html).toContain('A different version of this model may behave differently')
+    // the 95% range treats calls as separate; the caveat says overlapping calls make the true range wider
+    expect(html.split('calls on the same days or over overlapping periods tend to move together, so the true range is wider').length - 1).toBe(4)
     // plain numbers, no verdict or advice words in the history test
     const block = html.slice(html.indexOf('data-testid="history-test"'))
     expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|\bpass|\bfail|verdict|approved|buy|safe/)

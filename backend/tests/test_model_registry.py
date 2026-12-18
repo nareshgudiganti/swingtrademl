@@ -827,3 +827,7 @@ def test_the_migration_touches_no_other_table():
 def test_a_non_finite_number_is_not_a_number_here():
     assert svc._num(float("nan")) is None and svc._num(float("inf")) is None and svc._num(True) is None
     assert svc._num(0) == 0.0 and svc._count(3) == 3 and svc._count(True) is None
+
+
+def test_a_huge_integer_is_not_recorded_rather_than_an_error():
+    assert svc._num(10**400) is None

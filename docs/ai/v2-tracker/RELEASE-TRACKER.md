@@ -11,8 +11,9 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 3 |
-| Dependency-blocked candidates | 55 |
-| Confirmed completed V2 tasks | 0 |
+| Dependency-blocked candidates | 50 |
+| Of those, dependencies met, waiting for owner approval | 9 |
+| Confirmed completed V2 tasks | 5 (Wave 1 audits) |
 | Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
@@ -28,7 +29,15 @@ The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions 
 - **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call.
 - **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
 - **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
-- **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01 (accepted 17 Dec), V2-M06-T01, V2-M08-T01, V2-M00-T06. V2-M01-T03 is not approved.
+- **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.
+
+### End of 17 Dec 2026
+
+- Wave 1 is complete: five audits accepted (#1019, #1024).
+- Merged by the owner, not deployed: V2-M03-T04 slice G1, the stored model card on the Model Registry (#1023); V2-M03-T03 slice 1, train/serve checks on the admin Models screen (#1025). G5 (#1017) is closed, branch kept.
+- Dependencies met, waiting for owner approval: P0 V2-M03-T02, V2-M03-T03 and V2-M03-T04 (next slices), V2-M03-T06 (audit); P1 V2-M08-T03, and audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05.
+- Still blocked: V2-M02-T02 (needs V2-M01-T06 and the score-history cutoff from the V2-M02-T01 audit).
+- Owner to restate D1: V2 code is now on main (#1023, #1025).
 
 Scope approval authorizes no coding, merge, deployment, migration, production access, model activation or freeze exception. Each coding slice needs its own owner approval.
 

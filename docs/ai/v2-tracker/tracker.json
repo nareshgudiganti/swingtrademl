@@ -947,7 +947,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Map existing Brain response contracts, score ledger and explanation service; avoid a second decision engine. Check stock_intelligence, score_history, score_consistency, score_change, idea reports and existing WHY contracts; enforce one authorized evidence path.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1346,7 +1346,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Map existing model registry, provenance, drift and parity dashboards. Check existing model cards, artifact metadata, evaluation reports, parity and basis drift before proposing changes.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1471,7 +1471,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "ready",
+      "status": "blocked",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1547,11 +1547,12 @@
       ],
       "issues": [],
       "prs": [
-        1017
+        1017,
+        1023
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "Slice G5 only (show the model role on the Model Registry page, frontend only; owner coding approval 17 Dec 2026): PR #1017, branch feature/v2-m03-t04-g5-registry-role at 475be33b. Focused test 14/14 and tsc clean at 475be33b; independent review 0 Critical/Major. PR closed by owner decision under the V1 release gate (V2 code stays off main until V1 RC bb62bb55 is accepted and the release rule is settled); branch kept. On reopen: merge main in, recheck CI, review the merge diff, owner merge approval. Task gates stay unconfirmed: G5 is one slice and is not merged. Other slices each need their own owner approval.",
+      "next": "Slice G1 (row-stored model card on the Model Registry page) MERGED by the owner 17 Dec 2026: PR #1023 head af415d42 -> 4c5ef864. Independent review at fca386d9 MERGEABLE, 0 Critical/Major; owner wording fix af415d42 ('Not recorded' for missing card values), vitest 14/14, tsc clean, CI green. Slice G5 (model role, PR #1017 at 475be33b, reviewed OK) is CLOSED, branch kept; reopen needs owner approval. Task gates stay unconfirmed: the task is not complete (separate card-file lookup and further slices each need their own owner approval). Not deployed.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2161,7 +2162,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Map current Home, Stock, Reports, admin and observatory screen components. Map onboarding, account setup, navigation, Company tab and notifications; include empty, denied, stale and accessible UI states.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -2584,7 +2585,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Audit job health, backup evidence, API performance and existing load tests. Inspect existing job health, silent-gap reporting, rate limits, dependency renewal and operational cost budget.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3029,7 +3030,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Maintain a source-mapped current/target architecture, API contracts, data ownership and ADR index; reconcile old documents, not delete blindly.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3873,14 +3874,26 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 3,
-    "blocked_on_dependencies": 55,
-    "confirmed_complete": 0,
-    "overall_percent": null
+    "blocked_on_dependencies": 50,
+    "confirmed_complete": 5,
+    "overall_percent": null,
+    "dependency_ready_awaiting_owner_approval": 9
   },
   "next_action": {
     "type": "read_only_audit",
     "ready_task_ids": [],
-    "after": "All five Wave 1 audits accepted (V2-M03-T01 at 9be8a79c; V2-M02-T01 6bfd1eb2, V2-M00-T06 fbee245d, V2-M06-T01 835f7eca, V2-M08-T01 80c0135b; 17 Dec 2026). Next: owner approval for the next coding slice (P0 V2-M03-T03 / V2-M03-T02; P1 V2-M08-T03 now dependency-ready); each coding slice needs its own owner approval; V2 code stays off main until V1 is accepted (D1)"
+    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Nine tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T03 (next slice), V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated.",
+    "dependency_ready_task_ids": [
+      "V2-M03-T02",
+      "V2-M03-T03",
+      "V2-M03-T04",
+      "V2-M03-T06",
+      "V2-M04-T01",
+      "V2-M06-T05",
+      "V2-M08-T02",
+      "V2-M08-T03",
+      "V2-M08-T05"
+    ]
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

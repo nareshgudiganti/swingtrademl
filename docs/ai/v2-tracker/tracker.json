@@ -3268,23 +3268,25 @@
         525,
         383
       ],
-      "prs": [],
+      "prs": [
+        1030
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "versioned environment manifest and reproducibility test plan",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Audit on main (3543e0fc, PR #1030): #525 mostly delivered (PR #549) but missing a hashed lock, base-image digest, installed-vs-pinned check and scipy/joblib in cards; #383 core on main, five prediction-time loads still skip the file check (four in frozen files); research lock vs production pins differ on numpy and pandas. Deliverables: environment_manifest_v1 proposal (section 4) and a 7-test reproducibility plan without retraining (section 5); image, deploy, training and frozen-file items are owner- or freeze-gated. Waiting for owner acceptance; then V2-M09-T01 (depends on T06) becomes dependency-ready. Follow-up work each needs its own owner approval.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M03-T06.md (read-only, base ff8f2ad3; final version 80fdc250), merged by the owner 18 Dec 2026 15:18 IST as 3543e0fc (PR #1030)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 18 Dec 2026: a414cc11 changes needed (1 Major: hash-check inventory incomplete, 8 Minors); re-check of 80fdc250 mergeable, 0 Critical/Major. Open Minor: section 2.4 item 1 should say a backup-manifest hash proves the file unchanged only since the backup"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner merged PR #1030 on 18 Dec 2026; explicit owner acceptance of the audit content is not yet recorded"
         }
       },
       "layers": [

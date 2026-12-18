@@ -1471,17 +1471,19 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "ready",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1025
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "synthetic mismatch and stale-report tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Slice 1 only (owner coding approval 17 Dec 2026): the admin Models screen shows the newest model_parity, model_drift and model_basis_drift reports as passing, mismatch or failed check, stale (over 9 IST days) or not available, with report day and written time; missing evidence never reads as passing. Additive train_serve key on the existing admin-only /admin/console/models (MfaAdmin unchanged); no new route, no access, scoring, training, feature, job or daily-check change; no ml/features.py, ml/predict.py or h05 change. PR #1025, branch feature/v2-m03-t03-train-serve-view at 0e730eff, merged by the owner 17 Dec 2026 23:33 IST as 4e3ffa3b (not deployed). Checks at 0e730eff: backend 80 passed, vitest 10/10, tsc, eslint, ruff clean; PR CI jobs passed (ci-gate still pending at merge). Independent review at 8d0a2d46 0 Critical/Major, 5 Minors fixed in 0e730eff, re-check mergeable. Task gates stay unconfirmed until the owner accepts slice 1 as the whole task; deploy waits for the V1 release rule.",
       "gate_profile": "code",
       "gates": {
         "artifact": {

@@ -3256,7 +3256,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Reconcile #525 and existing artifact publishing #383; inventory dependency locks, artifact hashes, environment metadata, and historical reproducibility without retraining.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3273,7 +3273,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "versioned environment manifest and reproducibility test plan",
-      "next": "Audit on main (3543e0fc, PR #1030): #525 mostly delivered (PR #549) but missing a hashed lock, base-image digest, installed-vs-pinned check and scipy/joblib in cards; #383 core on main, five prediction-time loads still skip the file check (four in frozen files); research lock vs production pins differ on numpy and pandas. Deliverables: environment_manifest_v1 proposal (section 4) and a 7-test reproducibility plan without retraining (section 5); image, deploy, training and frozen-file items are owner- or freeze-gated. Waiting for owner acceptance; then V2-M09-T01 (depends on T06) becomes dependency-ready. Follow-up work each needs its own owner approval.",
+      "next": "Audit on main (3543e0fc, PR #1030): #525 mostly delivered (PR #549) but missing a hashed lock, base-image digest, installed-vs-pinned check and scipy/joblib in cards; #383 core on main, five prediction-time loads still skip the file check (four in frozen files); research lock vs production pins differ on numpy and pandas. Deliverables: environment_manifest_v1 proposal (section 4) and a 7-test reproducibility plan without retraining (section 5); image, deploy, training and frozen-file items are owner- or freeze-gated. Audit accepted 18 Dec 2026 (audit only). Follow-up work each needs its own owner approval.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3285,8 +3285,8 @@
           "evidence": "Independent review 18 Dec 2026: a414cc11 changes needed (1 Major: hash-check inventory incomplete, 8 Minors); re-check of 80fdc250 mergeable, 0 Critical/Major. Open Minor: section 2.4 item 1 should say a backup-manifest hash proves the file unchanged only since the backup"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner merged PR #1030 on 18 Dec 2026; explicit owner acceptance of the audit content is not yet recorded"
+          "state": "confirmed",
+          "evidence": "Owner accepted 18 Dec 2026 (record comment on PR #1030, 15:20 IST) at main 3543e0fc, PR head 80fdc250, audit only. Open Minor: section 2.4 item 1 (a backup-manifest hash proves integrity only since the backup)"
         }
       },
       "layers": [
@@ -3876,25 +3876,24 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 3,
-    "blocked_on_dependencies": 49,
+    "blocked_on_dependencies": 48,
     "held_awaiting_deploy": 1,
-    "confirmed_complete": 5,
+    "confirmed_complete": 6,
     "overall_percent": null,
-    "dependency_ready_awaiting_owner_approval": 8
+    "dependency_ready_awaiting_owner_approval": 7
   },
   "next_action": {
     "type": "read_only_audit",
     "ready_task_ids": [],
-    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Eight tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated. 18 Dec 2026: owner accepted V2-M03-T03 slice 1 as the whole task; status held until deploy (only the deploy gate is open).",
+    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Eight tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated. 18 Dec 2026: owner accepted V2-M03-T03 slice 1 as the whole task; status held until deploy (only the deploy gate is open). 18 Dec 2026: owner accepted the V2-M03-T06 audit (PR #1030). Dependency-ready now: V2-M03-T02, V2-M03-T04, V2-M04-T01, V2-M08-T02, V2-M08-T03, V2-M08-T05, V2-M06-T05.",
     "dependency_ready_task_ids": [
       "V2-M03-T02",
       "V2-M03-T04",
-      "V2-M03-T06",
       "V2-M04-T01",
-      "V2-M06-T05",
       "V2-M08-T02",
       "V2-M08-T03",
-      "V2-M08-T05"
+      "V2-M08-T05",
+      "V2-M06-T05"
     ]
   },
   "out_of_scope": [

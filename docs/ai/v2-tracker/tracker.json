@@ -1471,7 +1471,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "ready",
+      "status": "blocked",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
       "source_paths": [
         "docs/ROADMAP.md",

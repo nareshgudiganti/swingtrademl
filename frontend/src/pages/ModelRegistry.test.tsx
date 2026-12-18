@@ -3,11 +3,44 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import clientSource from '../api/client.ts?raw'
-import type { RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
+import type { RegistryEvaluation, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
 import appSource from '../App.tsx?raw'
 import pageSource from './ModelRegistry.tsx?raw'
 import { forwardText, metricText, RegistryBoard } from './ModelRegistry'
 
+const EMPTY_PRECISION = { precision: null, n_signals: null, interval_95: null }
+const EMPTY_EVAL: RegistryEvaluation = {
+  n_test: null,
+  n_train: null,
+  test_start: null,
+  test_end: null,
+  embargo_days: null,
+  asof_cutoff: null,
+  threshold: null,
+  at_threshold: EMPTY_PRECISION,
+  held_out: { accuracy: null, precision: null, recall: null, f1: null, roc_auc: null },
+  walk_forward: { n_folds: 0, n_scored: 0, folds: [], spread: { n_test: null, roc_auc: null, precision: null } },
+}
+const FULL_EVAL: RegistryEvaluation = {
+  n_test: 1200,
+  n_train: 9000,
+  test_start: '2026-01-02T00:00:00',
+  test_end: '2026-06-30T00:00:00',
+  embargo_days: 15,
+  asof_cutoff: '2026-06-30T00:00:00+00:00',
+  threshold: 0.6,
+  at_threshold: { precision: 0.5, n_signals: 100, interval_95: { low: 0.4038, high: 0.5962 } },
+  held_out: { accuracy: 0.7, precision: 0.5, recall: 0.4, f1: 0.44, roc_auc: 0.61 },
+  walk_forward: {
+    n_folds: 2,
+    n_scored: 1,
+    folds: [
+      { fold: 1, scored: true, skipped_reason: null, test_start: null, test_end: null, n_test: 400, roc_auc: 0.55, precision: 0.4, n_signals: 50, interval_95: { low: 0.27, high: 0.54 } },
+      { fold: 2, scored: false, skipped_reason: 'test window has only one class', test_start: null, test_end: null, n_test: 10, roc_auc: null, ...EMPTY_PRECISION },
+    ],
+    spread: { n_test: { min: 400, median: 400, max: 400 }, roc_auc: { min: 0.55, median: 0.55, max: 0.55 }, precision: { min: 0.4, median: 0.4, max: 0.4 } },
+  },
+}
 const NONE = { value: null, note: 'Not measured' }
 
 function model(over: Partial<RegistryModel> = {}, auc: number | null = null): RegistryModel {
@@ -33,6 +66,7 @@ function model(over: Partial<RegistryModel> = {}, auc: number | null = null): Re
       calibration: 'Unknown',
       model_file_fingerprint: 'Unknown',
       card: null,
+      evaluation: EMPTY_EVAL,
     },
     registry_status: 'ACTIVE',
     active_strategies: [],
@@ -160,6 +194,35 @@ describe('model registry page', () => {
     expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">Not recorded</dd>')
     // the card section no longer says Unknown; other registry labels are unchanged
     expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
+  })
+
+  it('shows the history test with sample sizes, ranges and limits, and gives no advice', () => {
+    const base = model()
+    const withEval = (evaluation: RegistryEvaluation) => model({ provenance: { ...base.provenance, evaluation } })
+    const partial: RegistryEvaluation = { ...EMPTY_EVAL, n_test: 50, at_threshold: { precision: 0.7, n_signals: null, interval_95: null } }
+    const none: RegistryEvaluation = { ...EMPTY_EVAL, at_threshold: { precision: null, n_signals: 0, interval_95: null } }
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [withEval(FULL_EVAL), withEval(partial), withEval(none), withEval(EMPTY_EVAL)]
+    const html = render(s)
+    expect((html.match(/data-testid="history-test"/g) ?? []).length).toBe(4)
+    expect(html).toContain('50.0% of 100 confident calls were right')
+    expect(html).toContain('95% range 40.4% to 59.6%')
+    expect(html).toContain('<dt class="muted">Test rows</dt><dd style="margin:0">1,200</dd>')
+    expect(html).toContain('<dt class="muted">Gap before test</dt><dd style="margin:0">15 days</dd>')
+    expect(html).toContain('1 of 2 scored')
+    expect(html).toContain('not scored (test window has only one class)')
+    expect(html).toContain('lowest 0.550 · middle 0.550 · highest 0.550')
+    expect(html).toContain('70.0% of an unrecorded number of confident calls were right · range not available')
+    expect(html).toContain('<dt class="muted">Test rows</dt><dd style="margin:0">50</dd>')
+    expect(html).toContain('No confident calls were made in this test')
+    expect(html).toContain('<dt class="muted">Test rows</dt><dd style="margin:0">Not recorded</dd>')
+    expect(html).toContain('<dt class="muted">Test period</dt><dd style="margin:0">Not recorded</dd>')
+    expect(html.split('one past period, not a live result').length - 1).toBe(4)
+    expect(html).toContain('A different version of this model may behave differently')
+    // plain numbers, no verdict or advice words in the history test
+    const block = html.slice(html.indexOf('data-testid="history-test"'))
+    expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|\bpass|\bfail|verdict|approved|buy|safe/)
+    expect(html).not.toMatch(/color:\s*(red|green)/)
   })
 
   it('says plainly when a model has no card stored with it', () => {

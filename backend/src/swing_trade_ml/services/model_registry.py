@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import statistics
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -140,6 +142,113 @@ def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+WILSON_Z = 1.96  # 95% interval
+
+
+def _num(value: Any) -> float | None:
+    """A finite real number, else None. A bool is not a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _count(value: Any) -> int | None:
+    """A whole, non-negative count, else None."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def wilson_interval(p: float | None, n: int | None) -> dict[str, float] | None:
+    """95% Wilson score interval for a proportion `p` seen over `n` cases. None when either is missing,
+    `n` is not above zero or `p` is outside 0..1. Shows how wide the doubt is; it is not a forecast."""
+    if p is None or n is None or n <= 0 or not 0.0 <= p <= 1.0:
+        return None
+    z2 = WILSON_Z**2
+    centre = (p + z2 / (2 * n)) / (1 + z2 / n)
+    half = WILSON_Z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
+    return {"low": max(0.0, centre - half), "high": min(1.0, centre + half)}
+
+
+def _precision_block(precision: Any, n_signals: Any) -> dict[str, Any]:
+    """Precision among the confident calls. With no confident calls the stored 0.0 is a placeholder, so None."""
+    n = _count(n_signals)
+    p = _num(precision)
+    if n == 0:
+        p = None
+    return {"precision": p, "n_signals": n, "interval_95": wilson_interval(p, n)}
+
+
+def _spread(values: list[float]) -> dict[str, float] | None:
+    if not values:
+        return None
+    return {"min": min(values), "median": statistics.median(values), "max": max(values)}
+
+
+def _str_field(d: Any, key: str) -> str | None:
+    return _str_or_none(d.get(key)) if isinstance(d, dict) else None
+
+
+def evaluation_info(m: Any) -> dict[str, Any]:
+    """The model's own stored history test, read from its row only (V2-M03-T02). No file, holdout registry or
+    verdict is read, and nothing here ranks, scores or recommends. Any value that is missing or of the wrong
+    type is None, never guessed."""
+    metrics = m.metrics if isinstance(m.metrics, dict) else {}
+    split = metrics.get("split") if isinstance(metrics.get("split"), dict) else {}
+    folds_raw = metrics.get("walk_forward")
+    folds_in = [f for f in folds_raw if isinstance(f, dict)] if isinstance(folds_raw, list) else []
+    folds: list[dict[str, Any]] = []
+    for f in folds_in:
+        fm = f.get("metrics") if isinstance(f.get("metrics"), dict) else {}
+        scored = f.get("skipped") is False and bool(fm)
+        folds.append(
+            {
+                "fold": _count(f.get("fold")),
+                "scored": scored,
+                "skipped_reason": _str_or_none(f.get("reason")) if f.get("skipped") is True else None,
+                "test_start": _str_field(f, "test_start"),
+                "test_end": _str_field(f, "test_end"),
+                "n_test": _count(f.get("n_test")),
+                "roc_auc": _num(fm.get("roc_auc")) if scored else None,
+                **(
+                    _precision_block(fm.get("precision_at_threshold"), fm.get("confident_signal_count"))
+                    if scored
+                    else {"precision": None, "n_signals": None, "interval_95": None}
+                ),
+            }
+        )
+    scored_folds = [f for f in folds if f["scored"]]
+    return {
+        "n_test": _count(metrics.get("test_rows")),
+        "n_train": _count(metrics.get("train_rows")),
+        "test_start": _str_field(split, "test_start"),
+        "test_end": _str_field(split, "test_end"),
+        "embargo_days": _count(metrics.get("embargo_days")),
+        "asof_cutoff": _str_or_none(metrics.get("asof_cutoff")),
+        "threshold": _num(metrics.get("threshold")),
+        "at_threshold": _precision_block(
+            metrics.get("precision_at_threshold"), metrics.get("confident_signal_count")
+        ),
+        "held_out": {
+            "accuracy": _num(m.accuracy),
+            "precision": _num(m.precision),
+            "recall": _num(m.recall),
+            "f1": _num(m.f1_score),
+            "roc_auc": _num(m.roc_auc),
+        },
+        "walk_forward": {
+            "n_folds": len(folds),
+            "n_scored": len(scored_folds),
+            "folds": folds,
+            "spread": {
+                "n_test": _spread([float(f["n_test"]) for f in scored_folds if f["n_test"] is not None]),
+                "roc_auc": _spread([f["roc_auc"] for f in scored_folds if f["roc_auc"] is not None]),
+                "precision": _spread([f["precision"] for f in scored_folds if f["precision"] is not None]),
+            },
+        },
+    }
+
+
 def provenance(m: MLModel) -> dict[str, Any]:
     metrics = m.metrics if isinstance(m.metrics, dict) else {}
     features = list(m.feature_names or [])
@@ -167,6 +276,7 @@ def provenance(m: MLModel) -> dict[str, Any]:
         # Only a fingerprint stored at training time counts. The file is never read here.
         "model_file_fingerprint": stored_file_fp if isinstance(stored_file_fp, str) else "Unknown",
         "card": row_card(metrics),
+        "evaluation": evaluation_info(m),
     }
 
 

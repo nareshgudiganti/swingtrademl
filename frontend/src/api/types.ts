@@ -2348,6 +2348,53 @@ export interface RegistryEvidenceItem {
   note?: string
 }
 
+export interface RegistryRange {
+  min: number
+  median: number
+  max: number
+}
+
+export interface RegistryPrecision {
+  /** Share of the model's confident calls that were right in the test period; null when there were none. */
+  precision: number | null
+  n_signals: number | null
+  /** 95% range from the counts; null when the counts are missing or zero. */
+  interval_95: { low: number; high: number } | null
+}
+
+/** The model's own stored history test (V2-M03-T02). Read-only; every value is null when not stored. */
+export interface RegistryEvaluation {
+  n_test: number | null
+  n_train: number | null
+  test_start: string | null
+  test_end: string | null
+  embargo_days: number | null
+  asof_cutoff: string | null
+  threshold: number | null
+  at_threshold: RegistryPrecision
+  held_out: {
+    accuracy: number | null
+    precision: number | null
+    recall: number | null
+    f1: number | null
+    roc_auc: number | null
+  }
+  walk_forward: {
+    n_folds: number
+    n_scored: number
+    folds: (RegistryPrecision & {
+      fold: number | null
+      scored: boolean
+      skipped_reason: string | null
+      test_start: string | null
+      test_end: string | null
+      n_test: number | null
+      roc_auc: number | null
+    })[]
+    spread: { n_test: RegistryRange | null; roc_auc: RegistryRange | null; precision: RegistryRange | null }
+  }
+}
+
 export interface RegistryModel {
   slot: string | null
   provenance: {
@@ -2378,6 +2425,7 @@ export interface RegistryModel {
       libraries: Record<string, string | null> | null
       seed: number | null
     } | null
+    evaluation: RegistryEvaluation
   }
   registry_status: string
   active_strategies: { strategy: string; mode: string; execution_mode: string }[] | null

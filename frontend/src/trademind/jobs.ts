@@ -162,18 +162,26 @@ export function countFailed(jobs: JobRow[]): number {
   return jobs.filter((j) => jobState(j).label === 'Failed').length
 }
 
-export function countOverdue(jobs: JobRow[]): number {
-  return jobs.filter((j) => j.on_time_state === 'overdue').length
-}
+// States the server judged as answered: nothing missing. Anything else (overdue, never ran, unknown, or no
+// state at all from an older server) is not "on time", so the card never claims it by default.
+const ANSWERED = new Set<OnTimeState>(['on_time', 'running', 'failed', 'not_due'])
 
-/** The job card's one line: failures on the last run, then jobs that did not start when expected. */
-export function jobsSummary(failed: number, overdue: number): string {
+/** The job card's one line: failures on the last run, then scheduled jobs that did not start when expected. */
+export function jobsSummary(failed: number, jobs: JobRow[]): string {
   const fail =
     failed === 0
       ? 'None failed on their last run.'
       : `${failed} failed on ${failed === 1 ? 'its' : 'their'} last run.`
-  const late = overdue === 0 ? 'All started when expected.' : `${overdue} did not start when expected.`
-  return `${fail} ${late}`
+  const scheduled = jobs.filter((j) => j.registered)
+  const overdue = scheduled.filter((j) => j.on_time_state === 'overdue').length
+  const neverRan = scheduled.filter((j) => j.on_time_state === 'never_ran').length
+  const answered = scheduled.filter((j) => j.on_time_state && ANSWERED.has(j.on_time_state)).length
+  const unchecked = scheduled.length - answered - overdue - neverRan
+  const parts: string[] = []
+  if (overdue) parts.push(`${overdue} did not start when expected.`)
+  if (neverRan) parts.push(`${neverRan} ${neverRan === 1 ? 'has' : 'have'} no run recorded although one was due.`)
+  if (unchecked) parts.push(`${unchecked} could not be checked.`)
+  return [fail, ...(parts.length ? parts : ['All started when expected.'])].join(' ')
 }
 
 // ---------------------------------------------------------------- Today's scan (R03) --

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   countFailed,
-  countOverdue,
   errorWords,
   formatDuration,
   formatIST,
@@ -95,12 +94,40 @@ describe('jobState', () => {
     expect(jobState({ ...run, on_time_state: 'on_time', on_time_text: 'Started on time.' }).label).toBe('OK')
     expect(jobState({ ...base, on_time_state: 'unknown', on_time_text: 'Unknown.' }).label).toBe('Not run yet')
   })
-  it('counts overdue jobs and says it in the card line', () => {
-    const late = { ...base, on_time_state: 'overdue' as const, on_time_text: 'Overdue.' }
-    expect(countOverdue([base, late, late])).toBe(2)
-    expect(jobsSummary(0, 0)).toBe('None failed on their last run. All started when expected.')
-    expect(jobsSummary(1, 2)).toBe('1 failed on its last run. 2 did not start when expected.')
-    expect(jobsSummary(3, 1)).toBe('3 failed on their last run. 1 did not start when expected.')
+  describe('jobsSummary: never "all on time" by default', () => {
+    const row = (on_time_state: JobRow['on_time_state'], registered = true): JobRow => ({
+      ...base,
+      registered,
+      on_time_state,
+      on_time_text: 'x',
+    })
+    it('all clean only when every scheduled job was judged on time, running, failed or not due', () => {
+      const jobs = [row('on_time'), row('running'), row('failed'), row('not_due')]
+      expect(jobsSummary(0, jobs)).toBe('None failed on their last run. All started when expected.')
+    })
+    it('overdue jobs are counted', () => {
+      expect(jobsSummary(1, [row('on_time'), row('overdue'), row('overdue')])).toBe(
+        '1 failed on its last run. 2 did not start when expected.',
+      )
+    })
+    it('a job with no run although one was due is not called on time', () => {
+      expect(jobsSummary(0, [row('on_time'), row('never_ran')])).toBe(
+        'None failed on their last run. 1 has no run recorded although one was due.',
+      )
+    })
+    it('worker down or records unreadable: every row unknown, so nothing is claimed', () => {
+      expect(jobsSummary(0, [row('unknown'), row('unknown')])).toBe(
+        'None failed on their last run. 2 could not be checked.',
+      )
+    })
+    it('a server without the new fields is not called on time', () => {
+      expect(jobsSummary(3, [base, base])).toBe('3 failed on their last run. 2 could not be checked.')
+    })
+    it('records for jobs no longer scheduled are left out', () => {
+      expect(jobsSummary(0, [row('on_time'), row('unknown', false)])).toBe(
+        'None failed on their last run. All started when expected.',
+      )
+    })
   })
 })
 

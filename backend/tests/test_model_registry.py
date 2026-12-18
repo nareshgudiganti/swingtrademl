@@ -831,3 +831,179 @@ def test_a_non_finite_number_is_not_a_number_here():
 
 def test_a_huge_integer_is_not_recorded_rather_than_an_error():
     assert svc._num(10**400) is None
+
+
+# --------------------------------------------------------------- V2-M03-T02 slice 2: placeholders vs measured values
+# ml/train.py:fit_and_score stores AUC 0.5 when the test set has one outcome, precision 0.0 when the model made no
+# positive call (zero_division=0) and precision_at_threshold 0.0 when no call was confident. The deciding fields
+# (test_positive_rate, confusion_matrix [[tn, fp], [fn, tp]], confident_signal_count) sit in the same metrics JSON.
+
+BOTH = {"test_positive_rate": 0.3, "confusion_matrix": [[60, 10], [20, 10]]}
+ONE_NEG = {"test_positive_rate": 0.0, "confusion_matrix": [[90, 10], [0, 0]]}
+ONE_POS = {"test_positive_rate": 1.0, "confusion_matrix": [[0, 0], [30, 70]]}
+NO_CALLS = {"test_positive_rate": 0.3, "confusion_matrix": [[70, 0], [30, 0]]}
+
+
+@pytest.mark.parametrize(
+    ("value", "metrics", "status"),
+    [
+        (0.63, BOTH, "measured"),
+        (0.5, BOTH, "measured"),  # a real 0.5 on a two-outcome test set stays a result
+        (0.63, {}, "measured"),  # legacy row: 0.63 cannot be the 0.5 fallback
+        (0.5, ONE_NEG, "placeholder"),
+        (0.5, ONE_POS, "placeholder"),
+        (0.5, {"confusion_matrix": [[90, 10], [0, 0]]}, "placeholder"),  # only the matrix says one outcome
+        (0.5, {"test_positive_rate": 1.0}, "placeholder"),
+        (0.5, {}, "ambiguous"),  # legacy row: cannot tell
+        (0.5, {"confusion_matrix": [[1, 2]]}, "ambiguous"),  # malformed matrix
+        (0.5, {"confusion_matrix": [[1, -2], [3, 4]]}, "ambiguous"),
+        (0.5, {"confusion_matrix": [[1.5, 2], [3, 4]]}, "ambiguous"),
+        (0.5, {"confusion_matrix": [[0, 0], [0, 0]]}, "ambiguous"),
+        (
+            0.5,
+            {"test_positive_rate": 0.3, "confusion_matrix": [[90, 10], [0, 0]]},
+            "ambiguous",
+        ),  # fields disagree
+        (0.5, {"test_positive_rate": True}, "ambiguous"),  # a bool is not a rate
+        (0.5, {"test_positive_rate": float("nan")}, "ambiguous"),
+        (0.71, ONE_NEG, "ambiguous"),  # a real AUC cannot come from a one-outcome test set
+        (0.71, {"test_positive_rate": 0.3, "confusion_matrix": [[90, 10], [0, 0]]}, "ambiguous"),
+    ],
+)
+def test_auc_check(value, metrics, status):
+    assert svc.auc_check(value, metrics)["status"] == status
+
+
+def test_auc_check_has_no_status_without_a_value():
+    assert svc.auc_check(None, ONE_NEG) is None
+
+
+@pytest.mark.parametrize(
+    ("value", "metrics", "status"),
+    [
+        (0.5, BOTH, "measured"),
+        (
+            0.0,
+            {"confusion_matrix": [[60, 10], [30, 0]]},
+            "measured",
+        ),  # 10 positive calls, none right: a real zero
+        (0.42, {}, "measured"),  # legacy row: not the 0.0 fallback
+        (0.0, NO_CALLS, "placeholder"),
+        (0.0, {}, "ambiguous"),
+        (0.0, {"confusion_matrix": "bad"}, "ambiguous"),
+        (0.0, {"confusion_matrix": [[1, 2], [3]]}, "ambiguous"),
+        (0.0, {"confusion_matrix": [[True, 0], [3, 0]]}, "ambiguous"),
+        (0.6, NO_CALLS, "ambiguous"),  # a non-zero precision with no positive call contradicts itself
+    ],
+)
+def test_precision_check(value, metrics, status):
+    assert svc.precision_check(value, metrics)["status"] == status
+
+
+@pytest.mark.parametrize(
+    ("value", "count", "status"),
+    [
+        (0.6, 40, "measured"),
+        (0.0, 12, "measured"),  # confident calls made, none right
+        (0.6, None, "measured"),  # legacy row: 0.6 is not the 0.0 fallback
+        (0.0, 0, "placeholder"),
+        (0.0, None, "ambiguous"),
+        (0.0, -1, "ambiguous"),
+        (0.0, True, "ambiguous"),
+        (0.6, 0, "ambiguous"),
+    ],
+)
+def test_line_precision_check(value, count, status):
+    assert svc.line_precision_check(value, count)["status"] == status
+
+
+def test_every_check_says_why_in_words():
+    for c in (
+        svc.auc_check(0.5, ONE_NEG),
+        svc.auc_check(0.5, {}),
+        svc.precision_check(0.0, NO_CALLS),
+        svc.precision_check(0.0, {}),
+        svc.line_precision_check(0.0, None),
+    ):
+        assert isinstance(c["reason"], str) and len(c["reason"]) > 20
+    assert svc.auc_check(0.63, BOTH)["reason"] is None
+
+
+def test_a_placeholder_auc_and_precision_are_hidden_with_their_reason(reg):
+    m = model(reg, metrics={**ONE_NEG, "confusion_matrix": [[100, 0], [0, 0]]}, roc_auc=0.5, precision=0.0)
+    e = svc.provenance(m)["evaluation"]
+    assert e["held_out"]["roc_auc"] is None and e["held_out"]["precision"] is None
+    assert e["checks"]["held_out_roc_auc"]["status"] == "placeholder"
+    assert e["checks"]["held_out_precision"]["status"] == "placeholder"
+    h = svc.evidence(m)["historical"]["held_out_auc"]
+    assert h["value"] is None and "one outcome" in h["note"]
+
+
+def test_an_ambiguous_auc_keeps_its_stored_number_with_a_label(reg):
+    m = model(reg, metrics={}, roc_auc=0.5, precision=0.0)
+    e = svc.provenance(m)["evaluation"]
+    assert e["held_out"]["roc_auc"] == 0.5 and e["held_out"]["precision"] == 0.0
+    assert e["checks"]["held_out_roc_auc"]["status"] == "ambiguous"
+    assert e["checks"]["held_out_precision"]["status"] == "ambiguous"
+    h = svc.evidence(m)["historical"]["held_out_auc"]
+    assert h["value"] == 0.5 and "does not show whether" in h["note"]
+
+
+def test_a_real_half_auc_is_shown_as_measured(reg):
+    m = model(reg, metrics=BOTH, roc_auc=0.5, precision=0.5)
+    e = svc.provenance(m)["evaluation"]
+    assert e["held_out"]["roc_auc"] == 0.5 and e["checks"]["held_out_roc_auc"]["status"] == "measured"
+    assert "note" not in svc.evidence(m)["historical"]["held_out_auc"]
+
+
+def test_line_precision_with_no_count_keeps_its_number_labelled_and_has_no_range(reg):
+    e = svc.provenance(model(reg, metrics={"precision_at_threshold": 0.0}))["evaluation"]
+    assert e["at_threshold"]["precision"] == 0.0 and e["at_threshold"]["interval_95"] is None
+    assert e["checks"]["at_threshold_precision"]["status"] == "ambiguous"
+    ev = svc.evidence(model(reg, "swing_classifier", "v2", metrics={"precision_at_threshold": 0.0}))
+    assert ev["historical"]["precision_at_threshold"]["value"] == 0.0
+    assert "does not show whether" in ev["historical"]["precision_at_threshold"]["note"]
+
+
+def test_window_values_get_checks_and_only_measured_values_enter_the_spreads(reg):
+    folds = [
+        {"fold": 1, "skipped": False, "n_test": 100,
+         "metrics": {**BOTH, "roc_auc": 0.6, "precision_at_threshold": 0.5, "confident_signal_count": 20}},
+        {"fold": 2, "skipped": False, "n_test": 100,
+         "metrics": {"roc_auc": 0.5, "precision_at_threshold": 0.0}},  # legacy window: both ambiguous
+        {"fold": 3, "skipped": False, "n_test": 100,
+         "metrics": {**BOTH, "roc_auc": 0.7, "precision_at_threshold": 0.0, "confident_signal_count": 0}},
+    ]  # fmt: skip
+    wf = svc.provenance(model(reg, metrics={"walk_forward": folds}))["evaluation"]["walk_forward"]
+    assert [f["checks"]["roc_auc"]["status"] for f in wf["folds"]] == ["measured", "ambiguous", "measured"]
+    assert [f["checks"]["precision"]["status"] for f in wf["folds"]] == [
+        "measured",
+        "ambiguous",
+        "placeholder",
+    ]
+    assert wf["folds"][1]["roc_auc"] == 0.5 and wf["folds"][1]["precision"] == 0.0  # kept, labelled
+    assert wf["folds"][1]["interval_95"] is None
+    assert wf["spread"]["roc_auc"] == pytest.approx(
+        {
+            "min": 0.6,
+            "median": 0.65,
+            "max": 0.7,
+        }
+    )  # the ambiguous 0.5 is left out
+    assert wf["spread"]["precision"] == {"min": 0.5, "median": 0.5, "max": 0.5}
+
+
+def test_a_window_auc_uses_the_window_positive_rate_when_its_metrics_lack_one(reg):
+    folds = [{"fold": 1, "skipped": False, "n_test": 10, "test_positive_rate": 0.0,
+              "metrics": {"roc_auc": 0.5, "precision_at_threshold": 0.0, "confident_signal_count": 0}}]  # fmt: skip
+    f = svc.provenance(model(reg, metrics={"walk_forward": folds}))["evaluation"]["walk_forward"]["folds"][0]
+    assert f["roc_auc"] is None and f["checks"]["roc_auc"]["status"] == "placeholder"
+
+
+def test_no_value_means_no_check(reg):
+    e = svc.provenance(model(reg, metrics={}))["evaluation"]
+    assert e["checks"] == {
+        "held_out_roc_auc": None,
+        "held_out_precision": None,
+        "at_threshold_precision": None,
+    }

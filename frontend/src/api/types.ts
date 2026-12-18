@@ -2362,6 +2362,10 @@ export interface RegistryPrecision {
   interval_95: { low: number; high: number } | null
 }
 
+/** V2-M03-T02 slice 2: whether a stored AUC or precision was measured, is a trainer's fill-in (the value is then
+ * null) or cannot be told apart (the stored number is kept and labelled). Null when there is no value to judge. */
+export type RegistryCheck = { status: 'measured' | 'placeholder' | 'ambiguous'; reason: string | null } | null
+
 /** The model's own stored history test (V2-M03-T02). Read-only; every value is null when not stored. */
 export interface RegistryEvaluation {
   n_test: number | null
@@ -2379,6 +2383,8 @@ export interface RegistryEvaluation {
     f1: number | null
     roc_auc: number | null
   }
+  /** Optional: an older server sends none, and the values then show as before. */
+  checks?: { held_out_roc_auc: RegistryCheck; held_out_precision: RegistryCheck; at_threshold_precision: RegistryCheck }
   walk_forward: {
     n_folds: number
     n_scored: number
@@ -2390,6 +2396,7 @@ export interface RegistryEvaluation {
       test_end: string | null
       n_test: number | null
       roc_auc: number | null
+      checks?: { roc_auc: RegistryCheck; precision: RegistryCheck }
     })[]
     spread: { n_test: RegistryRange | null; roc_auc: RegistryRange | null; precision: RegistryRange | null }
   }

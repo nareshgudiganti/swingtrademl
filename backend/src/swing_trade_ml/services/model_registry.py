@@ -173,13 +173,157 @@ def wilson_interval(p: float | None, n: int | None) -> dict[str, float] | None:
     return {"low": max(0.0, centre - half), "high": min(1.0, centre + half)}
 
 
-def _precision_block(precision: Any, n_signals: Any) -> dict[str, Any]:
-    """Precision among the confident calls. With no confident calls the stored 0.0 is a placeholder, so None."""
-    n = _count(n_signals)
-    p = _num(precision)
+# V2-M03-T02 slice 2: tell a measured AUC or precision from the fill-in value a trainer stores when it cannot measure
+# one. ml/train.py:fit_and_score stores AUC 0.5 when the test set has one outcome, precision 0.0 when the model made
+# no positive call (zero_division=0) and precision_at_threshold 0.0 when no call was confident. The fields that decide
+# (test_positive_rate, confusion_matrix [[tn, fp], [fn, tp]], confident_signal_count) are in the same metrics JSON.
+# measured: shown as stored. placeholder: hidden, with the reason. ambiguous: the fill-in number with nothing to
+# decide it, or fields that contradict each other; the stored number is kept with a label and never gets a range.
+MEASURED = "measured"
+PLACEHOLDER = "placeholder"
+AMBIGUOUS = "ambiguous"
+AUC_FILL_IN = 0.5
+PRECISION_FILL_IN = 0.0
+
+
+def _check(status: str, reason: str | None = None) -> dict[str, str | None]:
+    return {"status": status, "reason": reason}
+
+
+def _confusion(value: Any) -> tuple[int, int, int, int] | None:
+    """(tn, fp, fn, tp) from a stored 2x2 confusion matrix of whole counts, else None."""
+    if not (
+        isinstance(value, list)
+        and len(value) == 2
+        and all(isinstance(r, list) and len(r) == 2 for r in value)
+    ):
+        return None
+    cells = [_count(value[0][0]), _count(value[0][1]), _count(value[1][0]), _count(value[1][1])]
+    if any(c is None for c in cells):
+        return None
+    tn, fp, fn, tp = cells
+    return tn, fp, fn, tp  # type: ignore[return-value]
+
+
+def _outcomes(metrics: dict[str, Any], fallback_rate: Any = None) -> str | None:
+    """How many outcomes the test set had: "one", "both", "conflict" when the stored fields disagree, None when
+    nothing readable says."""
+    rate = _num(metrics.get("test_positive_rate"))
+    if rate is None:
+        rate = _num(fallback_rate)
+    from_rate = None
+    if rate is not None and 0.0 <= rate <= 1.0:
+        from_rate = "one" if rate in (0.0, 1.0) else "both"
+    from_matrix = None
+    cm = _confusion(metrics.get("confusion_matrix"))
+    if cm is not None:
+        tn, fp, fn, tp = cm
+        negatives, positives = tn + fp, fn + tp
+        if negatives + positives > 0:
+            from_matrix = "one" if negatives == 0 or positives == 0 else "both"
+    if from_rate and from_matrix and from_rate != from_matrix:
+        return "conflict"
+    return from_rate or from_matrix
+
+
+def auc_check(value: Any, metrics: Any, fallback_rate: Any = None) -> dict[str, str | None] | None:
+    """Is a stored AUC a measured value or the 0.5 stored for a test set with one outcome? None when no AUC."""
+    v = _num(value)
+    if v is None:
+        return None
+    outcomes = _outcomes(metrics if isinstance(metrics, dict) else {}, fallback_rate)
+    if outcomes == "conflict":
+        return _check(
+            AMBIGUOUS,
+            "The stored test-set counts disagree with each other, so it is unclear whether this was measured.",
+        )
+    if v == AUC_FILL_IN:
+        if outcomes == "one":
+            return _check(
+                PLACEHOLDER,
+                "Not measured: the test set had only one outcome, so the stored 0.5 is a fill-in.",
+            )
+        if outcomes is None:
+            return _check(
+                AMBIGUOUS,
+                "Stored as 0.500; the row does not show whether this was measured or is the fill-in for a test set "
+                "with one outcome.",
+            )
+        return _check(MEASURED)
+    if outcomes == "one":
+        return _check(
+            AMBIGUOUS,
+            "The row says the test set had one outcome, where no AUC can be measured, yet a value is stored.",
+        )
+    return _check(MEASURED)
+
+
+def precision_check(value: Any, metrics: Any) -> dict[str, str | None] | None:
+    """Is a stored held-out precision measured or the 0.0 stored when the model made no positive call?"""
+    v = _num(value)
+    if v is None:
+        return None
+    cm = _confusion(metrics.get("confusion_matrix")) if isinstance(metrics, dict) else None
+    calls = None if cm is None else cm[1] + cm[3]
+    if v == PRECISION_FILL_IN:
+        if calls is None:
+            return _check(
+                AMBIGUOUS,
+                "Stored as 0.0%; the row does not show whether the model made any positive calls, so this may be a "
+                "fill-in.",
+            )
+        if calls == 0:
+            return _check(
+                PLACEHOLDER,
+                "Not measured: the model made no positive calls in the test, so the stored 0.0 is a fill-in.",
+            )
+        return _check(MEASURED)
+    if calls == 0:
+        return _check(AMBIGUOUS, "The row says the model made no positive calls, yet a precision is stored.")
+    return _check(MEASURED)
+
+
+def line_precision_check(value: Any, count: Any) -> dict[str, str | None] | None:
+    """Is a stored precision at the confidence line measured or the 0.0 stored when no call was confident?"""
+    v = _num(value)
+    if v is None:
+        return None
+    n = _count(count)
+    if v == PRECISION_FILL_IN:
+        if n is None:
+            return _check(
+                AMBIGUOUS,
+                "Stored as 0.0%; the row does not show whether any confident calls were made, so this may be a "
+                "fill-in.",
+            )
+        if n == 0:
+            return _check(
+                PLACEHOLDER, "No confident calls were made in this test, so the stored 0.0 is a fill-in."
+            )
+        return _check(MEASURED)
     if n == 0:
-        p = None
-    return {"precision": p, "n_signals": n, "interval_95": wilson_interval(p, n)}
+        return _check(AMBIGUOUS, "The row says no confident calls were made, yet a precision is stored.")
+    return _check(MEASURED)
+
+
+def _shown(value: Any, check: dict[str, str | None] | None) -> float | None:
+    """The value to show: None for a fill-in, the stored number otherwise (an ambiguous one keeps its label)."""
+    if check is None or check["status"] == PLACEHOLDER:
+        return None
+    return _num(value)
+
+
+def _measured(check: dict[str, str | None] | None) -> bool:
+    return check is not None and check["status"] == MEASURED
+
+
+def _precision_block(precision: Any, n_signals: Any) -> tuple[dict[str, Any], dict[str, str | None] | None]:
+    """Precision among the confident calls, and its check. Only a measured value gets a range."""
+    n = _count(n_signals)
+    check = line_precision_check(precision, n_signals)
+    p = _shown(precision, check)
+    interval = wilson_interval(p, n) if _measured(check) else None
+    return {"precision": p, "n_signals": n, "interval_95": interval}, check
 
 
 def _spread(values: list[float]) -> dict[str, float] | None:
@@ -204,6 +348,14 @@ def evaluation_info(m: Any) -> dict[str, Any]:
     for f in folds_in:
         fm = f.get("metrics") if isinstance(f.get("metrics"), dict) else {}
         scored = f.get("skipped") is False and bool(fm)
+        if scored:
+            auc_c = auc_check(fm.get("roc_auc"), fm, f.get("test_positive_rate"))
+            block, prec_c = _precision_block(
+                fm.get("precision_at_threshold"), fm.get("confident_signal_count")
+            )
+        else:
+            auc_c, prec_c = None, None
+            block = {"precision": None, "n_signals": None, "interval_95": None}
         folds.append(
             {
                 "fold": _count(f.get("fold")),
@@ -212,15 +364,17 @@ def evaluation_info(m: Any) -> dict[str, Any]:
                 "test_start": _str_field(f, "test_start"),
                 "test_end": _str_field(f, "test_end"),
                 "n_test": _count(f.get("n_test")),
-                "roc_auc": _num(fm.get("roc_auc")) if scored else None,
-                **(
-                    _precision_block(fm.get("precision_at_threshold"), fm.get("confident_signal_count"))
-                    if scored
-                    else {"precision": None, "n_signals": None, "interval_95": None}
-                ),
+                "roc_auc": _shown(fm.get("roc_auc"), auc_c) if scored else None,
+                **block,
+                "checks": {"roc_auc": auc_c, "precision": prec_c},
             }
         )
     scored_folds = [f for f in folds if f["scored"]]
+    at_threshold, at_threshold_c = _precision_block(
+        metrics.get("precision_at_threshold"), metrics.get("confident_signal_count")
+    )
+    auc_held_c = auc_check(m.roc_auc, metrics)
+    precision_held_c = precision_check(m.precision, metrics)
     return {
         "n_test": _count(metrics.get("test_rows")),
         "n_train": _count(metrics.get("train_rows")),
@@ -229,15 +383,18 @@ def evaluation_info(m: Any) -> dict[str, Any]:
         "embargo_days": _count(metrics.get("embargo_days")),
         "asof_cutoff": _str_or_none(metrics.get("asof_cutoff")),
         "threshold": _num(metrics.get("threshold")),
-        "at_threshold": _precision_block(
-            metrics.get("precision_at_threshold"), metrics.get("confident_signal_count")
-        ),
+        "at_threshold": at_threshold,
         "held_out": {
             "accuracy": _num(m.accuracy),
-            "precision": _num(m.precision),
+            "precision": _shown(m.precision, precision_held_c),
             "recall": _num(m.recall),
             "f1": _num(m.f1_score),
-            "roc_auc": _num(m.roc_auc),
+            "roc_auc": _shown(m.roc_auc, auc_held_c),
+        },
+        "checks": {
+            "held_out_roc_auc": auc_held_c,
+            "held_out_precision": precision_held_c,
+            "at_threshold_precision": at_threshold_c,
         },
         "walk_forward": {
             "n_folds": len(folds),
@@ -245,8 +402,10 @@ def evaluation_info(m: Any) -> dict[str, Any]:
             "folds": folds,
             "spread": {
                 "n_test": _spread([float(f["n_test"]) for f in scored_folds if f["n_test"] is not None]),
-                "roc_auc": _spread([f["roc_auc"] for f in scored_folds if f["roc_auc"] is not None]),
-                "precision": _spread([f["precision"] for f in scored_folds if f["precision"] is not None]),
+                "roc_auc": _spread([f["roc_auc"] for f in scored_folds if _measured(f["checks"]["roc_auc"])]),
+                "precision": _spread(
+                    [f["precision"] for f in scored_folds if _measured(f["checks"]["precision"])]
+                ),
             },
         },
     }
@@ -283,19 +442,30 @@ def provenance(m: MLModel) -> dict[str, Any]:
     }
 
 
+def _evidence_item(label: str, value: Any, check: dict[str, str | None] | None) -> dict[str, Any]:
+    """A placeholder has no value and says why; an ambiguous value keeps its number with the reason as a note."""
+    item: dict[str, Any] = {"label": label, "value": _shown(value, check)}
+    if check is not None and check["status"] != MEASURED:
+        item["note"] = check["reason"]
+    return item
+
+
 def evidence(m: MLModel) -> dict[str, Any]:
     """Historical evidence only; each field says what it is. Forward evidence is read by the page elsewhere."""
     metrics = m.metrics if isinstance(m.metrics, dict) else {}
+    line = metrics.get("precision_at_threshold")
     return {
         "historical": {
-            "held_out_auc": {
-                "label": "Held-out AUC (one historical split; not top-5 performance)",
-                "value": m.roc_auc,
-            },
-            "precision_at_threshold": {
-                "label": "Precision at threshold (historical split)",
-                "value": metrics.get("precision_at_threshold"),
-            },
+            "held_out_auc": _evidence_item(
+                "Held-out AUC (one historical split; not top-5 performance)",
+                m.roc_auc,
+                auc_check(m.roc_auc, metrics),
+            ),
+            "precision_at_threshold": _evidence_item(
+                "Precision at threshold (historical split)",
+                line,
+                line_precision_check(line, metrics.get("confident_signal_count")),
+            ),
             "top5_ranking": {"label": "Top-5 ranking performance", "value": None, "note": NOT_MEASURED},
             "net_return_after_costs": {
                 "label": "Net return after costs",

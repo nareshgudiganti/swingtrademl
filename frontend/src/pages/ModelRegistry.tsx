@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, ApiError } from '../api/client'
 import type {
+  RegistryCheck,
   RegistryEvaluation,
   RegistryEvidenceItem,
   RegistryModel,
@@ -31,7 +32,8 @@ const STATUS_LABEL: Record<string, string> = {
 /** A metric nobody measured says so in words. It is never shown as zero. */
 export function metricText(item: RegistryEvidenceItem, digits = 3): string {
   if (item.value === null || item.value === undefined) return item.note ?? 'Not measured'
-  return item.value.toFixed(digits)
+  // A stored number that may be a fill-in keeps its note next to it (V2-M03-T02 slice 2).
+  return item.note ? `${item.value.toFixed(digits)} (${item.note})` : item.value.toFixed(digits)
 }
 
 function strategiesText(m: RegistryModel): string {
@@ -96,9 +98,19 @@ function range(r: RegistryRange | null, f: (v: number) => string): string {
   return r === null ? NOT_RECORDED : `lowest ${f(r.min)} · middle ${f(r.median)} · highest ${f(r.max)}`
 }
 
-/** The per-window precision spread, with how many windows it covers (windows with no confident calls are left out). */
+/** A value with its check: a fill-in shows only why, an ambiguous number keeps its label, a measured one shows plain. */
+function checkedText(v: number | null, check: RegistryCheck | undefined, fmt: (v: number | null) => string): string {
+  if (check?.status === 'placeholder') return check.reason ?? NOT_RECORDED
+  if (check?.status === 'ambiguous' && v !== null) return `${fmt(v)} (${check.reason ?? 'may be a fill-in'})`
+  return fmt(v)
+}
+
+/** The per-window precision spread, with how many windows it covers (only measured window values count). */
 function precisionWindowsText(wf: RegistryEvaluation['walk_forward']): string {
-  const k = wf.folds.filter((f) => f.scored && f.precision !== null).length
+  // With checks, only measured values count; an older server sends none, and a stored value then counts as before.
+  const k = wf.folds.filter(
+    (f) => f.scored && f.precision !== null && (!f.checks || f.checks.precision?.status === 'measured'),
+  ).length
   if (wf.spread.precision === null || k === 0) return NOT_RECORDED
   return `${range(wf.spread.precision, (v) => pct(v))} (from ${k} ${k === 1 ? 'window' : 'windows'})`
 }
@@ -107,9 +119,11 @@ function dayText(v: string | null): string {
   return v ? formatDate(v) : NOT_RECORDED
 }
 
-function precisionText(p: RegistryEvaluation['at_threshold']): string {
+function precisionText(p: RegistryEvaluation['at_threshold'], check?: RegistryCheck): string {
   if (p.n_signals === 0) return 'No confident calls were made in this test'
+  if (check?.status === 'placeholder') return check.reason ?? NOT_RECORDED
   if (p.precision === null) return NOT_RECORDED
+  if (check?.status === 'ambiguous') return `${pct(p.precision)} (${check.reason ?? 'may be a fill-in'})`
   const base = `${pct(p.precision)} of ${p.n_signals === null ? 'an unrecorded number of' : whole(p.n_signals)} confident calls were right`
   return p.interval_95
     ? `${base} · 95% range ${pct(p.interval_95.low)} to ${pct(p.interval_95.high)}`
@@ -135,12 +149,12 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         {row('Gap before test', e.embargo_days === null ? NOT_RECORDED : `${e.embargo_days} trading days`)}
         {row('Data cut-off', dayText(e.asof_cutoff))}
         {row('Confidence line', num(e.threshold, 2))}
-        {row('Confident calls', precisionText(e.at_threshold))}
+        {row('Confident calls', precisionText(e.at_threshold, e.checks?.at_threshold_precision))}
         {row('Accuracy', pct(e.held_out.accuracy))}
-        {row('Precision (standard cut-off)', pct(e.held_out.precision))}
+        {row('Precision (standard cut-off)', checkedText(e.held_out.precision, e.checks?.held_out_precision, pct))}
         {row('Recall', pct(e.held_out.recall))}
         {row('F1 score', num(e.held_out.f1))}
-        {row('AUC', num(e.held_out.roc_auc))}
+        {row('AUC', checkedText(e.held_out.roc_auc, e.checks?.held_out_roc_auc, (v) => num(v)))}
         {row(
           'Rolling test windows',
           wf.n_folds === 0 ? NOT_RECORDED : `${wf.n_scored} of ${wf.n_folds} scored`,
@@ -157,7 +171,7 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         <ul style={{ margin: '2px 0 4px', paddingLeft: 18 }}>
           {wf.folds.map((f, i) => (
             <li key={i}>
-              Window {f.fold ?? '?'}: {f.scored ? `${whole(f.n_test)} rows · AUC ${num(f.roc_auc)} · ${precisionText(f)}` : `not scored${f.skipped_reason ? ` (${f.skipped_reason})` : ''}`}
+              Window {f.fold ?? '?'}: {f.scored ? `${whole(f.n_test)} rows · AUC ${checkedText(f.roc_auc, f.checks?.roc_auc, (v) => num(v))} · ${precisionText(f, f.checks?.precision)}` : `not scored${f.skipped_reason ? ` (${f.skipped_reason})` : ''}`}
             </li>
           ))}
         </ul>

@@ -94,6 +94,31 @@ describe('jobState', () => {
     expect(jobState({ ...run, on_time_state: 'on_time', on_time_text: 'Started on time.' }).label).toBe('OK')
     expect(jobState({ ...base, on_time_state: 'unknown', on_time_text: 'Unknown.' }).label).toBe('Not run yet')
   })
+  it('a run that finished but did nothing shows the server note, not OK (#404)', () => {
+    const note = 'Skipped: no backup folder is set (MODEL_BACKUP_DIR), so no model was copied.'
+    const run = { ...base, id: 'backup_models', last_status: 'ok' as const, last_started_at: '2026-12-18T11:00:00Z' }
+    expect(jobState({ ...run, last_note: note })).toEqual({ label: 'Skipped', tone: 'amber', detail: note })
+    // Failed wins over an old note; a later clean run (note cleared) is OK again.
+    const failed = jobState({ ...run, last_status: 'failed', last_error_kind: 'OSError', last_note: null })
+    expect(failed).toMatchObject({ label: 'Failed', detail: 'OSError' })
+    expect(jobState({ ...run, last_note: null }).label).toBe('OK')
+    expect(jobState(run).label).toBe('OK') // older server without the field
+  })
+  it('the job card counts runs that skipped their work', () => {
+    const skipped: JobRow = {
+      ...base,
+      last_status: 'ok',
+      last_started_at: '2026-12-18T11:00:00Z',
+      last_note: 'Skipped: no folder.',
+      on_time_state: 'on_time',
+    }
+    expect(jobsSummary(0, [skipped])).toBe(
+      'None failed on their last run. 1 ran but skipped its work. All started when expected.',
+    )
+    expect(jobsSummary(0, [{ ...skipped, last_note: null }])).toBe(
+      'None failed on their last run. All started when expected.',
+    )
+  })
   describe('jobsSummary: never "all on time" by default', () => {
     const row = (on_time_state: JobRow['on_time_state'], registered = true): JobRow => ({
       ...base,

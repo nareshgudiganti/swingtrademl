@@ -32,6 +32,7 @@ _RUN_FIELDS = (
     "running_since",
     "last_missed_at",
     "last_skipped_at",
+    "last_note",  # #404: why a run that finished did nothing (e.g. model backup with no folder set)
 )
 
 

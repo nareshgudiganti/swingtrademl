@@ -211,7 +211,10 @@ gh workflow run deploy.yml --ref main # the owner, after the revert is merged
 - Weekdays 09:00 to 16:30 IST the run is refused unless "force" is ticked; tick it for an
   emergency rollback.
 - A revert changes code only. Migrations that already ran stay applied (`release.sh` never
-  downgrades), so check that the older code works on the newer schema first.
+  downgrades), so check that the older code works on the newer schema first. CI's rollback check
+  (`backend/scripts/check_rollback_safe.py`) already rejects a migration that drops, renames or tightens
+  something, unless its docstring says `Rollback: safe - ...` or `Rollback: NOT safe, owner approved ...`:
+  look for those lines in the migrations the bad release added.
 - Merging the revert does not change production. Until the new run succeeds, production is
   still running the bad commit.
 
@@ -304,7 +307,8 @@ blocked). Only the owner runs it.
 5. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
    `release.sh` never runs one, and you shouldn't either. The older code runs on the newer schema. If the
    bad release added a migration the older code can't work with, stop and tell the owner; don't improvise
-   a downgrade.
+   a downgrade. A migration marked `Rollback: NOT safe, owner approved ...` in its docstring is one of
+   those: its line says what breaks and the plan.
 6. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
    3 (scheduler and worker up), 4 (brain modes), 7 (server disk) and 8 (no jobs needing a look) must
    pass. Check 1 doesn't apply, because no deploy run released this version.

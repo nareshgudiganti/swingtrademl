@@ -60,7 +60,6 @@ def groups(script, source: str) -> list[str]:
         'op.add_column("orders", sa.Column("note", sa.Text))',
         'op.add_column("orders", sa.Column("note", sa.Text, nullable=True))',
         'op.add_column("orders", sa.Column("kind", sa.String(8), nullable=False, server_default="api"))',
-        'op.alter_column("orders", "note", existing_type=sa.Text, nullable=True)',
         'op.alter_column("orders", "created_at", server_default=sa.text("now()"))',
         'op.f("ix_orders_symbol")',
     ],
@@ -88,6 +87,7 @@ def test_the_downgrade_is_not_judged(script):
         'op.alter_column("orders", "note", new_column_name="memo")',
         'op.alter_column("orders", "note", type_=sa.String(20))',
         'op.alter_column("orders", "note", nullable=False)',
+        'op.alter_column("orders", "note", existing_type=sa.Text, nullable=True)',
         'op.alter_column("orders", "kind", server_default=None)',
         'op.add_column("orders", sa.Column("kind", sa.String(8), nullable=False))',
         'op.create_check_constraint("ck_orders_qty", "orders", sa.text("qty > 0"))',
@@ -105,6 +105,27 @@ def test_a_not_null_column_needs_a_server_default(script):
     without = 'op.add_column("t", sa.Column("c", sa.Integer, nullable=False))'
     assert script.analyse(migration(with_default)) == []
     assert groups(script, migration(without)) == ["breaks"]
+
+
+def test_letting_a_column_hold_empty_values_needs_a_marker(script):
+    # Owner decision 18 Dec 2026: old code may assume the column is always filled, so a person checks it.
+    (finding,) = script.analyse(migration('op.alter_column("orders", "note", nullable=True)'))
+    assert finding.group == "breaks"
+    assert "empty" in finding.why and "old code" in finding.why
+    marked = migration(
+        'op.alter_column("orders", "note", nullable=True)',
+        docstring="A test migration.\n\nRollback: safe - old code never reads orders.note",
+    )
+    assert script.review_added("x.py", marked).problems == []
+
+
+def test_relaxing_a_column_of_a_table_the_migration_creates_passes(script):
+    body = """
+    op.create_table("notes", sa.Column("id", sa.Integer, primary_key=True), sa.Column("body", sa.Text))
+    op.alter_column("notes", "body", nullable=True)
+    op.execute("ALTER TABLE notes ALTER COLUMN body DROP NOT NULL")
+    """
+    assert script.analyse(migration(body)) == []
 
 
 def test_a_constraint_on_a_column_added_in_the_same_migration_passes(script):
@@ -182,6 +203,7 @@ def test_allow_listed_sql_passes(script, sql):
         "ALTER TABLE orders DROP COLUMN note",
         "ALTER TABLE orders RENAME COLUMN note TO memo",
         "ALTER TABLE orders ALTER COLUMN note SET NOT NULL",
+        "ALTER TABLE orders ALTER COLUMN note DROP NOT NULL",
         "CREATE UNIQUE INDEX uq_orders_ref ON orders (ref)",
         "CREATE TRIGGER trg_orders_frozen BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION f()",
         "DROP TABLE orders",
@@ -414,6 +436,20 @@ def test_an_explicit_base_covers_every_commit_since_it(script, repo):
     _git(repo, "commit", "-q", "-am", "docs")
     assert script.main(["--repo", str(repo)]) == 0  # default base HEAD^1 sees only the docs commit
     assert script.main(["--repo", str(repo), "--base", base]) == 1
+
+
+def test_a_pre_deploy_check_from_the_production_commit_shows_every_marker(script, repo, capsys):
+    # Option B (owner, 18 Dec 2026): before a deploy, check every migration since the commit production runs.
+    production = _git(repo, "rev-parse", "HEAD").strip()
+    first = migration(BREAKING, docstring="First.\n\nRollback: safe - nothing reads it yet")
+    approved = "Rollback: NOT safe, owner approved 2026-12-18 - plan B"
+    second = migration(BREAKING, docstring=f"Second.\n\n{approved}")
+    _commit(repo, {"0002_first.py": first})
+    _commit(repo, {"0003_second.py": second})
+    assert script.main(["--repo", str(repo), "--base", production]) == 0
+    out = capsys.readouterr().out
+    assert "0002_first.py: Rollback: safe - nothing reads it yet" in out
+    assert f"0003_second.py: {approved}" in out
 
 
 def test_a_missing_base_commit_is_an_error_not_a_pass(script, tmp_path, capsys):

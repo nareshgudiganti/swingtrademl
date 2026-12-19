@@ -6,9 +6,10 @@ work on the newer schema. This script stands in for an "old code on new schema" 
 the `upgrade()` of every migration file a change adds and sorts each step:
 
 - safe (old code can't notice): new table, new index, new column that is nullable or has a server default,
-  making a column nullable, a constraint or unique index on a new table or on columns added in the same file;
+  a constraint or unique index on a new table or on columns added in the same file;
 - breaks old code: drop, rename, type change, NOT NULL, a new constraint, unique index or trigger on an
-  existing table;
+  existing table, and letting an existing column hold empty values (old code may assume it is always
+  filled; owner decision 18 Dec 2026);
 - can't tell by reading: raw SQL outside a small allow-list, `op.get_bind()`, any other `op.*` call.
 
 The last two fail unless the migration's docstring carries one written line:
@@ -24,9 +25,13 @@ PR's merge commit, so its first parent `HEAD^1` (the default) is the base branch
 `main` through a PR, so each one is checked once; on nightly or deploy runs `HEAD^1..HEAD` re-checks the
 last merge. No database, no network, no import of the app: it only reads files through git.
 
+Before a deploy (option B, owner 18 Dec 2026), pass the commit production runs as --base: every migration
+added since then is checked again and every marker is printed (docs/DEPLOY.md).
+
 Usage (from anywhere in the repo):
 
     python backend/scripts/check_rollback_safe.py [--base HEAD^1] [--head HEAD]
+    python backend/scripts/check_rollback_safe.py --base <production commit> --head origin/main
 
 Exit code: 0 passed, 1 a problem was found, 2 the check could not run (e.g. the base commit is missing).
 """
@@ -311,7 +316,11 @@ def _judge_alter_column(call: ast.Call) -> list[tuple[str, str]]:
         if name == "nullable":
             if value is False:
                 out.append((BREAKS, f"makes a column NOT NULL; {OLD_CODE} may insert rows without it"))
-            elif value is not True:
+            elif value is True:
+                out.append(
+                    (BREAKS, f"lets a column hold empty values; {OLD_CODE} may assume it is always filled")
+                )
+            else:
                 out.append((UNKNOWN, "nullable= is not a literal"))
         elif name == "server_default":
             if value is None:
@@ -456,7 +465,12 @@ def _judge_alter_action(table: str, action: str) -> tuple[str, str] | None:
     if upper.startswith(("DROP ", "RENAME ")):
         return (BREAKS, f"drops or renames something on {table} that {OLD_CODE} may still use")
     if upper.startswith("ALTER "):
-        if upper.endswith("DROP NOT NULL") or " SET DEFAULT " in f"{upper} ":
+        if upper.endswith("DROP NOT NULL"):
+            return (
+                BREAKS,
+                f"lets a column of {table} hold empty values; {OLD_CODE} may assume it is always filled",
+            )
+        if " SET DEFAULT " in f"{upper} ":
             return None
         return (BREAKS, f"changes a column of {table} that {OLD_CODE} reads and writes")
     if upper.startswith("ADD "):

@@ -16,6 +16,8 @@ export type JobRow = {
   running_since: string | null
   last_missed_at: string | null
   last_skipped_at: string | null
+  /** #404: a fixed sentence the job left when it finished without doing its work (e.g. backup folder not set). */
+  last_note?: string | null
   /** V2-M08-T03: did the job start when its schedule said it should? Judged by the server, never guessed here. */
   on_time_state?: OnTimeState | null
   on_time_text?: string | null
@@ -148,6 +150,7 @@ export function jobState(job: JobRow): { label: string; tone: Tone; detail?: str
     return { label: 'Skipped', tone: 'amber', detail: 'the previous run was still going' }
   }
   if (job.last_status === 'failed') return { label: 'Failed', tone: 'red', detail: errorWords(job.last_error_kind) }
+  if (job.last_status === 'ok' && job.last_note) return { label: 'Skipped', tone: 'amber', detail: job.last_note }
   if (job.last_status === 'ok') return { label: 'OK', tone: 'green' }
   return { label: 'Not run yet', tone: 'violet', detail: 'no run recorded yet' }
 }
@@ -178,10 +181,13 @@ export function jobsSummary(failed: number, jobs: JobRow[]): string {
   const answered = scheduled.filter((j) => j.on_time_state && ANSWERED.has(j.on_time_state)).length
   const unchecked = scheduled.length - answered - overdue - neverRan
   const parts: string[] = []
+  const skipped = scheduled.filter((j) => j.last_status === 'ok' && j.last_note).length
+  if (skipped) parts.push(`${skipped} ran but skipped ${skipped === 1 ? 'its' : 'their'} work.`)
   if (overdue) parts.push(`${overdue} did not start when expected.`)
   if (neverRan) parts.push(`${neverRan} ${neverRan === 1 ? 'has' : 'have'} no run recorded although one was due.`)
   if (unchecked) parts.push(`${unchecked} could not be checked.`)
-  return [fail, ...(parts.length ? parts : ['All started when expected.'])].join(' ')
+  const late = overdue + neverRan + unchecked
+  return [fail, ...parts, ...(late ? [] : ['All started when expected.'])].join(' ')
 }
 
 // ---------------------------------------------------------------- Today's scan (R03) --

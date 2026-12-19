@@ -13,6 +13,9 @@ Rules:
   APScheduler alone would call those runs a success. _report_error therefore also calls
   note_failure(), and the run is shown as failed.
 - Only the error's kind (its class name) is stored, never its message, which can hold secrets.
+- A job that ran but did not do its work (e.g. the model backup with no folder set) calls note_detail() with
+  a fixed sentence written in the code. It is stored as `last_note` on that run only; the next run without
+  a note clears it. Never pass an error message or any other text that could hold a secret.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ REDIS_KEY = "stml:job_runs"
 REDIS_TIMEOUT_SECONDS = 1.0
 RETRY_SECONDS = 5.0
 WARN_EVERY_SECONDS = 300.0
+NOTE_MAX_CHARS = 160
 
 # Plain-English names, in the order of a trading day. The one place job ids get a name.
 JOB_LABELS: dict[str, tuple[str, str]] = {
@@ -213,6 +217,8 @@ class JobRunRecorder:
         self._dirty: set[str] = set()
         # Failures a job reported itself (jobs._report_error), by thread: (error kind, when).
         self._reported: dict[int, tuple[str, datetime]] = {}
+        # Notes a job left on its run (note_detail), by thread: (sentence, when).
+        self._notes: dict[int, tuple[str, datetime]] = {}
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_warning = 0.0
@@ -222,6 +228,15 @@ class JobRunRecorder:
         try:
             with self._lock:
                 self._reported[threading.get_ident()] = (type(exc).__name__, _now())
+        except Exception:  # noqa: BLE001 - never disturb the job
+            pass
+
+    def note_detail(self, text: str) -> None:
+        if not text:
+            return
+        try:
+            with self._lock:
+                self._notes[threading.get_ident()] = (str(text)[:NOTE_MAX_CHARS], _now())
         except Exception:  # noqa: BLE001 - never disturb the job
             pass
 
@@ -253,6 +268,7 @@ class JobRunRecorder:
                     started = running[1]
                     del self._running[job_id]
                 reported = self._reported.pop(threading.get_ident(), None)
+                note = self._notes.pop(threading.get_ident(), None)
                 if code == EVENT_JOB_ERROR:
                     status, kind = "failed", type(event.exception).__name__
                 elif reported and reported[1] >= run_key:
@@ -266,6 +282,8 @@ class JobRunRecorder:
                     last_duration_s=round(max(0.0, (now - started).total_seconds()), 1),
                     last_status=status,
                     last_error_kind=kind,
+                    # Only a note left during this run; a run without one clears an old note.
+                    last_note=note[0] if note and note[1] >= run_key and status == "ok" else None,
                     running_since=None,
                 )
             elif code == EVENT_JOB_MISSED:
@@ -341,6 +359,11 @@ def attach(scheduler) -> None:
 
 def note_failure(exc: BaseException) -> None:
     recorder.note_failure(exc)
+
+
+def note_detail(text: str) -> None:
+    """Leave a short fixed sentence on this run for Admin > Jobs (e.g. why it did nothing). Never raises."""
+    recorder.note_detail(text)
 
 
 # --------------------------------------------------------------------------- reading (API) --

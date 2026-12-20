@@ -227,8 +227,12 @@ gh workflow run deploy.yml --ref main # the owner, after the revert is merged
 - A revert changes code only. Migrations that already ran stay applied (`release.sh` never
   downgrades), so check that the older code works on the newer schema first. CI's rollback check
   (`backend/scripts/check_rollback_safe.py`) already rejects a migration that drops, renames or tightens
-  something, or lets an existing column hold empty values, unless its docstring says `Rollback: safe - ...` or `Rollback: NOT safe, owner approved ...`:
-  look for those lines in the migrations the bad release added.
+  something, or lets an existing column hold empty values, unless its docstring says `Rollback: safe - ...`
+  or `Rollback: NOT safe, owner approved ...`: look for those lines in the migrations the bad release added.
+- Do not roll back past the capability registry (#335, merged as #800, `1d354072`). Older code reads a plan's
+  features from `subscription_plans.features`, and a grant changed on the Admin capabilities tab is saved only in
+  `plan_capabilities`, so it would be lost. Production and the release before it both include the registry, so a
+  normal one-release rollback is not affected (V2-M08-T02 G2).
 - Merging the revert does not change production. Until the new run succeeds, production is
   still running the bad commit.
 

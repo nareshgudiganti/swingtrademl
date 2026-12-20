@@ -101,8 +101,14 @@ def _key(node: ast.AST | None) -> str:
 
 
 def _ident(name: str) -> str:
-    name = name.strip().strip('"').lower()
-    return name.removeprefix("public.").strip('"')
+    # '"public"."orders"', 'public.orders' and 'orders' are the same table.
+    return name.replace('"', "").strip().lower().removeprefix("public.")
+
+
+def _other_schema(call: ast.Call) -> bool:
+    """True when the step names a schema other than public (or one that is not a literal)."""
+    schema = _kw(call, "schema")
+    return schema is not None and _const(schema) not in (None, "public")
 
 
 def _arg(call: ast.Call, index: int, name: str) -> ast.AST | None:
@@ -174,6 +180,8 @@ class _Migration:
         # Pass 1: what the migration creates, so later steps on those tables and columns count as safe.
         for call in self.calls:
             op_name = _op_name(call)
+            if _other_schema(call):
+                continue  # tables are tracked in public only; the step itself is reported as unknown
             if op_name == "create_table":
                 self.new_tables.add(_key(_arg(call, 0, "table_name")))
             elif op_name == "add_column":
@@ -247,6 +255,9 @@ def analyse(source: str) -> list[Finding]:
         op_name = _op_name(call)
         if op_name is None or op_name in HARMLESS_OPS:
             continue
+        if _other_schema(call):
+            findings.append(Finding(call.lineno, op_name, UNKNOWN, "a step in another schema; judge by hand"))
+            continue
         for group, why in _judge(migration, op_name, call):
             findings.append(Finding(call.lineno, op_name, group, why))
     return findings
@@ -318,7 +329,7 @@ def _judge_alter_column(m: _Migration, call: ast.Call) -> list[tuple[str, str]]:
     was_nullable = _const(_kw(call, "existing_nullable")) is True
     for kw in call.keywords:
         name = kw.arg or ""
-        if name.startswith("existing_") or name in ("comment", "schema"):
+        if name.startswith("existing_") or name in ("comment", "schema", "table_name", "column_name"):
             continue
         value = _const(kw.value)
         if name == "nullable":

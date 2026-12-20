@@ -7,7 +7,7 @@ the `upgrade()` of every migration file a change adds and sorts each step:
 
 - safe (old code can't notice): new table, new index, new column that is nullable or has a server default,
   a constraint or unique index on a new table or on columns added in the same file, letting a column added
-  in the same file (or one already nullable) hold empty values;
+  in the same file (named as a literal) or one declared `existing_nullable=True` hold empty values;
 - breaks old code: drop, rename, type change, NOT NULL, a new constraint, unique index or trigger on an
   existing table, and letting an existing column hold empty values (old code may assume it is always
   filled; owner decision 18 Dec 2026);
@@ -310,8 +310,11 @@ def _judge_add_column(call: ast.Call) -> list[tuple[str, str]]:
 def _judge_alter_column(m: _Migration, call: ast.Call) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     # Letting a column hold empty values is harmless when old code can't know the column (added here) or when
-    # it already could (existing_nullable=True).
-    column_is_new = m.columns_are_new(_arg(call, 0, "table_name"), ast.List([_arg(call, 1, "column_name")]))
+    # it already could (declared existing_nullable=True). Only a literal name counts as "added here": names
+    # held in variables are compared as written, so two loops over `c` would look like the same column.
+    name = _arg(call, 1, "column_name")
+    literal = isinstance(name, ast.Constant) and isinstance(name.value, str)
+    column_is_new = literal and m.columns_are_new(_arg(call, 0, "table_name"), ast.List([name]))
     was_nullable = _const(_kw(call, "existing_nullable")) is True
     for kw in call.keywords:
         name = kw.arg or ""

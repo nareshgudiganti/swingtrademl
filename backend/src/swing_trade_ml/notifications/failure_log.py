@@ -9,6 +9,8 @@ States:
 - retrying  : first attempt failed for a temporary reason, retries are pending.
 - gave_up   : retries used up. This is the warning the owner should see.
 - permanent : refused for a reason retrying cannot fix (bad token, blocked chat). Shown at once.
+- info_failed: a routine (informational, tagged) message that failed (V2-M06-T05 N4). Listed in the Admin
+  history only: it is not retried here and never counts as needing attention, so it never raises the banner.
 A message that gets through on a retry removes its entry, so a recovery is silent.
 
 Safe across processes and restarts (#518), still without a migration:
@@ -38,6 +40,7 @@ from swing_trade_ml.core.config import settings
 RETRYING = "retrying"
 GAVE_UP = "gave_up"
 PERMANENT = "permanent"
+INFO_FAILED = "info_failed"
 #: A failure stays visible for a day, then drops off so an old outage does not nag forever.
 KEEP_FOR = timedelta(hours=24)
 MAX_ENTRIES = 30

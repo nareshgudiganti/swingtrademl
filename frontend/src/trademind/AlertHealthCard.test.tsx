@@ -15,7 +15,48 @@ describe('AlertHealthCardView', () => {
     expect(html).toContain('data-testid="admin-telegram"')
     expect(html).toContain('Last message that got through')
     expect(html).toContain('8 Dec, 4:00 pm IST (30 minutes ago)')
-    expect(html).toContain('No urgent alert failed in the last 24 hours.')
+    expect(html).toContain('No alert failed in the last 24 hours.')
+    expect(html).not.toContain('data-testid="email-failed"')
+  })
+
+  it('lists a failed routine message by its kind, as not delivered, without raising it as urgent', () => {
+    const html = renderToStaticMarkup(
+      <AlertHealthCardView
+        data={{
+          needs_attention: [],
+          last_success_at: null,
+          email_failed_24h: 0,
+          recent: [
+            {
+              id: 'i1',
+              state: 'info_failed',
+              event: 'daily_summary',
+              status: 429,
+              attempts: 1,
+              first_failed_at: '2026-12-08T10:00:00+00:00',
+              last_attempt_at: '2026-12-08T10:00:00+00:00',
+              retry_lost: false,
+            },
+          ],
+        }}
+        now={NOW}
+      />,
+    )
+    expect(html).toContain('The daily summary')
+    expect(html).toContain('Not delivered (routine message)')
+    expect(html).toContain('Too many messages (429)')
+    expect(html).not.toContain('data-testid="email-failed"')
+  })
+
+  it('shows how many emails could not be sent in the last day, only when there were some', () => {
+    const data = { needs_attention: [], recent: [], last_success_at: null }
+    const some = renderToStaticMarkup(<AlertHealthCardView data={{ ...data, email_failed_24h: 2 }} now={NOW} />)
+    expect(some).toContain('data-testid="email-failed"')
+    expect(some).toContain('Emails not sent in the last 24 hours')
+    expect(some).toMatch(/data-testid="email-failed"[^>]*>2</)
+    expect(renderToStaticMarkup(<AlertHealthCardView data={{ ...data, email_failed_24h: 0 }} now={NOW} />)).not.toContain(
+      'email-failed',
+    )
   })
 
   it('says not recorded yet, and lists each failure without any message text', () => {

@@ -18522,6 +18522,9 @@
  "schemas": {
   "AlertHealthOut": {
    "properties": {
+    "email_failed_24h": {
+     "type": "integer"
+    },
     "last_success_at": {
      "anyOf": [
       {
@@ -18546,6 +18549,7 @@
     }
    },
    "required": [
+    "email_failed_24h",
     "last_success_at",
     "needs_attention",
     "recent"

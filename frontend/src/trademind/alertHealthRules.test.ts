@@ -166,4 +166,19 @@ describe('#517: admin view', () => {
     expect(rows[0]!.when).toBe('8 Dec, 3:36 pm IST')
     expect(rows.map((r) => r.tone)).toEqual(['amber', 'red', 'red', 'red'])
   })
+
+  it('names a failed routine message by its kind and calls it not delivered, in amber (V2-M06-T05 N4)', () => {
+    const kinds = ['trade_ideas', 'paper_buys', 'holding_warnings', 'daily_summary', 'weekly_report', 'app_status']
+    const rows = historyRows(kinds.map((event, i) => row(`i${i}`, { state: 'info_failed', attempts: 1, status: 500, event })))
+    expect(rows.map((r) => r.what)).toEqual([
+      'A trade idea message',
+      'A practice buy message',
+      'A holding warning',
+      'The daily summary',
+      'The weekly report',
+      'An app status message',
+    ])
+    expect(new Set(rows.map((r) => r.outcome))).toEqual(new Set(['Not delivered (routine message)']))
+    expect(new Set(rows.map((r) => r.tone))).toEqual(new Set(['amber']))
+  })
 })

@@ -2402,6 +2402,14 @@ export interface RegistryEvaluation {
   }
 }
 
+/** One model input with its plain-English line (backend glossary). */
+export interface InputDescription {
+  name: string
+  /** "No description yet" when the glossary has no line for this input. */
+  description: string
+  described: boolean
+}
+
 export interface RegistryModel {
   slot: string | null
   provenance: {
@@ -2432,6 +2440,8 @@ export interface RegistryModel {
       libraries: Record<string, string | null> | null
       seed: number | null
     } | null
+    /** Plain-English line per stored input, in stored order. */
+    input_descriptions?: InputDescription[]
     evaluation: RegistryEvaluation
   }
   registry_status: string

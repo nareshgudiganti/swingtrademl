@@ -20,7 +20,7 @@ CLAIMS = re.compile(
 
 
 def _every_stored_model_input() -> set[str]:
-    """Every input a stored model can carry: today's list, the pinned 46 and 53 research sets, the sector set."""
+    """Every input a stored model can carry: today's list, the 46 and 53 research sets, the sector set."""
     names = set(FEATURE_COLUMNS) | set(r4_5d.FEATURE_NAMES) | set(r4_d1a.FEATURE_NAMES)
     return names | set(sector_features.FEATURE_NAMES)
 

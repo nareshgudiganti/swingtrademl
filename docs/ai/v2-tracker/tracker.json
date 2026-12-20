@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "V2",
   "as_of_date": "2026-12-20",
-  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1)",
+  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
   "scope_approval": {
     "date": "2026-12-17",
     "approved_by": "owner",
@@ -106,6 +106,14 @@
       "unknown",
       "pending"
     ]
+  },
+  "statuses": {
+    "ready": "dependencies met and approved to start",
+    "in_progress": "work merged or under way, or waiting for owner acceptance",
+    "blocked": "dependencies or approval missing",
+    "held": "accepted, waiting only for deploy",
+    "accepted": "all applicable gates confirmed",
+    "folded": "merged into other work by an owner decision; see folded_into; never scheduled"
   },
   "releases": [
     {
@@ -469,8 +477,8 @@
           "evidence": "Feature Manager decision packet V2-M00-T04, 17 Dec 2026 (local working file); decisions recorded in scope_approval"
         },
         "review": {
-          "state": "reported",
-          "evidence": "Independent review 20 Dec 2026: changes needed, 1 Major (D4 change for V2-M02-T02 not recorded; fixed in this PR) and Minors m1-m5 applied here; confirmed after the reviewer re-checks this PR"
+          "state": "confirmed",
+          "evidence": "Independent review 20 Dec 2026: changes needed (1 Major, D4 for V2-M02-T02 not recorded; Minors m1-m9); Major and m1-m5 fixed in the 20 Dec reconciliation PR, re-check mergeable, 0 Critical/Major. m6-m9 concern the local decision packet only"
         },
         "accept": {
           "state": "confirmed",
@@ -1574,16 +1582,16 @@
           "evidence": null
         },
         "merge": {
-          "state": "reported",
-          "evidence": "#1023 head af415d42 -> 4c5ef864 (17 Dec 23:33 IST); #1017 (G5) closed, branch kept at 475be33b"
+          "state": "confirmed",
+          "evidence": "G1 #1023 head af415d42 -> 4c5ef864 (17 Dec 23:33 IST); further slices open. #1017 (G5) closed, branch kept at 475be33b"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "G1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
+          "state": "confirmed",
+          "evidence": "G1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed); further slices not yet deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2747,16 +2755,16 @@
           "evidence": "Independent review: changes needed (1 Major) then mergeable with minors at e0896793; Minors 1-9 open"
         },
         "merge": {
-          "state": "reported",
-          "evidence": "#1031 head e0896793 -> 642e30f7 (18 Dec 16:10 IST)"
+          "state": "confirmed",
+          "evidence": "Slice 1 #1031 head e0896793 -> 642e30f7 (18 Dec 16:10 IST)"
         },
         "deploy": {
-          "state": "reported",
+          "state": "confirmed",
           "evidence": "Slice 1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2909,7 +2917,6 @@
         "V2-M01-T01",
         "V2-M01-T03",
         "V2-M01-T04",
-        "V2-M03-T05",
         "V2-M08-T02",
         "V2-M00-T06",
         "V2-M01-T07",
@@ -2919,10 +2926,10 @@
         "V2-M05-T05",
         "V2-M06-T05",
         "V2-M06-T06",
-        "V2-M08-T06",
         "V2-M08-T07",
         "V2-M08-T08",
-        "V2-M08-T09"
+        "V2-M08-T09",
+        "V2-M00-T02"
       ],
       "scope": "proposed",
       "status": "blocked",
@@ -3905,9 +3912,9 @@
     "dependency_ready_awaiting_owner_approval": 0
   },
   "next_action": {
-    "type": "read_only_audit",
+    "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Eight tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated. 18 Dec 2026: owner accepted V2-M03-T03 slice 1 as the whole task; status held until deploy (only the deploy gate is open). 18 Dec 2026: owner accepted the V2-M03-T06 audit (PR #1030). Dependency-ready now: V2-M03-T02, V2-M03-T04, V2-M04-T01, V2-M08-T02, V2-M08-T03, V2-M08-T05, V2-M06-T05. 20 Dec 2026 reconciliation (main 408aca49): merged PRs #1028-#1043 recorded; V2-M03-T03 accepted (deployed in 63d0eae2); the seven dependency-ready tasks are all in progress or waiting on owner decisions; M03-T05 and M08-T06 marked folded (D4). Ten tasks become dependency-ready once V2-M00-T01..T04 are accepted: M05-T01, M01-T02, M01-T03, M08-T08, M01-T05, M01-T01, M01-T04, M01-T08, M07-T01, M00-T05 (ready is not approved).",
+    "after": "20 Dec 2026 (main 408aca49): no V2 task is ready to start without an owner decision. In progress: V2-M03-T02 (slice 2 minors; live-record slice waits for the day-minimum decision), V2-M03-T04 (feature descriptions slice; G5 reopen and sidecar cards are owner calls), V2-M08-T03 (slice 1 minors), V2-M04-T01 follow-up F11, V2-M06-T05 N slice and V2-M08-T02 G2-a (other session). Owner acceptance waits for the audits V2-M00-T01..T03, V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05 and for V2-M00-T04. Once V2-M00-T01..T04 are accepted, ten tasks become dependency-ready (ready is not approved): V2-M00-T05, V2-M01-T01..T05, V2-M01-T08, V2-M05-T01, V2-M07-T01, V2-M08-T08. V2-M02-T02 stays blocked (V2-M01-T06, score-history cutoff, and the D4 vs evidence_read.py reconciliation). Each coding slice needs its own owner approval.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

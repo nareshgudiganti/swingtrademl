@@ -185,6 +185,17 @@
       "known_pr_gate_credit_percent": 65.0,
       "fully_accepted_known_tasks": 0,
       "notes": "Afternoon, V1 review closeout. R01-T01 (#800), R01-T09 (#875) and R01-T11 (#924) independent reviews: all APPROVE, no Critical or Major; review gates confirmed (+30): 1,560 / 24 = 65.0% (was 1,530 / 24 = 63.8%). R04-T01: run 49378346659 on 86b734cc is the dependency-audit workflow, not the nightly full regression; supporting only, verification and runtime acceptance stay pending. Not deployed; no freeze change, deployment or final acceptance authorized."
+    },
+    {
+      "date": "2026-12-19",
+      "source": "Deploy run 50332910216, nightly run 50339488474 (2 attempts), h05 watch 50339476567, Daily check watch 50339482029, Daily backup 50389852914; git ancestry checks on 63d0eae2; no production read beyond the public health route",
+      "scope_state": "owner_approved_2026_12_15",
+      "overall_v1_percent": null,
+      "production_reported": "63d0eae2",
+      "main_head": "4086ec8e",
+      "known_pr_gate_credit_percent": 65.0,
+      "fully_accepted_known_tasks": 0,
+      "notes": "Owner-approved deploy of 63d0eae2 on 18 Dec 2026 (97 commits after a4536ef3, no migration; owner set the new h05 hash first). Deploy gates of the 24 code tasks now reported, not confirmed (no independent read-back of the running SHA), so gate credit is unchanged at 1,560 / 24 = 65.0%. E7 back to pending (sign-off covered a4536ef3 only). E9 reported. Full regression on c88b6be4: backend 12,134 passed, 0 failed after one re-run of a TOTP timing flake; e2e 327; frontend 2,089."
     }
   ]
 }

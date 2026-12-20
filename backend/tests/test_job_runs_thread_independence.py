@@ -100,6 +100,32 @@ def test_unfinished_runs_do_not_pile_up_entries(monkeypatch):
     monkeypatch.setattr(job_runs, "_now", lambda: clock["now"])
     _run_on_other_thread(_job("lost", lambda: job_runs.note_detail("never delivered")), clock["now"])
     assert len(rec._notes) == 1
-    clock["now"] += timedelta(hours=3)
+    clock["now"] += timedelta(hours=25)
     _run_on_other_thread(_job("later", lambda: job_runs.note_detail("fresh")), clock["now"])
-    assert len(rec._notes) == 1  # the 3-hour-old entry was dropped
+    assert len(rec._notes) == 1  # the 25-hour-old entry was dropped
+
+
+def test_a_note_older_than_an_hour_survives_a_later_insert(monkeypatch):
+    # A job can report a failure early and keep running for hours; it must still be there when the job ends.
+    rec = _recorder(monkeypatch)
+    clock = {"now": datetime.now(UTC)}
+    monkeypatch.setattr(job_runs, "_now", lambda: clock["now"])
+    _run_on_other_thread(_job("slow", lambda: job_runs.note_failure(OSError("early"))), clock["now"])
+    clock["now"] += timedelta(hours=2)
+    _run_on_other_thread(_job("other", lambda: job_runs.note_detail("later")), clock["now"])
+    assert len(rec._reported) == 1 and len(rec._notes) == 1
+
+
+def test_a_changed_run_job_frame_warns_once_and_falls_back_to_the_thread(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(job_runs, "_identity_warned", False)
+    monkeypatch.setattr(job_runs.log, "warning", lambda event, **kw: warnings.append(event))
+
+    def stand_in_for_run_job():
+        # Found by the lookup, but without the `job` and `run_time` locals it reads.
+        return job_runs._run_identity()
+
+    monkeypatch.setattr(job_runs, "_apscheduler_run_job", stand_in_for_run_job)
+    first, second = stand_in_for_run_job(), stand_in_for_run_job()
+    assert first == second == (threading.get_ident(),)
+    assert warnings == ["job_runs.run_identity_unavailable"]  # once, not per call

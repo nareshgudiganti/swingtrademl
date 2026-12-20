@@ -106,7 +106,6 @@ JOB_LABELS: dict[str, tuple[str, str]] = {
         "Sunday check: does today's code still give the production models the numbers they learnt on?",
     ),
     "weekly_paper_report": ("Weekly paper report", "Sunday summary of the 5-day lane, Bot and Testing paper books"),
-
 }
 
 
@@ -208,8 +207,12 @@ def _redis_client():
     )
 
 
-#: Notes and failures a job left but whose finished event never came are dropped after this long.
-_STALE_AFTER = timedelta(hours=1)
+#: Notes and failures whose finished event never came are dropped after this long. Long, because a job can
+#: report a failure early and keep running for hours (jobs that loop over many items).
+_STALE_AFTER = timedelta(hours=24)
+
+
+_identity_warned = False
 
 
 def _run_identity() -> tuple[str, datetime] | tuple[int]:
@@ -227,6 +230,10 @@ def _run_identity() -> tuple[str, datetime] | tuple[int]:
                 job, run_time = frame.f_locals.get("job"), frame.f_locals.get("run_time")
                 if job is not None and run_time is not None:
                     return (str(job.id), run_time)
+                global _identity_warned
+                if not _identity_warned:  # once: run_job changed, so the thread is used instead
+                    _identity_warned = True
+                    log.warning("job_runs.run_identity_unavailable", found=sorted(frame.f_locals))
                 break
             frame = frame.f_back
     except Exception:  # noqa: BLE001 - never disturb the job

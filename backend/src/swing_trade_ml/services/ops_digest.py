@@ -31,6 +31,7 @@ from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
 from swing_trade_ml.services import source_freshness, trial_seal
+from swing_trade_ml.workers.job_runs import OTHER_NOTE  # noqa: F401 - re-exported for the bundle
 
 log = get_logger(__name__)
 
@@ -242,7 +243,7 @@ def _now_utc() -> datetime:
     return datetime.now(UTC)
 
 
-def _jobs_section() -> dict[str, Any]:
+def _jobs_section(now: datetime | None = None) -> dict[str, Any]:
     from swing_trade_ml.services.job_overdue import NEVER_RAN, OVERDUE, job_on_time
     from swing_trade_ml.workers import heartbeat, job_runs
     from swing_trade_ml.workers.scheduler import list_jobs
@@ -251,7 +252,7 @@ def _jobs_section() -> dict[str, Any]:
     triggers = {j["id"]: j.get("trigger") for j in jobs}
     runs, available = job_runs.read_runs()
     worker_alive = heartbeat.is_alive()
-    now = _now_utc()
+    now = now or _now_utc()
     problems, rows = [], []
     for jid in sorted(set(triggers) | set(runs), key=job_runs.order_key):
         run = runs.get(jid, {})
@@ -266,7 +267,7 @@ def _jobs_section() -> dict[str, Any]:
             "last_missed_at": run.get("last_missed_at"),
             "running_since": run.get("running_since"),
             # A run that finished but did nothing (#404 JOB-07), and whether the job started when expected.
-            "last_note": run.get("last_note"),
+            "last_note": job_runs.safe_note(run.get("last_note")),
             "on_time_state": verdict["on_time_state"],
             "on_time_text": verdict["on_time_text"],
         }
@@ -294,7 +295,8 @@ def job_attention_lines(jobs: dict[str, Any]) -> list[str]:
         if j.get("last_status") not in OK_JOB_STATUSES or j.get("last_error_kind"):
             lines.append(f"Scheduled job {jid} last ended as {j.get('last_status')}.")
         if j.get("last_note"):
-            lines.append(f"Scheduled job {jid} ran but skipped its work: {str(j['last_note'])[:160]}")
+            why = str(j["last_note"]).removeprefix("Skipped:").strip()[:160]
+            lines.append(f"Scheduled job {jid} ran but skipped its work: {why}")
         if j.get("on_time_state") == "overdue":
             lines.append(f"Scheduled job {jid} did not start when expected.")
         elif j.get("on_time_state") == "never_ran":
@@ -419,7 +421,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     day = now_ist.date()
     session = market_session.session(now_ist)
     brain = _safe("brain", _brain_section, db, day)
-    jobs = _safe("scheduler", _jobs_section)
+    jobs = _safe("scheduler", _jobs_section, now)
     fresh = _safe("data_freshness", _freshness_section, db, now_ist)
     risk_ = _safe("risk", _risk_section, db)
     telegram = _safe("telegram", _telegram_section)

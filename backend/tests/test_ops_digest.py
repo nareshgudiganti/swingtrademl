@@ -439,24 +439,65 @@ def test_unknown_states_add_no_per_job_line(monkeypatch):
     assert ops_digest.job_attention_lines(dead) == []
 
 
-def test_the_attention_text_uses_fixed_words_never_run_record_text(monkeypatch):
+def test_a_long_known_note_is_cut_short_in_the_attention_line(monkeypatch):
+    section = _jobs_with(
+        monkeypatch, {"backup_models": _ran(last_note=SKIP_NOTE)}, triggers={"backup_models": WEEKDAYS_1630}
+    )
+    section["jobs_needing_a_look"][0]["last_note"] = "Skipped: " + "x" * 300
+    assert len(ops_digest.job_attention_lines(section)[0]) < 260
+
+
+def test_a_note_that_is_not_a_known_sentence_never_reaches_the_digest_or_the_bundle(monkeypatch):
+    # A note carrying fake error text (as a future f-string note might): only fixed words come out.
+    secret = "postgresql://user:hunter2@db/prod failed"
+    section = _jobs_with(
+        monkeypatch, {"some_job": _ran(last_note=f"Skipped: {secret}")}, triggers={"some_job": WEEKDAYS_1630}
+    )
+    assert "hunter2" not in json.dumps(section)
+    assert section["jobs"][0]["last_note"] == ops_digest.OTHER_NOTE
+    lines = ops_digest.job_attention_lines(section)
+    assert lines and "hunter2" not in " ".join(lines)
+    # A known sentence still comes through unchanged.
+    known = _jobs_with(
+        monkeypatch, {"backup_models": _ran(last_note=SKIP_NOTE)}, triggers={"backup_models": WEEKDAYS_1630}
+    )
+    assert known["jobs"][0]["last_note"] == SKIP_NOTE
+
+
+def test_the_skipped_line_does_not_say_skipped_twice(monkeypatch):
+    section = _jobs_with(
+        monkeypatch, {"backup_models": _ran(last_note=SKIP_NOTE)}, triggers={"backup_models": WEEKDAYS_1630}
+    )
+    line = ops_digest.job_attention_lines(section)[0]
+    assert "skipped its work: no backup folder" in line
+    assert "Skipped: " not in line
+
+
+def test_the_jobs_section_judges_on_time_by_the_digests_own_clock(client, db_session, monkeypatch):
+    # build_digest passes its `now` down, so one fixed now gives one answer.
+    real = ops_digest._jobs_section
+    seen = []
+    with monkeypatch.context() as patch:
+        patch.setattr(ops_digest, "_jobs_section", lambda now=None: seen.append(now) or {"error": "x"})
+        fixed = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+        ops_digest.build_digest(db_session, fixed)
+    assert seen == [fixed]
     section = _jobs_with(
         monkeypatch,
-        {"backup_models": _ran(last_note=SKIP_NOTE, last_error_kind=None)},
-        triggers={"backup_models": WEEKDAYS_1630},
+        {"j": _ran(started="2026-12-16T11:00:00+00:00")},
+        triggers={"j": WEEKDAYS_1630},
+        now=datetime(2026, 12, 17, 8, 0, tzinfo=UTC),  # the helper's own clock says "before the slot"
     )
-    section["jobs_needing_a_look"][0]["last_note"] = (
-        "x" * 300
-    )  # a long or odd note is cut, not passed through
-    line = ops_digest.job_attention_lines(section)[0]
-    assert len(line) < 260
+    assert section["jobs"][0]["on_time_state"] == "on_time"  # the 16 Dec 16:30 slot is the one that counts
+    late = real(datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+    assert late["jobs"][0]["on_time_state"] == "overdue"
 
 
 def test_the_digest_lists_a_skipped_job_in_needs_attention(client, db_session, monkeypatch):
     section = _jobs_with(
         monkeypatch, {"backup_models": _ran(last_note=SKIP_NOTE)}, triggers={"backup_models": WEEKDAYS_1630}
     )
-    monkeypatch.setattr(ops_digest, "_jobs_section", lambda: section)
+    monkeypatch.setattr(ops_digest, "_jobs_section", lambda now=None: section)
     body = client.get(URL, headers=LEGACY).json()
     assert any("backup_models" in line for line in body["needs_attention"])
     assert body["scheduler"]["jobs_needing_a_look"][0]["id"] == "backup_models"

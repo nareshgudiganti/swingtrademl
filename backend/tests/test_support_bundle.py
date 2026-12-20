@@ -334,11 +334,27 @@ def test_service_health_carries_the_skipped_note_and_state_of_a_listed_job(db_se
     from swing_trade_ml.services import ops_digest
 
     row = {"id": "backup_models", "last_status": "ok", "last_error_kind": None}
-    row |= {"last_note": "Skipped: no backup folder is set.", "on_time_state": "on_time"}
+    row |= {
+        "last_note": "Skipped: no backup folder is set (MODEL_BACKUP_DIR), so no model was copied.",
+        "on_time_state": "on_time",
+    }
     digest = {
         "scheduler": {"worker_alive": True, "run_records_available": True, "jobs_needing_a_look": [row]}
     }
     monkeypatch.setattr(ops_digest, "build_digest", lambda db, now=None: digest)
     listed = _build(db_session)["service_health"]["jobs_needing_a_look"]
-    assert listed[0]["last_note"] == "Skipped: no backup folder is set."
+    assert listed[0]["last_note"].startswith("Skipped: no backup folder is set")
     assert listed[0]["on_time_state"] == "on_time"
+
+
+def test_service_health_never_carries_a_note_that_is_not_a_known_sentence(db_session, monkeypatch):
+    from swing_trade_ml.services import ops_digest
+
+    row = {"id": "x", "last_status": "ok", "last_error_kind": None, "last_note": "Skipped: pw=hunter2 at db"}
+    digest = {
+        "scheduler": {"worker_alive": True, "run_records_available": True, "jobs_needing_a_look": [row]}
+    }
+    monkeypatch.setattr(ops_digest, "build_digest", lambda db, now=None: digest)
+    listed = _build(db_session)["service_health"]["jobs_needing_a_look"]
+    assert "hunter2" not in str(listed)
+    assert listed[0]["last_note"] == ops_digest.OTHER_NOTE

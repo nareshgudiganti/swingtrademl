@@ -361,6 +361,20 @@ def note_failure(exc: BaseException) -> None:
     recorder.note_failure(exc)
 
 
+#: The fixed sentences a job may leave on a run. Anything else is never shown outside Admin > Jobs: the ops
+#: digest and the shareable support bundle map it to OTHER_NOTE, so a note built from error text cannot leak.
+BACKUP_SKIPPED_NOTE = "Skipped: no backup folder is set (MODEL_BACKUP_DIR), so no model was copied."
+KNOWN_NOTES = frozenset({BACKUP_SKIPPED_NOTE})
+OTHER_NOTE = "Another note was recorded for this run; see Admin > Jobs."
+
+
+def safe_note(note: Any) -> str | None:
+    """The note itself when it is one of the fixed sentences, OTHER_NOTE for anything else, None for none."""
+    if not note:
+        return None
+    return note if note in KNOWN_NOTES else OTHER_NOTE
+
+
 def note_detail(text: str) -> None:
     """Leave a short fixed sentence on this run for Admin > Jobs (e.g. why it did nothing). Never raises."""
     recorder.note_detail(text)

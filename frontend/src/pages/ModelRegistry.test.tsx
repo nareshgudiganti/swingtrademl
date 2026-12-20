@@ -408,9 +408,16 @@ describe('history test: measured values vs stored fill-ins', () => {
     expect(html).not.toContain('only one class')
   })
 
-  it('appends an evidence note only when it is an ambiguous-number label', () => {
-    expect(metricText({ label: 'x', value: 0.61, note: 'Read from the 5-day test report, not here' })).toBe('0.610')
-    expect(metricText({ label: 'x', value: 0.5, note: AUC_UNSURE })).toBe(`0.500 (${AUC_UNSURE})`)
+  it('always shows a note next to a stored number, for every ambiguous reason (a fill-in is already null)', () => {
+    const reasons = [
+      AUC_UNSURE,
+      'The stored test-set counts disagree with each other, so it is unclear whether this was measured.',
+      'The row says the test set had one outcome, where no AUC can be measured, yet a value is stored.',
+      'The row says no confident calls were made, yet a precision is stored.',
+      'The row says the model made no positive calls, yet a precision is stored.',
+    ]
+    for (const note of reasons) expect(metricText({ label: 'x', value: 0.63, note })).toBe(`0.630 (${note})`)
+    expect(metricText({ label: 'x', value: 0.61 })).toBe('0.610')
   })
 
   it('treats a missing check like before (older server) and adds no verdict words or colours', () => {

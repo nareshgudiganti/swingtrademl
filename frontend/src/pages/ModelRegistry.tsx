@@ -29,8 +29,6 @@ const STATUS_LABEL: Record<string, string> = {
   dropped: 'Dropped',
 }
 
-const AMBIGUOUS_NOTE_START = 'Stored as '
-
 /** Unscored-window reasons the trainer writes, in plain English. Anything else is shown as sent. */
 const SKIP_REASON_TEXT: Record<string, string> = {
   'test window has only one class': 'the test period had only one outcome, so no score can be worked out',
@@ -44,11 +42,8 @@ function skippedText(reason: string | null): string {
 /** A metric nobody measured says so in words. It is never shown as zero. */
 export function metricText(item: RegistryEvidenceItem, digits = 3): string {
   if (item.value === null || item.value === undefined) return item.note ?? 'Not measured'
-  // Only the "may be a fill-in" label (it starts "Stored as") goes next to a number (V2-M03-T02 slice 2).
-  // Any other note, such as where evidence is read from, is information and is never glued to a value.
-  return item.note?.startsWith(AMBIGUOUS_NOTE_START)
-    ? `${item.value.toFixed(digits)} (${item.note})`
-    : item.value.toFixed(digits)
+  // The backend returns null for a fill-in, so a note next to a number is always an ambiguity label: show it.
+  return item.note ? `${item.value.toFixed(digits)} (${item.note})` : item.value.toFixed(digits)
 }
 
 function strategiesText(m: RegistryModel): string {

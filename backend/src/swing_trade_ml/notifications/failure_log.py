@@ -188,11 +188,15 @@ def record(
 
 def record_routine(kind: str, *, status: int | None, reason: str) -> str:
     """A routine message of this kind failed: update its row (one per kind, counting the tries) or add one."""
-    now = _now().isoformat(timespec="seconds")
+    moment = _now()
+    now = moment.isoformat(timespec="seconds")
     # Read and write under one lock, so two processes never add two rows for one kind.
     with _lock, _file_lock():
         entries = _load()
         row = next((e for e in entries if e.get("state") == INFO_FAILED and e.get("event") == kind), None)
+        if row is not None and not _within(row, moment - KEEP_FOR):
+            entries.remove(row)  # older than a day: start counting again, so the count is for the last day
+            row = None
         if row is None:
             row = {"id": uuid.uuid4().hex[:12], "first_failed_at": now, "attempts": 0}
             entries.append(row)
@@ -210,6 +214,13 @@ def record_routine(kind: str, *, status: int | None, reason: str) -> str:
         )
         _save(entries)
     return row["id"]
+
+
+def _within(entry: dict[str, Any], cutoff: datetime) -> bool:
+    try:
+        return datetime.fromisoformat(entry["last_attempt_at"]) >= cutoff
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def clear(entry_id: str) -> None:

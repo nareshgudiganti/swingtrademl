@@ -169,6 +169,19 @@ def test_repeated_failures_of_one_routine_kind_are_one_row_with_a_count():
     assert all(e["state"] == failure_log.INFO_FAILED for e in rows.values())
 
 
+def test_a_routine_row_older_than_a_day_is_not_reused(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    monday = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+    monkeypatch.setattr(failure_log, "_now", lambda: monday)
+    for _ in range(20):
+        failure_log.record_routine("daily_summary", status=500, reason="HTTP 500")
+    monkeypatch.setattr(failure_log, "_now", lambda: monday + timedelta(days=3))
+    failure_log.record_routine("daily_summary", status=502, reason="HTTP 502")
+    (row,) = failure_log.recent(monday + timedelta(days=3))
+    assert row["attempts"] == 1 and row["status"] == 502
+
+
 def test_a_delivered_informational_alert_records_nothing(monkeypatch, spawned):
     from swing_trade_ml.services import alert_settings
 

@@ -38,6 +38,7 @@ from swing_trade_ml.db.models.trading import Strategy
 from swing_trade_ml.ml.real_question import resolve_model_name
 from swing_trade_ml.services import audit
 from swing_trade_ml.services.lane_slots import HORIZONS, TIERS, fold_name_pattern, prefix_table
+from swing_trade_ml.services.feature_glossary import describe_inputs
 
 #: The only model names mapped to a cap group. Exact matches; no suffix guessing.
 VERIFIED_NAMES: dict[str, str] = {
@@ -438,6 +439,8 @@ def provenance(m: MLModel) -> dict[str, Any]:
         # Only a fingerprint stored at training time counts. The file is never read here.
         "model_file_fingerprint": stored_file_fp if isinstance(stored_file_fp, str) else "Unknown",
         "card": row_card(metrics),
+        # V2-M03-T04 S-C: a plain-English line per stored input (static text; "No description yet" when unknown).
+        "input_descriptions": describe_inputs(m.feature_names),
         "evaluation": evaluation_info(m),
     }
 

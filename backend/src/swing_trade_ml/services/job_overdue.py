@@ -12,7 +12,8 @@ unreadable records, a dead worker or a schedule this cannot read are "unknown".
   after it. The grace is the existing RUN_HEALTH_GRACE_MINUTES. Every cron job in workers/scheduler.py is
   on India time (a test reads the real scheduler), and the trigger text carries no time zone, so IST is
   assumed.
-- Interval jobs: a start within the last two intervals plus the same grace (no flicker after a restart).
+- Interval jobs: a start within the last two intervals plus a short grace (one interval, 1 min at least,
+  the full grace at most).
 - One-off (date) jobs, e.g. scan_recovery queued at worker start: judged by their start once there is one;
   until then "not due" until their time plus the grace.
 - A "running since" from before the expected start is a leftover (worker restarted mid-run), not a live run.
@@ -97,7 +98,8 @@ def last_expected_start(trigger: str, now: datetime, grace: timedelta = timedelt
     """The time the job's most recent start must be at or after, or None when the schedule cannot be read.
     For a one-off job this is its single start time, which can still be in the future (not due)."""
     if (every := _interval(trigger)) is not None:
-        return now - 2 * every - grace
+        # A short grace for a short interval: one interval, at least a minute, never more than the full grace.
+        return now - 2 * every - min(grace, max(every, timedelta(minutes=1)))
     if (once := _one_off(trigger)) is not None:
         return once
     cron = _cron(trigger)

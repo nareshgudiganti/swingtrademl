@@ -157,10 +157,17 @@ def test_interval_job_stalled_past_two_intervals_and_the_grace_is_overdue():
     assert out["on_time_text"] == "Overdue: runs every minute, no start since 11:20 on 17 Dec."
 
 
-def test_interval_job_gets_the_grace_so_a_restart_does_not_flicker():
-    # Two intervals plus the 30-minute grace: a 20-minute gap after a worker restart is not overdue.
-    assert judge(EVERY_MINUTE, run(ist(17, 11, 40)), ist(17, 12, 0))["on_time_state"] == "on_time"
-    assert judge(EVERY_MINUTE, run(ist(17, 11, 27)), ist(17, 12, 0))["on_time_state"] == "overdue"
+def test_interval_job_gets_a_short_grace_so_a_restart_does_not_flicker():
+    # Two intervals plus a grace of one interval (at least a minute, at most the full grace).
+    assert judge(EVERY_MINUTE, run(ist(17, 11, 57)), ist(17, 12, 0))["on_time_state"] == "on_time"
+    assert judge(EVERY_MINUTE, run(ist(17, 11, 55)), ist(17, 12, 0))["on_time_state"] == "overdue"
+
+
+def test_a_ten_second_job_with_no_start_for_five_minutes_is_overdue():
+    # No 30-minute blind spot for a fast job such as brain_run_queue.
+    every_10s = "interval[0:00:10]"
+    assert judge(every_10s, run(ist(17, 11, 55)), ist(17, 12, 0))["on_time_state"] == "overdue"
+    assert judge(every_10s, run(ist(17, 11, 59, 20)), ist(17, 12, 0))["on_time_state"] == "on_time"
 
 
 def test_interval_with_days_parses():

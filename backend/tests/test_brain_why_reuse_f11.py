@@ -4,11 +4,14 @@ A recent finished run for the same stock and book is reused; an old, failed or o
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select
 
 from brain_m18_fixtures import DAY
+from brain_m18_fixtures import decision as make_decision
+from swing_trade_ml.api.v1.endpoints.brain import _recent_why_run
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.strategies import brain as brain_strategy
@@ -88,3 +91,45 @@ def test_the_other_book_is_not_reused(client, db_session, stock):
     db_session.get(BrainRun, first["run_id"]).book = "live"
     db_session.commit()
     assert _why(client, "paper")["run_id"] != first["run_id"]
+
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def _seed(db, run_id, symbol, when, *, kind="idea", book="paper"):
+    db.add(BrainRun(id=run_id, kind="why", as_of=when, book=book, live=True, started_at=when, status="done"))
+    db.flush()
+    make_decision(db, run_id, symbol, "WATCH", kind=kind)
+    db.commit()
+
+
+def test_a_run_from_before_midnight_ist_is_not_reused_after_it(db_session, stock):
+    before = datetime(2026, 12, 19, 23, 58, tzinfo=IST)
+    _seed(db_session, "why-late", SYMBOL, before)
+    just_before = datetime(2026, 12, 19, 23, 59, tzinfo=IST)
+    assert _recent_why_run(db_session, SYMBOL, "paper", now=just_before) == "why-late"  # same IST day: reused
+    after = datetime(2026, 12, 20, 0, 2, tzinfo=IST)  # four minutes later, inside the window, next IST day
+    assert _recent_why_run(db_session, SYMBOL, "paper", now=after) is None
+
+
+def test_a_run_for_another_stock_is_not_reused(client, db_session, stock):
+    _seed(db_session, "why-other", "OTHERSTK", datetime.now(UTC))
+    body = _why(client)
+    assert body["run_id"] != "why-other"
+
+
+def test_a_member_reusing_an_owner_started_run_sees_no_holding_and_no_trace(client, db_session, stock):
+    from test_tenant_isolation import make_user
+
+    _seed(db_session, "why-held", SYMBOL, datetime.now(UTC), kind="holding")
+    _, member = make_user(db_session, "f11-member", role="member", plan="pro")
+    db_session.commit()
+    owner_body = _why(client)  # the API key is the owner: reuses the seeded run and sees the holding
+    assert owner_body["run_id"] == "why-held"
+    assert owner_body["decision"] is not None
+    r = client.get(f"/api/v1/brain/why/{SYMBOL}", headers=member)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["run_id"] == "why-held"
+    assert body["decision"] is None
+    assert body["trace"] == []

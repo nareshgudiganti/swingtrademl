@@ -6,7 +6,8 @@ work on the newer schema. This script stands in for an "old code on new schema" 
 the `upgrade()` of every migration file a change adds and sorts each step:
 
 - safe (old code can't notice): new table, new index, new column that is nullable or has a server default,
-  a constraint or unique index on a new table or on columns added in the same file;
+  a constraint or unique index on a new table or on columns added in the same file, letting a column added
+  in the same file (named as a literal) or one declared `existing_nullable=True` hold empty values;
 - breaks old code: drop, rename, type change, NOT NULL, a new constraint, unique index or trigger on an
   existing table, and letting an existing column hold empty values (old code may assume it is always
   filled; owner decision 18 Dec 2026);
@@ -259,7 +260,7 @@ def _judge(m: _Migration, op_name: str, call: ast.Call) -> list[tuple[str, str]]
     if op_name == "add_column":
         return _judge_add_column(call)
     if op_name == "alter_column":
-        return [] if m.table_is_new(_arg(call, 0, "table_name")) else _judge_alter_column(call)
+        return [] if m.table_is_new(_arg(call, 0, "table_name")) else _judge_alter_column(m, call)
     if op_name == "create_index":
         unique = _const(_kw(call, "unique"), missing=False)
         if unique is False or m.table_is_new(_arg(call, 1, "table_name")):
@@ -306,8 +307,15 @@ def _judge_add_column(call: ast.Call) -> list[tuple[str, str]]:
     return []
 
 
-def _judge_alter_column(call: ast.Call) -> list[tuple[str, str]]:
+def _judge_alter_column(m: _Migration, call: ast.Call) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
+    # Letting a column hold empty values is harmless when old code can't know the column (added here) or when
+    # it already could (declared existing_nullable=True). Only a literal name counts as "added here": names
+    # held in variables are compared as written, so two loops over `c` would look like the same column.
+    name = _arg(call, 1, "column_name")
+    literal = isinstance(name, ast.Constant) and isinstance(name.value, str)
+    column_is_new = literal and m.columns_are_new(_arg(call, 0, "table_name"), ast.List([name]))
+    was_nullable = _const(_kw(call, "existing_nullable")) is True
     for kw in call.keywords:
         name = kw.arg or ""
         if name.startswith("existing_") or name in ("comment", "schema"):
@@ -317,6 +325,8 @@ def _judge_alter_column(call: ast.Call) -> list[tuple[str, str]]:
             if value is False:
                 out.append((BREAKS, f"makes a column NOT NULL; {OLD_CODE} may insert rows without it"))
             elif value is True:
+                if column_is_new or was_nullable:
+                    continue
                 out.append(
                     (BREAKS, f"lets a column hold empty values; {OLD_CODE} may assume it is always filled")
                 )
@@ -349,6 +359,7 @@ _TRIGGER = re.compile(
     rf"^CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+.*?\sON\s+{_NAME}", re.I | re.S
 )
 _FUNCTION = re.compile(r"^CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s", re.I)
+_ALTER_COLUMN = re.compile(rf"^ALTER\s+(?:COLUMN\s+)?{_NAME}\s", re.I)
 
 
 def split_sql(text: str) -> list[str]:
@@ -442,7 +453,7 @@ def judge_sql(statement: str, new_tables: set[str], added: set[tuple[str, str]])
         if table in new_tables:
             return None
         for action in _split_actions(match.group(2)):
-            result = _judge_alter_action(table, action)
+            result = _judge_alter_action(table, action, added)
             if result is not None:
                 return result
         return None
@@ -451,7 +462,7 @@ def judge_sql(statement: str, new_tables: set[str], added: set[tuple[str, str]])
     return (UNKNOWN, f"SQL the script does not judge: {statement[:60]}")
 
 
-def _judge_alter_action(table: str, action: str) -> tuple[str, str] | None:
+def _judge_alter_action(table: str, action: str, added: set[tuple[str, str]]) -> tuple[str, str] | None:
     upper = " ".join(action.upper().split())
     if _ADD_COLUMN.match(action) and not upper.startswith("ADD CONSTRAINT"):
         if re.search(r"\b(REFERENCES|UNIQUE|CHECK|PRIMARY\s+KEY|GENERATED)\b", upper):
@@ -466,6 +477,9 @@ def _judge_alter_action(table: str, action: str) -> tuple[str, str] | None:
         return (BREAKS, f"drops or renames something on {table} that {OLD_CODE} may still use")
     if upper.startswith("ALTER "):
         if upper.endswith("DROP NOT NULL"):
+            column = _ALTER_COLUMN.match(action)
+            if column and (table, _ident(column.group(1))) in added:
+                return None  # a column this migration adds: old code can't know it
             return (
                 BREAKS,
                 f"lets a column of {table} hold empty values; {OLD_CODE} may assume it is always filled",

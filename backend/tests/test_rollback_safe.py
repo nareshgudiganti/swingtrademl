@@ -128,6 +128,59 @@ def test_relaxing_a_column_of_a_table_the_migration_creates_passes(script):
     assert script.analyse(migration(body)) == []
 
 
+def test_relaxing_a_column_added_in_the_same_migration_passes(script):
+    # Old code cannot know a column this migration adds, so letting it hold empty values changes nothing.
+    body = """
+    op.add_column("orders", sa.Column("kind", sa.String(8), nullable=False, server_default="api"))
+    op.alter_column("orders", "kind", nullable=True)
+    op.execute("ALTER TABLE orders ADD COLUMN size INT NOT NULL DEFAULT 0, ALTER COLUMN size DROP NOT NULL")
+    """
+    assert script.analyse(migration(body)) == []
+
+
+def test_tightening_a_column_added_in_the_same_migration_still_fails(script):
+    # Old code inserts rows without the new column, so NOT NULL with no default still breaks it.
+    body = """
+    op.add_column("orders", sa.Column("kind", sa.String(8), nullable=True))
+    op.alter_column("orders", "kind", nullable=False)
+    """
+    assert groups(script, migration(body)) == ["breaks"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # The names are compared as written, so two loops over a variable called c look like the same column.
+        """
+        for c in ("a", "b"):
+            op.add_column("orders", sa.Column(c, sa.Text))
+        for c in ("qty",):
+            op.alter_column("orders", c, nullable=True)
+        """,
+        'op.add_column("orders", sa.Column("kind", sa.Text))\n'
+        'op.alter_column("orders", "kind", nullable=True, type_=sa.String(8))',
+        'op.alter_column("orders", "note", existing_nullable=FLAG, nullable=True)',
+    ],
+)
+def test_a_relax_the_script_cannot_prove_harmless_still_fails(script, body):
+    assert "breaks" in groups(script, migration(body))
+
+
+def test_a_column_added_by_sql_and_relaxed_by_alembic_passes_and_the_reverse(script):
+    body = """
+    op.execute("ALTER TABLE orders ADD COLUMN kind TEXT NOT NULL DEFAULT 'api'")
+    op.alter_column("orders", "kind", nullable=True)
+    op.add_column("orders", sa.Column("size", sa.Integer, nullable=False, server_default="0"))
+    op.execute("ALTER TABLE orders ALTER COLUMN size DROP NOT NULL")
+    """
+    assert script.analyse(migration(body)) == []
+
+
+def test_restating_that_a_column_may_be_empty_passes(script):
+    body = 'op.alter_column("orders", "note", existing_type=sa.Text, existing_nullable=True, nullable=True)'
+    assert script.analyse(migration(body)) == []
+
+
 def test_a_constraint_on_a_column_added_in_the_same_migration_passes(script):
     body = """
     for table in ("orders", "fills"):

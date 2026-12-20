@@ -128,6 +128,30 @@ def test_relaxing_a_column_of_a_table_the_migration_creates_passes(script):
     assert script.analyse(migration(body)) == []
 
 
+def test_relaxing_a_column_added_in_the_same_migration_passes(script):
+    # Old code cannot know a column this migration adds, so letting it hold empty values changes nothing.
+    body = """
+    op.add_column("orders", sa.Column("kind", sa.String(8), nullable=False, server_default="api"))
+    op.alter_column("orders", "kind", nullable=True)
+    op.execute("ALTER TABLE orders ADD COLUMN size INT NOT NULL DEFAULT 0, ALTER COLUMN size DROP NOT NULL")
+    """
+    assert script.analyse(migration(body)) == []
+
+
+def test_tightening_a_column_added_in_the_same_migration_still_fails(script):
+    # Old code inserts rows without the new column, so NOT NULL with no default still breaks it.
+    body = """
+    op.add_column("orders", sa.Column("kind", sa.String(8), nullable=True))
+    op.alter_column("orders", "kind", nullable=False)
+    """
+    assert groups(script, migration(body)) == ["breaks"]
+
+
+def test_restating_that_a_column_may_be_empty_passes(script):
+    body = 'op.alter_column("orders", "note", existing_type=sa.Text, existing_nullable=True, nullable=True)'
+    assert script.analyse(migration(body)) == []
+
+
 def test_a_constraint_on_a_column_added_in_the_same_migration_passes(script):
     body = """
     for table in ("orders", "fills"):

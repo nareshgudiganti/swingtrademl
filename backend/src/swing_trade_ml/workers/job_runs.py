@@ -22,9 +22,10 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from apscheduler.events import (
@@ -34,6 +35,7 @@ from apscheduler.events import (
     EVENT_JOB_MISSED,
     EVENT_JOB_SUBMITTED,
 )
+from apscheduler.executors.base import run_job as _apscheduler_run_job
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
@@ -104,6 +106,7 @@ JOB_LABELS: dict[str, tuple[str, str]] = {
         "Sunday check: does today's code still give the production models the numbers they learnt on?",
     ),
     "weekly_paper_report": ("Weekly paper report", "Sunday summary of the 5-day lane, Bot and Testing paper books"),
+
 }
 
 
@@ -205,6 +208,32 @@ def _redis_client():
     )
 
 
+#: Notes and failures a job left but whose finished event never came are dropped after this long.
+_STALE_AFTER = timedelta(hours=1)
+
+
+def _run_identity() -> tuple[str, datetime] | tuple[int]:
+    """Who is calling: the APScheduler run it is inside, as (job id, scheduled time), else the thread id.
+
+    A job leaves its note or failure on its own thread, but the finished-job listener may run on another one
+    (APScheduler runs it on the scheduler thread when the job had already finished). The run itself is the
+    identity both sides can see: the event carries the same job id and scheduled time that run_job is working
+    on. Outside APScheduler (a test, a manual call) the thread id is the identity, as before.
+    """
+    try:
+        frame = sys._getframe(1)
+        while frame is not None:
+            if frame.f_code is _apscheduler_run_job.__code__:
+                job, run_time = frame.f_locals.get("job"), frame.f_locals.get("run_time")
+                if job is not None and run_time is not None:
+                    return (str(job.id), run_time)
+                break
+            frame = frame.f_back
+    except Exception:  # noqa: BLE001 - never disturb the job
+        pass
+    return (threading.get_ident(),)
+
+
 class JobRunRecorder:
     """Keeps each job's last run in memory and hands it to Redis off the job's thread."""
 
@@ -215,19 +244,26 @@ class JobRunRecorder:
         self._records: dict[str, dict[str, Any]] = {}
         self._running: dict[str, tuple[datetime, datetime]] = {}  # job id -> (run key, started)
         self._dirty: set[str] = set()
-        # Failures a job reported itself (jobs._report_error), by thread: (error kind, when).
-        self._reported: dict[int, tuple[str, datetime]] = {}
-        # Notes a job left on its run (note_detail), by thread: (sentence, when).
-        self._notes: dict[int, tuple[str, datetime]] = {}
+        # Failures a job reported itself (jobs._report_error), by run (_run_identity): (error kind, when).
+        self._reported: dict[tuple, tuple[str, datetime]] = {}
+        # Notes a job left on its run (note_detail), by run: (sentence, when).
+        self._notes: dict[tuple, tuple[str, datetime]] = {}
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_warning = 0.0
 
     # -- called by the job itself (through jobs._report_error) --
+    def _drop_stale(self, store: dict, now: datetime) -> None:
+        for key in [k for k, (_v, when) in store.items() if now - when > _STALE_AFTER]:
+            del store[key]
+
     def note_failure(self, exc: BaseException) -> None:
         try:
+            key = _run_identity()
             with self._lock:
-                self._reported[threading.get_ident()] = (type(exc).__name__, _now())
+                now = _now()
+                self._drop_stale(self._reported, now)
+                self._reported[key] = (type(exc).__name__, now)
         except Exception:  # noqa: BLE001 - never disturb the job
             pass
 
@@ -235,8 +271,11 @@ class JobRunRecorder:
         if not text:
             return
         try:
+            key = _run_identity()
             with self._lock:
-                self._notes[threading.get_ident()] = (str(text)[:NOTE_MAX_CHARS], _now())
+                now = _now()
+                self._drop_stale(self._notes, now)
+                self._notes[key] = (str(text)[:NOTE_MAX_CHARS], now)
         except Exception:  # noqa: BLE001 - never disturb the job
             pass
 
@@ -267,8 +306,13 @@ class JobRunRecorder:
                 if (running := self._running.get(job_id)) and running[0] == run_key:
                     started = running[1]
                     del self._running[job_id]
-                reported = self._reported.pop(threading.get_ident(), None)
-                note = self._notes.pop(threading.get_ident(), None)
+                # By the run the event is about; the thread id only for a job not run by APScheduler.
+                reported = self._reported.pop((job_id, run_key), None) or self._reported.pop(
+                    (threading.get_ident(),), None
+                )
+                note = self._notes.pop((job_id, run_key), None) or self._notes.pop(
+                    (threading.get_ident(),), None
+                )
                 if code == EVENT_JOB_ERROR:
                     status, kind = "failed", type(event.exception).__name__
                 elif reported and reported[1] >= run_key:

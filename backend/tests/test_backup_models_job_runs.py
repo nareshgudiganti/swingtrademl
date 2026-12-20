@@ -5,8 +5,7 @@ from __future__ import annotations
 
 import json
 import threading
-import time
-from contextlib import contextmanager
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -65,25 +64,11 @@ def test_note_detail_never_raises():
 # ---------------------------------------------------------------- the real job, on a real scheduler --
 
 
-@contextmanager
-def _slow_session_scope():
-    """Stand-in for the database session that takes a moment, as the real one does.
-
-    The recorder matches a job's note or failure to its run by thread. APScheduler runs the finished listener
-    on the job's own thread only if the job is still running when it adds its callback; a job that has already
-    finished (an instant no-op, as here) has the listener run on the scheduler thread instead, and the note is
-    lost. That made these tests fail depending on what ran before them. The short pause keeps the job running
-    until the callback is attached.
-    """
-    time.sleep(0.2)
-    yield None
-
-
 @pytest.fixture()
 def recorder(monkeypatch):
     rec = JobRunRecorder(client_factory=FakeRedis)
     monkeypatch.setattr(job_runs, "recorder", rec)
-    monkeypatch.setattr(jobs, "session_scope", _slow_session_scope)
+    monkeypatch.setattr(jobs, "session_scope", nullcontext)
     monkeypatch.setattr(jobs.notifier, "send_sync", lambda *a, **k: None)
     return rec
 

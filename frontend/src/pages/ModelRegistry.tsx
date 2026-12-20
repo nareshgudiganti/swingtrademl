@@ -29,11 +29,26 @@ const STATUS_LABEL: Record<string, string> = {
   dropped: 'Dropped',
 }
 
+const AMBIGUOUS_NOTE_START = 'Stored as '
+
+/** Unscored-window reasons the trainer writes, in plain English. Anything else is shown as sent. */
+const SKIP_REASON_TEXT: Record<string, string> = {
+  'test window has only one class': 'the test period had only one outcome, so no score can be worked out',
+  'training window has only one class': 'the training period had only one outcome, so no model could be fitted',
+}
+
+function skippedText(reason: string | null): string {
+  return reason ? `not scored (${SKIP_REASON_TEXT[reason] ?? reason})` : 'not scored'
+}
+
 /** A metric nobody measured says so in words. It is never shown as zero. */
 export function metricText(item: RegistryEvidenceItem, digits = 3): string {
   if (item.value === null || item.value === undefined) return item.note ?? 'Not measured'
-  // A stored number that may be a fill-in keeps its note next to it (V2-M03-T02 slice 2).
-  return item.note ? `${item.value.toFixed(digits)} (${item.note})` : item.value.toFixed(digits)
+  // Only the "may be a fill-in" label (it starts "Stored as") goes next to a number (V2-M03-T02 slice 2).
+  // Any other note, such as where evidence is read from, is information and is never glued to a value.
+  return item.note?.startsWith(AMBIGUOUS_NOTE_START)
+    ? `${item.value.toFixed(digits)} (${item.note})`
+    : item.value.toFixed(digits)
 }
 
 function strategiesText(m: RegistryModel): string {
@@ -120,10 +135,11 @@ function dayText(v: string | null): string {
 }
 
 function precisionText(p: RegistryEvaluation['at_threshold'], check?: RegistryCheck): string {
+  // A stored number flagged ambiguous keeps its label even when the count says no calls (contradictory row).
+  if (check?.status === 'ambiguous' && p.precision !== null) return `${pct(p.precision)} (${check.reason ?? 'may be a fill-in'})`
   if (p.n_signals === 0) return 'No confident calls were made in this test'
   if (check?.status === 'placeholder') return check.reason ?? NOT_RECORDED
   if (p.precision === null) return NOT_RECORDED
-  if (check?.status === 'ambiguous') return `${pct(p.precision)} (${check.reason ?? 'may be a fill-in'})`
   const base = `${pct(p.precision)} of ${p.n_signals === null ? 'an unrecorded number of' : whole(p.n_signals)} confident calls were right`
   return p.interval_95
     ? `${base} · 95% range ${pct(p.interval_95.low)} to ${pct(p.interval_95.high)}`
@@ -171,7 +187,7 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
         <ul style={{ margin: '2px 0 4px', paddingLeft: 18 }}>
           {wf.folds.map((f, i) => (
             <li key={i}>
-              Window {f.fold ?? '?'}: {f.scored ? `${whole(f.n_test)} rows · AUC ${checkedText(f.roc_auc, f.checks?.roc_auc, (v) => num(v))} · ${precisionText(f, f.checks?.precision)}` : `not scored${f.skipped_reason ? ` (${f.skipped_reason})` : ''}`}
+              Window {f.fold ?? '?'}: {f.scored ? `${whole(f.n_test)} rows · AUC ${checkedText(f.roc_auc, f.checks?.roc_auc, (v) => num(v))} · ${precisionText(f, f.checks?.precision)}` : skippedText(f.skipped_reason)}
             </li>
           ))}
         </ul>

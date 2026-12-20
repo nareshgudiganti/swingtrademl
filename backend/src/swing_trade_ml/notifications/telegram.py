@@ -192,9 +192,7 @@ class TelegramNotifier:
         result = _last_result.get()
         if result is None or result.ok:
             return
-        failure_log.record(
-            failure_log.INFO_FAILED, event=kind, status=result.status, reason=result.reason, attempts=1
-        )
+        failure_log.record_routine(kind, status=result.status, reason=result.reason)
 
     def _after_first_failure(self, text: str, event: NotificationEvent | str) -> None:
         """An urgent alert's first attempt failed: record it, then retry or stop."""

@@ -11,6 +11,8 @@ States:
 - permanent : refused for a reason retrying cannot fix (bad token, blocked chat). Shown at once.
 - info_failed: a routine (informational, tagged) message that failed (V2-M06-T05 N4). Listed in the Admin
   history only: it is not retried here and never counts as needing attention, so it never raises the banner.
+  One row per kind (a repeat updates it and counts the tries), and when the record is full routine rows are
+  dropped first, so routine failures can never push an urgent failure out of the record.
 A message that gets through on a retry removes its entry, so a recovery is silent.
 
 Safe across processes and restarts (#518), still without a migration:
@@ -140,7 +142,18 @@ def _load() -> list[dict[str, Any]]:
 
 def _save(entries: list[dict[str, Any]]) -> None:
     with suppress(OSError):  # a record that cannot be written must never break the alert path
-        _write_atomic(_path(), json.dumps(entries[-MAX_ENTRIES:]))
+        _write_atomic(_path(), json.dumps(_trim(entries)))
+
+
+def _trim(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep MAX_ENTRIES rows. Oldest routine rows go first; urgent rows only once no routine row is left."""
+    extra = len(entries) - MAX_ENTRIES
+    if extra <= 0:
+        return entries
+    routine = [i for i, e in enumerate(entries) if e.get("state") == INFO_FAILED]
+    drop = set(routine[:extra])
+    kept = [e for i, e in enumerate(entries) if i not in drop]
+    return kept[-MAX_ENTRIES:]
 
 
 def record(
@@ -171,6 +184,32 @@ def record(
         )
         _save(entries)
     return entry_id
+
+
+def record_routine(kind: str, *, status: int | None, reason: str) -> str:
+    """A routine message of this kind failed: update its row (one per kind, counting the tries) or add one."""
+    now = _now().isoformat(timespec="seconds")
+    # Read and write under one lock, so two processes never add two rows for one kind.
+    with _lock, _file_lock():
+        entries = _load()
+        row = next((e for e in entries if e.get("state") == INFO_FAILED and e.get("event") == kind), None)
+        if row is None:
+            row = {"id": uuid.uuid4().hex[:12], "first_failed_at": now, "attempts": 0}
+            entries.append(row)
+        else:  # the newest failure moves to the end, so the oldest routine kinds are trimmed first
+            entries.remove(row)
+            entries.append(row)
+        tries = row.get("attempts")
+        row.update(
+            state=INFO_FAILED,
+            event=kind,
+            status=status,
+            reason=reason[:160],
+            attempts=(tries if isinstance(tries, int) else 0) + 1,
+            last_attempt_at=now,
+        )
+        _save(entries)
+    return row["id"]
 
 
 def clear(entry_id: str) -> None:

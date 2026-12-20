@@ -149,6 +149,26 @@ def test_a_failed_informational_alert_is_recorded_but_not_retried(monkeypatch, s
     assert failure_log.needing_attention() == []
 
 
+def test_routine_failures_never_push_an_urgent_failure_out_of_the_record():
+    # Review C1: the record keeps MAX_ENTRIES rows; routine rows must make room before urgent ones do.
+    failure_log.record(failure_log.PERMANENT, event="signal", status=401, reason="HTTP 401", attempts=1)
+    for i in range(failure_log.MAX_ENTRIES + 5):
+        failure_log.record_routine(f"kind_{i}", status=500, reason="HTTP 500")
+    assert [e["state"] for e in failure_log.needing_attention()] == ["permanent"]
+    assert len(failure_log.recent()) == failure_log.MAX_ENTRIES
+
+
+def test_repeated_failures_of_one_routine_kind_are_one_row_with_a_count():
+    # A holding warning is resent by its caller every 15 minutes: one row per kind, counting the tries.
+    for status in (500, 502, 429):
+        failure_log.record_routine("holding_warnings", status=status, reason=f"HTTP {status}")
+    failure_log.record_routine("daily_summary", status=500, reason="HTTP 500")
+    rows = {e["event"]: e for e in failure_log.recent()}
+    assert set(rows) == {"holding_warnings", "daily_summary"}
+    assert rows["holding_warnings"]["attempts"] == 3 and rows["holding_warnings"]["status"] == 429
+    assert all(e["state"] == failure_log.INFO_FAILED for e in rows.values())
+
+
 def test_a_delivered_informational_alert_records_nothing(monkeypatch, spawned):
     from swing_trade_ml.services import alert_settings
 

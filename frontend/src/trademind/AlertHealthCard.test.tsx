@@ -15,7 +15,7 @@ describe('AlertHealthCardView', () => {
     expect(html).toContain('data-testid="admin-telegram"')
     expect(html).toContain('Last message that got through')
     expect(html).toContain('8 Dec, 4:00 pm IST (30 minutes ago)')
-    expect(html).toContain('No alert failed in the last 24 hours.')
+    expect(html).toContain('No Telegram message failed in the last 24 hours.')
     expect(html).not.toContain('data-testid="email-failed"')
   })
 
@@ -54,6 +54,8 @@ describe('AlertHealthCardView', () => {
     expect(some).toContain('data-testid="email-failed"')
     expect(some).toContain('Emails not sent in the last 24 hours')
     expect(some).toMatch(/data-testid="email-failed"[^>]*>2</)
+    expect(some).toContain('No Telegram message failed in the last 24 hours.')
+    expect(some).not.toContain('tried once')
     expect(renderToStaticMarkup(<AlertHealthCardView data={{ ...data, email_failed_24h: 0 }} now={NOW} />)).not.toContain(
       'email-failed',
     )

@@ -142,7 +142,8 @@ export function historyRows(rows: AlertHealthRow[]): HistoryRow[] {
     if (r.retry_lost) outcome = LOST[0]!.toUpperCase() + LOST.slice(1)
     else if (r.state === 'info_failed') {
       // A routine message: one try, no automatic resend (#358). Never on the urgent banner.
-      outcome = 'Not delivered (routine message)'
+      const n = r.attempts ?? 1
+      outcome = n > 1 ? `Not delivered (routine message, failed ${n} times)` : 'Not delivered (routine message)'
       tone = 'amber'
     }
     else if (r.state === 'permanent') outcome = 'Refused by Telegram (will keep failing until the bot settings are fixed)'

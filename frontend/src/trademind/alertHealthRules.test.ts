@@ -181,4 +181,9 @@ describe('#517: admin view', () => {
     expect(new Set(rows.map((r) => r.outcome))).toEqual(new Set(['Not delivered (routine message)']))
     expect(new Set(rows.map((r) => r.tone))).toEqual(new Set(['amber']))
   })
+
+  it('counts repeated failures of one routine kind on its single row', () => {
+    const [r] = historyRows([row('h', { state: 'info_failed', attempts: 4, status: 500, event: 'holding_warnings' })])
+    expect(r!.outcome).toBe('Not delivered (routine message, failed 4 times)')
+  })
 })

@@ -43,7 +43,7 @@ export function AlertHealthCardView({ data, failed = false, now }: { data: Alert
             </div>
           ) : null}
           {rows.length === 0 ? (
-            <p className="tm-dim">No alert failed in the last 24 hours.</p>
+            <p className="tm-dim">No Telegram message failed in the last 24 hours.</p>
           ) : (
             <div className="tm-table-wrap">
               <table className="tm-table tmn-alerthealth-table" data-testid="telegram-failures">
@@ -71,8 +71,9 @@ export function AlertHealthCardView({ data, failed = false, now }: { data: Alert
             </div>
           )}
           <p className="tmn-small tm-dim">
-            Alerts from the last 24 hours. Routine messages are tried once; only urgent alerts are retried and raise the
-            banner. Message text is never stored or shown.
+            Telegram messages from the last 24 hours. Only urgent alerts are retried automatically and raise the banner; a
+            routine message that failed shows once per type, with how many times it failed. Message text is never stored
+            or shown.
           </p>
         </>
       )}

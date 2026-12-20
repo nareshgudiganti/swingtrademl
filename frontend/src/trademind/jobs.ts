@@ -162,7 +162,10 @@ export function formatNext(iso: string | null | undefined, nowMs: number): strin
 }
 
 export function countFailed(jobs: JobRow[]): number {
-  return jobs.filter((j) => jobState(j).label === 'Failed').length
+  // An overdue job whose last run also failed is both: the row shows Overdue, the count still includes it.
+  return jobs.filter(
+    (j) => jobState(j).label === 'Failed' || (j.on_time_state === 'overdue' && j.last_status === 'failed'),
+  ).length
 }
 
 // States the server judged as answered: nothing missing. Anything else (overdue, never ran, unknown, or no
@@ -187,7 +190,9 @@ export function jobsSummary(failed: number, jobs: JobRow[]): string {
   if (neverRan) parts.push(`${neverRan} ${neverRan === 1 ? 'has' : 'have'} no run recorded although one was due.`)
   if (unchecked) parts.push(`${unchecked} could not be checked.`)
   const late = overdue + neverRan + unchecked
-  return [fail, ...parts, ...(late ? [] : ['All started when expected.'])].join(' ')
+  // Nothing scheduled means nothing was checked: never say "all started" about zero jobs.
+  const closing = scheduled.length === 0 ? ['No scheduled jobs to check.'] : late ? [] : ['All started when expected.']
+  return [fail, ...parts, ...closing].join(' ')
 }
 
 // ---------------------------------------------------------------- Today's scan (R03) --

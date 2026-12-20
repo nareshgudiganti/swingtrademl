@@ -148,6 +148,17 @@ describe('jobState', () => {
     it('a server without the new fields is not called on time', () => {
       expect(jobsSummary(3, [base, base])).toBe('3 failed on their last run. 2 could not be checked.')
     })
+    it('a job that is overdue and also failed its last run is counted as failed too', () => {
+      const both: JobRow = { ...row('overdue'), last_status: 'failed', last_started_at: '2026-12-16T11:00:00Z' }
+      expect(countFailed([both, row('on_time')])).toBe(1)
+      expect(jobsSummary(countFailed([both]), [both])).toBe(
+        '1 failed on its last run. 1 did not start when expected.',
+      )
+    })
+    it('an empty job list never says all started when expected', () => {
+      expect(jobsSummary(0, [])).toBe('None failed on their last run. No scheduled jobs to check.')
+      expect(jobsSummary(0, [row('unknown', false)])).toBe('None failed on their last run. No scheduled jobs to check.')
+    })
     it('records for jobs no longer scheduled are left out', () => {
       expect(jobsSummary(0, [row('on_time'), row('unknown', false)])).toBe(
         'None failed on their last run. All started when expected.',

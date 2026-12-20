@@ -207,7 +207,13 @@ def test_service_health_reuses_the_ops_digest(db_session, monkeypatch):
     h = _build(db_session)["service_health"]
     assert h["status"] == "attention" and h["worker_alive"] is False and h["data_stale"] is True
     assert h["jobs_needing_a_look"] == [
-        {"id": "job_x", "last_status": "error", "last_error_kind": "TimeoutError"}
+        {
+            "id": "job_x",
+            "last_status": "error",
+            "last_error_kind": "TimeoutError",
+            "last_note": None,
+            "on_time_state": None,
+        }
     ]
     assert h["disk"] == {"status": "warn", "used_pct": 91.0, "free_gb": 9.0}
     assert h["database"] == "ok"
@@ -322,3 +328,17 @@ def test_the_route_writes_nothing(client, db_session):
     before = counts()
     assert client.get(URL, headers=OWNER).status_code == 200
     assert counts() == before
+
+
+def test_service_health_carries_the_skipped_note_and_state_of_a_listed_job(db_session, monkeypatch):
+    from swing_trade_ml.services import ops_digest
+
+    row = {"id": "backup_models", "last_status": "ok", "last_error_kind": None}
+    row |= {"last_note": "Skipped: no backup folder is set.", "on_time_state": "on_time"}
+    digest = {
+        "scheduler": {"worker_alive": True, "run_records_available": True, "jobs_needing_a_look": [row]}
+    }
+    monkeypatch.setattr(ops_digest, "build_digest", lambda db, now=None: digest)
+    listed = _build(db_session)["service_health"]["jobs_needing_a_look"]
+    assert listed[0]["last_note"] == "Skipped: no backup folder is set."
+    assert listed[0]["on_time_state"] == "on_time"

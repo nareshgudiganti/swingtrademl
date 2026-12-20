@@ -95,6 +95,8 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
                 "id": j.get("id"),
                 "last_status": j.get("last_status"),
                 "last_error_kind": j.get("last_error_kind"),
+                "last_note": j.get("last_note"),
+                "on_time_state": j.get("on_time_state"),
             }
             for j in (jobs.get("jobs_needing_a_look") or [])
         ]

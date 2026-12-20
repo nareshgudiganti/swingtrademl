@@ -39,6 +39,8 @@ test.describe('1. Sign in', () => {
     await expect(page.locator('.tm-topbar').getByRole('button', { name: 'Log out' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Your account and settings' }).click()
     await page.getByRole('menuitem', { name: 'Log out' }).click()
+    // Log out reloads the whole app at '/'; wait for that load like page.goto does, then check the front page.
+    await page.waitForURL('/')
     await expect(page.getByText('Join the trial')).toBeVisible()
   })
 
@@ -46,6 +48,8 @@ test.describe('1. Sign in', () => {
     await mockApi(page, { role: 'member' })
     await openPage(page, '/trademind')
     await page.getByRole('button', { name: 'Log out' }).click()
+    // Log out reloads the whole app at '/'; wait for that load like page.goto does, then check the front page.
+    await page.waitForURL('/')
     await expect(page.getByText('Join the trial')).toBeVisible()
   })
 })

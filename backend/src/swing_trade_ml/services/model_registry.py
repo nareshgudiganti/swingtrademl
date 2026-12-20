@@ -37,8 +37,8 @@ from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import Strategy
 from swing_trade_ml.ml.real_question import resolve_model_name
 from swing_trade_ml.services import audit
-from swing_trade_ml.services.lane_slots import HORIZONS, TIERS, fold_name_pattern, prefix_table
 from swing_trade_ml.services.feature_glossary import describe_inputs
+from swing_trade_ml.services.lane_slots import HORIZONS, TIERS, fold_name_pattern, prefix_table
 
 #: The only model names mapped to a cap group. Exact matches; no suffix guessing.
 VERIFIED_NAMES: dict[str, str] = {

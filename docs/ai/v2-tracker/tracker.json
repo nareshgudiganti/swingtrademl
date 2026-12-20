@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-17",
-  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1)",
+  "as_of_date": "2026-12-20",
+  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
   "scope_approval": {
     "date": "2026-12-17",
     "approved_by": "owner",
@@ -30,7 +30,7 @@
       "D6": "Deferred: no new GitHub issues for now.",
       "D7": "Pending: board vs CLAUDE.md Not-now mismatches; until ruled, both lists count as parked."
     },
-    "limits": "Approves scope only. Each coding slice needs its own owner approval; no merge, deployment, migration, production access, model activation or freeze exception is authorized."
+    "limits": "Approves scope only. Each coding slice needs its own owner approval; no merge, deployment, migration, production access, model activation or freeze exception is authorized. Owner condition from the decision packet: before any implementation branch, send the owner the final task IDs, the base SHA and the migration/freeze gates."
   },
   "baseline": {
     "main_at_planning": "27e010b187829bb7165732bdfedd372b1fe68175",
@@ -106,6 +106,14 @@
       "unknown",
       "pending"
     ]
+  },
+  "statuses": {
+    "ready": "dependencies met and approved to start",
+    "in_progress": "work merged or under way, or waiting for owner acceptance",
+    "blocked": "dependencies or approval missing",
+    "held": "accepted, waiting only for deploy",
+    "accepted": "all applicable gates confirmed",
+    "folded": "merged into other work by an owner decision; see folded_into; never scheduled"
   },
   "releases": [
     {
@@ -267,7 +275,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "ready",
+      "status": "in_progress",
       "requirement": "Read current code, routes, tests and V1 tracker; map each V2 candidate to reuse, extension or gap with file/line evidence. Reconcile #217, solution overview and open issues with existing code; classify implemented, partial, missing, deferred or duplicate.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -284,7 +292,7 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "reviewed capability map; dated inventory with source/test links and no duplicate work",
-      "next": "Read-only audit; record source and test references",
+      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -292,12 +300,12 @@
           "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (capability map, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
         }
       },
       "layers": [
@@ -322,7 +330,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "ready",
+      "status": "in_progress",
       "requirement": "Map #464, #536, scan history, D18, frozen feature gaps and observatory limits to existing issues; preserve their approval gates.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -339,7 +347,7 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "deduplicated deferred register",
-      "next": "Read-only audit; record source and test references",
+      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -347,12 +355,12 @@
           "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (deferred register, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
         }
       },
       "layers": [
@@ -382,7 +390,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "ready",
+      "status": "in_progress",
       "requirement": "Map Brain, DatedReader, identity, capability registry, frozen files and release boundaries; identify isolation requirements. Map deployment processes, module and import boundaries, data ownership, role access and all ten V1 flows.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -400,7 +408,7 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "reviewed boundary map; reviewed current/target architecture and isolation diagram",
-      "next": "Read-only audit; record source and test references",
+      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -408,12 +416,12 @@
           "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (boundary map, 17 Dec 2026); reported, independent review pending"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
         }
       },
       "layers": [
@@ -469,8 +477,8 @@
           "evidence": "Feature Manager decision packet V2-M00-T04, 17 Dec 2026 (local working file); decisions recorded in scope_approval"
         },
         "review": {
-          "state": "pending",
-          "evidence": "No independent review of the decision packet recorded; V2-M00-T01..T03 review gates also pending"
+          "state": "confirmed",
+          "evidence": "Independent review 20 Dec 2026: changes needed (1 Major, D4 for V2-M02-T02 not recorded; Minors m1-m9); Major and m1-m5 fixed in the 20 Dec reconciliation PR, re-check mergeable, 0 Critical/Major. m6-m9 concern the local decision packet only"
         },
         "accept": {
           "state": "confirmed",
@@ -1060,7 +1068,7 @@
           "api/capability_gate.py, services/holding_privacy.py",
           "test_brain_run_book_access.py, test_status_book_privacy.py"
         ],
-        "proposed_change": "Thin read facade over existing access rules; no policy change.",
+        "proposed_change": "Extend stock_intelligence.py per D4 (no new service). The V2-M02-T01 audit's facade proposal (services/evidence_read.py) needs owner reconciliation with D4 before the slice starts.",
         "resolved_findings": [],
         "source": "docs/ai/v2-tracker/KICKOFF-AUDITS.md"
       }
@@ -1126,7 +1134,7 @@
           "services/brain_changes.py, /brain/why?on=",
           "services/brain_score_trail.py"
         ],
-        "proposed_change": "Only arbitrary-date comparison is new.",
+        "proposed_change": "Only arbitrary-date comparison is new. Reuse brain_changes.py and /brain/why?on= (D4).",
         "resolved_findings": [
           "Stored-record comparison already exists."
         ],
@@ -1328,7 +1336,7 @@
           "services/score_consistency.py (INT-06)",
           "test_score_consistency.py, test_390_views_agree.py"
         ],
-        "proposed_change": "Extend surfaces only.",
+        "proposed_change": "Extend surfaces only. Reuse score_consistency.py and test_390_views_agree.py (D4).",
         "resolved_findings": [
           "Cross-screen score consistency check already exists."
         ],
@@ -1406,42 +1414,45 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Read already-authorized historical evaluation outputs; show sample size, limitations and uncertainty without recommendations.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1028,
+        1032
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show metrics with appropriate caveats",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Slices 1-2 merged and deployed. Slice 2 Minors 1-3 in progress (FM team DEV-03, 20 Dec). Live-record slice waits for the owner's day-minimum decision (docs/ai/ops/v2-audits/V2-M03-T02-LIVE-RECORD-PROPOSAL.md, proposed 20 days).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Slice 1 history test on the Model Registry (PR #1028); slice 2 AUC/precision placeholders (PR #1032)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1028: backend 90 passed, vitest 15/15; #1032: backend 133 passed, vitest 2082 passed; CI green on both"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent reviews: #1028 changes needed then mergeable at 1b0bc57b; #1032 mergeable with minors at 70f227ed"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1028 head 1b0bc57b -> ff8f2ad3 (18 Dec 14:38 IST); #1032 head 70f227ed -> 9178996a (18 Dec 16:32 IST)"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Both in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -1471,19 +1482,22 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "held",
+      "status": "accepted",
       "requirement": "Reuse existing parity and drift reports; display failures and unavailable evidence without changing features.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
-      "issues": [],
+      "issues": [
+        266,
+        526
+      ],
       "prs": [
         1025
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "synthetic mismatch and stale-report tests",
-      "next": "Owner accepted slice 1 as the whole task on 18 Dec 2026: the admin Models screen shows the newest model_parity, model_drift and model_basis_drift reports as passing, mismatch or failed check, stale (over 9 IST days) or not available, with report day and written time; missing evidence never reads as passing (PR #1025, 0e730eff -> 4e3ffa3b). Status held: only the deploy gate is open, waiting for the owner's deploy decision under the restated V1 release rule (D1). Not in scope and not planned: the daily-check rows (V1 path) still return ok for no report or a 10-14-day-old report; changing them needs its own owner approval.",
+      "next": "Accepted 18 Dec 2026 (slice 1 as the whole task) and deployed in 63d0eae2 on 18 Dec 2026. Daily-check rows stay out of scope; changing them needs its own owner approval.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1503,8 +1517,8 @@
           "evidence": "PR #1025 merged by the owner 17 Dec 2026 23:33 IST as 4e3ffa3b (head 0e730eff); PR CI jobs passed, ci-gate passed 23:34 IST just after the merge"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Not deployed. Waits for the owner's deploy decision and the restated V1 release rule (D1)"
+          "state": "confirmed",
+          "evidence": "#1025 (4e3ffa3b) is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
         },
         "accept": {
           "state": "confirmed",
@@ -1539,7 +1553,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Expose approved historical metadata and documented feature descriptions; no new scoring or retraining.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1552,12 +1566,12 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "Slice G1 (row-stored model card on the Model Registry page) MERGED by the owner 17 Dec 2026: PR #1023 head af415d42 -> 4c5ef864. Independent review at fca386d9 MERGEABLE, 0 Critical/Major; owner wording fix af415d42 ('Not recorded' for missing card values), vitest 14/14, tsc clean, CI green. Slice G5 (model role, PR #1017 at 475be33b, reviewed OK) is CLOSED, branch kept; reopen needs owner approval. Task gates stay unconfirmed: the task is not complete (separate card-file lookup and further slices each need their own owner approval). Not deployed.",
+      "next": "20 Dec 2026: slice S-C (plain-English feature descriptions, new files) in progress (FM team DEV-02). Owner decisions: S-A reopen G5 (#1017), S-B sidecar .card.json lookup (design). Proposal: docs/ai/ops/v2-audits/V2-M03-T04-NEXT-SLICE-PROPOSAL.md (local).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Slice G1 stored model card on the Model Registry (PR #1023); remaining: feature descriptions, sidecar cards, G5"
         },
         "tests": {
           "state": "unknown",
@@ -1568,16 +1582,16 @@
           "evidence": null
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "G1 #1023 head af415d42 -> 4c5ef864 (17 Dec 23:33 IST); further slices open. #1017 (G5) closed, branch kept at 475be33b"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "G1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed); further slices not yet deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -1606,7 +1620,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "folded",
       "requirement": "Record obv_slope, finished-bar and #354/#355 constraints and trial completion dependency. Include post-h05 protocol discrepancy #342; record separate research decision D7/D13/D8 and the time-gated verdict as external dependencies, not software progress.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1620,7 +1634,7 @@
       "prs": [],
       "approval_gate": "Post-trial and individual owner approval for any future frozen change",
       "acceptance": "dated issue references; no research change; no frozen edits or experiment changes",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Folded under D4 into V2-M00-T02 register; not schedulable as its own task.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -1651,7 +1665,8 @@
           "Duplicate of V2-M00-T02."
         ],
         "source": "docs/ai/v2-tracker/KICKOFF-AUDITS.md"
-      }
+      },
+      "folded_into": "V2-M00-T02 register"
     },
     {
       "id": "V2-M04-T01",
@@ -1664,7 +1679,7 @@
         "V2-M02-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Specify read-only, evidence-grounded educational Q&A; no personalized recommendations, order actions or private data exposure. Include prompt/data boundaries, consent, minimal retention, redaction, deletion, role-specific caching and provider review; use no private book or raw user records in prompts.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1673,23 +1688,25 @@
         "backend/src/swing_trade_ml/services/holding_privacy.py"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1036
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed refusal, authorization and citation contract; privacy threat model and approved retention/handling specification",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner decisions D1-D10 pending. Follow-up F11 (GET /brain/why today stores unlimited brain runs) in progress (FM team DEV-01, 20 Dec). Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M04-T01.md, PR #1036 head 87b8e7be merged by the owner 18 Dec 21:33 IST as c88b6be4"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review: mergeable with minors, M1-M11 applied"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2645,36 +2662,40 @@
         "V2-M08-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Map #800 and #875 minors to current issues; propose tests and fixes without changing access policy. Reconcile existing access/rollback review minors and tenant-isolation coverage, retaining separate authorization for security changes.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [
-        335,
         414
       ],
       "prs": [
         800,
-        875
+        875,
+        1034,
+        1037,
+        1038,
+        1040,
+        1043
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "deduplicated follow-up record and review; role matrix, rollback compatibility and minor issue mapping",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Follow-ups merged: G1 rollback check #1037 (4086ec8e), #1040 (0757c796), #1043 (76247d0c); G5 backup skip #1038 (3e7cbeb1); not deployed. G2-a docs line + check minors in progress (session 'Tracker task selection'). G2/G3 proposal is authorization policy (owner-gated). Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M08-T02.md, PR #1034 head 12f1b7da merged by the owner 18 Dec 17:44 IST as 5962bbe0"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review: mergeable with minors, Minors 1-6 applied"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2688,7 +2709,7 @@
         "existing": [
           "docs/ai/v1-tracker/tracker.json (#800, #875 minors)"
         ],
-        "proposed_change": "Replace #335 (wrong scope) with two follow-up issues for the #800 and #875 minors (owner to approve opening them).",
+        "proposed_change": "#335 dropped (D4; parked in future_backlog). Opening follow-up issues for the #800 and #875 minors waits for D6.",
         "resolved_findings": [
           "#335 is not the right anchor."
         ],
@@ -2706,42 +2727,44 @@
         "V2-M08-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Reuse job health and monitoring for read-only service diagnostics.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1031
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "failure and recovery fixtures",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Slice 1 Minors in progress (FM team DEV-04, 20 Dec 2026). Slice 2 (#404 JOB-07) needs a proposal.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Slice 1 job on-time / overdue state on Admin > Jobs (services/job_overdue.py), PR #1031"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "#1031: backend 218 related passed, vitest 2079 passed, tsc 0"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Independent review: changes needed (1 Major) then mergeable with minors at e0896793; Minors 1-9 open"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Slice 1 #1031 head e0896793 -> 642e30f7 (18 Dec 16:10 IST)"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Slice 1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2827,30 +2850,32 @@
         "V2-M08-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Review backup and restoration test coverage in isolated test environment.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1033
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed recovery checklist; no production access",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner acceptance and decisions D1-D5 pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M08-T05.md, PR #1033 head ce4f561d merged by the owner 18 Dec 17:00 IST as ffba6efe"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review: 1 Major fixed, re-check mergeable with minors"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -2892,7 +2917,6 @@
         "V2-M01-T01",
         "V2-M01-T03",
         "V2-M01-T04",
-        "V2-M03-T05",
         "V2-M08-T02",
         "V2-M00-T06",
         "V2-M01-T07",
@@ -2902,10 +2926,10 @@
         "V2-M05-T05",
         "V2-M06-T05",
         "V2-M06-T06",
-        "V2-M08-T06",
         "V2-M08-T07",
         "V2-M08-T08",
-        "V2-M08-T09"
+        "V2-M08-T09",
+        "V2-M00-T02"
       ],
       "scope": "proposed",
       "status": "blocked",
@@ -3444,7 +3468,7 @@
         "V2-M08-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Reconcile #251 with existing alert preferences and delivery-health UI; map remaining gaps and privacy requirements; no new financial alerts.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3456,23 +3480,25 @@
       "issues": [
         251
       ],
-      "prs": [],
+      "prs": [
+        1035
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "verified preference/health coverage and proposed missing tests",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "N2+N4+N3 slice in progress (session 'Tracker task selection', 20 Dec). N1 shared alert settings = owner decision. Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M06-T05.md, PR #1035 head 9d74a203 merged by the owner 18 Dec 18:06 IST as 63d0eae2"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review: 1 Major fixed, re-check mergeable with minors"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -3577,7 +3603,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "folded",
       "requirement": "Reconcile #422/#423 against current models and migration history in an isolated test database; distinguish drift from intentional exceptions; design reversible fixes.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3592,7 +3618,7 @@
       "prs": [],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "dated drift inventory, migration impact and clean upgrade/downgrade plan; no migration approval inferred",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Folded under D4 into issues #422 and #423; not schedulable as its own task.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3624,7 +3650,8 @@
           "A schema-drift check already runs in CI."
         ],
         "source": "docs/ai/v2-tracker/KICKOFF-AUDITS.md"
-      }
+      },
+      "folded_into": "issues #422 and #423"
     },
     {
       "id": "V2-M08-T07",
@@ -3875,26 +3902,20 @@
   ],
   "summary": {
     "candidate_tasks": 58,
-    "ready_read_only": 3,
-    "blocked_on_dependencies": 48,
-    "held_awaiting_deploy": 1,
-    "confirmed_complete": 6,
+    "ready_read_only": 0,
+    "in_progress": 10,
+    "blocked_on_dependencies": 39,
+    "held_awaiting_deploy": 0,
+    "folded": 2,
+    "confirmed_complete": 7,
     "overall_percent": null,
-    "dependency_ready_awaiting_owner_approval": 7
+    "dependency_ready_awaiting_owner_approval": 0
   },
   "next_action": {
-    "type": "read_only_audit",
+    "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "17 Dec 2026 end of day: all five Wave 1 audits accepted (status accepted). Owner merged V2-M03-T04 slice G1 (#1023) and V2-M03-T03 slice 1 (#1025) to main; nothing deployed (the V2-M03-T03 record is in PR #1026). Eight tasks now have all dependencies accepted and wait only for owner approval (dependency_ready_task_ids; they keep status blocked until approved): P0 code V2-M03-T02, V2-M03-T04 (next slice); P0 audit V2-M03-T06; P1 code V2-M08-T03; P1 audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05. V2-M02-T02 stays blocked (V2-M01-T06 and the score-history cutoff blocker). Each coding slice needs its own owner approval. Open owner point: D1 said no V2 code on main until V1 RC bb62bb55 is accepted; #1023 and #1025 were merged by the owner on 17 Dec, so D1 should be restated. 18 Dec 2026: owner accepted V2-M03-T03 slice 1 as the whole task; status held until deploy (only the deploy gate is open). 18 Dec 2026: owner accepted the V2-M03-T06 audit (PR #1030). Dependency-ready now: V2-M03-T02, V2-M03-T04, V2-M04-T01, V2-M08-T02, V2-M08-T03, V2-M08-T05, V2-M06-T05.",
-    "dependency_ready_task_ids": [
-      "V2-M03-T02",
-      "V2-M03-T04",
-      "V2-M04-T01",
-      "V2-M08-T02",
-      "V2-M08-T03",
-      "V2-M08-T05",
-      "V2-M06-T05"
-    ]
+    "after": "20 Dec 2026 (main 408aca49): no V2 task is ready to start without an owner decision. In progress: V2-M03-T02 (slice 2 minors; live-record slice waits for the day-minimum decision), V2-M03-T04 (feature descriptions slice; G5 reopen and sidecar cards are owner calls), V2-M08-T03 (slice 1 minors), V2-M04-T01 follow-up F11, V2-M06-T05 N slice and V2-M08-T02 G2-a (other session). Owner acceptance waits for the audits V2-M00-T01..T03, V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05 and for V2-M00-T04. Once V2-M00-T01..T04 are accepted, ten tasks become dependency-ready (ready is not approved): V2-M00-T05, V2-M01-T01..T05, V2-M01-T08, V2-M05-T01, V2-M07-T01, V2-M08-T08. V2-M02-T02 stays blocked (V2-M01-T06, score-history cutoff, and the D4 vs evidence_read.py reconciliation). Each coding slice needs its own owner approval.",
+    "dependency_ready_task_ids": []
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

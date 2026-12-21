@@ -1,3 +1,5 @@
+# ARCHIVED: kept for history, not run. Moved from backend/scripts on 21 Dec 2026 (#397).
+# The code below is unchanged from that move; its output files stay in docs/brain/evidence/sector_prep/.
 """Coverage of the sector-only candidates (SX5 / SX10) on the local data. READ-ONLY (SELECT), writes one JSON.
 
 For each stock and decision day: does a BASELINE row exist (all existing FEATURE_COLUMNS and, for the label

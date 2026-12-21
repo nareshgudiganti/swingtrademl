@@ -424,21 +424,12 @@ def _as(db, username, role) -> dict[str, str]:
 
 
 @pytest.fixture()
-def route_clock(monkeypatch):
+def route_clock(pin_now):
     """The routes read the real clock (`datetime.now(UTC)`) while the fixtures are dated D1..D3 (Nov 2026).
     The profile's "latest" brain line only looks back RECENT_DAYS (30) calendar days from the last closed session, so
     the route test went red on 21 Dec 2026 once that session moved past D3 + 30 days. Give the two read functions the
-    fixtures' own NOW, so the test no longer depends on the day it runs. Nothing else in the app is touched."""
-    real_detail, real_collection = si.detail, si.collection
-
-    def detail(db, security_id, *, now, **kw):
-        return real_detail(db, security_id, now=NOW, **kw)
-
-    def collection(db, *, now, **kw):
-        return real_collection(db, now=NOW, **kw)
-
-    monkeypatch.setattr(si, "detail", detail)
-    monkeypatch.setattr(si, "collection", collection)
+    fixtures' own NOW (shared helper, tests/clock_helpers.py), so the test no longer depends on the day it runs."""
+    pin_now(si, NOW, "detail", "collection")
 
 
 def test_the_routes_refuse_everyone_but_the_owner_and_serve_the_owner(client, db_session, models, route_clock):

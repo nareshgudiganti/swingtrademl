@@ -26,7 +26,7 @@ from swing_trade_ml.core.bar_freshness import (
     due_session,
     expected_session,
 )
-from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.core.market_session import IST, previous_trading_day
 from swing_trade_ml.db.models.market import Candle, CandleArrival, CandleCorrection, Instrument
 
 DEFAULT_DAYS = 30
@@ -51,6 +51,68 @@ def _day(ts: datetime) -> date:
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(IST).isoformat()
+
+
+def correction_row(c: CandleCorrection, symbol: str) -> dict[str, Any]:
+    """One recorded change of a stored daily bar, in the words of the admin Candle log.
+
+    The one builder behind the admin log and the owner's per-stock line, so both word a change alike."""
+    return {
+        "id": c.id,
+        "symbol": symbol,
+        "day": _day(c.ts).isoformat(),
+        "corrected_at": _iso(c.corrected_at),
+        "old_close": c.old_close,
+        "new_close": c.new_close,
+        "close_change_pct": round(c.new_close / c.old_close - 1, 4) if c.old_close else None,
+        "old_volume": c.old_volume,
+        "new_volume": c.new_volume,
+    }
+
+
+STOCK_WINDOW_SESSIONS = 20
+STOCK_LIST_LIMIT = 4  # three shown plus one more, so "more exist" is known; the true count has its own query
+
+
+def stock_corrections(
+    db: Session, symbol: str, *, session_day: date, known_by: datetime, sessions: int = STOCK_WINDOW_SESSIONS
+) -> dict[str, Any]:
+    """Changes recorded for one stock's daily bars, for the owner's stock profile (V2-M01-T05 slice 2).
+
+    Two bounds, both in the SQL: KNOWN-AT (`corrected_at <= known_by`, the request time, so a change
+    recorded later never shows) and EVENT DATE (the bar is one of the last `sessions` trading sessions up
+    to `session_day`, counted with the shared trading clock, never a later day). NSE listing only. Returns
+    the true count and up to `STOCK_LIST_LIMIT` rows, newest recorded first. Two statements in all."""
+    first = session_day
+    for _ in range(sessions - 1):
+        first = previous_trading_day(first)
+    start = datetime.combine(first, datetime.min.time(), tzinfo=IST)
+    end = datetime.combine(session_day + timedelta(days=1), datetime.min.time(), tzinfo=IST)
+    where = (
+        Instrument.exchange == "NSE",
+        Instrument.tradingsymbol == symbol.upper(),
+        CandleCorrection.interval == "day",
+        CandleCorrection.ts >= start,
+        CandleCorrection.ts < end,
+        CandleCorrection.corrected_at <= known_by,
+    )
+    count = db.execute(
+        select(func.count())
+        .select_from(CandleCorrection)
+        .join(Instrument, Instrument.id == CandleCorrection.instrument_id)
+        .where(*where)
+    ).scalar_one()
+    rows = [
+        correction_row(c, sym)
+        for c, sym in db.execute(
+            select(CandleCorrection, Instrument.tradingsymbol)
+            .join(Instrument, Instrument.id == CandleCorrection.instrument_id)
+            .where(*where)
+            .order_by(CandleCorrection.corrected_at.desc(), CandleCorrection.id.desc())
+            .limit(STOCK_LIST_LIMIT)
+        ).all()
+    ]
+    return {"count": count, "rows": rows}
 
 
 # When a bar had to be on file: the next session's open (the one freshness contract, core/bar_freshness).
@@ -187,17 +249,7 @@ def build_candle_log(db: Session, *, now: datetime | None = None, days: int = DE
         select(func.count()).select_from(CandleCorrection).where(*in_window)
     ).scalar_one()
     corrections = [
-        {
-            "id": c.id,
-            "symbol": symbol,
-            "day": _day(c.ts).isoformat(),
-            "corrected_at": _iso(c.corrected_at),
-            "old_close": c.old_close,
-            "new_close": c.new_close,
-            "close_change_pct": round(c.new_close / c.old_close - 1, 4) if c.old_close else None,
-            "old_volume": c.old_volume,
-            "new_volume": c.new_volume,
-        }
+        correction_row(c, symbol)
         for c, symbol in db.execute(
             select(CandleCorrection, Instrument.tradingsymbol)
             .join(Instrument, Instrument.id == CandleCorrection.instrument_id)

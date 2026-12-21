@@ -3941,7 +3941,7 @@
     "folded": 2,
     "confirmed_complete": 21,
     "overall_percent": 41.9,
-    "dependency_ready_awaiting_owner_approval": 2,
+    "dependency_ready_awaiting_owner_approval": 7,
     "milestone_percent": {
       "V2-M00": 83,
       "V2-M01": 48,
@@ -3958,10 +3958,15 @@
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "21 Dec 2026 evening (main 407a59c5): owner accepted ten audits and merged #1073-#1085; nothing deployed (production 63d0eae2). V2 gate-weighted progress 41.9%. P0 owner decisions: D4 (replays overwrite live feature_snapshots; interim no stored nightly replays on production), D7 (intraday replay look-ahead), #464 steps 1-3 (action_days look-ahead, unadjusted splits), official NSE 2027 calendar check. P1: V2-M01-T05 slice 2, provider licensing (V2-M07-T01 D1), remaining product decisions. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M01-T03. No implementation starts without a named owner approval.",
+    "after": "21 Dec 2026 evening (main 407a59c5): owner accepted ten audits and merged #1073-#1085; nothing deployed (production 63d0eae2). V2 gate-weighted progress 41.9%. P0 owner decisions: D4 (replays overwrite live feature_snapshots; interim no stored nightly replays on production), D7 (intraday replay look-ahead), #464 steps 1-3 (action_days look-ahead, unadjusted splits), official NSE 2027 calendar check. P1: V2-M01-T05 slice 2, provider licensing (V2-M07-T01 D1), remaining product decisions. Dependency-ready, each needing its own owner approval: V2-M00-T05 (D5 DevCenter location); V2-M01-T03 (not approved in Wave 1; migration if a new table is needed); V2-M01-T07 (migrations likely (point-in-time universe)); V2-M04-T05 (the V2-M04-T01 assistant decision packet (D1-D10)); V2-M05-T03 (design only; synthetic-only scale test); V2-M08-T07 (#315 owner check (calendar and restart recovery)); V2-M08-T09 (V2-M04-T01 decisions; sanitized support data (#376)). No implementation starts without a named owner approval.",
     "dependency_ready_task_ids": [
       "V2-M00-T05",
-      "V2-M01-T03"
+      "V2-M01-T03",
+      "V2-M01-T07",
+      "V2-M04-T05",
+      "V2-M05-T03",
+      "V2-M08-T07",
+      "V2-M08-T09"
     ]
   },
   "out_of_scope": [

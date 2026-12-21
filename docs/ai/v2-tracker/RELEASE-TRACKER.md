@@ -13,7 +13,7 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Ready read-only audits | 0 |
 | In progress (work merged or under way, or waiting for owner acceptance) | 5 |
 | Dependency-blocked candidates | 30 |
-| Of those, dependencies met, waiting for owner approval | 2 (V2-M00-T05, V2-M01-T03) |
+| Of those, dependencies met, waiting for owner approval | 7 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M05-T03, V2-M08-T07, V2-M08-T09) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |

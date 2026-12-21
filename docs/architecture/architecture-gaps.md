@@ -26,7 +26,7 @@ brain steps, and consolidated gap register), see
 | 10 | Data availability / readiness contract | Partial | M01 freshness; `/brain/health` connector status via `brain/connectors.py` | Per-stock price readiness + UI labels | Partial — market feeds on health |
 | 11 | Trading calendar | Partial | `core/holidays.py` includes provisional **2027** (verify vs NSE circular). | Muhurat sessions, timing changes | Partial — 2027 list in code |
 | 12 | Market microstructure / execution inputs | Partial | `adv_inr_20`; last price in `quotes` | Bid, ask, spread, depth | **Deferred** (not material for daily swing trades at ₹1–5L) |
-| 13 | Late data / correction handling | Done | `candle_corrections` on upsert; `feature_snapshots` invalidated from corrected bar (the newest day is saved again by the next nightly; earlier deleted days are not rebuilt, V2-M01-T04 audit S3) | — | — |
+| 13 | Late data / correction handling | Partial: see V2-M01-T04 S3 / D2 | `candle_corrections` on upsert; `feature_snapshots` invalidated from corrected bar (the newest day is saved again by the next nightly; earlier deleted days are not rebuilt, V2-M01-T04 audit S3) | — | — |
 
 ## Implemented (lite)
 

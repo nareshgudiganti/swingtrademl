@@ -72,7 +72,7 @@ structlog==26.1.0
 tenacity==9.2.1
 threadpoolctl==3.8.0
 twisted==26.10.0
-txaio==26.6.1
+txaio==26.11.1
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzlocal==5.4.5

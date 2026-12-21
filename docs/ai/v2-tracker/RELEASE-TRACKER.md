@@ -11,13 +11,25 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 15 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 5 |
 | Dependency-blocked candidates | 30 |
-| Of those, dependencies met, waiting for owner approval | 2 (V2-M00-T05, V2-M01-T03) |
+| Of those, dependencies met, waiting for owner approval | 7 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M05-T03, V2-M08-T07, V2-M08-T09) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 11 (V2-M00-T01..T04, Wave 1 audits, V2-M03-T06 audit, V2-M03-T03) |
-| Overall percentage | 32.9% (21 Dec 2026; confirmed gates only, folded tasks excluded; method in tracker.json scoring) |
+| Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
+| Overall percentage | 41.9% (21 Dec 2026 evening; confirmed gates only, folded tasks excluded, no deploy credit since 63d0eae2; per milestone in tracker.json summary) |
+
+### 21 Dec 2026 evening (main 407a59c5)
+
+- Owner accepted ten audits (~15:40 IST, written approval): V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05, V2-M05-T01,
+  V2-M01-T08, V2-M01-T02, V2-M01-T01, V2-M08-T08, V2-M07-T01. Acceptance approves no implementation, migration,
+  frozen-file change, provider contract or model activation.
+- Merged 21 Dec, not deployed: #1073/#1074 (test follow-ups), #1076 (V2-M01-T05 slice 1, owner-only no-score reason),
+  #1077 (Evidence seal wording), #1078 (V2-M07-T01), #1079 + #1084 (V2-M01-T04 audit, accept pending), #1080/#1081/#1083/
+  #1085 (V2-M08-T08 cleanup), #1082 (tracker).
+- P0 owner decisions: D4 (replays overwrite live feature_snapshots; no stored nightly replays on production meanwhile),
+  D7 (intraday replay look-ahead), #464 steps 1-3, official NSE 2027 calendar check.
+- Milestones (confirmed gates): M00 83%, M01 48%, M02 17%, M03 79%, M04 20%, M05 20%, M06 33%, M07 33%, M08 52%, M09 0%.
 
 ### 21 Dec 2026 afternoon (main bf4cc8e4)
 

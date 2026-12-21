@@ -594,7 +594,7 @@
       ],
       "approval_gate": "Existing #464 approvals; frozen changes excluded from this task",
       "acceptance": "dated limitation and synthetic data quality evidence",
-      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:50 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Audit merged 21 Dec 2026; waits for owner acceptance. #464 steps 1-3 wait for owner freeze approvals; step 1 also closes the action_days look-ahead (#464 D3). No backfill of past corporate actions until then.",
+      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:40 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Audit merged 21 Dec 2026; waits for owner acceptance. #464 steps 1-3 wait for owner freeze approvals; step 1 also closes the action_days look-ahead (#464 D3). No backfill of past corporate actions until then.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -772,7 +772,7 @@
       "prs": [],
       "approval_gate": "Any frozen implementation separately gated",
       "acceptance": "reviewed versioning contract and synthetic test design; rerun and late-correction fixture design",
-      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:50 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Snapshot design audit, in independent review (review Q blocked on Q-M1: the replay path S2 is reachable; being fixed).",
+      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:40 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Snapshot design audit, in independent review (review Q blocked on Q-M1: the replay path S2 is reachable; being fixed).",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -2449,7 +2449,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed terms, privacy, provenance and cost comparison; coverage and licensing matrix with explicit exclusions",
-      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:50 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Provider and licensing assessment, in independent review; no purchase, sign-up or connection; the provider choice (D1) is the owner's.",
+      "next": "Started read-only by the FM on 21 Dec 2026 under the owner's standing instruction of that day (pasted request: keep all four lanes busy and pick up the next eligible V2 task); the owner approved this start retroactively on 21 Dec 2026 ~14:40 IST (FM team session, explicit answer: approve all three). Implementation gates are unchanged. Provider and licensing assessment, in independent review; no purchase, sign-up or connection; the provider choice (D1) is the owner's.",
       "gate_profile": "audit",
       "gates": {
         "map": {

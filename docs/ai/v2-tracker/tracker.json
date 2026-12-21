@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-20",
+  "as_of_date": "2026-12-21",
   "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
   "scope_approval": {
     "date": "2026-12-17",
@@ -275,7 +275,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Read current code, routes, tests and V1 tracker; map each V2 candidate to reuse, extension or gap with file/line evidence. Reconcile #217, solution overview and open issues with existing code; classify implemented, partial, missing, deferred or duplicate.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -292,20 +292,20 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "reviewed capability map; dated inventory with source/test links and no duplicate work",
-      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
+      "next": "Accepted 21 Dec 2026.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (capability map, 17 Dec 2026); reported, independent review pending"
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md on main (17 Dec 2026); reviewed 20 Dec 2026"
         },
         "review": {
           "state": "confirmed",
           "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
+          "state": "confirmed",
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -330,7 +330,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Map #464, #536, scan history, D18, frozen feature gaps and observatory limits to existing issues; preserve their approval gates.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -347,20 +347,20 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "deduplicated deferred register",
-      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
+      "next": "Accepted 21 Dec 2026.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (deferred register, 17 Dec 2026); reported, independent review pending"
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md on main (17 Dec 2026); reviewed 20 Dec 2026"
         },
         "review": {
           "state": "confirmed",
           "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
+          "state": "confirmed",
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -390,7 +390,7 @@
       "kind": "audit",
       "depends_on": [],
       "scope": "kickoff_read_only",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Map Brain, DatedReader, identity, capability registry, frozen files and release boundaries; identify isolation requirements. Map deployment processes, module and import boundaries, data ownership, role access and all ten V1 flows.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -408,20 +408,20 @@
       "prs": [],
       "approval_gate": "Read-only planning authorized; no merge or production action",
       "acceptance": "reviewed boundary map; reviewed current/target architecture and isolation diagram",
-      "next": "Audit reported 17 Dec and reviewed 20 Dec 2026; waits only for the owner's acceptance.",
+      "next": "Accepted 21 Dec 2026.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "reported",
-          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md (boundary map, 17 Dec 2026); reported, independent review pending"
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/KICKOFF-AUDITS.md on main (17 Dec 2026); reviewed 20 Dec 2026"
         },
         "review": {
           "state": "confirmed",
           "evidence": "Independent review 20 Dec 2026 (FM team reviewer, origin/main 408aca49): kickoff findings CONFIRMED; 16-task spot check of file references against main, no wrong claim"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner to confirm that the 17 Dec 2026 scope approval (V2-M00-T04) accepts this audit"
+          "state": "confirmed",
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -457,7 +457,7 @@
         "V2-M00-T03"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "accepted",
       "requirement": "Reconcile candidate inventory, scope, milestones, dependencies and exclusions; obtain explicit scope approval.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -469,12 +469,12 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "dated scope approval and approved task graph",
-      "next": "Scope approved 17 Dec 2026 (see scope_approval). Open: D3, D5 and D7 owner decisions; D4 requirement texts to be rewritten in a later tracker update.",
+      "next": "Accepted 21 Dec 2026 together with V2-M00-T01..T03. Open: D1 restatement, D3, D5, D7; D4 requirement texts still to be rewritten.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "reported",
-          "evidence": "Feature Manager decision packet V2-M00-T04, 17 Dec 2026 (local working file); decisions recorded in scope_approval"
+          "state": "confirmed",
+          "evidence": "Decisions quoted in scope_approval (decision packet itself is a local file); reviewed 20 Dec 2026"
         },
         "review": {
           "state": "confirmed",
@@ -482,7 +482,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner approved the V2 scope with the D4 changes and the exact Wave 1 list on 17 Dec 2026 (afternoon IST); see scope_approval"
+          "evidence": "Owner approved the V2 scope with the D4 changes and the exact Wave 1 list on 17 Dec 2026 (afternoon IST); see scope_approval Accepted together with V2-M00-T01..T03 on 21 Dec 2026 ~13:40 IST (FM team session; recorded in the PR that adds this line)."
         }
       },
       "layers": [
@@ -637,7 +637,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Reuse #536; propose identity, data source and as-of lineage; no migration in this design task. Explicitly assess known-at vs event-at timestamps, point-in-time provenance and historical corrections; check existing manifest and version fields.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -651,7 +651,7 @@
       "prs": [],
       "approval_gate": "Separate migration approval required for implementation",
       "acceptance": "reviewed schema proposal, migration risk and rollback plan; as-of fixture and correction-lineage design; no migration executed",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner approved the start 21 Dec 2026. Data provenance design audit queued (FM team DEV-02, 21 Dec 2026): audits/V2-M01-T02.md; no migration.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -1423,11 +1423,12 @@
       "issues": [],
       "prs": [
         1028,
-        1032
+        1032,
+        1047
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show metrics with appropriate caveats",
-      "next": "Slices 1-2 merged and deployed. Slice 2 Minors 1-3 in progress (FM team DEV-03, 20 Dec). Live-record slice waits for the owner's day-minimum decision (docs/ai/ops/v2-audits/V2-M03-T02-LIVE-RECORD-PROPOSAL.md, proposed 20 days).",
+      "next": "Slices 1-2 merged and deployed; slice 2 Minors 1-3 merged 21 Dec 2026 (#1047 head a9e7e980 -> 9dac5311; Not deployed (production is 63d0eae2)). Live-record slice waits for the owner's day-minimum decision (proposed 20 days).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1566,7 +1567,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "20 Dec 2026: slice S-C (plain-English feature descriptions, new files) in progress (FM team DEV-02). Owner decisions: S-A reopen G5 (#1017), S-B sidecar .card.json lookup (design). Proposal: docs/ai/ops/v2-audits/V2-M03-T04-NEXT-SLICE-PROPOSAL.md (local).",
+      "next": "Slice S-C (plain-English feature descriptions: services/feature_glossary.py, InputDescriptions panel) in progress (FM team DEV-02); owner judges the wording at PR review. Owner decisions: S-A reopen G5 (#1017), S-B sidecar .card.json lookup.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1689,11 +1690,12 @@
       ],
       "issues": [],
       "prs": [
-        1036
+        1036,
+        1048
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed refusal, authorization and citation contract; privacy threat model and approved retention/handling specification",
-      "next": "Owner decisions D1-D10 pending. Follow-up F11 (GET /brain/why today stores unlimited brain runs) in progress (FM team DEV-01, 20 Dec). Owner acceptance pending.",
+      "next": "Owner decisions D1-D10 pending. Follow-up F11 merged 21 Dec 2026 (#1048 head 1dd9fae4 -> 68a4f51d; Not deployed (production is 63d0eae2)): GET /brain/why reuses today's finished run for the same stock and book from the last 5 minutes. Partial: a per-user rate limit is owner-gated; the 5-minute window is an owner choice. Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -1939,7 +1941,7 @@
         "V2-M03-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Map existing observatory and approved historical research records; no new experiment activation. Reconcile existing replay CLI, Learn, Go-live and Observatory, and keep research verdicts separate from software acceptance.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1954,7 +1956,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed read-only inventory; mapping of existing replay/evaluation evidence",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner approved the start 21 Dec 2026. Historical outcome evidence audit in progress (FM team DEV-04, 21 Dec 2026): audits/V2-M05-T01.md; no runs.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -2678,11 +2680,13 @@
         1037,
         1038,
         1040,
-        1043
+        1043,
+        1045,
+        1052
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "deduplicated follow-up record and review; role matrix, rollback compatibility and minor issue mapping",
-      "next": "Follow-ups merged: G1 rollback check #1037 (4086ec8e), #1040 (0757c796), #1043 (76247d0c); G5 backup skip #1038 (3e7cbeb1); not deployed. G2-a docs line + check minors in progress (session 'Tracker task selection'). G2/G3 proposal is authorization policy (owner-gated). Owner acceptance pending.",
+      "next": "Follow-ups merged: G1 rollback check #1037, #1040, #1043, #1045 (G2-a docs line + check minors, 41ed07fc, 20 Dec); G5 backup skip #1038 and its job_runs race fix #1052 (bb1ef65d, 21 Dec: a skipped or crashed run is never recorded as plain OK). #1037-#1052 not deployed. G2/G3 proposal is authorization policy (owner-gated). Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -2735,16 +2739,18 @@
       ],
       "issues": [],
       "prs": [
-        1031
+        1031,
+        1050,
+        1053
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "failure and recovery fixtures",
-      "next": "Slice 1 Minors in progress (FM team DEV-04, 20 Dec 2026). Slice 2 (#404 JOB-07) needs a proposal.",
+      "next": "Slice 3 proposal (docs/ai/ops/v2-audits/V2-M08-T03-SLICE3-PROPOSAL.md, local): candle logs are already readable (#565/#568); the only gap is a reader for billing_events. Held for the owner: billing is parked in future_backlog and a new admin route needs a security review. JOB-02 (check_kite_login interval) is the owner's call.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
           "state": "reported",
-          "evidence": "Slice 1 job on-time / overdue state on Admin > Jobs (services/job_overdue.py), PR #1031"
+          "evidence": "Slice 1 (#1031) job on-time states; slice 1 minors (#1050); slice 2 ops digest + support bundle show skipped/overdue/never-ran jobs (#1053)"
         },
         "tests": {
           "state": "reported",
@@ -2756,11 +2762,11 @@
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "Slice 1 #1031 head e0896793 -> 642e30f7 (18 Dec 16:10 IST)"
+          "evidence": "#1031 -> 642e30f7 (18 Dec 16:10 IST); #1050 head 6ee7d3b9 -> c88dc289 and #1053 head 7cecf442 -> 9990ef77 (21 Dec 13:48 IST)"
         },
         "deploy": {
-          "state": "confirmed",
-          "evidence": "Slice 1 is in production 63d0eae2 deployed 18 Dec 2026 21:48 IST (run 50332910216, smoke passed)"
+          "state": "reported",
+          "evidence": "Slice 1 is in production 63d0eae2 (18 Dec 2026); #1050 and #1053 not deployed"
         },
         "accept": {
           "state": "pending",
@@ -3171,7 +3177,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Review #315, holiday source/version, special sessions and timezone handling; identify gaps from existing tests before code changes.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3185,7 +3191,7 @@
       "prs": [],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "calendar source/version and synthetic boundary test plan",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Owner approved the start 21 Dec 2026. Calendar and session integrity audit in progress (FM team DEV-01, 21 Dec 2026): audits/V2-M01-T08.md, local commit 3c69e295, in independent review.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3481,11 +3487,12 @@
         251
       ],
       "prs": [
-        1035
+        1035,
+        1049
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "verified preference/health coverage and proposed missing tests",
-      "next": "N2+N4+N3 slice in progress (session 'Tracker task selection', 20 Dec). N1 shared alert settings = owner decision. Owner acceptance pending.",
+      "next": "N2+N4+N3 slice merged 21 Dec 2026 (#1049 head 140663e1 -> 7de768e3, other session; Not deployed (production is 63d0eae2)). N1 shared alert settings = owner decision. Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3725,7 +3732,7 @@
         "V2-M08-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Reconcile #392 and S0–S12; inventory verified unused paths, duplicate APIs/UI and dependencies; retain frozen and parked features until separate approval.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3750,7 +3757,7 @@
       "prs": [],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "deduplicated removal proposals with caller and rollback evidence",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Owner approved the start 21 Dec 2026. Legacy cleanup audit in progress (FM team DEV-03, 21 Dec 2026): audits/V2-M08-T08.md.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3903,19 +3910,26 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 10,
-    "blocked_on_dependencies": 39,
+    "in_progress": 11,
+    "blocked_on_dependencies": 34,
     "held_awaiting_deploy": 0,
     "folded": 2,
-    "confirmed_complete": 7,
+    "confirmed_complete": 11,
     "overall_percent": null,
-    "dependency_ready_awaiting_owner_approval": 0
+    "dependency_ready_awaiting_owner_approval": 6
   },
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "20 Dec 2026 (main 408aca49): no V2 task is ready to start without an owner decision. In progress: V2-M03-T02 (slice 2 minors; live-record slice waits for the day-minimum decision), V2-M03-T04 (feature descriptions slice; G5 reopen and sidecar cards are owner calls), V2-M08-T03 (slice 1 minors), V2-M04-T01 follow-up F11, V2-M06-T05 N slice and V2-M08-T02 G2-a (other session). Owner acceptance waits for the audits V2-M00-T01..T03, V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05 and for V2-M00-T04. Once V2-M00-T01..T04 are accepted, ten tasks become dependency-ready (ready is not approved): V2-M00-T05, V2-M01-T01..T05, V2-M01-T08, V2-M05-T01, V2-M07-T01, V2-M08-T08. V2-M02-T02 stays blocked (V2-M01-T06, score-history cutoff, and the D4 vs evidence_read.py reconciliation). Each coding slice needs its own owner approval.",
-    "dependency_ready_task_ids": []
+    "after": "21 Dec 2026 (main e2303771): owner accepted V2-M00-T01..T04 and merged #1045-#1053 (none deployed; production 63d0eae2). In progress: audits V2-M01-T08, V2-M08-T08, V2-M01-T02, V2-M05-T01 (owner-approved 21 Dec); V2-M03-T04 slice S-C. Dependencies met, each waiting for its own owner approval: V2-M00-T05 (D5 DevCenter), V2-M01-T01 (#464 freeze steps), V2-M01-T03 (not approved in Wave 1; migration if a table is needed), V2-M01-T04 (freeze, brain/service.py), V2-M01-T05 (code), V2-M07-T01 (provider decision). Owner decisions also open: audit acceptance for V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05; D1 restatement; D4 vs evidence_read.py; V2-M03-T04 S-A/S-B; F11 window and rate limit; live-record day minimum; V2-M08-T03 slice 3 (billing_events reader). Each coding slice needs its own owner approval.",
+    "dependency_ready_task_ids": [
+      "V2-M00-T05",
+      "V2-M01-T01",
+      "V2-M01-T03",
+      "V2-M01-T04",
+      "V2-M01-T05",
+      "V2-M07-T01"
+    ]
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

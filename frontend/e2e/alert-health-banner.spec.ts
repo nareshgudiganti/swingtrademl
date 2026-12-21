@@ -135,6 +135,6 @@ test.describe('Telegram card on Admin (#517)', () => {
     await setup(page, { current: [] })
     await page.goto('/trademind/admin')
     await expect(page.getByTestId('telegram-last-success')).toHaveText('Not recorded yet')
-    await expect(page.getByTestId('admin-telegram')).toContainText('No urgent alert failed in the last 24 hours.')
+    await expect(page.getByTestId('admin-telegram')).toContainText('No Telegram message failed in the last 24 hours.')
   })
 })

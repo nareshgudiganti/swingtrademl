@@ -71,6 +71,8 @@ export function scorecardLockText(seal: SealState): string {
   return 'Not available right now'
 }
 
+// NOTE: the 'lifted' wording assumes "seal lifted" means "trial over" (true now: unsealed 11 Nov 2026, ended 3 Dec 2026).
+// If a seal is ever lifted mid-trial, change that wording.
 /** The Evidence page's wording for each seal state. Only 'sealed' may say results are sealed; only 'lifted' may say the trial is over. */
 export type SealWording = { head: string; progressRight: string | null; title: string; text: string }
 

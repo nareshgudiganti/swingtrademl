@@ -73,7 +73,8 @@ function counts(): Record<string, number> {
   return out
 }
 
-describe('no hardcoded trading rule or holiday list in the frontend (#416)', () => {
+// Each test walks every file under src synchronously, so a loaded full-suite run can pass the default 5 s.
+describe('no hardcoded trading rule or holiday list in the frontend (#416)', { timeout: 20_000 }, () => {
   const found = counts()
 
   it.each(MIGRATED)('%s has no literal copy of a rule number', (file) => {

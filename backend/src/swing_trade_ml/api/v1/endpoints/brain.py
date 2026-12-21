@@ -402,8 +402,12 @@ def start_run(payload: RunCreate, db: DbSession) -> dict:
     """Queue a run and answer at once: a full run takes minutes, far longer
     than a web request may (the worker runs it; poll GET /runs/{run_id}).
     A run of the same kind already waiting or running is returned instead."""
-    from swing_trade_ml.brain import queue
+    from swing_trade_ml.brain import asof_guard, queue
 
+    try:
+        asof_guard.check_past_as_of(payload.as_of)
+    except asof_guard.IntradayPastAsOfError as exc:
+        raise HTTPException(422, str(exc)) from exc
     run, already = queue.request_run(
         db, kind=payload.kind, book=payload.book, symbols=payload.symbols, as_of=payload.as_of
     )
@@ -528,6 +532,13 @@ def data_quality_breakdown(
     moment = datetime.now(ZoneInfo("UTC")) if as_of is None else as_of
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    if as_of is not None:
+        from swing_trade_ml.brain import asof_guard
+
+        try:
+            asof_guard.check_past_as_of(moment)
+        except asof_guard.IntradayPastAsOfError as exc:
+            raise HTTPException(422, str(exc)) from exc
     reader = DatedReader(db, as_of=moment, live=as_of is None)
     found = dq.breakdown_at(reader, symbol.upper(), moment)
     if found.no_bars:  # no bars at all is "not available" (null), never a score of 0 (same rule as the stock profile)

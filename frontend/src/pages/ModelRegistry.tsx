@@ -11,6 +11,7 @@ import type {
   RegistrySlot,
   RegistrySlots,
 } from '../api/types'
+import InputDescriptions from '../components/InputDescriptions'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import { formatDate } from '../lib/format'
 import { useIsOwner } from '../lib/plan'
@@ -236,6 +237,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{p.model_file_fingerprint}</dd>
         <CardRows card={p.card} />
       </dl>
+      <InputDescriptions items={p.input_descriptions} />
       <div>
         <div className="muted">Historical evidence</div>
         <ul style={{ margin: '2px 0 6px', paddingLeft: 18 }}>

@@ -102,6 +102,47 @@ def test_running_now_wins():
     assert out["on_time_state"] == "running"
 
 
+def test_stale_running_since_from_before_the_slot_is_not_running():
+    # The worker restarted mid-run; the record still says "running since" yesterday's slot.
+    stale = run(ist(16, 16, 30), running_since=ist(16, 16, 30).isoformat())
+    out = judge(WEEKDAYS_1630, stale, ist(17, 17, 30))
+    assert out["on_time_state"] == "overdue"
+    # A run that began at or after the expected slot is still running.
+    live = run(ist(16, 16, 30), running_since=ist(17, 16, 31).isoformat())
+    assert judge(WEEKDAYS_1630, live, ist(17, 17, 30))["on_time_state"] == "running"
+
+
+def test_stale_running_since_on_an_interval_job_is_not_running():
+    stale = run(ist(17, 8, 0), running_since=ist(17, 8, 0).isoformat())
+    assert judge(EVERY_MINUTE, stale, ist(17, 12, 0))["on_time_state"] == "overdue"
+    fresh = run(ist(17, 11, 59), running_since=ist(17, 11, 59).isoformat())
+    assert judge(EVERY_MINUTE, fresh, ist(17, 12, 0))["on_time_state"] == "running"
+
+
+def test_never_ran_keeps_the_dropped_start_sentence():
+    record = {"last_missed_at": ist(17, 16, 30).isoformat()}
+    out = judge(WEEKDAYS_1630, record, ist(17, 17, 30))
+    assert out["on_time_state"] == "never_ran"
+    assert "The scheduler dropped the 16:30 start on 17 Dec" in out["on_time_text"]
+
+
+def test_overdue_beats_failed_when_the_failed_run_was_before_the_slot():
+    out = judge(WEEKDAYS_1630, run(ist(16, 16, 30), status="failed"), ist(17, 17, 30))
+    assert out["on_time_state"] == "overdue"
+
+
+def test_running_beats_not_due():
+    out = judge(ONE_OFF, run(running_since=ist(17, 15, 40).isoformat()), ist(17, 15, 41))
+    assert out["on_time_state"] == "running"
+
+
+def test_a_schedule_too_dense_to_walk_is_unknown_not_guessed(monkeypatch):
+    monkeypatch.setattr(job_overdue, "_MAX_STEPS", 5)
+    out = judge("cron[second='*']", run(ist(17, 17, 29)), ist(17, 17, 30))
+    assert out["on_time_state"] == "unknown"
+    assert out["expected_at"] is None
+
+
 # ---------------------------------------------------------------- interval jobs --
 
 
@@ -110,10 +151,23 @@ def test_interval_job_recent_start_is_on_time():
     assert out["on_time_state"] == "on_time"
 
 
-def test_interval_job_stalled_past_two_intervals_is_overdue():
-    out = judge(EVERY_MINUTE, run(ist(17, 11, 50)), ist(17, 12, 0))
+def test_interval_job_stalled_past_two_intervals_and_the_grace_is_overdue():
+    out = judge(EVERY_MINUTE, run(ist(17, 11, 20)), ist(17, 12, 0))
     assert out["on_time_state"] == "overdue"
-    assert out["on_time_text"] == "Overdue: runs every minute, no start since 11:50 on 17 Dec."
+    assert out["on_time_text"] == "Overdue: runs every minute, no start since 11:20 on 17 Dec."
+
+
+def test_interval_job_gets_a_short_grace_so_a_restart_does_not_flicker():
+    # Two intervals plus a grace of one interval (at least a minute, at most the full grace).
+    assert judge(EVERY_MINUTE, run(ist(17, 11, 57)), ist(17, 12, 0))["on_time_state"] == "on_time"
+    assert judge(EVERY_MINUTE, run(ist(17, 11, 55)), ist(17, 12, 0))["on_time_state"] == "overdue"
+
+
+def test_a_ten_second_job_with_no_start_for_five_minutes_is_overdue():
+    # No 30-minute blind spot for a fast job such as brain_run_queue.
+    every_10s = "interval[0:00:10]"
+    assert judge(every_10s, run(ist(17, 11, 55)), ist(17, 12, 0))["on_time_state"] == "overdue"
+    assert judge(every_10s, run(ist(17, 11, 59, 20)), ist(17, 12, 0))["on_time_state"] == "on_time"
 
 
 def test_interval_with_days_parses():
@@ -130,7 +184,7 @@ ONE_OFF = "date[2026-12-17 15:39:56 IST]"  # e.g. scan_recovery, queued once at 
 
 
 def test_one_off_job_not_yet_due():
-    out = judge(ONE_OFF, {}, ist(17, 15, 40))
+    out = judge(ONE_OFF, {}, ist(17, 15, 39, 0))
     assert out["on_time_state"] == "not_due"
     assert out["on_time_text"] == "Runs once at 15:39 on 17 Dec; not due yet."
 
@@ -138,6 +192,31 @@ def test_one_off_job_not_yet_due():
 def test_one_off_job_with_no_run_after_the_grace_is_never_ran():
     out = judge(ONE_OFF, {}, ist(17, 16, 30))
     assert out["on_time_state"] == "never_ran"
+
+
+def test_one_off_job_that_just_ran_is_on_time_not_not_due():
+    # Within the grace after its time, a start already recorded must be judged, not called "not due yet".
+    out = judge(ONE_OFF, run(ist(17, 15, 40)), ist(17, 15, 41))
+    assert out["on_time_state"] == "on_time"
+    assert judge(ONE_OFF, run(ist(17, 15, 40), "failed"), ist(17, 15, 41))["on_time_state"] == "failed"
+
+
+def test_one_off_job_waiting_within_the_grace_has_honest_wording():
+    before = judge(ONE_OFF, {}, ist(17, 15, 30))
+    assert before["on_time_state"] == "not_due"
+    assert before["on_time_text"] == "Runs once at 15:39 on 17 Dec; not due yet."
+    waiting = judge(ONE_OFF, {}, ist(17, 15, 45))
+    assert waiting["on_time_state"] == "not_due"
+    assert (
+        waiting["on_time_text"]
+        == "Queued to run once at 15:39 on 17 Dec; no start yet, allowed until 16:09 on 17 Dec."
+    )
+
+
+def test_one_off_job_with_an_old_run_waits_in_the_grace_then_is_overdue():
+    old = run(ist(16, 15, 40))
+    assert judge(ONE_OFF, old, ist(17, 15, 45))["on_time_state"] == "not_due"
+    assert judge(ONE_OFF, old, ist(17, 16, 30))["on_time_state"] == "overdue"
 
 
 def test_one_off_job_started_is_on_time():

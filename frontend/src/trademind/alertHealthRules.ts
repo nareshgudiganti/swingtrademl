@@ -21,6 +21,12 @@ const EVENT_WORDS: Record<string, string> = {
   error: 'a system error',
   daily_summary: 'the daily summary',
   system: 'a system notice',
+  // Routine (informational) messages are recorded under their alert type (V2-M06-T05 N4).
+  trade_ideas: 'a trade idea message',
+  paper_buys: 'a practice buy message',
+  holding_warnings: 'a holding warning',
+  weekly_report: 'the weekly report',
+  app_status: 'an app status message',
 }
 
 const LOST = 'not delivered (the retry was interrupted by a restart)'
@@ -134,6 +140,12 @@ export function historyRows(rows: AlertHealthRow[]): HistoryRow[] {
     let outcome: string
     let tone: Tone = 'red'
     if (r.retry_lost) outcome = LOST[0]!.toUpperCase() + LOST.slice(1)
+    else if (r.state === 'info_failed') {
+      // A routine message: one try, no automatic resend (#358). Never on the urgent banner.
+      const n = r.attempts ?? 1
+      outcome = n > 1 ? `Not delivered (routine message, failed ${n} times)` : 'Not delivered (routine message)'
+      tone = 'amber'
+    }
     else if (r.state === 'permanent') outcome = 'Refused by Telegram (will keep failing until the bot settings are fixed)'
     else if (r.state === 'retrying') {
       outcome = `Still retrying (${tries} ${tries === 1 ? 'try' : 'tries'} so far)`

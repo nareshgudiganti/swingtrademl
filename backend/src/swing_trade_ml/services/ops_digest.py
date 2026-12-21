@@ -31,6 +31,7 @@ from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
 from swing_trade_ml.services import source_freshness, trial_seal
+from swing_trade_ml.workers.job_runs import OTHER_NOTE  # noqa: F401 - re-exported for the bundle
 
 log = get_logger(__name__)
 
@@ -238,15 +239,26 @@ def _trading_section(db: Session, day: date) -> dict[str, Any]:
     }
 
 
-def _jobs_section() -> dict[str, Any]:
+def _now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def _jobs_section(now: datetime | None = None) -> dict[str, Any]:
+    from swing_trade_ml.services.job_overdue import NEVER_RAN, OVERDUE, job_on_time
     from swing_trade_ml.workers import heartbeat, job_runs
     from swing_trade_ml.workers.scheduler import list_jobs
 
-    registered = {j["id"] for j in list_jobs() if j.get("id")}
+    jobs = [j for j in list_jobs() if j.get("id")]
+    triggers = {j["id"]: j.get("trigger") for j in jobs}
     runs, available = job_runs.read_runs()
+    worker_alive = heartbeat.is_alive()
+    now = now or _now_utc()
     problems, rows = [], []
-    for jid in sorted(registered | set(runs), key=job_runs.order_key):
+    for jid in sorted(set(triggers) | set(runs), key=job_runs.order_key):
         run = runs.get(jid, {})
+        verdict = job_on_time(
+            triggers.get(jid), run, now=now, runs_available=available, worker_alive=worker_alive
+        )
         row = {
             "id": jid,
             "last_finished_at": run.get("last_finished_at"),
@@ -254,17 +266,42 @@ def _jobs_section() -> dict[str, Any]:
             "last_error_kind": run.get("last_error_kind"),
             "last_missed_at": run.get("last_missed_at"),
             "running_since": run.get("running_since"),
+            # A run that finished but did nothing (#404 JOB-07), and whether the job started when expected.
+            "last_note": job_runs.safe_note(run.get("last_note")),
+            "on_time_state": verdict["on_time_state"],
+            "on_time_text": verdict["on_time_text"],
         }
         rows.append(row)
-        if row["last_status"] not in OK_JOB_STATUSES or row["last_error_kind"]:
+        failed = row["last_status"] not in OK_JOB_STATUSES or row["last_error_kind"]
+        if failed or row["last_note"] or row["on_time_state"] in (OVERDUE, NEVER_RAN):
             problems.append(row)
     return {
-        "worker_alive": heartbeat.is_alive(),
+        "worker_alive": worker_alive,
         "run_records_available": available,
         "job_count": len(rows),
         "jobs_needing_a_look": problems,
         "jobs": rows,
     }
+
+
+def job_attention_lines(jobs: dict[str, Any]) -> list[str]:
+    """One plain sentence per job that needs a look. Fixed wording from code: the job id, its status word and
+    the fixed note a job leaves about itself (cut short); never an error message or text from a record body.
+    A job whose state is only "unknown" (worker down, records unreadable) gets no line here: the digest says
+    that once, for every job."""
+    lines: list[str] = []
+    for j in jobs.get("jobs_needing_a_look") or []:
+        jid = j["id"]
+        if j.get("last_status") not in OK_JOB_STATUSES or j.get("last_error_kind"):
+            lines.append(f"Scheduled job {jid} last ended as {j.get('last_status')}.")
+        if j.get("last_note"):
+            why = str(j["last_note"]).removeprefix("Skipped:").strip()[:160]
+            lines.append(f"Scheduled job {jid} ran but skipped its work: {why}")
+        if j.get("on_time_state") == "overdue":
+            lines.append(f"Scheduled job {jid} did not start when expected.")
+        elif j.get("on_time_state") == "never_ran":
+            lines.append(f"Scheduled job {jid} has no run recorded although one was due.")
+    return lines
 
 
 def _telegram_section() -> dict[str, Any]:
@@ -384,7 +421,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     day = now_ist.date()
     session = market_session.session(now_ist)
     brain = _safe("brain", _brain_section, db, day)
-    jobs = _safe("scheduler", _jobs_section)
+    jobs = _safe("scheduler", _jobs_section, now)
     fresh = _safe("data_freshness", _freshness_section, db, now_ist)
     risk_ = _safe("risk", _risk_section, db)
     telegram = _safe("telegram", _telegram_section)
@@ -410,8 +447,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
                 "The scheduled-job records could not be read (Redis is unreachable), "
                 "so job results are unknown."
             )
-        for j in jobs["jobs_needing_a_look"]:
-            attention.append(f"Scheduled job {j['id']} last ended as {j['last_status']}.")
+        attention.extend(job_attention_lines(jobs))
     if fresh.get("stale"):
         attention.append("Market data is behind where it should be.")
     attention.extend(source_freshness.attention_lines(fresh.get("sources") or []))

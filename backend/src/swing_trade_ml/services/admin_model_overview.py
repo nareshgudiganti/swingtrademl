@@ -19,6 +19,7 @@ from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.lane_shadow import LanePick
 from swing_trade_ml.db.models.ml import MLModel, Prediction
+from swing_trade_ml.services.job_overdue import job_on_time
 from swing_trade_ml.workers import heartbeat, job_runs
 from swing_trade_ml.workers.scheduler import list_jobs
 
@@ -48,8 +49,6 @@ def _or(value: Any, missing: str = NOT_RECORDED) -> Any:
 
 
 def _jobs() -> dict[str, Any]:
-    from swing_trade_ml.services.job_overdue import job_on_time
-
     registered = {j["id"]: j for j in list_jobs() if j.get("id")}
     runs, runs_available = job_runs.read_runs()
     worker_alive = heartbeat.is_alive()

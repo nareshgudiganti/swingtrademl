@@ -212,7 +212,7 @@ describe('model registry page', () => {
     expect(html).toContain('<dt class="muted">Rolling test windows</dt>')
     expect(html).toMatch(/Precision per window<\/dt><dd style="margin:0">lowest [^<]* \(from 1 window\)</)
     expect(html).toContain('1 of 2 scored')
-    expect(html).toContain('not scored (test window has only one class)')
+    expect(html).toContain('not scored (the test period had only one outcome, so no score can be worked out)')
     expect(html).toContain('lowest 0.550 · middle 0.550 · highest 0.550')
     expect(html).toContain('70.0% of an unrecorded number of confident calls were right · range not available')
     expect(html).toContain('<dt class="muted">Test rows</dt><dd style="margin:0">50</dd>')
@@ -372,6 +372,52 @@ describe('history test: measured values vs stored fill-ins', () => {
     expect(metricText(labelled)).toBe(`0.500 (${AUC_UNSURE})`)
     expect(metricText({ label: 'x', value: 0.61 })).toBe('0.610')
     expect(metricText({ label: 'x', value: null, note: AUC_FILL })).toBe(AUC_FILL)
+  })
+
+  it('shows the stored number with its label when the count says no calls but the precision is not zero (ambiguous wins)', () => {
+    const html = page({
+      ...EMPTY_EVAL,
+      at_threshold: { precision: 0.3, n_signals: 0, interval_95: null },
+      checks: { held_out_roc_auc: null, held_out_precision: null, at_threshold_precision: { status: 'ambiguous', reason: LINE_UNSURE } },
+    })
+    expect(dd('Confident calls', html)).toBe(`30.0% (${LINE_UNSURE})`)
+  })
+
+  it('still says no confident calls when the count is zero and nothing is flagged', () => {
+    const html = page({ ...EMPTY_EVAL, at_threshold: { precision: null, n_signals: 0, interval_95: null } })
+    expect(dd('Confident calls', html)).toBe('No confident calls were made in this test')
+  })
+
+  it('words an unscored window in plain English, with the one-outcome reason matching the placeholder wording', () => {
+    const fold = FULL_EVAL.walk_forward.folds[0]!
+    const html = page({
+      ...FULL_EVAL,
+      walk_forward: {
+        ...FULL_EVAL.walk_forward,
+        n_folds: 3,
+        n_scored: 1,
+        folds: [
+          fold,
+          { ...fold, fold: 2, scored: false, skipped_reason: 'test window has only one class' },
+          { ...fold, fold: 3, scored: false, skipped_reason: 'something new' },
+        ],
+      },
+    })
+    expect(html).toContain('Window 2: not scored (the test period had only one outcome, so no score can be worked out)')
+    expect(html).toContain('Window 3: not scored (something new)')
+    expect(html).not.toContain('only one class')
+  })
+
+  it('always shows a note next to a stored number, for every ambiguous reason (a fill-in is already null)', () => {
+    const reasons = [
+      AUC_UNSURE,
+      'The stored test-set counts disagree with each other, so it is unclear whether this was measured.',
+      'The row says the test set had one outcome, where no AUC can be measured, yet a value is stored.',
+      'The row says no confident calls were made, yet a precision is stored.',
+      'The row says the model made no positive calls, yet a precision is stored.',
+    ]
+    for (const note of reasons) expect(metricText({ label: 'x', value: 0.63, note })).toBe(`0.630 (${note})`)
+    expect(metricText({ label: 'x', value: 0.61 })).toBe('0.610')
   })
 
   it('treats a missing check like before (older server) and adds no verdict words or colours', () => {

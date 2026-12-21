@@ -11,12 +11,23 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 10 |
-| Dependency-blocked candidates | 39 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 11 |
+| Dependency-blocked candidates | 34 |
+| Of those, dependencies met, waiting for owner approval | 6 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 7 (Wave 1 audits, V2-M03-T06 audit, V2-M03-T03 deployed 18 Dec 2026) |
+| Confirmed completed V2 tasks | 11 (V2-M00-T01..T04, Wave 1 audits, V2-M03-T06 audit, V2-M03-T03) |
 | Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
+
+### 21 Dec 2026 (main e2303771)
+
+- Owner accepted V2-M00-T01..T04 (~13:40 IST) and approved four read-only audits, now in progress: V2-M01-T08 (calendar
+  and sessions), V2-M08-T08 (legacy cleanup), V2-M01-T02 (data provenance design), V2-M05-T01 (historical outcome evidence).
+- Merged by the owner 21 Dec 13:47-13:48 IST, not deployed: #1047 (V2-M03-T02 slice 2 minors), #1048 (V2-M04-T01 F11, brain
+  why reuses today's recent run), #1049 (V2-M06-T05 N2-N4), #1050 and #1053 (V2-M08-T03 slice 1 minors, slice 2 ops digest),
+  #1052 (V2-M08-T02 G5 follow-up: job_runs race). #1045 (V2-M08-T02 G2-a) merged 20 Dec.
+- Dependencies met, waiting for their own owner approval: V2-M00-T05, V2-M01-T01, V2-M01-T03, V2-M01-T04, V2-M01-T05,
+  V2-M07-T01. V2-M08-T03 slice 3 (billing_events reader) is held for the owner (billing parked).
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
 

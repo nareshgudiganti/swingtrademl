@@ -41,7 +41,8 @@ describe('changeLines', () => {
   it('shows nothing for a TRADE, a holding, or an older API without the field', () => {
     expect(changeLines({ ...base, word: 'TRADE' })).toEqual([])
     expect(changeLines({ ...base, kind: 'holding', word: 'MONITOR' })).toEqual([])
-    const { what_would_change: _omit, ...older } = base
+    const older: BrainDecision = { ...base }
+    delete older.what_would_change
     expect(changeLines(older)).toEqual([])
   })
 

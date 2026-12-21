@@ -185,7 +185,8 @@ def learning_report(db, since: date | None = None) -> dict:
     from swing_trade_ml.brain.modules.m09_learn.report import by_band, by_week, by_word, one_per_day
 
     if not SEALED:
-        return learn.learning_report(db, since)
+        # `sealed: False` says the seal is lifted, so a screen can tell "lifted" from "status not sent".
+        return {**learn.learning_report(db, since), "sealed": False}
     rows = learn._scored_rows(db, since)
     mask = rows["decision_day"].map(is_sealed_day).astype(bool)
     shown, hidden = rows[~mask], rows[mask]

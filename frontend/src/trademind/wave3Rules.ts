@@ -3,7 +3,7 @@
 //
 // Honesty rules (owner, 2026-10-25):
 //   * never invent a number: every figure comes from an API answer, or the line is left out;
-//   * the brain's trial is sealed until its review (7 Nov 2026): counts only, never its profit or win rate;
+//   * while the brain's trial is sealed (the server says so, see sealStateOf): counts only, never its profit or win rate;
 //   * a score is a ranking, never a chance of profit;
 //   * Paper and Real are always labelled and never added together.
 

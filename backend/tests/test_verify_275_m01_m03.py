@@ -141,11 +141,13 @@ def test_a_week_old_india_vix_is_reported_by_the_data_check(db_session, market):
 # --- D. What is stored: brain_runs.quality, trace, feature snapshots ------------------------------
 
 
-def _store_run(db, last_stock_day: date | None = None):
+def _store_run(db, last_stock_day: date | None = None, *, live: bool = False):
     if last_stock_day is not None:
         _drop_after(db, "M02STOCK", last_stock_day)
     reg = registry(DataGateway, Perception)
-    _ctx, run_id = service.run_brain(db, kind="nightly", as_of=AS_OF, symbols=["M02STOCK"], registry=reg)
+    # A live run has no as_of. Since D4 only a live nightly run saves feature snapshots; a replay saves none.
+    as_of = None if live else AS_OF
+    _ctx, run_id = service.run_brain(db, kind="nightly", as_of=as_of, symbols=["M02STOCK"], registry=reg)
     return db.get(BrainRun, run_id)
 
 
@@ -173,7 +175,7 @@ def test_a_stale_stock_is_listed_by_name_but_its_reason_and_bar_date_are_not_sto
 def test_a_stale_stock_snapshot_keeps_its_own_old_bar_date_not_the_run_date(db_session, market):  # noqa: F811
     """M02 reads bars up to the run's `as_of`, so a stock with no 25 Sep bar is snapshotted under its real
     last bar (21 Sep). The stored row never claims today's date; M01 is what marks it unfresh."""
-    _store_run(db_session, last_stock_day=date(2026, 9, 21))
+    _store_run(db_session, last_stock_day=date(2026, 9, 21), live=True)
     rows = db_session.query(FeatureSnapshot).filter_by(symbol="M02STOCK").all()
     assert [r.bar_date for r in rows] == [date(2026, 9, 21)]
     assert LAST not in [r.bar_date for r in rows]

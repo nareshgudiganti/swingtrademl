@@ -117,10 +117,8 @@ def test_m02_asks_the_reader_to_refresh_a_stale_market_cache(db_session, market,
 
 def test_nightly_snapshots_are_stored_once_per_day(db_session, market, monkeypatch):
     monkeypatch.setattr(service, "REGISTRY", registry(Perception))
-    for _ in range(2):
-        service.run_brain(
-            db_session, kind="nightly", as_of=AS_OF, symbols=["M02STOCK"], registry=service.REGISTRY
-        )
+    for _ in range(2):  # live runs (no as_of): since D4 a replay saves no snapshot
+        service.run_brain(db_session, kind="nightly", symbols=["M02STOCK"], registry=service.REGISTRY)
     rows = db_session.query(FeatureSnapshot).filter_by(symbol="M02STOCK").all()
     assert len(rows) == 1
     assert rows[0].bar_date == LAST and len(rows[0].features) == len(FEATURE_COLUMNS)

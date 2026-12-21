@@ -200,6 +200,24 @@ describe('profile states for a member (D24)', () => {
     // no stored number to show: the sentence still says a score is on file, and invents no number
     expect(renderToString(<ProfileStates states={base} />)).not.toContain('out of 100')
   })
+  it('owner: the no-score line is followed by the stored reason, and nothing is added when there is none', () => {
+    const none = { ...base, score: 'unavailable' as const }
+    const gap = { code: 'too_little_history', text: 'Not enough price history yet. The model needs about a year of daily prices for a stock.' }
+    const out = renderToString(<ProfileStates states={none} scoreGap={gap} />).replace(/<!-- -->/g, '')
+    expect(out).toContain('No 5-day score is on file for this stock.')
+    expect(out).toContain('data-testid="state-score-gap"')
+    expect(out).toContain(gap.text)
+    for (const g of [null, undefined]) expect(renderToString(<ProfileStates states={none} scoreGap={g} />)).not.toContain('state-score-gap')
+  })
+  it('a score on file never shows a reason, even if one is passed', () => {
+    const out = renderToString(<ProfileStates states={base} score={0.6} scoreGap={{ code: 'unknown', text: 'x reason' }} />)
+    expect(out).not.toContain('x reason')
+  })
+  it('a member profile never shows the reason (the panel passes none to a member)', () => {
+    const d = detail('member', checks({ score_gap: { code: 'unknown', text: 'secret reason' } }))
+    d.states = { ...base, score: 'unavailable' }
+    expect(draw(d)).not.toContain('secret reason')
+  })
   it('the fresh line shows the date of the latest price', () => {
     const d = detail('member')
     d.states = base

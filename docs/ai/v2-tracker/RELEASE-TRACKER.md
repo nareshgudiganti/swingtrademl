@@ -11,13 +11,23 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 11 |
-| Dependency-blocked candidates | 34 |
-| Of those, dependencies met, waiting for owner approval | 6 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 15 |
+| Dependency-blocked candidates | 30 |
+| Of those, dependencies met, waiting for owner approval | 2 (V2-M00-T05, V2-M01-T03) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 11 (V2-M00-T01..T04, Wave 1 audits, V2-M03-T06 audit, V2-M03-T03) |
 | Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
+
+### 21 Dec 2026 afternoon (main bf4cc8e4)
+
+- Merged by the owner 14:11-14:24 IST, not deployed: audits V2-M05-T01 (#1065), V2-M01-T08 (#1068), V2-M01-T02 (#1069),
+  V2-M01-T01 (#1070), V2-M08-T08 (#1071); V2-M03-T04 S-C plain-English input descriptions (#1066); e2e fix #1072.
+  Each audit waits for owner acceptance.
+- Owner approved V2-M01-T05 slice 1 (no-score reason, owner only) on 21 Dec ~14:50 IST; in review.
+- Look-ahead items for the owner: frozen reader.py `action_days` has no stored-at bound (V2-M01-T01; narrow today,
+  fix = #464 step 1 freeze approval); an intraday replay reads the day's final bar (V2-M01-T02 D7).
+- Gate-weighted progress (confirmed gates only, folded tasks excluded): 32.9% overall.
 
 ### 21 Dec 2026 (main e2303771)
 

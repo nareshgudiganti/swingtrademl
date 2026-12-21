@@ -1474,7 +1474,7 @@ def job_backup_freshness() -> None:
         job_runs.note_failure(exc)
 
 
-BACKUP_SKIPPED_NOTE = "Skipped: no backup folder is set (MODEL_BACKUP_DIR), so no model was copied."
+BACKUP_SKIPPED_NOTE = job_runs.BACKUP_SKIPPED_NOTE  # one fixed sentence, listed in job_runs.KNOWN_NOTES
 
 
 def job_backup_models() -> None:

@@ -196,6 +196,26 @@ describe('model registry page', () => {
     expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
   })
 
+  it('lists what the model looks at, in plain English, from the stored input descriptions', () => {
+    const base = model()
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model({
+        provenance: {
+          ...base.provenance,
+          input_descriptions: [
+            { name: 'rsi_14', description: 'A 0 to 100 score of up-days.', described: true },
+            { name: 'mystery', description: 'No description yet', described: false },
+          ],
+        },
+      }),
+    ]
+    const html = render(s)
+    expect(html).toContain('What the model looks at (2 inputs, 1 without a description yet)')
+    expect(html).toContain('A 0 to 100 score of up-days.')
+    expect(html).toContain('No description yet')
+  })
+
   it('shows the history test with sample sizes, ranges and limits, and gives no advice', () => {
     const base = model()
     const withEval = (evaluation: RegistryEvaluation) => model({ provenance: { ...base.provenance, evaluation } })

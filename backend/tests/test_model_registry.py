@@ -1007,3 +1007,13 @@ def test_no_value_means_no_check(reg):
         "held_out_precision": None,
         "at_threshold_precision": None,
     }
+
+
+def test_provenance_lists_input_descriptions(reg):
+    """V2-M03-T04 S-C: a plain-English line per stored input; "No description yet" for a name not in the glossary."""
+    m = model(reg, feature_names=["rsi_14", "mystery_input"])
+    out = svc.provenance(m)["input_descriptions"]
+    assert [o["name"] for o in out] == ["rsi_14", "mystery_input"]
+    assert out[0]["described"] is True and "14" in out[0]["description"]
+    assert out[1] == {"name": "mystery_input", "description": "No description yet", "described": False}
+    assert svc.provenance(model(reg, "swing_classifier", "v2", feature_names=[]))["input_descriptions"] == []

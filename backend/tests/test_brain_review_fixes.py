@@ -151,11 +151,11 @@ def test_a_fresh_market_cache_is_left_alone(db_session, monkeypatch):
 
 
 def test_a_naive_as_of_is_read_as_india_time(client):
-    payload = {"kind": "nightly", "symbols": ["NONE"], "as_of": "2026-09-15T15:30:00"}
+    payload = {"kind": "nightly", "symbols": ["NONE"], "as_of": "2026-09-15T23:59:00"}
     body = run_via_api(client, payload, HEADERS)
     as_of = datetime.fromisoformat(body["as_of"])
     assert as_of.utcoffset() is not None
-    assert as_of.astimezone(UTC).hour == 10  # 15:30 IST = 10:00 UTC
+    assert as_of.astimezone(UTC).hour == 18  # 23:59 IST = 18:29 UTC
 
 
 # 6 · intraday budgets can be set per module ---------------------------------------

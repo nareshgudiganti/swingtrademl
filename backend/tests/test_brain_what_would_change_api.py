@@ -12,6 +12,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 
 HEADERS = {"X-API-Key": "test-api-key"}
 AS_OF = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
+AS_OF_EOD = "2026-09-25T23:59:00+05:30"  # a past replay time must be the end of its India-time day (D7)
 
 
 @pytest.fixture()
@@ -39,7 +40,7 @@ def stock(db_session):
 
 def test_latest_run_lists_what_would_change_for_a_wait_idea(client, db_session, stock):
     run_id = run_via_api(
-        client, {"kind": "nightly", "symbols": ["BXTENAPI"], "as_of": AS_OF.isoformat()}, HEADERS
+        client, {"kind": "nightly", "symbols": ["BXTENAPI"], "as_of": AS_OF_EOD}, HEADERS
     )["run_id"]
     before = [(d.word, list(d.reasons)) for d in db_session.query(BrainDecision).filter_by(run_id=run_id)]
 
@@ -63,7 +64,7 @@ def test_why_also_carries_it(client, stock):
 
 def test_each_decision_carries_the_server_side_why_not(client, db_session, stock):
     """#242: the reason an idea is not a TRADE is worked out once, on the server."""
-    run_via_api(client, {"kind": "nightly", "symbols": ["BXTENAPI"], "as_of": AS_OF.isoformat()}, HEADERS)
+    run_via_api(client, {"kind": "nightly", "symbols": ["BXTENAPI"], "as_of": AS_OF_EOD}, HEADERS)
     latest = client.get("/api/v1/brain/runs/latest?kind=nightly&include_replays=true", headers=HEADERS).json()
     decision = latest["decisions"][0]
     assert decision["word"] == "WAIT"

@@ -497,8 +497,10 @@ def detail(
         if include_research:  # owner only (D1, 21 Dec 2026): the member version's field list is unchanged
             from swing_trade_ml.services.stock_data_checks import score_gap_for
 
-            five = ((out.get("horizons") or {}).get("5") or {}).get("latest") or {}
-            if five.get("score") is None:  # the same fact `profile_states` reads for "no score"
+            horizon5 = (out.get("horizons") or {}).get("5")
+            five = (horizon5 or {}).get("latest") or {}
+            # Only when the 5-day line was asked for and has no score (a horizons=[10] request says nothing about it).
+            if horizon5 is not None and five.get("score") is None:
                 checks["score_gap"] = score_gap_for(db, ref.symbol if ref is not None else None, as_of)
         out["data_checks"] = checks if include_research else member_view(checks)
     out["states"] = profile_states(out)

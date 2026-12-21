@@ -17,7 +17,7 @@ from swing_trade_ml.services import no_score_reason as nsr
 from swing_trade_ml.services import stock_intelligence as si
 from test_item7_profile_checks import NOW, SESSION, _owner, _stock
 from test_s4_stock_intelligence import NOW as S4_NOW
-from test_s4_stock_intelligence import _ficto, models
+from test_s4_stock_intelligence import _ficto, _plant_member, models
 from test_universe_eligibility import _bars
 
 
@@ -112,3 +112,24 @@ def test_a_member_never_gets_the_gap(db_session):
     flagged = si.detail(db_session, sid, now=NOW, include_research=False, include_data_checks=True)
     assert flagged["data_checks"]["audience"] == "member"
     assert "score_gap" not in flagged["data_checks"]
+
+
+def test_a_request_without_the_5_day_horizon_adds_no_gap(db_session, models):
+    """Asking for horizons=[10] must not add a gap, even when a 5-day score is on file (it was simply not asked for)."""
+    _, sid = _ficto(db_session, models)
+    got = si.detail(db_session, sid, now=S4_NOW, include_research=True, horizons=[10])
+    assert "5" not in got["horizons"]
+    assert "score_gap" not in got["data_checks"]
+    _, bare = _stock(db_session, "SGAPNOFIVE", bars=False)
+    assert (
+        "score_gap"
+        not in si.detail(db_session, bare, now=NOW, include_research=True, horizons=[10])["data_checks"]
+    )
+
+
+def test_a_member_token_gets_no_gap_over_http(client, db_session, models):
+    _, sid = _ficto(db_session, models, horizons=(10,))  # no 5-day score: the owner would get a gap here
+    pro = _plant_member(db_session, "sgap-pro", "pro")
+    r = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=pro)
+    assert r.status_code == 200
+    assert "score_gap" not in r.text

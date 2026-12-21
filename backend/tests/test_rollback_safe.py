@@ -176,6 +176,32 @@ def test_a_column_added_by_sql_and_relaxed_by_alembic_passes_and_the_reverse(scr
     assert script.analyse(migration(body)) == []
 
 
+def test_a_step_in_another_schema_is_not_mistaken_for_public(script):
+    # A column added to audit.orders does not make public.orders.qty new (#1043 review minor 2).
+    body = """
+    op.add_column("orders", sa.Column("qty", sa.Integer, nullable=False, server_default="0"), schema="audit")
+    op.alter_column("orders", "qty", nullable=True)
+    """
+    found = groups(script, migration(body))
+    assert "breaks" in found and "unknown" in found
+    assert script.analyse(migration('op.create_index("ix_a", "orders", ["a"], schema="public")')) == []
+
+
+def test_a_quoted_public_prefix_names_the_same_table(script):
+    body = """
+    op.add_column("orders", sa.Column("size", sa.Integer, nullable=False, server_default="0"))
+    op.execute('ALTER TABLE "public"."orders" ALTER COLUMN size DROP NOT NULL')
+    """
+    assert script.analyse(migration(body)) == []
+
+
+def test_alter_column_with_the_table_and_column_named_by_keyword_is_judged(script):
+    body = 'op.alter_column(table_name="orders", column_name="created_at", server_default=sa.text("now()"))'
+    assert script.analyse(migration(body)) == []
+    tighten = 'op.alter_column(table_name="orders", column_name="note", nullable=False)'
+    assert groups(script, migration(tighten)) == ["breaks"]
+
+
 def test_restating_that_a_column_may_be_empty_passes(script):
     body = 'op.alter_column("orders", "note", existing_type=sa.Text, existing_nullable=True, nullable=True)'
     assert script.analyse(migration(body)) == []

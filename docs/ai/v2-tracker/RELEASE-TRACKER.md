@@ -10,11 +10,12 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 |---|---:|
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
-| Ready read-only audits | 3 |
-| Dependency-blocked candidates | 48 |
-| Of those, dependencies met, waiting for owner approval | 7 |
-| Accepted, held until deploy | 1 (V2-M03-T03, accepted 18 Dec 2026) |
-| Confirmed completed V2 tasks | 6 (Wave 1 audits + V2-M03-T06 audit, 18 Dec 2026) |
+| Ready read-only audits | 0 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 10 |
+| Dependency-blocked candidates | 39 |
+| Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
+| Accepted, held until deploy | 0 |
+| Confirmed completed V2 tasks | 7 (Wave 1 audits, V2-M03-T06 audit, V2-M03-T03 deployed 18 Dec 2026) |
 | Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
@@ -41,6 +42,18 @@ The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions 
 - Owner to restate D1: V2 code is now on main (#1023, #1025).
 
 Scope approval authorizes no coding, merge, deployment, migration, production access, model activation or freeze exception. Each coding slice needs its own owner approval.
+
+### 20 Dec 2026 reconciliation (main 408aca49)
+
+- Recorded merged PRs: V2-M03-T02 slices 1-2 (#1028, #1032); V2-M08-T03 slice 1 (#1031); audits V2-M08-T05 (#1033),
+  V2-M08-T02 (#1034), V2-M06-T05 (#1035), V2-M04-T01 (#1036); V2-M08-T02 follow-ups #1037, #1038, #1040, #1043.
+- Production 63d0eae2 (deployed 18 Dec 2026 21:48 IST) contains #1023, #1025, #1028, #1031-#1035. V2-M03-T03 is now
+  accepted (its only open gate was deploy). #1036-#1043 are not deployed.
+- Audit acceptance is still the owner's for V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05 and the kickoff audits
+  V2-M00-T01..T03 (independent review confirmed 20 Dec 2026).
+- V2-M00-T04 review (20 Dec 2026): one Major fixed here (V2-M02-T02 now records D4 "extend stock_intelligence.py, no new
+  service"; the V2-M02-T01 evidence_read.py facade needs owner reconciliation with D4) and Minors m1-m5 applied.
+- Once V2-M00-T01..T04 are accepted, ten tasks become dependency-ready (ready is not approved; V2-M03-T05 and V2-M08-T06 are folded); see `next_action`.
 
 ## Milestones and task map
 

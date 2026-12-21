@@ -40,17 +40,36 @@ def test_the_end_of_a_past_ist_day_is_accepted_and_returned_unchanged():
     )  # the last instant
 
 
-def test_midnight_that_starts_a_past_day_is_rejected_but_midnight_of_today_is_the_present():
+def test_midnight_that_starts_a_past_day_is_rejected():
     with pytest.raises(g.IntradayPastAsOfError):
         g.check_past_as_of(
             datetime(2026, 12, 19, 0, 0, tzinfo=IST), now=NOW
-        )  # 00:00 after 18 Dec's end: day 19, past
-    assert g.check_past_as_of(datetime(2026, 12, 21, 0, 0, tzinfo=IST), now=NOW)  # today: accepted
+        )  # 00:00 of 19 Dec, now is 21 Dec
 
 
-def test_any_time_on_todays_ist_date_is_accepted():
-    assert g.check_past_as_of(datetime(2026, 12, 21, 10, 0, tzinfo=IST), now=NOW)
-    assert g.check_past_as_of(datetime(2026, 12, 21, 3, 0, tzinfo=IST), now=NOW)
+def test_an_earlier_time_today_is_past_and_refused_it_would_read_todays_final_bar():
+    at_18 = datetime(2026, 12, 21, 18, 0, tzinfo=IST)  # after the close: today's daily bar is final
+    with pytest.raises(g.IntradayPastAsOfError):
+        g.check_past_as_of(datetime(2026, 12, 21, 10, 0, tzinfo=IST), now=at_18)
+    with pytest.raises(g.IntradayPastAsOfError):
+        g.check_past_as_of(datetime(2026, 12, 21, 3, 0, tzinfo=IST), now=NOW)
+
+
+def test_a_time_within_the_tolerance_of_now_is_the_present_and_accepted():
+    ten = datetime(2026, 12, 21, 10, 0, tzinfo=IST)
+    assert g.check_past_as_of(ten, now=ten + timedelta(seconds=30))  # clock skew / request time
+    assert g.check_past_as_of(ten, now=ten + g.PRESENT_TOLERANCE)  # exactly at the edge
+    with pytest.raises(g.IntradayPastAsOfError):
+        g.check_past_as_of(ten, now=ten + g.PRESENT_TOLERANCE + timedelta(seconds=1))
+
+
+def test_a_future_time_is_accepted():
+    assert g.check_past_as_of(datetime(2026, 12, 21, 15, 0, tzinfo=IST), now=NOW)
+    assert g.check_past_as_of(datetime(2026, 12, 22, 10, 0, tzinfo=IST), now=NOW)
+
+
+def test_the_tolerance_is_five_minutes():
+    assert timedelta(minutes=5) == g.PRESENT_TOLERANCE
 
 
 def test_no_as_of_means_live_and_is_unaffected():
@@ -79,7 +98,9 @@ def test_today_is_judged_in_india_time_across_the_utc_date_change():
     late = datetime(2026, 12, 21, 20, 0, tzinfo=UTC)  # 01:30 IST on 22 Dec: "today" is 22 Dec in India
     with pytest.raises(g.IntradayPastAsOfError):
         g.check_past_as_of(datetime(2026, 12, 21, 10, 0, tzinfo=IST), now=late)
-    assert g.check_past_as_of(datetime(2026, 12, 22, 1, 0, tzinfo=IST), now=late)
+    assert g.check_past_as_of(
+        datetime(2026, 12, 22, 1, 28, tzinfo=IST), now=late
+    )  # 2 minutes ago: the present
 
 
 # --- the CLI string ----------------------------------------------------------------------------------
@@ -91,8 +112,10 @@ def test_cli_with_a_time_uses_that_exact_time_never_a_later_one():
     with pytest.raises(g.IntradayPastAsOfError):
         g.parse_cli_as_of("2026-12-18T10:00", now=NOW)
     assert g.parse_cli_as_of("2026-12-18T23:59", now=NOW) == PAST_END.astimezone(UTC)
-    todays = g.parse_cli_as_of("2026-12-21T10:00", now=NOW)
-    assert todays == datetime(2026, 12, 21, 10, 0, tzinfo=IST).astimezone(UTC)  # not moved to 23:59
+    with pytest.raises(g.IntradayPastAsOfError):
+        g.parse_cli_as_of("2026-12-21T10:00", now=NOW)  # today, but an hour ago: past
+    todays = g.parse_cli_as_of("2026-12-21T10:58", now=NOW)  # two minutes ago: the present
+    assert todays == datetime(2026, 12, 21, 10, 58, tzinfo=IST).astimezone(UTC)  # not moved to 23:59
 
 
 def test_cli_none_is_live():
@@ -130,7 +153,7 @@ def test_post_runs_accepts_the_end_of_a_past_day(client, db_session):
 
 
 def test_post_runs_accepts_an_intraday_time_today_and_a_live_run(client, db_session):
-    today = datetime.now(IST).replace(hour=0, minute=1, second=0, microsecond=0).isoformat()
+    today = (datetime.now(IST) - timedelta(seconds=30)).isoformat()  # the present: within the tolerance
     assert (
         client.post(
             "/api/v1/brain/runs", json={"kind": "intraday", "as_of": today}, headers=HEADERS

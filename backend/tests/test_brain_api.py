@@ -13,6 +13,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 
 HEADERS = {"X-API-Key": "test-api-key"}
 AS_OF = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
+AS_OF_EOD = "2026-09-25T23:59:00+05:30"  # a past replay time must be the end of its India-time day (D7)
 
 
 @pytest.fixture()
@@ -65,7 +66,7 @@ def test_unknown_module_cannot_be_switched(client):
 
 def test_run_then_read_latest(client, stock):
     run_id = run_via_api(
-        client, {"kind": "nightly", "symbols": ["BRAINAPI"], "as_of": AS_OF.isoformat()}, HEADERS
+        client, {"kind": "nightly", "symbols": ["BRAINAPI"], "as_of": AS_OF_EOD}, HEADERS
     )["run_id"]
     latest = client.get("/api/v1/brain/runs/latest?kind=nightly&include_replays=true", headers=HEADERS).json()
     assert latest["run_id"] == run_id
@@ -132,7 +133,7 @@ def test_a_run_shows_its_sector_table(client, db_session, stock):
 
 def test_runs_without_context_show_no_sectors(client, stock):
     body = run_via_api(
-        client, {"kind": "nightly", "symbols": ["BRAINAPI"], "as_of": AS_OF.isoformat()}, HEADERS
+        client, {"kind": "nightly", "symbols": ["BRAINAPI"], "as_of": AS_OF_EOD}, HEADERS
     )
     assert body["sectors"] == []
 

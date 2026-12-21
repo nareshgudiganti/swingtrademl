@@ -188,6 +188,24 @@ export interface IntelScoreGap {
   observed?: string
 }
 
+/** One recorded change of a stored daily price bar (V2-M01-T05 slice 2, owner only). Times are India time. */
+export interface IntelCorrectionItem {
+  /** The bar's day, YYYY-MM-DD. */
+  day: string
+  /** When the change was recorded, ISO with the India offset. */
+  corrected_at: string
+  old_close: number
+  new_close: number
+  close_change_pct: number | null
+  old_volume: number
+  new_volume: number
+}
+
+/** Owner only. 'none_on_record' = none is on record (rows exist only since the table was added): never "none ever". */
+export type IntelCorrections =
+  | { state: 'none_on_record'; count: 0 }
+  | { state: 'changed'; count: number; newest: IntelCorrectionItem | null; items: IntelCorrectionItem[] }
+
 export interface IntelDataChecks {
   /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
   audience?: 'member'
@@ -198,6 +216,8 @@ export interface IntelDataChecks {
   split_note?: IntelSplitNote | null
   /** Owner only. null = the reason could not be read (not available). */
   score_gap?: IntelScoreGap | null
+  /** Owner only. Absent on an older server (nothing is said); null = could not be read (not available). */
+  corrections?: IntelCorrections | null
 }
 
 /** D24: the profile's plain states, read from stored data only (never computed to fill a gap). */

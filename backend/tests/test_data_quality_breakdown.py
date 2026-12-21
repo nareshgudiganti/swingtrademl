@@ -301,7 +301,7 @@ def test_owner_can_read_the_breakdown_and_it_matches_the_service(client, db_sess
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
     _add_bars(db_session, "DQBAPI", 995103, FRI)
     db_session.commit()
-    as_of = "2026-09-25T12:00:00+00:00"
+    as_of = "2026-09-25T18:29:00+00:00"  # 23:59 IST: a past replay time must be the end of its India-time day (D7)
     r = client.get("/api/v1/brain/data-quality/dqbapi", params={"as_of": as_of}, headers=HEADERS)
     assert r.status_code == 200, r.text
     body = r.json()
@@ -398,7 +398,7 @@ def test_members_and_testers_are_refused(client, db_session, monkeypatch, role):
 def test_a_stock_with_no_bars_is_not_available_not_zero(client, db_session, monkeypatch):
     """No price bars at all is a missing read (null), never 0.0; a stock with only old bars keeps its real score."""
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
-    as_of = "2026-09-25T12:00:00+00:00"
+    as_of = "2026-09-25T18:29:00+00:00"  # 23:59 IST: a past replay time must be the end of its India-time day (D7)
     r = client.get("/api/v1/brain/data-quality/DQNOBARS", params={"as_of": as_of}, headers=HEADERS)
     assert r.status_code == 200 and r.json() is None
     _add_bars(db_session, "DQOLDBARS", 995104, FRI - timedelta(days=7))

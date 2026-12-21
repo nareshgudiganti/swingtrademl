@@ -832,7 +832,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show explicit unavailable states; no change to decisions; reuse map and tests for explicit missing/stale reasons",
-      "next": "Owner approved slice 1 on 21 Dec 2026 ~14:50 IST (no-score reason on the stock data checks, owner only; member fields unchanged, D16). Coded (feature/v2-m01-t05-no-score-reason), in independent review. Slice 2 (bar changed after stored) proposal waits for owner decisions D1-D4.",
+      "next": "Owner approved slice 1 on 21 Dec 2026 ~14:15 IST (no-score reason on the stock data checks, owner only; member fields unchanged, D16). Coded (feature/v2-m01-t05-no-score-reason), in independent review. Slice 2 (bar changed after stored) proposal waits for owner decisions D1-D4.",
       "gate_profile": "code",
       "gates": {
         "artifact": {

@@ -24,7 +24,7 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 - Merged by the owner 14:11-14:24 IST, not deployed: audits V2-M05-T01 (#1065), V2-M01-T08 (#1068), V2-M01-T02 (#1069),
   V2-M01-T01 (#1070), V2-M08-T08 (#1071); V2-M03-T04 S-C plain-English input descriptions (#1066); e2e fix #1072.
   Each audit waits for owner acceptance.
-- Owner approved V2-M01-T05 slice 1 (no-score reason, owner only) on 21 Dec ~14:50 IST; in review.
+- Owner approved V2-M01-T05 slice 1 (no-score reason, owner only) on 21 Dec ~14:15 IST; in review.
 - Look-ahead items for the owner: frozen reader.py `action_days` has no stored-at bound (V2-M01-T01; narrow today,
   fix = #464 step 1 freeze approval); an intraday replay reads the day's final bar (V2-M01-T02 D7).
 - Gate-weighted progress (confirmed gates only, folded tasks excluded): 32.9% overall.

@@ -139,6 +139,7 @@ export function IntelDetailView({ detail }: { detail: StockIntelligenceDetail })
         states={detail.states}
         latestBar={detail.context.latest_bar_date}
         score={detail.horizons['5']?.latest?.score}
+        scoreGap={detail.audience === 'owner' ? detail.data_checks?.score_gap : null}
         showCoverage={!detail.data_checks?.eligibility}
       />
       <StockProfileContext market={detail.market_context} sector={detail.sector} />

@@ -4,7 +4,7 @@
 
 import { scorePoints } from './scoreText'
 import { kindFromRatio, unadjustedSentence } from './splitText'
-import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelSplitNote } from '../api/stockIntelligence'
+import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelScoreGap, IntelSplitNote } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -111,12 +111,15 @@ export function ProfileStates({
   latestBar,
   showCoverage = true,
   score,
+  scoreGap,
 }: {
   states: IntelProfileStates | undefined
   latestBar?: string | null
   showCoverage?: boolean
   /** The stored 5-day score (0-1), when one is on file. */
   score?: number | null
+  /** Owner only: why no score is on file (from the data checks). Shown under the no-score line, never as a cause it cannot prove. */
+  scoreGap?: IntelScoreGap | null
 }) {
   if (!states) return null
   return (
@@ -129,6 +132,9 @@ export function ProfileStates({
         {states.score === 'available'
           ? `A 5-day score is on file${scorePoints(score) != null ? `: ${scorePoints(score)} out of 100 (a ranking number, not a chance of profit)` : ''}.`
           : 'No 5-day score is on file for this stock.'}
+        {states.score !== 'available' && scoreGap?.text && (
+          <span className="tm-dim" data-testid="state-score-gap"> {scoreGap.text}</span>
+        )}
       </li>
       <li data-testid="state-freshness">{freshnessText(states.freshness, latestBar)}</li>
     </ul>

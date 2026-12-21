@@ -180,6 +180,14 @@ export interface IntelSplitNote {
   text: string | null
 }
 
+/** V2-M01-T05 slice 1 (owner only): why there is no stored 5-day score. Absent when a score is on file or on an older server. */
+export interface IntelScoreGap {
+  code: string
+  text: string
+  /** A fact seen next to the missing score, NOT claimed as its cause (for example a stale newest price). */
+  observed?: string
+}
+
 export interface IntelDataChecks {
   /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
   audience?: 'member'
@@ -188,6 +196,8 @@ export interface IntelDataChecks {
   eligibility: IntelEligibility | null
   /** Absent on an older server: nothing is said about splits. */
   split_note?: IntelSplitNote | null
+  /** Owner only. null = the reason could not be read (not available). */
+  score_gap?: IntelScoreGap | null
 }
 
 /** D24: the profile's plain states, read from stored data only (never computed to fill a gap). */

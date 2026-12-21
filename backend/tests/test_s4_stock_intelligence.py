@@ -423,7 +423,25 @@ def _as(db, username, role) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token(user.username, {'uid': user.id, 'tv': 0})}"}
 
 
-def test_the_routes_refuse_everyone_but_the_owner_and_serve_the_owner(client, db_session, models):
+@pytest.fixture()
+def route_clock(monkeypatch):
+    """The routes read the real clock (`datetime.now(UTC)`) while the fixtures are dated D1..D3 (Nov 2026).
+    The profile's "latest" brain line only looks back RECENT_DAYS (30) calendar days from the last closed session, so
+    the route test went red on 21 Dec 2026 once that session moved past D3 + 30 days. Give the two read functions the
+    fixtures' own NOW, so the test no longer depends on the day it runs. Nothing else in the app is touched."""
+    real_detail, real_collection = si.detail, si.collection
+
+    def detail(db, security_id, *, now, **kw):
+        return real_detail(db, security_id, now=NOW, **kw)
+
+    def collection(db, *, now, **kw):
+        return real_collection(db, now=NOW, **kw)
+
+    monkeypatch.setattr(si, "detail", detail)
+    monkeypatch.setattr(si, "collection", collection)
+
+
+def test_the_routes_refuse_everyone_but_the_owner_and_serve_the_owner(client, db_session, models, route_clock):
     inst, sid = _ficto(db_session, models)
     _brain(db_session, inst, 5)
     owner = _as(db_session, "s4-owner", "owner")
@@ -436,6 +454,7 @@ def test_the_routes_refuse_everyone_but_the_owner_and_serve_the_owner(client, db
         )
     detail = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=owner)
     assert detail.status_code == 200 and detail.json()["horizons"]["10"]["latest"]["research_only"] is True
+    assert detail.json()["context"]["latest_closed_session"] == D3.isoformat()  # the frozen clock is the one in use
     assert detail.json()["horizons"]["5"]["brain_latest"]["score"] == 0.77
     listing = client.get("/api/v1/ml/stock-intelligence?horizon=5&horizon=15&limit=10", headers=owner)
     assert listing.status_code == 200 and listing.json()["total"] == 1

@@ -3,7 +3,7 @@
 //
 // Honesty rules (owner, 2026-10-25):
 //   * never invent a number: every figure comes from an API answer, or the line is left out;
-//   * the brain's trial is sealed until its review (7 Nov 2026): counts only, never its profit or win rate;
+//   * while the brain's trial is sealed (the server says so, see sealStateOf): counts only, never its profit or win rate;
 //   * a score is a ranking, never a chance of profit;
 //   * Paper and Real are always labelled and never added together.
 
@@ -19,9 +19,17 @@ import { trial } from './tradingRules'
 // The trial's first session, the sessions it needs and the market holidays come from the server
 // (trademind/tradingRules.ts: brain/trial_constants.py and core/holidays.py), never from here.
 
-/** The planned review date: results stay sealed until then (owner plan; the server unseals only on approval). */
-export const RESULTS_OPEN = '2026-11-07'
-export const RESULTS_OPEN_TEXT = '7 Nov 2026'
+/** Is the trial's seal on? Read from the server (`sealed` on GET /brain/learning, from services/trial_seal.py).
+ *  Nothing here is hard-coded: a missing field or a failed request is "unavailable", never a guess. */
+export type SealState = 'sealed' | 'lifted' | 'unavailable' | 'loading'
+
+export function sealStateOf(q: { isPending: boolean; isError: boolean; data?: { sealed?: boolean } | undefined }): SealState {
+  if (q.isPending) return 'loading'
+  if (q.isError) return 'unavailable'
+  if (q.data?.sealed === true) return 'sealed'
+  if (q.data?.sealed === false) return 'lifted'
+  return 'unavailable'
+}
 
 /** "14 Oct 2026" from the trial's first session. */
 export function trialStartText(): string {
@@ -31,11 +39,18 @@ export function trialStartText(): string {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 
+const DONE_SEAL_SUFFIX: Record<SealState, string> = {
+  sealed: '. Results open after the trial review',
+  lifted: '. The results are no longer sealed',
+  unavailable: '',
+  loading: '',
+}
+
 export type TrialProgress = { day: number; of: number; pct: number; finished: boolean; line: string }
 
 /** "Trading day 7 of 15". The count is the server's (C6: trial.sessions_so_far, on the market calendar, up to the last
  * finished trading day); the screen never recounts weekdays and holidays. */
-export function trialProgress(): TrialProgress {
+export function trialProgress(seal: SealState = 'unavailable'): TrialProgress {
   const n = trial().sessionsSoFar
   const needed = trial().minSessions
   const day = Math.min(n, needed)
@@ -44,20 +59,52 @@ export function trialProgress(): TrialProgress {
     n === 0
       ? 'The trial has not started yet'
       : finished
-        ? `All ${needed} trading days are done. Results open on ${RESULTS_OPEN_TEXT}`
+        ? `All ${needed} trading days are done${DONE_SEAL_SUFFIX[seal]}`
         : `Trading day ${day} of ${needed}`
   return { day, of: needed, pct: Math.round((day / needed) * 100), finished, line }
 }
 
-/** The scorecard is locked until the review date; after it, it still waits for the owner's review. */
-export function scorecardLockText(today: string): string {
-  return today < RESULTS_OPEN ? `Opens on ${RESULTS_OPEN_TEXT}, after the trial` : "Opens once the owner has reviewed the trial"
+/** What the locked scorecard says, by seal state. */
+export function scorecardLockText(seal: SealState): string {
+  if (seal === 'sealed') return "Opens after the trial's review"
+  if (seal === 'lifted') return 'Opens once the owner has reviewed the trial'
+  return 'Not available right now'
 }
 
-export const SEALED_RESULTS_TITLE = `Results are sealed until ${RESULTS_OPEN_TEXT}`
-export const SEALED_RESULTS_TEXT =
-  'Until then this page shows counts only: no profit and no win rate. Nobody sees how the brain’s picks did ' +
-  'until the trial ends, so the test cannot be tweaked along the way.'
+// NOTE: the 'lifted' wording assumes "seal lifted" means "trial over" (true now: unsealed 11 Nov 2026, ended 3 Dec 2026).
+// If a seal is ever lifted mid-trial, change that wording.
+/** The Evidence page's wording for each seal state. Only 'sealed' may say results are sealed; only 'lifted' may say the trial is over. */
+export type SealWording = { head: string; progressRight: string | null; title: string; text: string }
+
+export function sealWording(seal: SealState, days: number): SealWording {
+  const blind = `A ${days}-day test of the brain's picks, run blind so it couldn't be tweaked along the way.`
+  if (seal === 'sealed')
+    return {
+      head: `A sealed ${days}-day test. Nobody sees the results until it ends, so they can't be tweaked along the way.`,
+      progressRight: 'Results open after the trial review',
+      title: "Results are sealed until the trial's review",
+      text:
+        'Until then this page shows counts only: no profit and no win rate. Nobody sees how the brain’s picks did ' +
+        'until the trial ends, so the test cannot be tweaked along the way.',
+    }
+  if (seal === 'lifted')
+    return {
+      head: `${blind} The test is over.`,
+      progressRight: 'The seal has been lifted',
+      title: 'The trial is over: its results are no longer sealed',
+      text:
+        'The test was blind while it ran, so nobody could tweak it along the way. The seal has been lifted. ' +
+        'This page still shows counts only; the learning report under "More detail" has the results.',
+    }
+  if (seal === 'loading')
+    return { head: blind, progressRight: null, title: 'Checking the seal status…', text: 'This page shows counts only.' }
+  return {
+    head: blind,
+    progressRight: null,
+    title: 'Seal status not available right now',
+    text: "We can't tell right now whether the trial's results are sealed or open. This page shows counts only.",
+  }
+}
 
 // ----------------------------------------------------------- run counts --
 

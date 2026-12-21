@@ -79,6 +79,27 @@ def split_note_from_block(block: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def score_gap_for(db: Session, symbol: str | None, session: date) -> dict[str, str] | None:
+    """Why the stock has no stored 5-day score, as of the profile's own session (V2-M01-T05 slice 1). Owner only.
+
+    Reuses `no_score_reason`: a reason is named only when the stored bars prove it (no bar, too little history),
+    else `unknown`, with a stale newest bar as an `observed` note and never as the cause. `model_active=None`: the
+    registry is read as of now and cannot speak for a past session, so this never claims "no active model". Bars
+    are read up to the end of the session only (no look-ahead). None when it could not be read: not available."""
+    if not symbol:
+        return None
+    try:
+        from swing_trade_ml.services import no_score_reason as nsr
+
+        moment = _moment(session)
+        with db.begin_nested():
+            count, newest = nsr.bar_facts(db, [symbol], moment).get(symbol.upper(), (0, None))
+        return nsr.code_from_bars(count, newest, moment, model_active=None)
+    except Exception as exc:  # noqa: BLE001 - a display part must never break the profile
+        log.warning("stock_data_checks.score_gap_unavailable", error_kind=type(exc).__name__)
+        return None
+
+
 NOT_COVERED = "not_covered"
 
 

@@ -31,8 +31,19 @@ export function AlertHealthCardView({ data, failed = false, now }: { data: Alert
               {last!.text}
             </span>
           </div>
+          {data.email_failed_24h ? (
+            <div className="tmw3-srow" data-row="email-failed">
+              <span className="tmw3-grow">
+                Emails not sent in the last 24 hours
+                <span className="tmn-small tm-dim tmw3-block">Sign-in and account emails. The Admin Change log lists each one.</span>
+              </span>
+              <span className="tmw3-badge tmw3-badge-amber" data-testid="email-failed">
+                {data.email_failed_24h}
+              </span>
+            </div>
+          ) : null}
           {rows.length === 0 ? (
-            <p className="tm-dim">No urgent alert failed in the last 24 hours.</p>
+            <p className="tm-dim">No Telegram message failed in the last 24 hours.</p>
           ) : (
             <div className="tm-table-wrap">
               <table className="tm-table tmn-alerthealth-table" data-testid="telegram-failures">
@@ -59,7 +70,11 @@ export function AlertHealthCardView({ data, failed = false, now }: { data: Alert
               </table>
             </div>
           )}
-          <p className="tmn-small tm-dim">Urgent alerts from the last 24 hours. Message text is never stored or shown.</p>
+          <p className="tmn-small tm-dim">
+            Telegram messages from the last 24 hours. Only urgent alerts are retried automatically and raise the banner; a
+            routine message that failed shows once per type, with how many times it failed. Message text is never stored
+            or shown.
+          </p>
         </>
       )}
     </section>

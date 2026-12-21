@@ -5,19 +5,29 @@ Reads the failure record kept by notifications/failure_log.py (#358) and returns
 should see: gave up or refused for good, from the last day. Each row carries a fixed set of fields: words,
 numbers and times. The free-text reason, the message, the token and the chat id never leave the server.
 
+Failed emails (V2-M06-T05 N2) are given as a count only: `auth.email_failed` rows of the audit log from the
+last day. No address, kind or message is read out.
+
 Nothing here writes. The banner's "acknowledge" is kept in the owner's browser; an entry leaves this list on
 its own when it ages out or when a retry gets the message through (failure_log clears it then).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import UTC, datetime
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from swing_trade_ml.api.deps import require_owner
+from swing_trade_ml.db.models.audit import AuditLog
+from swing_trade_ml.db.session import get_db
 from swing_trade_ml.notifications import failure_log
+
+EMAIL_FAILED = "auth.email_failed"
 
 admin = APIRouter(prefix="/admin/alert-health", tags=["admin"], dependencies=[Depends(require_owner)])
 
@@ -48,6 +58,8 @@ class AlertHealthOut(BaseModel):
     needs_attention: list[AlertHealthRow]
     recent: list[AlertHealthRow]
     last_success_at: str | None
+    #: Emails that could not be sent in the last 24 hours (V2-M06-T05 N2). A count only.
+    email_failed_24h: int
 
 
 def _typed(key: str, value: Any) -> Any:
@@ -67,7 +79,7 @@ def _row(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 @admin.get("", response_model=AlertHealthOut)
-def alert_health() -> dict[str, Any]:
+def alert_health(db: Annotated[Session, Depends(get_db)]) -> dict[str, Any]:
     attention = [_row(e) for e in failure_log.needing_attention()]
     # The history shows each entry once, with the same verdict as the banner (a lost retry reads as gave up).
     verdict = {r["id"]: r for r in attention}
@@ -78,4 +90,11 @@ def alert_health() -> dict[str, Any]:
         "needs_attention": attention,
         "recent": history,
         "last_success_at": last.isoformat() if last else None,
+        "email_failed_24h": _emails_failed(db),
     }
+
+
+def _emails_failed(db: Session) -> int:
+    since = datetime.now(UTC) - failure_log.KEEP_FOR
+    query = select(func.count()).select_from(AuditLog)
+    return db.scalar(query.where(AuditLog.action == EMAIL_FAILED, AuditLog.ts >= since)) or 0

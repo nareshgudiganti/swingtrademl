@@ -112,6 +112,32 @@ def test_a_run_from_before_midnight_ist_is_not_reused_after_it(db_session, stock
     assert _recent_why_run(db_session, SYMBOL, "paper", now=after) is None
 
 
+def test_the_midnight_ist_edge_is_exact(db_session, stock):
+    """Pins the IST day boundary of the reuse rule (#1048 review Minor): the day starts at 00:00:00.000 IST,
+    a run stamped exactly then belongs to the new day, one a microsecond earlier belongs to the old day."""
+    midnight = datetime(2026, 12, 20, 0, 0, 0, tzinfo=IST)
+    # A run stamped exactly at 00:00:00 IST is on the new day: reused two minutes later, and at that instant.
+    _seed(db_session, "why-at-midnight", SYMBOL, midnight)
+    assert _recent_why_run(db_session, SYMBOL, "paper", now=midnight) == "why-at-midnight"
+    later = midnight + timedelta(minutes=2)
+    assert _recent_why_run(db_session, SYMBOL, "paper", now=later) == "why-at-midnight"
+    # The last instant of the old day is not on the new day: not reused after midnight, within 5 minutes.
+    _seed(db_session, "why-last-instant", SYMBOL, midnight - timedelta(microseconds=1), book="live")
+    assert (
+        _recent_why_run(db_session, SYMBOL, "live", now=midnight - timedelta(microseconds=1))
+        == "why-last-instant"
+    )
+    assert _recent_why_run(db_session, SYMBOL, "live", now=midnight + timedelta(minutes=1)) is None
+
+
+def test_a_run_stamped_for_the_next_ist_day_is_not_reused_on_this_one(db_session, stock):
+    """The day end is exclusive: a run whose as_of is exactly the next midnight is the next day's run."""
+    next_midnight = datetime(2026, 12, 21, 0, 0, 0, tzinfo=IST)
+    _seed(db_session, "why-next-day", SYMBOL, next_midnight, book="live")
+    now = next_midnight - timedelta(seconds=30)
+    assert _recent_why_run(db_session, SYMBOL, "live", now=now) is None
+
+
 def test_a_run_for_another_stock_is_not_reused(client, db_session, stock):
     _seed(db_session, "why-other", "OTHERSTK", datetime.now(UTC))
     body = _why(client)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pyotp
@@ -24,8 +25,15 @@ def make_user(db, name, *, role="member", plan="free"):
     return u, {"Authorization": f"Bearer {create_access_token(u.username, {'uid': u.id})}"}
 
 
+def _real_now() -> datetime:
+    return datetime.now(UTC)
+
+
+CLOCK = _real_now  # a test may pin it (see test_totp_cannot_be_reused_in_the_same_step)
+
+
 def totp_for(secret: str, *, offset: int = 0) -> str:
-    return pyotp.TOTP(secret).at(datetime.now(UTC) + timedelta(seconds=30 * offset))
+    return pyotp.TOTP(secret).at(CLOCK() + timedelta(seconds=30 * offset))
 
 
 def enrol(client, db, name="boss"):
@@ -126,7 +134,13 @@ def test_token_dies_when_sessions_are_ended(client, db_session):
     assert not mfa_service.step_up_valid(body["step_up_token"], admin)
 
 
-def test_totp_cannot_be_reused_in_the_same_step(client, db_session):
+def test_totp_cannot_be_reused_in_the_same_step(client, db_session, monkeypatch):
+    # Pin the clock to 10 s into the current 30 s step, for the test and for the server, so the test cannot
+    # straddle a step boundary (it did in the 18 Dec nightly: the "same step" code was already the next step).
+    now = _real_now()
+    pinned = datetime.fromtimestamp((int(now.timestamp()) // 30) * 30 + 10, UTC)
+    monkeypatch.setattr(mfa_service, "_now", lambda: pinned)
+    monkeypatch.setattr(sys.modules[__name__], "CLOCK", lambda: pinned)
     _admin, hdr, secret, _b = enrol(client, db_session)
     # enable already consumed the current step; the same code is refused
     r = client.post("/api/v1/admin/mfa/verify", json={"code": totp_for(secret)}, headers=hdr)

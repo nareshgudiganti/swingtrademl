@@ -306,10 +306,9 @@ alembic revision --autogenerate -m "add xyz"
 
 ---
 
-## Path to cloud
+## Deployment
 
-Production already runs on a DigitalOcean droplet. Deployment, environment settings and rollback are in
-[`docs/DEPLOY.md`](docs/DEPLOY.md); the settled architecture is in [`docs/architecture/`](docs/architecture/).
+Production runs on a DigitalOcean droplet: see [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ---
 

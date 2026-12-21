@@ -130,7 +130,12 @@ class TelegramNotifier:
             if decision == "held":
                 log.info("telegram.held", kind=kind)
                 return True
-            return await self._post(text)
+            # Routine message: one try, no retry (#358). A failure is recorded for the Admin history only.
+            _last_result.set(None)
+            if await self._post(text):
+                return True
+            self._after_routine_failure(kind)
+            return False
 
         # Urgent (no kind): a failure is recorded and, if temporary, retried in the background.
         _last_result.set(None)
@@ -181,6 +186,13 @@ class TelegramNotifier:
         result = await self._attempt(text)
         _last_result.set(result)
         return result.ok
+
+    def _after_routine_failure(self, kind: str) -> None:
+        """A routine message failed: one info_failed entry (kind, status, reason), never the text."""
+        result = _last_result.get()
+        if result is None or result.ok:
+            return
+        failure_log.record_routine(kind, status=result.status, reason=result.reason)
 
     def _after_first_failure(self, text: str, event: NotificationEvent | str) -> None:
         """An urgent alert's first attempt failed: record it, then retry or stop."""

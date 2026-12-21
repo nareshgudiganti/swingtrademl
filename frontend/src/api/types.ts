@@ -2859,8 +2859,9 @@ export interface StockScoreRecipes {
  *  Never carries the message, the token, the chat id or the server's free-text reason. */
 export interface AlertHealthRow {
   id: string
-  /** 'gave_up' = retries used up; 'permanent' = Telegram refused it for a reason retrying cannot fix. */
-  state: 'gave_up' | 'permanent' | string
+  /** 'gave_up' = retries used up; 'permanent' = Telegram refused it for a reason retrying cannot fix;
+   *  'info_failed' = a routine message that failed (tried once, listed in Admin only, never on the banner). */
+  state: 'gave_up' | 'permanent' | 'info_failed' | string
   /** The kind of alert: signal, order, fill, error, daily_summary or system. */
   event: string | null
   status: number | null
@@ -2873,10 +2874,12 @@ export interface AlertHealthRow {
 
 export interface AlertHealth {
   needs_attention: AlertHealthRow[]
-  /** #517: every urgent failure of the last 24 hours, newest first (still-retrying ones too). */
+  /** #517: every failure of the last 24 hours, newest first (still-retrying ones and failed routine messages too). */
   recent: AlertHealthRow[]
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
+  /** V2-M06-T05 N2: emails that could not be sent in the last 24 hours (a count only). Absent on an older server. */
+  email_failed_24h?: number
 }
 
 /** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */

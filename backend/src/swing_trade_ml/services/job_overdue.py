@@ -12,8 +12,11 @@ unreadable records, a dead worker or a schedule this cannot read are "unknown".
   after it. The grace is the existing RUN_HEALTH_GRACE_MINUTES. Every cron job in workers/scheduler.py is
   on India time (a test reads the real scheduler), and the trigger text carries no time zone, so IST is
   assumed.
-- Interval jobs: a start within the last two intervals.
-- One-off (date) jobs, e.g. scan_recovery queued at worker start: not due until their time plus the grace.
+- Interval jobs: a start within the last two intervals plus a short grace (one interval, 1 min at least,
+  the full grace at most).
+- One-off (date) jobs, e.g. scan_recovery queued at worker start: judged by their start once there is one;
+  until then "not due" until their time plus the grace.
+- A "running since" from before the expected start is a leftover (worker restarted mid-run), not a live run.
 - The daily scan chain keeps its own, stricter verdict in services/run_health.py; this does not replace it.
 """
 
@@ -84,6 +87,8 @@ def _latest_fire(cron: CronTrigger, cutoff: datetime) -> datetime | None:
             latest = fire
             fire = cron.get_next_fire_time(fire, fire + timedelta(seconds=1))
             steps += 1
+        if fire is not None and fire <= cutoff:
+            return None  # too dense to walk to the end: the slot is not known, so do not guess one
         if latest is not None:
             return latest
     return None
@@ -93,7 +98,8 @@ def last_expected_start(trigger: str, now: datetime, grace: timedelta = timedelt
     """The time the job's most recent start must be at or after, or None when the schedule cannot be read.
     For a one-off job this is its single start time, which can still be in the future (not due)."""
     if (every := _interval(trigger)) is not None:
-        return now - 2 * every
+        # A short grace for a short interval: one interval, at least a minute, never more than the full grace.
+        return now - 2 * every - min(grace, max(every, timedelta(minutes=1)))
     if (once := _one_off(trigger)) is not None:
         return once
     cron = _cron(trigger)
@@ -113,6 +119,18 @@ def _parse(value: Any) -> datetime | None:
 def _when(dt: datetime) -> str:
     local = dt.astimezone(IST)
     return f"{local:%H:%M} on {local.day} {local:%b}"
+
+
+def _dropped(run: dict[str, Any], started: datetime | None) -> str:
+    """A sentence about a start the scheduler dropped after the last start (or any, if none), else empty."""
+    missed = _parse(run.get("last_missed_at"))
+    if missed is None or (started is not None and missed <= started):
+        return ""
+    local = missed.astimezone(IST)
+    return (
+        f" The scheduler dropped the {local:%H:%M} start on {local.day} {local:%b}"
+        " (the worker was busy or down)."
+    )
 
 
 def _out(state: str, text: str, expected: datetime | None = None) -> dict[str, Any]:
@@ -148,30 +166,33 @@ def job_on_time(
         return _out(UNKNOWN, "Unknown: this schedule could not be read.")
     timed = _interval(trigger) is None
     shown = expected if timed else None
-    if _one_off(trigger) is not None and expected > now - grace:
-        return _out(NOT_DUE, f"Runs once at {_when(expected)}; not due yet.", shown)
-    if running := _parse(run.get("running_since")):
+    once = _one_off(trigger)
+    running = _parse(run.get("running_since"))
+    if running is not None and running >= expected:
         return _out(RUNNING, f"Running since {_when(running)}.", shown)
+    # A "running since" before the expected start is a leftover from a restarted worker: judge the start.
     raw_start = run.get("last_started_at")
     started = _parse(raw_start)
     if raw_start and started is None:
         return _out(UNKNOWN, "Unknown: the run record has no readable start time.", shown)
+    if once is not None and (started is None or started < expected) and expected > now - grace:
+        if now < expected:
+            return _out(NOT_DUE, f"Runs once at {_when(expected)}; not due yet.", shown)
+        return _out(
+            NOT_DUE,
+            f"Queued to run once at {_when(expected)}; no start yet, "
+            f"allowed until {_when(expected + grace)}.",
+            shown,
+        )
     if started is None:
         due = f"it was expected at {_when(expected)}" if timed else describe_schedule(trigger).lower()
-        return _out(NEVER_RAN, f"No run recorded yet; {due}.", shown)
+        return _out(NEVER_RAN, f"No run recorded yet; {due}.{_dropped(run, None)}", shown)
     if started < expected:
         if timed:
             text = f"Overdue: expected at {_when(expected)}, no start since {_when(started)}."
         else:
             text = f"Overdue: runs {describe_schedule(trigger).lower()}, no start since {_when(started)}."
-        missed = _parse(run.get("last_missed_at"))
-        if missed is not None and missed > started:
-            local = missed.astimezone(IST)
-            text += (
-                f" The scheduler dropped the {local:%H:%M} start on {local.day} {local:%b}"
-                " (the worker was busy or down)."
-            )
-        return _out(OVERDUE, text, shown)
+        return _out(OVERDUE, text + _dropped(run, started), shown)
     if run.get("last_status") == "failed":
         return _out(FAILED, f"Started at {_when(started)} but failed.", shown)
     return _out(ON_TIME, f"Started on time at {_when(started)}.", shown)

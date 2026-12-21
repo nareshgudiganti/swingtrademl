@@ -9,6 +9,17 @@ not repeated: Developer-1's #250 note (`docs/verification/250-alerts.md` on `tes
 confidence alert whose send failed is still marked sent) and the existing suites `test_alert_policy.py`, `test_alert_settings.py`,
 `test_account_auth_email.py`, `test_brain_alerts_service.py`, `test_telegram_production_only.py`.
 
+> **Status update, 20 Dec 2026 (IST), V2-M06-T05.** The "four gaps, none fixed" line below is out of date. Checked against
+> main (audit `docs/ai/v2-tracker/audits/V2-M06-T05.md`, #1035):
+> - Gap 1 (one shared settings row) is still open, pending an owner decision (N1).
+> - Gap 2 (a refused direct send): fixed for urgent alerts by #358, hardened by #518; they are recorded and retried. From this
+>   change, a failed routine (informational) message is recorded too, as "Not delivered (routine message)" in the Admin Telegram
+>   card, tried once, never on the urgent banner (N4).
+> - Gap 3 (a server setting could silence a stop-loss, f3): fixed by #501.
+> - Gap 4 (a failed email is invisible, f10): fixed by #501, which records it as `auth.email_failed` in the Admin Change log. From
+>   this change, the Admin Telegram card also shows how many emails could not be sent in the last 24 hours (N2).
+> - The #250 finding that a failed stop-loss or weakening alert was still marked sent (f12) was fixed by #480.
+
 ## In plain English
 
 The question: are the owner's notification choices stored and respected, can a safety alert never be switched off, and is a failed

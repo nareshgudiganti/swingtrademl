@@ -30,6 +30,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.workers import job_runs
 
 log = get_logger(__name__)
 
@@ -95,6 +96,8 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
                 "id": j.get("id"),
                 "last_status": j.get("last_status"),
                 "last_error_kind": j.get("last_error_kind"),
+                "last_note": job_runs.safe_note(j.get("last_note")),
+                "on_time_state": j.get("on_time_state"),
             }
             for j in (jobs.get("jobs_needing_a_look") or [])
         ]

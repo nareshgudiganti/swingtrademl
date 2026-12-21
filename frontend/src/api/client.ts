@@ -107,7 +107,6 @@ import type {
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
-  LatestSignal,
   HorizonAccuracy,
   MarketContext,
   MarketRegime,
@@ -404,7 +403,6 @@ export const api = {
   // ------------------------------------------------------------- system --
   status: () => get<SystemStatus>('/status'),
   refreshData: () => post<SystemStatus>('/refresh-data'),
-  health: () => get<{ status: string; version: string }>('/health'),
 
   // -------------------------------------------------------------- auth --
   login: (username: string, password: string) =>
@@ -593,12 +591,8 @@ export const api = {
       note,
     }),
   equityCurve: (days = 180) => get<EquityPoint[]>(`/portfolio/equity-curve?days=${days}`),
-  snapshot: () => post<MessageResponse>('/portfolio/snapshot'),
 
   // ------------------------------------------------------------ signals --
-  latestSignals: (limit = 20) => get<LatestSignal[]>(`/signals/latest?limit=${limit}`),
-  signalHistory: (symbol: string) =>
-    get<LatestSignal[]>(`/signals/latest?symbol=${encodeURIComponent(symbol)}`),
   buyList: () => get<BuyListRow[]>('/signals/buy-list'),
   // Today's picks, already cut to what the signed-in person's plan shows.
   picks: () => get<PlanPick[]>('/signals/picks'),
@@ -609,8 +603,6 @@ export const api = {
   strategies: () => get<Strategy[]>('/strategies'),
   strategyTypes: () => get<StrategyType[]>('/strategies/types'),
   createStrategy: (body: Partial<Strategy>) => post<Strategy>('/strategies', body),
-  updateStrategy: (id: number, body: Partial<Strategy>) =>
-    patch<Strategy>(`/strategies/${id}`, body),
   deleteStrategy: (id: number) => del<MessageResponse>(`/strategies/${id}`),
   activateStrategy: (id: number) => post<Strategy>(`/strategies/${id}/activate`),
   deactivateStrategy: (id: number) => post<Strategy>(`/strategies/${id}/deactivate`),

@@ -234,7 +234,6 @@ function AppShell() {
       // warning means predictions/signals were stale too, and the whole
       // point of this button is not needing a page reload to see it fixed.
       queryClient.invalidateQueries({ queryKey: ['signals'] })
-      queryClient.invalidateQueries({ queryKey: ['signalHistory'] })
       queryClient.invalidateQueries({ queryKey: ['strategySignals'] })
       queryClient.invalidateQueries({ queryKey: ['predictions'] })
     },

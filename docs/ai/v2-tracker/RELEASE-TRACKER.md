@@ -17,7 +17,7 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 11 (V2-M00-T01..T04, Wave 1 audits, V2-M03-T06 audit, V2-M03-T03) |
-| Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
+| Overall percentage | 32.9% (21 Dec 2026; confirmed gates only, folded tasks excluded; method in tracker.json scoring) |
 
 ### 21 Dec 2026 afternoon (main bf4cc8e4)
 

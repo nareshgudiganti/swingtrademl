@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { BrainDecision, BrainRun } from '../../api/types'
 import type { HorizonId } from '../horizons'
-import Dashboard from './Dashboard'
+import Dashboard from './swingPicksTestPage'
 
 const idea = (symbol: string, word: string, confidence: number): BrainDecision =>
   ({

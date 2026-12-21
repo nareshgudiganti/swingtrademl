@@ -33,7 +33,7 @@ export default function Control() {
   async function refreshPrices() {
     const data = await api.refreshData()
     queryClient.setQueryData(['status'], data)
-    for (const key of ['signals', 'signalHistory', 'strategySignals', 'predictions']) {
+    for (const key of ['signals', 'strategySignals', 'predictions']) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
   }

@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { BrainDecision, BrainRun } from '../api/types'
-import Dashboard from './pages/Dashboard'
+import Dashboard from './today/swingPicksTestPage'
 // The Swing Picks code moved to today/SwingPicks.tsx (oa5).
 import dashboardSource from './today/SwingPicks.tsx?raw'
 import { ResearchExperiment, canStillChange } from './ResearchExperiment'

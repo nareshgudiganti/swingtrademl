@@ -17,6 +17,7 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 11 (V2-M00-T01..T04, Wave 1 audits, V2-M03-T06 audit, V2-M03-T03) |
+| Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
 
 ### 21 Dec 2026 (main e2303771)
 
@@ -27,7 +28,6 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
   #1052 (V2-M08-T02 G5 follow-up: job_runs race). #1045 (V2-M08-T02 G2-a) merged 20 Dec.
 - Dependencies met, waiting for their own owner approval: V2-M00-T05, V2-M01-T01, V2-M01-T03, V2-M01-T04, V2-M01-T05,
   V2-M07-T01. V2-M08-T03 slice 3 (billing_events reader) is held for the owner (billing parked).
-| Overall percentage | Not computed yet — scope approved 17 Dec 2026; only evidence-confirmed gates count |
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
 

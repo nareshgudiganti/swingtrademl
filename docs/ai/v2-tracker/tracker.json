@@ -305,7 +305,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits)"
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -360,7 +360,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits)"
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -421,7 +421,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits)"
+          "evidence": "Owner accepted 21 Dec 2026 ~13:40 IST (FM team session, explicit answer: accept V2-M00-T01..T04 and start the four non-gated audits) Recorded in the PR that adds this line."
         }
       },
       "layers": [
@@ -482,7 +482,7 @@
         },
         "accept": {
           "state": "confirmed",
-          "evidence": "Owner approved the V2 scope with the D4 changes and the exact Wave 1 list on 17 Dec 2026 (afternoon IST); see scope_approval"
+          "evidence": "Owner approved the V2 scope with the D4 changes and the exact Wave 1 list on 17 Dec 2026 (afternoon IST); see scope_approval Accepted together with V2-M00-T01..T03 on 21 Dec 2026 ~13:40 IST (FM team session; recorded in the PR that adds this line)."
         }
       },
       "layers": [

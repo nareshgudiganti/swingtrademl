@@ -26,7 +26,7 @@ DESCRIPTIONS: dict[str, str] = {
     "sma_10_50_cross": "How far the 10-day average price is above or below the 50-day average price.",
     "sma_50_200_cross": "How far the 50-day average price is above or below the 200-day average price.",
     # momentum
-    "rsi_14": "A 0 to 100 score of how much of the last 14 days' price movement was upward. Higher means more up days.",
+    "rsi_14": "A 0 to 100 score over the last 14 days. Higher means the rises were bigger than the falls; lower means the falls were bigger.",
     "macd": "The gap between a 12-day and a 26-day average price, shown as a share of the price.",
     "macd_signal": "A 9-day smoothed version of the 12-day versus 26-day gap, shown as a share of the price.",
     "macd_hist": "The difference between the 12-vs-26-day gap and its 9-day smoothed version, as a share of the price.",
@@ -36,13 +36,13 @@ DESCRIPTIONS: dict[str, str] = {
     "roc_10": "How much the price has changed over the last 10 trading days, as a share.",
     "roc_20": "How much the price has changed over the last 20 trading days, as a share.",
     # volatility
-    "atr_14_pct": "The average size of the daily price swing over 14 days (high to low), as a share of the price.",
+    "atr_14_pct": "The average size of the daily price swing over 14 days, counting any gap from the previous close, as a share of the price.",
     "bb_position": "Where today's price sits within a band drawn two normal swings either side of its 20-day average.",
     "bb_width": "How wide that 20-day band is compared with the 20-day average price. A wide band means bigger swings.",
     "volatility_20": "How much the daily price change has varied over the last 20 days, scaled to a yearly figure.",
     # volume
     "volume_ratio_20": "Today's number of shares traded compared with the average of the last 20 days.",
-    "obv_slope": "The net change in a running total of volume (added on up days, removed on down days) over 10 days.",
+    "obv_slope": "The change in a running total of volume (added on up days, removed on down days) over 10 days, divided by the average daily volume of the last 20 days.",
     "mfi_14": "A 0 to 100 score like the 14-day up-day score, but weighted by the money traded each day.",
     "cmf_20": "Over 20 days, whether closes landed nearer the day's high or low, weighted by volume. Runs from -1 to 1.",
     # price structure
@@ -68,13 +68,13 @@ DESCRIPTIONS: dict[str, str] = {
     "relative_strength_5d": "The stock's 5-day price change minus the Nifty index's 5-day change.",
     "relative_strength_20d": "The stock's 20-day price change minus the Nifty index's 20-day change.",
     "nifty_volatility_20": "How much the Nifty index's daily change has varied over 20 days, scaled to a yearly figure.",
-    "nifty_trend_regime": "Whether the Nifty's 50-day average is above (1) or below (-1) its 200-day average.",
+    "nifty_trend_regime": "Whether the Nifty's 50-day average is above (1) or below (-1) its 200-day average. It is 0 when there is not enough history to tell.",
     # sector context
     "sector_relative_strength_5d": "The stock's 5-day price change minus the change of its own sector index.",
     "sector_relative_strength_20d": "The stock's 20-day price change minus the change of its own sector index.",
-    "sector_trend_regime": "Whether the stock's sector index 50-day average is above (1) or below (-1) its 200-day average.",
+    "sector_trend_regime": "Whether the stock's sector index 50-day average is above (1) or below (-1) its 200-day average. It is 0 when there is not enough history to tell.",
     # macro and breadth
-    "vix_change_5d": "How much India VIX, the market's fear gauge, changed over the last 5 trading days.",
+    "vix_change_5d": "How much India VIX, the market's fear gauge, changed over the last 5 trading days, as a share of its earlier level.",
     "vix_percentile_rank": "Where today's India VIX ranks within the last year, from 0 (lowest) to 1 (highest).",
     "breadth_pct_above_sma50": "The share of watchlist stocks trading above their own 50-day average price.",
     "breadth_advance_pct": "The share of watchlist stocks whose price rose that day.",

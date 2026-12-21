@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.brain import contracts as c
@@ -12,7 +14,15 @@ from swing_trade_ml.brain.connectors import connector_status
 from swing_trade_ml.brain.context import BrainContext
 from swing_trade_ml.brain.modules.m02_perception.snapshot import feature_set_version
 from swing_trade_ml.brain.score_evidence import scoring_model_record
-from swing_trade_ml.db.models.market import WatchlistSnapshot
+from swing_trade_ml.db.models.brain import BrainRun
+from swing_trade_ml.db.models.feeds import BlockDeal, DailyDelivery, InstitutionalFlow
+from swing_trade_ml.db.models.market import (
+    Candle,
+    CandleArrival,
+    CandleCorrection,
+    Instrument,
+    WatchlistSnapshot,
+)
 from swing_trade_ml.services.watchlist_snapshots import watchlist_as_of
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -46,7 +56,149 @@ def build_data_manifest(db: Session, request: c.RunRequest, ctx: BrainContext) -
         "score_model": scoring_model_record(ctx.reader),
         # The decision numbers in force (#261 S1): M08 decides with DEFAULT_POLICY plus the two gate settings.
         "policy": _policy_record(),
+        # Manifest v2 (V2-M01-T02 N2). Every key below is computed only from rows known on or before the run's
+        # as_of (the known-at rule): a replay cannot describe data that reached us after its own date.
+        # A key that
+        # cannot be computed is None ("not recorded"), never a guess, and never fails the run.
+        "manifest_version": 2,
+        "price_basis": "as_traded",  # stored prices are not adjusted for splits or bonuses (#464)
+        "price_source": "kite_historical",  # the only writer of candles, services/ingestion.py
+        "bars": _safe(db, _bars_record, request, universe),
+        "feeds_latest_created_at": _safe(db, _feeds_record, request),
+        # Live runs: corrections since the previous live run of this kind and book.
+        # Replays: corrections known by
+        # as_of. Each run stores the form that applies; the other is None.
+        "corrections_since_previous_live_run": _safe(db, _corrections_since_previous_run, request, universe)
+        if request.live
+        else None,
+        "corrections_known_by_as_of": None
+        if request.live
+        else _safe(db, _corrections_known_by, request, universe),
     }
+
+
+def _safe(db: Session, fn, *args) -> Any:
+    """Run one manifest query inside a savepoint: if it fails the savepoint is rolled back (the run's own
+    transaction stays usable) and the key is None."""
+    try:
+        with db.begin_nested():
+            return fn(db, *args)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.astimezone(UTC).isoformat() if value is not None else None
+
+
+def _instrument_ids(universe: tuple[str, ...]):
+    return select(Instrument.id).where(Instrument.tradingsymbol.in_(universe))
+
+
+def _bars_record(db: Session, request: c.RunRequest, universe: tuple[str, ...]) -> dict | None:
+    """The newest daily bar of each stock in the universe on or before as_of, and when each reached us.
+    `bars_arrived_after_as_of_count` counts bars the reader sees (by bar date) not yet known at as_of."""
+    if not universe:
+        return None
+    latest = (
+        select(Candle.instrument_id.label("iid"), func.max(Candle.ts).label("ts"))
+        .where(
+            Candle.interval == "day",
+            Candle.ts <= request.as_of,
+            Candle.instrument_id.in_(_instrument_ids(universe)),
+        )
+        .group_by(Candle.instrument_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(latest.c.ts, CandleArrival.received_at).select_from(
+            latest.outerjoin(
+                CandleArrival,
+                and_(
+                    CandleArrival.instrument_id == latest.c.iid,
+                    CandleArrival.interval == "day",
+                    CandleArrival.ts == latest.c.ts,
+                ),
+            )
+        )
+    ).all()
+    if not rows:
+        return None
+    known = [r for _, r in rows if r is not None and r <= request.as_of]
+    return {
+        "latest_bar_date": max(ts for ts, _ in rows).astimezone(IST).date().isoformat(),
+        "latest_received_at": _iso(max(known)) if known else None,
+        "bars_without_arrival_count": sum(1 for _, r in rows if r is None),
+        "bars_arrived_after_as_of_count": sum(1 for _, r in rows if r is not None and r > request.as_of),
+    }
+
+
+_FEED_TABLES = (
+    ("delivery", DailyDelivery, DailyDelivery.trade_date),
+    ("bulk and block deals", BlockDeal, BlockDeal.trade_date),
+    ("FII/DII flows", InstitutionalFlow, InstitutionalFlow.trade_date),
+)  # the same three feeds, in the same order, as brain/connectors.FEEDS
+
+
+def _feeds_record(db: Session, request: c.RunRequest) -> dict[str, str | None]:
+    """When the newest row of each side feed (trade date on or before the run day) was loaded, counting only
+    rows loaded on or before as_of: the known-at time that sits beside the connectors' event-at day."""
+    day = request.as_of.astimezone(IST).date()
+    out: dict[str, str | None] = {}
+    for name, model, trade_date in _FEED_TABLES:
+        newest = db.execute(
+            select(func.max(model.created_at)).where(trade_date <= day, model.created_at <= request.as_of)
+        ).scalar_one_or_none()
+        out[name] = _iso(newest)
+    return out
+
+
+def _corrections_known_by(db: Session, request: c.RunRequest, universe: tuple[str, ...]) -> int | None:
+    if not universe:
+        return None
+    return int(
+        db.execute(
+            select(func.count())
+            .select_from(CandleCorrection)
+            .where(
+                CandleCorrection.interval == "day",
+                CandleCorrection.corrected_at <= request.as_of,
+                CandleCorrection.instrument_id.in_(_instrument_ids(universe)),
+            )
+        ).scalar_one()
+    )
+
+
+def _corrections_since_previous_run(
+    db: Session, request: c.RunRequest, universe: tuple[str, ...]
+) -> int | None:
+    """Daily-bar corrections for the universe made after the previous live run of this kind and book started.
+    None when there was no earlier live run to measure from."""
+    if not universe:
+        return None
+    previous = db.execute(
+        select(func.max(BrainRun.started_at)).where(
+            BrainRun.live.is_(True),
+            BrainRun.kind == request.kind,
+            BrainRun.book == request.book,
+            BrainRun.status.in_(("done", "superseded")),
+            BrainRun.id != request.run_id,
+        )
+    ).scalar_one_or_none()
+    if previous is None:
+        return None
+    return int(
+        db.execute(
+            select(func.count())
+            .select_from(CandleCorrection)
+            .where(
+                CandleCorrection.interval == "day",
+                CandleCorrection.corrected_at > previous,
+                CandleCorrection.corrected_at <= request.as_of,
+                CandleCorrection.instrument_id.in_(_instrument_ids(universe)),
+            )
+        ).scalar_one()
+    )
 
 
 def _policy_record() -> dict | None:

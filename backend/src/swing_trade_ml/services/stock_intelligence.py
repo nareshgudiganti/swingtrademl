@@ -495,8 +495,9 @@ def detail(
         # One fact, one source: the split note is the corporate-actions block above, not a second read of the detector.
         checks["split_note"] = split_note_from_block(out["corporate_actions"])
         if include_research:  # owner only (D1, 21 Dec 2026): the member version's field list is unchanged
-            from swing_trade_ml.services.stock_data_checks import score_gap_for
+            from swing_trade_ml.services.stock_data_checks import corrections_for, score_gap_for
 
+            checks["corrections"] = corrections_for(db, ref.symbol if ref is not None else None, as_of, now)
             horizon5 = (out.get("horizons") or {}).get("5")
             five = (horizon5 or {}).get("latest") or {}
             # Only when the 5-day line was asked for and has no score (a horizons=[10] request says nothing about it).

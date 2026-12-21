@@ -4,7 +4,7 @@
 
 import { scorePoints } from './scoreText'
 import { kindFromRatio, unadjustedSentence } from './splitText'
-import type { IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelScoreGap, IntelSplitNote } from '../api/stockIntelligence'
+import type { IntelCorrectionItem, IntelCorrections, IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelScoreGap, IntelSplitNote } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -87,6 +87,50 @@ export function SplitNoteLine({ note }: { note: IntelSplitNote | null | undefine
       <b>{unadjustedSentence(kindFromRatio(note.ratio), note.ex_date)}</b>{' '}
       <span className="tm-dim">Recent score changes may not be real.</span>
     </p>
+  )
+}
+
+const WINDOW_SESSIONS = 20
+
+const dayWord = (iso: string) => shortDate(iso.slice(0, 10))
+const money = (v: number) => v.toFixed(2)
+
+/** What changed in one stored bar, from the stored numbers only: the close when it moved, else the volume, else "other prices". */
+function changeText(i: IntelCorrectionItem): string {
+  if (i.old_close !== i.new_close) {
+    const pct = i.close_change_pct == null ? '' : ` (${i.close_change_pct >= 0 ? '+' : ''}${(i.close_change_pct * 100).toFixed(1)}%)`
+    return `close ${money(i.old_close)} to ${money(i.new_close)}${pct}`
+  }
+  if (i.old_volume !== i.new_volume) return `volume ${i.old_volume.toLocaleString('en-IN')} to ${i.new_volume.toLocaleString('en-IN')}`
+  return 'other prices of the day'
+}
+
+/** Owner only: was a stored price of this stock changed after we stored it (V2-M01-T05 slice 2). "On record" wording:
+ *  rows exist only since the table was added, so zero is "none on record", never "none". `undefined` = an older server: say nothing. */
+export function CorrectionsLine({ corrections }: { corrections: IntelCorrections | null | undefined }) {
+  if (corrections === undefined) return null
+  if (corrections === null)
+    return <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="corrections-na">Changed prices: {NOT_AVAILABLE}</p>
+  if (corrections.state === 'none_on_record')
+    return (
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="corrections-none">
+        {`No changed prices on record for the last ${WINDOW_SESSIONS} sessions.`}
+      </p>
+    )
+  const n = corrections.count
+  return (
+    <div data-testid="corrections">
+      <ul style={{ margin: '0.2rem 0', paddingLeft: '1.1rem' }}>
+        {corrections.items.map((i) => (
+          <li key={`${i.day}-${i.corrected_at}`} data-testid="corrections-item">
+            {`Price for ${dayWord(i.day)} was changed after we stored it: ${changeText(i)}, recorded ${dayWord(i.corrected_at)}.`}
+          </li>
+        ))}
+      </ul>
+      <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
+        {`${n} changed ${n === 1 ? 'bar' : 'bars'} on record in the last ${WINDOW_SESSIONS} sessions.`}
+      </p>
+    </div>
   )
 }
 
@@ -178,6 +222,7 @@ export function StockDataChecks({ checks }: { checks: IntelDataChecks | null | u
       </h4>
       <QualityLines q={checks?.data_quality} />
       <SplitNoteLine note={checks?.split_note} />
+      <CorrectionsLine corrections={checks?.corrections} />
       <EligibilityLines e={checks?.eligibility} />
       <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
         For information only. The brain makes its own decisions from its own checks.

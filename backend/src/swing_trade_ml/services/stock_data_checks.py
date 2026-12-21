@@ -100,6 +100,29 @@ def score_gap_for(db: Session, symbol: str | None, session: date) -> dict[str, s
         return None
 
 
+def corrections_for(db: Session, symbol: str | None, session: date, now: datetime) -> dict[str, Any] | None:
+    """Whether a stored price bar of this stock was CHANGED after we stored it (V2-M01-T05 slice 2). Owner only.
+
+    One price source, so the honest "conflict" is a change over time, recorded in `candle_corrections`. Shown for the
+    last 20 trading sessions up to the profile's session, and only changes recorded by the request time (`now`): a
+    later change never appears. `none_on_record` means none is on record (rows exist only since the table was added),
+    never "none ever". None when it could not be read: not available, and the profile survives."""
+    if not symbol:
+        return None
+    try:
+        from swing_trade_ml.services import admin_candle_log as acl
+
+        with db.begin_nested():
+            found = acl.stock_corrections(db, symbol, session_day=session, known_by=now)
+        items = [{k: v for k, v in r.items() if k not in ("id", "symbol")} for r in found["rows"][:3]]
+        if not found["count"]:
+            return {"state": "none_on_record", "count": 0}
+        return {"state": "changed", "count": found["count"], "newest": items[0] if items else None, "items": items}
+    except Exception as exc:  # noqa: BLE001 - a display part must never break the profile
+        log.warning("stock_data_checks.corrections_unavailable", error_kind=type(exc).__name__)
+        return None
+
+
 NOT_COVERED = "not_covered"
 
 

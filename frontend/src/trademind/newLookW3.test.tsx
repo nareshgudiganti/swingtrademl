@@ -23,6 +23,7 @@ import {
   meansForYou,
   openRow,
   scorecardLockText,
+  sealStateOf,
   sectorBar,
   sectorRows,
   tradeRow,
@@ -148,31 +149,69 @@ describe('Evidence (new look)', () => {
     expect(trialProgress().line).toBe('Trading day 7 of 15')
     served(20)
     expect(trialProgress()).toMatchObject({ day: 15, finished: true })
-    expect(scorecardLockText('2026-10-25')).toContain('7 Nov 2026')
+    expect(trialProgress('lifted').line).toBe('All 15 trading days are done. The results are no longer sealed')
+    expect(trialProgress('sealed').line).toBe('All 15 trading days are done. Results open after the trial review')
+    expect(trialProgress('unavailable').line).toBe('All 15 trading days are done')
+    expect(scorecardLockText('sealed')).toBe("Opens after the trial's review")
+    expect(scorecardLockText('lifted')).toBe('Opens once the owner has reviewed the trial')
+    expect(scorecardLockText('unavailable')).toBe('Not available right now')
   })
 
   it('counts from the run only: checked, liked by the model, stopped for room', () => {
     expect(evidenceCounts(RUN)).toEqual({ checked: 3, passedModel: 2, stoppedByRoom: 1 })
   })
 
-  it('shows counts and the sealed card, never the trial\'s profit or win rate; non-owner sees no live stage count', () => {
-    const html = render('/trademind/learn', false, (c) => {
+  const OLD_SEAL_TEXT = /Results are sealed until 7 Nov 2026|7 Nov 2026|Nobody sees the results/i
+  const evidence = (learning?: object) =>
+    render('/trademind/learn', false, (c) => {
       c.setQueryData(['status'], { trading_mode: 'paper', live_trading_enabled: false })
-      c.setQueryData(['brainLearning'], { n_scored: 0, by_band: [], by_word: [], by_week: [], failures: [], drift: [], drift_lines: [], drift_note: null, note: null, since: null })
       c.setQueryData(['brainProposals'], [])
+      if (learning) c.setQueryData(['brainLearning'], { n_scored: 0, by_band: [], by_word: [], by_week: [], failures: [], drift: [], drift_lines: [], drift_note: null, note: null, since: null, ...learning })
     })
+
+  it('works the seal state out from the learning report: sealed, lifted, unavailable (field missing or error), loading', () => {
+    expect(sealStateOf({ isPending: false, isError: false, data: { sealed: true } })).toBe('sealed')
+    expect(sealStateOf({ isPending: false, isError: false, data: { sealed: false } })).toBe('lifted')
+    expect(sealStateOf({ isPending: false, isError: false, data: {} })).toBe('unavailable') // older server: field missing
+    expect(sealStateOf({ isPending: false, isError: true, data: undefined })).toBe('unavailable')
+    expect(sealStateOf({ isPending: true, isError: false, data: undefined })).toBe('loading')
+  })
+
+  it('SEALED: says results are sealed, without the old hard-coded date; counts only', () => {
+    const html = evidence({ sealed: true })
     expect(html).toContain('data-page="evidence-new"')
-    expect(html).toContain('Results are sealed until 7 Nov 2026')
+    expect(html).toContain('Results are sealed until the trial&#x27;s review')
     expect(html).toContain('no profit and no win rate')
+    expect(html).toContain('A sealed 15-day test')
+    expect(html).not.toContain('7 Nov 2026')
+    expect(html).not.toContain('no longer sealed')
     expect(html).toContain('Stocks checked tonight')
-    // The empty "Daily scorecard" placeholder is hidden: it showed only dashes.
-    expect(html).not.toContain('data-testid="scorecard"')
-    expect(html).not.toContain('Daily scorecard')
     expect(html).toContain('data-testid="road-to-real"')
     expect(html).not.toContain('data-testid="finished-count"')
-    expect(html).not.toContain('Observatory (owner only)')
     expect(html).not.toMatch(/win rate[^<]*\d+\s*%/i)
     noChance(html)
+  })
+
+  it('LIFTED (ended): says the trial is over and never says sealed; the old 7 Nov text is gone', () => {
+    const html = evidence({ sealed: false })
+    expect(html).toContain('The trial is over: its results are no longer sealed')
+    expect(html).toContain('The seal has been lifted')
+    expect(html).not.toMatch(OLD_SEAL_TEXT)
+    expect(html).not.toMatch(/sealed until|A sealed \d+-day test|Results open/i)
+  })
+
+  it('UNAVAILABLE (field missing): claims neither sealed nor open', () => {
+    const html = evidence({})
+    expect(html).toContain('Seal status not available right now')
+    expect(html).not.toMatch(OLD_SEAL_TEXT)
+    expect(html).not.toMatch(/sealed until|no longer sealed|is over|Results open|A sealed/i)
+  })
+
+  it('LOADING (nothing back yet): says it is checking, and claims neither', () => {
+    const html = evidence()
+    expect(html).toContain('Checking the seal status')
+    expect(html).not.toMatch(OLD_SEAL_TEXT)
+    expect(html).not.toMatch(/sealed until|no longer sealed|is over|Results open|A sealed/i)
   })
 
   it('the owner sees the live stage and "N of 30 finished"', () => {

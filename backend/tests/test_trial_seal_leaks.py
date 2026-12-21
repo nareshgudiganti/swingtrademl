@@ -600,3 +600,13 @@ def test_telegram_messages_hold_no_sealed_result(db_session, tmp_path, monkeypat
     assert all(texts.values()), texts  # each message was really built
     found = {name: _leaks(t) for name, t in texts.items() if _leaks(t)}
     assert found == {}, f"sealed results in a Telegram message: {found}"
+
+
+# --- the learning report always says whether the seal is on (the Evidence page reads it) -----------------
+
+def test_the_learning_report_says_whether_the_seal_is_on(db_session, monkeypatch):
+    """`sealed` is present both ways, so a viewer can tell "sealed" from "lifted" from "not sent"."""
+    monkeypatch.setattr(trial_seal, "SEALED", True)
+    assert trial_seal.learning_report(db_session)["sealed"] is True
+    monkeypatch.setattr(trial_seal, "SEALED", False)
+    assert trial_seal.learning_report(db_session)["sealed"] is False

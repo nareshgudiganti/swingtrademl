@@ -29,7 +29,7 @@
     "@axe-core/playwright": "4.14.1",
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
-    "@capacitor/ios": "^8.6.3",
+    "@capacitor/ios": "^8.7.1",
     "@playwright/test": "1.66.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

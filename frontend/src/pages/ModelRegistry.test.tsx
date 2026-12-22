@@ -181,16 +181,21 @@ describe('model registry page', () => {
     expect(html).not.toContain('Role: unmarked')
   })
 
-  it('styles the role badge apart from the registry status badge, and flags roles that are not recorded', () => {
+  it('gives every recorded role a neutral badge (never green), and flags roles that are not recorded', () => {
     const s = data()
     s.slots.find((x) => x.slot_key === '5d-large')!.models = [
       model(),
+      model({ role: { role: 'final', recorded: true } }),
+      model({ role: { role: 'fold', recorded: true } }),
       model({ role: { role: 'fold', recorded: false } }),
       model({ role: { role: 'unmarked', recorded: false } }),
     ]
     const html = render(s)
     expect(html).toContain('<span class="badge badge-off">Registry status: ACTIVE</span>')
-    expect(html).toContain('<span class="badge badge-on">Role: prod (marked as the production model)</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: prod (marked as the production model)</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: final (frozen after a passed history test)</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: fold (one slice of a history test)</span>')
+    expect(html).not.toMatch(/<span class="badge badge-on">Role:/) // a recorded role is a fact, never a green "good" badge
     expect(html).toContain(
       '<span class="badge badge-watch">Role: fold (one slice of a history test; from the name, not recorded)</span>',
     )

@@ -5,12 +5,20 @@ See services/ops_digest.py for what it contains and, deliberately, what it leave
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from swing_trade_ml.api.deps import DbSession, Principal, get_principal
-from swing_trade_ml.services import ops_digest, scoring_coverage, source_freshness, support_bundle
+from swing_trade_ml.services import (
+    ops_digest,
+    scan_evidence,
+    scoring_coverage,
+    source_freshness,
+    support_bundle,
+)
 
 OPS_SCOPES = frozenset({"read_ops", "read_all"})
 
@@ -54,6 +62,16 @@ def scoring_coverage_report(db: DbSession) -> dict[str, Any]:
     """Intended stocks, stocks with a price, stocks scored, stale and missing scores, per model and tier, with
     each model's latest successful scoring time (#259). "Checked" is never shown as "scored". Read only."""
     return scoring_coverage.build(db)
+
+
+@router.get("/scan-evidence", dependencies=[Depends(_owner_only)])
+def scan_evidence_read(db: DbSession, day: Annotated[date, Query()]) -> dict[str, Any]:
+    """What is stored about one day's 15:45 scan, with "Not recorded" for what is not (V2-M01-T03 S1).
+    Owner only, GET only, reads only; nothing past is rebuilt as if it were stored."""
+    now = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kolkata"))
+    if day > now.date():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "That day has not happened yet.")
+    return scan_evidence.build(db, day, now)
 
 
 @router.get("/support-bundle", dependencies=[Depends(_owner_only)])

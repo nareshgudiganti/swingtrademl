@@ -167,9 +167,9 @@ test.describe('flow 8: Forward Journal', () => {
     const seen = await setup(page)
     await openJournal(page)
 
-    // The day list: status, missing inputs, review state and failed checks, newest first.
-    const options = await page.getByTestId('paper-journal-day').locator('option').allTextContents()
-    expect(options.map((t) => t.replace(/\s+/g, ' ').trim())).toEqual([
+    // The day list: status, missing inputs, review state and failed checks, newest first. The select is drawn before the
+    // days arrive, so wait for the options instead of reading them once (that read was empty in CI).
+    await expect(page.getByTestId('paper-journal-day').locator('option')).toHaveText([
       '2026-12-03 · Done on the day · Not reviewed',
       '2026-12-02 · Done late (rebuilt afterwards) · Reviewed · 1 failed check(s)',
       '2026-12-01 · Done on the day · inputs missing · Issue identified',

@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import clientSource from '../api/client.ts?raw'
-import type { RegistryEvaluation, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
+import type { LiveRecordGroup, RegistryEvaluation, RegistryLiveRecord, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
 import appSource from '../App.tsx?raw'
 import pageSource from './ModelRegistry.tsx?raw'
 import { forwardText, metricText, RegistryBoard } from './ModelRegistry'
@@ -446,5 +446,76 @@ describe('history test: measured values vs stored fill-ins', () => {
     const block = html.slice(html.indexOf('data-testid="history-test"'))
     expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|\bpass|\bfail|verdict|approved|buy|safe/)
     expect(html).not.toMatch(/color:\s*(red|green)/)
+  })
+})
+
+describe('Live record (V2-M03-T02)', () => {
+  const share = (n: number, k: number, range: { low: number; high: number } | null = null) => ({ n, k, share: n ? k / n : null, range })
+  const group = (over: Partial<LiveRecordGroup> = {}): LiveRecordGroup => ({
+    label_kind: 'barrier', graded: 40, days: 12, matched: share(40, 30), yes_calls: { ...share(8, 2), days: 7 },
+    range_shown: false, waiting: 5, ended_not_graded: 2, ...over,
+  })
+  const live = (groups: LiveRecordGroup[]): RegistryLiveRecord => ({ min_days: 20, groups })
+  function liveHtml(rec: RegistryLiveRecord | null | undefined): string {
+    const base = model()
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ provenance: { ...base.provenance, live_record: rec } })]
+    const html = render(s).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
+    return html.slice(html.indexOf('data-testid="live-record"'))
+  }
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+  it('says Not recorded when the model has no stored calls, and when an older backend sends nothing', () => {
+    for (const rec of [null, undefined, live([])]) expect(text(liveHtml(rec))).toContain('Not recorded: no stored calls for this model yet.')
+  })
+
+  it('shows both lines with their exact labels, the day count, and the two pending counts', () => {
+    const t = text(liveHtml(live([group()])))
+    for (const w of [
+      'Live record (the calls this model really made, once their time was up)',
+      'Asked: reach the target before the stop',
+      '40 on 12 separate prediction days',
+      'Calls that matched the outcome (yes and no calls together) 30 of 40 (75.0%)',
+      'Yes calls that reached the target 2 of 8 (25.0%)',
+      'Waiting for the horizon to end 5',
+      'Horizon ended but not graded yet 2 (a data note, not a model result)',
+    ]) expect(t).toContain(w)
+  })
+
+  it('shows "Not enough days yet (N of 20)" under the day minimum and no range', () => {
+    const t = text(liveHtml(live([group()])))
+    expect(t).toContain('Not enough days yet (12 of 20)')
+    expect(t).toContain('Not enough days yet (7 of 20)')
+    expect(t).not.toContain('at least this uncertain: ')
+  })
+
+  it('shows the range, labelled "at least this uncertain", once the days are there', () => {
+    const r = { low: 0.6, high: 0.86 }
+    const g = group({ days: 20, range_shown: true, matched: share(40, 30, r), yes_calls: { ...share(8, 2, { low: 0.07, high: 0.59 }), days: 20 } })
+    const t = text(liveHtml(live([g])))
+    expect(t).toContain('Range, at least this uncertain: 60.0% to 86.0%')
+    expect(t).toContain('Range, at least this uncertain: 7.0% to 59.0%')
+    expect(t).not.toContain('Not enough days yet')
+  })
+
+  it('keeps barrier and endpoint answers in separate groups', () => {
+    const html = liveHtml(live([group(), group({ label_kind: 'endpoint' })]))
+    expect(html.match(/data-testid="live-group"/g)).toHaveLength(2)
+    expect(text(html)).toContain('Asked: be at or above the target when the time is up')
+  })
+
+  it('shows no share, never 0%, when nothing is graded yet', () => {
+    const t = text(liveHtml(live([group({ graded: 0, days: 0, matched: share(0, 0), yes_calls: { ...share(0, 0), days: 0 }, waiting: 3 })])))
+    expect(t).toContain('Calls graded Not recorded')
+    expect(t).not.toContain('0.0%')
+  })
+
+  it('is plain: no single "accuracy" word, no verdict words, no colour, no button', () => {
+    const html = liveHtml(live([group()]))
+    const block = html.slice(0, html.indexOf('Forward evidence') > 0 ? html.indexOf('Forward evidence') : undefined)
+    expect(text(block).toLowerCase()).not.toMatch(/accura|proven|proved|passed|failed|good|bad|recommend|buy|sell/)
+    expect(block).not.toMatch(/color|background|<button/)
+    expect(text(block)).toContain('the true range is wider; it is not a forecast')
+    expect(text(block)).toContain('not the confidence line used for trades')
   })
 })

@@ -22,19 +22,21 @@ import json
 import math
 import statistics
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import case, distinct, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.plans import BASE_MODEL
 from swing_trade_ml.db.base import utcnow
-from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.models.registry import ModelResearchSlot
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import Strategy
+from swing_trade_ml.ml.predict import trading_horizon_end
 from swing_trade_ml.ml.real_question import resolve_model_name
 from swing_trade_ml.services import audit
 from swing_trade_ml.services.feature_glossary import describe_inputs
@@ -172,6 +174,89 @@ def wilson_interval(p: float | None, n: int | None) -> dict[str, float] | None:
     centre = (p + z2 / (2 * n)) / (1 + z2 / n)
     half = WILSON_Z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
     return {"low": max(0.0, centre - half), "high": min(1.0, centre + half)}
+
+
+# V2-M03-T02 live record (owner-approved 22 Dec, minimum 20 distinct prediction days). Read only: one grouped SELECT over
+# `predictions` (graded rows) and one over the rows still waiting. Nothing is graded, scored, trained or written here.
+LIVE_MIN_DAYS = 20
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def _share(k: int, n: int, days: int) -> dict[str, Any]:
+    """k of n, the share (None when n is 0: "Not recorded", never 0%) and the 95% range, shown only from LIVE_MIN_DAYS days."""
+    share = k / n if n else None
+    shown = days >= LIVE_MIN_DAYS
+    return {"n": n, "k": k, "share": share, "range": wilson_interval(share, n) if shown else None}
+
+
+def live_records(db: Session, models: list[MLModel], now: datetime | None = None) -> dict[int, dict[str, Any]]:
+    """Per model id: its graded live calls and its not-yet-graded calls, split by `label_kind` (barrier and endpoint
+    answers are never pooled). A model with no prediction rows is absent (the page says "Not recorded")."""
+    now = now or datetime.now(UTC)
+    ids = [m.id for m in models]
+    if not ids:
+        return {}
+    day = func.date(func.timezone("Asia/Kolkata", Prediction.ts))
+    yes = Prediction.predicted_class == 1
+    graded_rows = db.execute(
+        select(
+            Prediction.model_id,
+            Prediction.label_kind,
+            func.count(),
+            func.coalesce(func.sum(case((Prediction.was_correct.is_(True), 1), else_=0)), 0),
+            func.count(distinct(day)),
+            func.coalesce(func.sum(case((yes, 1), else_=0)), 0),
+            func.coalesce(func.sum(case((yes & Prediction.was_correct.is_(True), 1), else_=0)), 0),
+            func.count(distinct(case((yes, day)))),
+        )
+        .where(Prediction.model_id.in_(ids), Prediction.evaluated_at.is_not(None))
+        .group_by(Prediction.model_id, Prediction.label_kind)
+    ).all()
+    pending_rows = db.execute(
+        select(Prediction.model_id, Prediction.label_kind, day, func.count())
+        .where(Prediction.model_id.in_(ids), Prediction.evaluated_at.is_(None))
+        .group_by(Prediction.model_id, Prediction.label_kind, day)
+    ).all()
+    horizon = {m.id: m.prediction_horizon_days for m in models}
+    groups: dict[int, dict[str, dict[str, Any]]] = {}
+
+    def group(model_id: int, kind: str | None) -> dict[str, Any]:
+        return groups.setdefault(model_id, {}).setdefault(
+            kind or "endpoint",
+            {"graded": 0, "matched": 0, "days": 0, "yes": 0, "yes_reached": 0, "yes_days": 0, "waiting": 0, "ended_not_graded": 0},
+        )
+
+    for model_id, kind, n, matched, days, yes_n, yes_ok, yes_days in graded_rows:
+        g = group(model_id, kind)
+        g.update(graded=int(n), matched=int(matched), days=int(days), yes=int(yes_n), yes_reached=int(yes_ok), yes_days=int(yes_days))
+    for model_id, kind, d, n in pending_rows:
+        g = group(model_id, kind)
+        h = horizon.get(model_id)
+        d = d if isinstance(d, date) else date.fromisoformat(str(d))
+        # The horizon end is counted in trading sessions, the same count the grader uses.
+        if h is not None and now < trading_horizon_end(datetime.combine(d, time(12, 0), tzinfo=_IST), h):
+            g["waiting"] += int(n)
+        else:
+            g["ended_not_graded"] += int(n)
+    out: dict[int, dict[str, Any]] = {}
+    for model_id, kinds in groups.items():
+        out[model_id] = {
+            "min_days": LIVE_MIN_DAYS,
+            "groups": [
+                {
+                    "label_kind": kind,
+                    "graded": g["graded"],
+                    "days": g["days"],
+                    "matched": _share(g["matched"], g["graded"], g["days"]),
+                    "yes_calls": {**_share(g["yes_reached"], g["yes"], g["yes_days"]), "days": g["yes_days"]},
+                    "range_shown": g["days"] >= LIVE_MIN_DAYS,
+                    "waiting": g["waiting"],
+                    "ended_not_graded": g["ended_not_graded"],
+                }
+                for kind, g in sorted(kinds.items())
+            ],
+        }
+    return out
 
 
 # V2-M03-T02 slice 2: tell a measured AUC or precision from the fill-in value a trainer stores when it cannot measure
@@ -506,7 +591,7 @@ def active_strategy_usage(db: Session) -> dict[str, list[dict[str, Any]]] | None
         return None
 
 
-def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None) -> dict[str, Any]:
+def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None, live: dict[str, Any] | None = None) -> dict[str, Any]:
     if usage is None:
         used_by: list[dict[str, Any]] | None = None  # Unknown
     elif m.status == "ACTIVE":
@@ -516,7 +601,7 @@ def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None) -> dic
     return {
         "slot": slot_for(m.name, m.prediction_horizon_days),
         "role": role_of(m),
-        "provenance": provenance(m),
+        "provenance": {**provenance(m), "live_record": live},
         # Two separate facts, never merged into one label.
         "registry_status": m.status,
         "active_strategies": used_by,
@@ -560,10 +645,11 @@ def list_slots(db: Session) -> dict[str, Any]:
     models = (
         db.execute(select(MLModel).order_by(MLModel.created_at.desc(), MLModel.id.desc())).scalars().all()
     )
+    live = live_records(db, list(models))
     by_slot: dict[str, list[dict[str, Any]]] = {}
     unassigned: list[dict[str, Any]] = []
     for m in models:
-        v = model_view(m, usage)
+        v = model_view(m, usage, live.get(m.id))
         (by_slot.setdefault(v["slot"], []) if v["slot"] else unassigned).append(v)
     return {
         "ordering": "priority 1 first, unranked last; equal priorities by longer horizon, then large, mid, small",
@@ -578,7 +664,7 @@ def list_slots(db: Session) -> dict[str, Any]:
 
 def get_model(db: Session, model_id: int) -> dict[str, Any] | None:
     m = db.get(MLModel, model_id)
-    return None if m is None else model_view(m, active_strategy_usage(db))
+    return None if m is None else model_view(m, active_strategy_usage(db), live_records(db, [m]).get(m.id))
 
 
 @dataclass(frozen=True)

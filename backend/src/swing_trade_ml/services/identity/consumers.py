@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
@@ -38,6 +38,23 @@ def security_for_instrument(db: Session, instrument_id: int) -> int | None:
     if stored is not None and found is not None and stored != found:
         return None  # the stored link and the identifiers disagree: left for review, never guessed
     return stored if stored is not None else found
+
+
+def symbols_on(db: Session, security_ids: Iterable[int], day: date, *, exchange: str = "NSE") -> dict[int, str]:
+    """security_id -> the symbol it carried on `day` on one exchange, in ONE statement. A stock with no dated symbol
+    covering that day is simply absent (never today's symbol guessed). Read-only."""
+    ids = sorted(set(security_ids))
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(SecuritySymbol.security_id, SecuritySymbol.symbol).where(
+            SecuritySymbol.security_id.in_(ids),
+            SecuritySymbol.exchange == exchange,
+            SecuritySymbol.valid_from <= day,
+            or_(SecuritySymbol.valid_to.is_(None), SecuritySymbol.valid_to >= day),
+        )
+    ).all()
+    return dict(rows)
 
 
 def security_for_instruments(db: Session, instrument_ids: Iterable[int]) -> dict[int, int | None]:

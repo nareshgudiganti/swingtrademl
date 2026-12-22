@@ -56,6 +56,7 @@ MANIFEST_V2_KEYS = (
     "feeds_latest_created_at",
     "corrections_since_previous_live_run",
     "corrections_known_by_as_of",
+    "universe_symbols",  # V2-M01-T07 S2
 )
 
 

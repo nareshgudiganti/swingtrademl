@@ -236,6 +236,21 @@ describe('model registry page', () => {
     expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
   })
 
+  it('says where a card was kept: the registry record, or a file beside the model', () => {
+    const base = model()
+    const card = { git_sha: 'abcdef0123456789', git_dirty: false, feature_code_sha256: null, libraries: null, seed: 7 }
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model({ provenance: { ...base.provenance, card, card_source: 'row' } }),
+      model({ provenance: { ...base.provenance, card, card_source: 'file' } }),
+      model({ provenance: { ...base.provenance, card } }), // an older backend sends no source
+    ]
+    const html = render(s)
+    expect(html).toContain('<dt class="muted">Model card kept in</dt><dd style="margin:0">The model&#x27;s registry record</dd>')
+    expect(html).toContain('<dd style="margin:0">A separate file kept beside the model file</dd>')
+    expect(html).toContain('<dt class="muted">Model card kept in</dt><dd style="margin:0">Not recorded</dd>')
+  })
+
   it('lists what the model looks at, in plain English, from the stored input descriptions', () => {
     const base = model()
     const s = data()
@@ -292,7 +307,7 @@ describe('model registry page', () => {
   it('says plainly when a model has no card stored with it', () => {
     const html = render(data())
     expect(html).toContain('<dt class="muted">Model card</dt>')
-    expect(html).toContain('Not stored with this model. A card kept in a separate file is not shown here.')
+    expect(html).toContain('Not recorded: no card is stored with this model, in its record or in a file beside it.')
     expect(html).not.toContain('Code version')
   })
 

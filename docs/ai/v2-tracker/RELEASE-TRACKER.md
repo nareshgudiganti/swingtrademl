@@ -19,6 +19,14 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
 | Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
 
+### 22 Dec 2026, round 2 update 2 (main d95e9de5; production 96dfca22)
+
+- Merged ~15:19-15:23 IST, not deployed: #1104 (4143715c, e2e fix for the Evidence index menu entry), #1017 (a0dacd39,
+  V2-M03-T04 S-A model role on the Model Registry page; review MERGEABLE), #1105 (1b56b4cd, V2-M01-T07 audit; owner acceptance
+  and decisions D1-D6 pending), #1106 (0dc65b55, tracker). Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (AskUserQuestion): V2-M01-T07 S1 read-only universe coverage service (DEV-01). Asked and not selected,
+  so still pending: V2-M01-T07 S2, V2-M04-T05 audit, V2-M08-T09 audit.
+
 ### 22 Dec 2026, round 2 (main 7d8e2bce; production 96dfca22)
 
 - #1099 (54561627), #1100 (93f31a20), #1101 (144863ff) and #1102 (ac48fff0) merged ~15:03 IST, not deployed. The Evidence

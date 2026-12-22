@@ -89,17 +89,21 @@ function librariesText(libs: ModelCard['libraries']): string {
   return entries.map(([name, v]) => `${name} ${v ?? 'not installed'}`).join(' · ')
 }
 
-/** The model card stored with the model's registry record (V2-M03-T04 G1). Read-only; never guessed. */
-function CardRows({ card }: { card: RegistryModel['provenance']['card'] }) {
+const CARD_SOURCE_TEXT = { row: "The model's registry record", file: 'A separate file kept beside the model file' } as const
+
+/** The model card kept in the registry record, or in a file beside the model (V2-M03-T04 G1, S-B). Read-only; never guessed. */
+function CardRows({ card, source }: { card: RegistryModel['provenance']['card']; source?: 'row' | 'file' | null }) {
   if (card === null)
     return (
       <>
         <dt className="muted">Model card</dt>
-        <dd style={{ margin: 0 }}>Not stored with this model. A card kept in a separate file is not shown here.</dd>
+        <dd style={{ margin: 0 }}>Not recorded: no card is stored with this model, in its record or in a file beside it.</dd>
       </>
     )
   return (
     <>
+      <dt className="muted">Model card kept in</dt>
+      <dd style={{ margin: 0 }}>{source ? CARD_SOURCE_TEXT[source] : NOT_RECORDED}</dd>
       <dt className="muted">Code version</dt>
       <dd style={{ margin: 0 }}>{codeVersionText(card)}</dd>
       <dt className="muted">Feature code fingerprint</dt>
@@ -318,7 +322,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <dd style={{ margin: 0 }}>{p.calibration}</dd>
         <dt className="muted">Model file fingerprint</dt>
         <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{p.model_file_fingerprint}</dd>
-        <CardRows card={p.card} />
+        <CardRows card={p.card} source={p.card_source} />
       </dl>
       <InputDescriptions items={p.input_descriptions} />
       <div>

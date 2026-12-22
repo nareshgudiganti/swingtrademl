@@ -23,6 +23,7 @@ import math
 import statistics
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import market_session
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.plans import BASE_MODEL
 from swing_trade_ml.db.base import utcnow
 from swing_trade_ml.db.models.ml import MLModel, Prediction
@@ -120,8 +122,8 @@ def _str_or_none(value: Any) -> str | None:
 def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
     """The model card kept in the row (`metrics["card"]`, written by ml/train.py), read-only (V2-M03-T04 G1).
 
-    None when the row holds no card. Cards kept only in a sidecar file beside the model are not read here
-    (a separate design decision). A stored value of the wrong type is None, never guessed.
+    None when the row holds no card; a card kept in a sidecar file is read by `sidecar_card` and passed through
+    here too, so both sources show the same fields. A stored value of the wrong type is None, never guessed.
     """
     card = metrics.get("card")
     if not isinstance(card, dict):
@@ -143,6 +145,47 @@ def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
         ),
         "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
     }
+
+
+CARD_SUFFIX = ".card.json"  # brain/card_trainers.py writes `<model file>.card.json` beside the model file
+MAX_CARD_BYTES = 64 * 1024  # a real card is about 2 KB; anything bigger is not read
+
+
+def sidecar_card(m: MLModel) -> dict[str, Any] | None:
+    """The card kept beside the model file (V2-M03-T04 S-B), for a model whose row holds none. Read only.
+
+    Returns the card as stored, or None ("Not recorded") for anything not safe or not usable: no artifact path, no
+    file, a symlink, a path that resolves outside the model folder (`MODEL_ARTIFACT_DIR`), not a regular file, over
+    64 KB, not valid JSON, not a JSON object, or a card that names a different model name or version. It never raises.
+    The model file itself is not opened or hashed.
+    """
+    path = m.artifact_path
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        root = Path(settings.MODEL_ARTIFACT_DIR).resolve()
+        artifact = Path(path)
+        side = artifact.with_name(artifact.name + CARD_SUFFIX)
+        if side.is_symlink():
+            return None
+        real = side.resolve(strict=True)
+        if not real.is_relative_to(root) or not real.is_file() or real.stat().st_size > MAX_CARD_BYTES:
+            return None
+        with real.open("rb") as fh:
+            raw = fh.read(MAX_CARD_BYTES + 1)
+        if len(raw) > MAX_CARD_BYTES:
+            return None
+        card = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RuntimeError):  # missing, unreadable, bad JSON or encoding, loop in the path
+        return None
+    if not isinstance(card, dict):
+        return None
+    named = card.get("model")
+    if isinstance(named, dict) and (
+        ("name" in named and named["name"] != m.name) or ("version" in named and named["version"] != m.version)
+    ):
+        return None  # a card for another model
+    return card
 
 
 WILSON_Z = 1.96  # 95% interval
@@ -514,6 +557,12 @@ def provenance(m: MLModel) -> dict[str, Any]:
     metrics = m.metrics if isinstance(m.metrics, dict) else {}
     features = list(m.feature_names or [])
     symbols = sorted(m.training_symbols or [])
+    card = row_card(metrics)
+    card_source = "row" if card is not None else None
+    if card is None:
+        side = sidecar_card(m)
+        if side is not None:
+            card, card_source = row_card({"card": side}), "file"
     stored_file_fp = metrics.get("artifact_sha256")
     return {
         "model_id": m.id,
@@ -536,7 +585,9 @@ def provenance(m: MLModel) -> dict[str, Any]:
         "calibration": calibration_status(m.metrics),
         # Only a fingerprint stored at training time counts. The file is never read here.
         "model_file_fingerprint": stored_file_fp if isinstance(stored_file_fp, str) else "Unknown",
-        "card": row_card(metrics),
+        "card": card,
+        # Where the card came from: "row" (kept in the registry record), "file" (kept beside the model file) or None.
+        "card_source": card_source,
         # V2-M03-T04 S-C: a plain-English line per stored input (static text; "No description yet" when unknown).
         "input_descriptions": describe_inputs(m.feature_names),
         "evaluation": evaluation_info(m),

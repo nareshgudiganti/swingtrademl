@@ -32,6 +32,7 @@ def verdict(monkeypatch):
         monkeypatch.setattr(ni, "job_verdict", lambda now: None if state is None else _verdict(state))
 
     set_("on_time")
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: False)  # no run is live unless a test says so
     return set_
 
 
@@ -158,6 +159,13 @@ def test_admin_jobs_labels_the_brain_nightly_row(monkeypatch):
     assert "interrupted" in rows["brain_nightly"]["interrupted_text"]
 
 
+def test_admin_jobs_has_no_label_while_the_lock_is_held(monkeypatch):
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: True)
+    expected = last_closed_trading_day(datetime.now(UTC))
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {})
+    assert rows["brain_nightly"]["interrupted_text"] is None
+
+
 def test_admin_jobs_has_no_label_when_nothing_is_wrong(monkeypatch):
     expected = last_closed_trading_day(datetime.now(UTC))
     rows = _jobs_rows(monkeypatch, _rec("done", target=expected), {})
@@ -189,7 +197,7 @@ EXPECTED_FRI = FRI
 
 def test_a_live_run_is_not_labelled_in_the_digest(monkeypatch, db_session, verdict):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
-    verdict("running")  # Admin > Jobs says it is running right now
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: True)  # the brain-run lock is held: a run is live
     body = ops_digest.build_digest(db_session, datetime(2026, 11, 13, 10, 25, tzinfo=UTC))  # 15:55 IST
     assert body["brain"]["nightly_interrupted"] is None
     assert not any("interrupted" in line for line in body["needs_attention"])
@@ -197,7 +205,7 @@ def test_a_live_run_is_not_labelled_in_the_digest(monkeypatch, db_session, verdi
 
 def test_a_live_run_is_not_labelled_in_the_daily_check_or_telegram(monkeypatch, db_session, verdict):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
-    verdict("running")
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: True)
     checks = weekly._health_checks(_Svc, db_session, FRI, datetime(2026, 11, 13, 10, 25, tzinfo=UTC))
     nightly = next(c for c in checks if c["name"] == "Nightly run")
     assert "interrupted" not in nightly["detail"]
@@ -207,8 +215,7 @@ def test_a_live_run_is_not_labelled_in_the_daily_check_or_telegram(monkeypatch, 
     assert "interrupted" not in msg
 
 
-def test_a_stale_running_since_does_not_hide_a_cut_off_run(monkeypatch, db_session, verdict):
-    # job_on_time ignores a leftover "running since" (#1050): it reports on_time/overdue, not "running"
+def test_a_cut_off_run_is_labelled_whatever_the_verdict_says(monkeypatch, db_session, verdict):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
     verdict("overdue")
     assert "interrupted" in ops_digest.build_digest(db_session, NOW_1750)["brain"]["nightly_interrupted"]
@@ -267,3 +274,73 @@ def test_the_real_rule_reports_missing_once_the_slot_is_missed(monkeypatch):
     monkeypatch.setattr(heartbeat, "is_alive", lambda: True)
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec())
     assert ni.current(FRI, now=now) == "missing"
+
+
+# --- the authoritative live signal: the brain-run advisory lock (second review round) ------------
+def _real_world(monkeypatch, *, running_since, now):
+    """The real job_on_time rule on a worker that was killed at 16:00 mid-nightly and restarted the same day:
+    Redis still says it started at 15:50:05 and is 'running since' then."""
+    from swing_trade_ml.workers import job_runs
+
+    scheduler = importlib.import_module("swing_trade_ml.workers.scheduler")
+    trigger = "cron[day_of_week='mon-fri', hour='15', minute='50']"
+    run = {"last_started_at": running_since, "running_since": running_since, "last_status": None}
+    monkeypatch.setattr(scheduler, "list_jobs", lambda: [{"id": "brain_nightly", "trigger": trigger}])
+    monkeypatch.setattr(job_runs, "read_runs", lambda: ({"brain_nightly": run}, True))
+    monkeypatch.setattr(heartbeat, "is_alive", lambda: True)
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+
+
+def test_a_same_day_leftover_running_since_does_not_hide_a_killed_run(monkeypatch):
+    """job_on_time says RUNNING for ever here (the leftover is after today's start). The lock decides."""
+    now = datetime(2026, 11, 13, 17, 50, tzinfo=IST).astimezone(UTC)
+    _real_world(
+        monkeypatch,
+        running_since=datetime(2026, 11, 13, 15, 50, 5, tzinfo=IST).astimezone(UTC).isoformat(),
+        now=now,
+    )
+    assert ni.job_verdict(now)["on_time_state"] == "running"  # the trap: Redis alone cannot tell
+    monkeypatch.setattr(
+        ni, "lock_held", lambda *a, **k: False
+    )  # the process is gone: Postgres freed the lock
+    assert ni.current(FRI, now=now) == "running"
+
+
+def test_while_the_lock_is_held_the_run_is_live_and_not_labelled(monkeypatch):
+    now = datetime(2026, 11, 13, 15, 55, tzinfo=IST).astimezone(UTC)
+    _real_world(
+        monkeypatch,
+        running_since=datetime(2026, 11, 13, 15, 50, 5, tzinfo=IST).astimezone(UTC).isoformat(),
+        now=now,
+    )
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: True)
+    assert ni.current(FRI, now=now) is None
+
+
+def test_if_the_lock_cannot_be_read_there_is_no_label(monkeypatch):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: None)
+    assert ni.current(FRI, now=NOW_1750, verdict=_verdict("overdue")) is None
+
+
+def test_lock_held_sees_a_real_postgres_advisory_lock_without_taking_it(db_engine):
+    from sqlalchemy import text
+
+    from swing_trade_ml.brain import queue as brain_queue
+    from swing_trade_ml.core.config import settings
+
+    assert ni.lock_held() is False
+    key = brain_queue._lock_key("nightly", settings.TRADING_MODE)
+    holder = db_engine.connect()
+    try:
+        assert holder.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": key}).scalar()
+        assert ni.lock_held() is True
+        # a different kind or book is not the nightly
+        other = brain_queue._lock_key("nightly", settings.TRADING_MODE + "-other")
+        assert holder.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": other}).scalar()
+    finally:
+        holder.execute(text("SELECT pg_advisory_unlock_all()"))
+        holder.close()
+    assert ni.lock_held() is False  # and our read never took it: a later run can still take it
+    with brain_queue.run_lock("nightly", settings.TRADING_MODE):
+        assert ni.lock_held() is True

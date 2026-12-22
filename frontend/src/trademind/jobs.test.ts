@@ -93,8 +93,10 @@ describe('jobState', () => {
     const text = 'The nightly brain run for Fri 13 Nov was interrupted: it was cut off before it finished, and it was not re-run.'
     const job = { ...base, id: 'brain_nightly', interrupted_text: text }
     expect(jobState(job)).toEqual({ label: 'Interrupted', tone: 'red', detail: text })
-    // A live run still wins; no sentence means the old labels.
-    expect(jobState({ ...job, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Running')
+    // The server only sends the sentence when no run is live, so a leftover 'running since' must not hide it.
+    expect(jobState({ ...job, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Interrupted')
+    // No sentence: a real running job still shows Running, and the old labels are unchanged.
+    expect(jobState({ ...job, interrupted_text: null, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Running')
     expect(jobState({ ...job, interrupted_text: null }).label).toBe('Not run yet')
   })
   it('other on-time states keep the existing labels', () => {

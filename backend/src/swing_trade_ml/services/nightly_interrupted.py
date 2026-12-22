@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
-from swing_trade_ml.services.job_overdue import NEVER_RAN, OVERDUE, RUNNING
+from swing_trade_ml.services.job_overdue import NEVER_RAN, OVERDUE
 from swing_trade_ml.workers import heartbeat
 
 JOB = "brain_nightly"
@@ -72,6 +72,33 @@ def job_verdict(now: datetime) -> dict[str, Any] | None:
         return None
 
 
+def lock_held(kind: str = "nightly", book: str | None = None) -> bool | None:
+    """Is the brain-run advisory lock for (kind, book) held right now? Read from `pg_locks`; the lock is never
+    taken. Postgres frees it the moment the holding process dies, so held means a run is live and not held
+    means none is, whatever a leftover Redis "running since" says. None when it cannot be read."""
+    from sqlalchemy import text
+
+    from swing_trade_ml.brain.queue import _lock_key
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.db.session import engine
+
+    key = _lock_key(kind, book if book is not None else settings.TRADING_MODE)
+    try:
+        with engine.connect() as conn:
+            return bool(
+                conn.execute(
+                    text(
+                        "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted"
+                        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+                        " AND classid = :hi AND objid = CAST(:lo AS oid) AND objsubid = 1)"
+                    ),
+                    {"hi": key >> 32, "lo": key & 0xFFFFFFFF},
+                ).scalar()
+            )
+    except Exception:  # noqa: BLE001 - observability must not break the check it decorates
+        return None
+
+
 def current(
     expected: date,
     *,
@@ -80,25 +107,26 @@ def current(
     verdict: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> str | None:
-    """`reason` on the live scan record, judged against the job's own on-time verdict.
+    """`reason` on the live scan record.
 
-    - A job that is running right now is never interrupted.
-    - "missing" (the follow-up never recorded) is reported only when the job is late: overdue or never ran.
-      Before its slot, or while the scan is still going, nothing is wrong yet.
-    - An unreadable scan record or verdict means no label, never a guess."""
+    - "Live right now" is the brain-run lock (`lock_held`), not Redis: a worker killed mid-run and restarted
+      the same day leaves a "running since" that Admin > Jobs' on-time rule reads as running for ever.
+    - "missing" (the follow-up never recorded) is reported only when the job is late by that on-time rule
+      (overdue or never ran), so nothing shows before its slot or while the scan is still going.
+    - An unreadable scan record, lock or verdict means no label, never a guess."""
     try:
         record = heartbeat.read_last_scan()
     except Exception:  # noqa: BLE001
         return None
-    verdict = verdict if verdict is not None else job_verdict(now or datetime.now(UTC))
-    if verdict is None:
+    live = lock_held()
+    if live is None:
         return None
-    state = verdict.get("on_time_state")
-    late = state in (OVERDUE, NEVER_RAN)
+    late = False
+    if allow_missing:
+        verdict = verdict if verdict is not None else job_verdict(now or datetime.now(UTC))
+        if verdict is None:
+            return None
+        late = verdict.get("on_time_state") in (OVERDUE, NEVER_RAN)
     return reason(
-        record,
-        expected,
-        finished_day=finished_day,
-        allow_missing=allow_missing and late,
-        live_running=state == RUNNING,
+        record, expected, finished_day=finished_day, allow_missing=allow_missing and late, live_running=live
     )

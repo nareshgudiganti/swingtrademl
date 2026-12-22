@@ -142,8 +142,10 @@ const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 
 
 /** What the last run means, as a short label and a colour. */
 export function jobState(job: JobRow): { label: string; tone: Tone; detail?: string } {
-  if (job.running_since) return { label: 'Running', tone: 'blue', detail: `since ${formatIST(job.running_since)}` }
+  // Interrupted first: the server decides it from the brain-run lock, so a leftover 'running since' left by a
+  // restarted worker must not hide it.
   if (job.interrupted_text) return { label: 'Interrupted', tone: 'red', detail: job.interrupted_text }
+  if (job.running_since) return { label: 'Running', tone: 'blue', detail: `since ${formatIST(job.running_since)}` }
   if (job.on_time_state === 'overdue') return { label: 'Overdue', tone: 'red', detail: job.on_time_text ?? undefined }
   const started = ms(job.last_started_at)
   if (job.last_missed_at && !(ms(job.last_missed_at) <= started)) {

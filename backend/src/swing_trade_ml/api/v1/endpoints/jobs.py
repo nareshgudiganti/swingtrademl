@@ -63,7 +63,7 @@ def scheduled_jobs() -> dict[str, Any]:
                 # V2-M08-T03: did it start when expected? Additive, read only.
                 **verdict,
                 # V2-M08-T07 G1: a scheduled nightly brain run that was cut off. Additive, read only.
-                "interrupted_text": _interrupted_text(job_id, expected, verdict),
+                "interrupted_text": _interrupted_text(job_id, expected),
             }
         )
     return {
@@ -74,12 +74,12 @@ def scheduled_jobs() -> dict[str, Any]:
     }
 
 
-def _interrupted_text(job_id: str, expected: Any, verdict: dict[str, Any]) -> str | None:
+def _interrupted_text(job_id: str, expected: Any) -> str | None:
     """Only the brain nightly row. The follow-up state is set to "done" in a finally, so a state still at
-    "running" with no live run (the job's own verdict is not "running") means the process died inside it."""
+    "running" while the brain-run lock is free means the process died inside the job."""
     if job_id != nightly_interrupted.JOB:
         return None
-    why = nightly_interrupted.current(expected, allow_missing=False, verdict=verdict)
+    why = nightly_interrupted.current(expected, allow_missing=False)
     return nightly_interrupted.text(why, expected) if why else None
 
 

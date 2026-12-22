@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-21",
+  "as_of_date": "2026-12-22",
   "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
   "scope_approval": {
     "date": "2026-12-17",
@@ -106,7 +106,7 @@
       "unknown",
       "pending"
     ],
-    "overall_percent_method": "21 Dec 2026 (after the owner's ten audit acceptances): mean over the 56 non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; nothing deployed since 63d0eae2."
+    "overall_percent_method": "22 Dec 2026: mean over the non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; deploy credit only where the merge is in production 96dfca22."
   },
   "statuses": {
     "ready": "dependencies met and approved to start",
@@ -594,7 +594,7 @@
       ],
       "approval_gate": "Existing #464 approvals; frozen changes excluded from this task",
       "acceptance": "dated limitation and synthetic data quality evidence",
-      "next": "Accepted 21 Dec 2026 as a tracking audit; its 'synthetic data quality evidence' waits for #464 step 1 (freeze approval). action_days look-ahead stays a P0 owner item.",
+      "next": "Accepted 21 Dec 2026 as a tracking audit; its 'synthetic data quality evidence' waits for #464 step 1 (freeze approval). action_days look-ahead stays a P0 owner item. 22 Dec ~13:20 IST: owner approved #464 step 3 (v1 holds a buy on a proven unadjusted split within 252 sessions; fail closed with a visible count; frozen ml_swing.py with pin, review-risk and owner script). Step 1 (#464, reviewed) waits for the freeze re-baseline and D4.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -652,11 +652,14 @@
         536
       ],
       "prs": [
-        1069
+        1069,
+        1088,
+        1093,
+        1097
       ],
       "approval_gate": "Separate migration approval required for implementation",
       "acceptance": "reviewed schema proposal, migration risk and rollback plan; as-of fixture and correction-lineage design; no migration executed",
-      "next": "Accepted 21 Dec 2026. F5 correction merged with #1084. D1-D7 open; D7 (intraday as_of look-ahead) is P0. No migration approved.",
+      "next": "Audit accepted 21 Dec. Follow-up code merged: D7 intraday as_of refusal #1088 (286c62a4, deployed in 96dfca22), N2 data manifest v2 #1093 (9f2d8dfc, 22 Dec 13:07 IST), N1 read-only as-of helper + lineage check #1097 (0cbf615b, 22 Dec 13:08 IST); #1093 and #1097 not deployed. Owner follow-up: N2's extra key bars_arrived_after_as_of_count to be confirmed as a deliberate exception.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -834,11 +837,12 @@
         259
       ],
       "prs": [
-        1076
+        1076,
+        1087
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show explicit unavailable states; no change to decisions; reuse map and tests for explicit missing/stale reasons",
-      "next": "Slice 1 merged (owner-only no-score reason). Slice 2 (bar changed after stored) proposal waits for owner decisions D1-D4. Follow-up: 252-271 bar stocks read 'unknown' (true warm-up ~272).",
+      "next": "Slices 1 (owner-only no-score reason) and 2 (owner-only 'price changed after we stored it' line, 20 sessions, known-at = request time) merged and deployed. Owner acceptance pending. Related owner decision 22 Dec ~13:02 IST: VIX freshness fix in frozen m01 module.py approved (relaxes a NO NEW TRADES trigger; floor 8, max 100, fall 40% vs 5-day median); coding after the freeze re-baseline, with review-risk and an owner approval script.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -855,11 +859,11 @@
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "#1076 head 0c69ec80 -> a65a6dca, merged by the owner 21 Dec 2026 14:55 IST"
+          "evidence": "Slice 1 #1076 head 0c69ec80 -> a65a6dca (21 Dec 14:55 IST); slice 2 #1087 head bad10c06 -> 2ad3b6a3 (21 Dec 17:26 IST)"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Slice 1 not deployed (production 63d0eae2)"
+          "state": "confirmed",
+          "evidence": "Slices 1 and 2 are in production 96dfca22 deployed 21 Dec 2026 20:18-20:36 IST (run 50826173464, workflow_dispatch, all validate jobs + smoke passed)"
         },
         "accept": {
           "state": "pending",
@@ -1438,7 +1442,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show metrics with appropriate caveats",
-      "next": "Slices 1-2 merged and deployed; slice 2 Minors 1-3 merged 21 Dec 2026 (#1047 head a9e7e980 -> 9dac5311; Not deployed (production is 63d0eae2)). Live-record slice waits for the owner's day-minimum decision (proposed 20 days).",
+      "next": "Slices 1-2 and minors merged and deployed. Owner approved 22 Dec ~13:20 IST: live-record slice with a 20 distinct-day minimum before any range is shown (in progress).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1967,11 +1971,12 @@
       ],
       "prs": [
         1065,
-        1077
+        1077,
+        1094
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed read-only inventory; mapping of existing replay/evaluation evidence",
-      "next": "Accepted 21 Dec 2026. G3 stale seal text fixed (#1077). Registry entries and the Evidence index need owner approval.",
+      "next": "Audit accepted 21 Dec. Seal wording fixed (#1077). Owner-only read-only Evidence index merged #1094 (64417b0e, 22 Dec 13:08 IST, not deployed). Owner chose option A 22 Dec: read-only prod mount of docs/brain (in progress).",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -2084,30 +2089,32 @@
         "V2-M05-T01"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Reuse R06-T01; design isolated synthetic scale test for deferred 100-account coverage.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1095
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed resource budget and test protocol",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Design merged 22 Dec; owner acceptance pending. Owner decisions: tiers and budgets, 15 GB cap, P3, a local row count, building the script later. Synthetic data only; never production.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M05-T03.md, PR #1095 head ab20aeca merged by the owner 22 Dec 2026 13:07-13:08 IST as 905ea6b6"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 22 Dec: changes needed (1 Major: intraday volumes ~12x too high), fixed, re-check mergeable"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -3206,11 +3213,12 @@
         315
       ],
       "prs": [
-        1068
+        1068,
+        1096
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "calendar source/version and synthetic boundary test plan",
-      "next": "Accepted 21 Dec 2026. D1 (verify the 2027 list against official NSE sources) is a P0 owner item; no calendar code change is approved.",
+      "next": "Audit accepted 21 Dec. Code slice merged #1096 (2f7265c4, 22 Dec 13:08 IST, not deployed): per-year calendar status (2025/2026 unverified, 2027 provisional), warnings for unconfirmed years. NSE 2027 hand check by the owner still open; the confirmation PR must update the two data-pinning tests.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3691,7 +3699,7 @@
         "V2-M01-T08"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Review #315 and existing scheduler, scan retry/recovery and run-health records; design synthetic restart/idempotency checks across job boundaries.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3704,23 +3712,25 @@
         315,
         404
       ],
-      "prs": [],
+      "prs": [
+        1091
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reproducible local recovery test plan; no schedule or production change",
-      "next": "Reconcile existing evidence and obtain applicable approval",
+      "next": "Audit merged 22 Dec; owner acceptance pending. Owner approved 22 Dec ~13:20 IST: G1 'interrupted' label (observability only) in progress. Owner decisions open: retry policy, graceful shutdown (prod config).",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "docs/ai/v2-tracker/audits/V2-M08-T07.md, PR #1091 head 961267d2 merged by the owner 22 Dec 2026 13:07-13:08 IST as c7aca121"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 22 Dec: mergeable with 2 Minors (applied)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance not recorded"
         }
       },
       "layers": [
@@ -3935,37 +3945,35 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 5,
-    "blocked_on_dependencies": 30,
+    "in_progress": 7,
+    "blocked_on_dependencies": 28,
     "held_awaiting_deploy": 0,
     "folded": 2,
     "confirmed_complete": 21,
-    "overall_percent": 41.9,
-    "dependency_ready_awaiting_owner_approval": 7,
+    "overall_percent": 44.6,
+    "dependency_ready_awaiting_owner_approval": 5,
     "milestone_percent": {
       "V2-M00": 83,
-      "V2-M01": 48,
+      "V2-M01": 50,
       "V2-M02": 17,
       "V2-M03": 79,
       "V2-M04": 20,
-      "V2-M05": 20,
+      "V2-M05": 34,
       "V2-M06": 33,
       "V2-M07": 33,
-      "V2-M08": 52,
+      "V2-M08": 61,
       "V2-M09": 0
     }
   },
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "21 Dec 2026 evening (main 407a59c5): owner accepted ten audits and merged #1073-#1085; nothing deployed (production 63d0eae2). V2 gate-weighted progress 41.9%. P0 owner decisions: D4 (replays overwrite live feature_snapshots; interim no stored nightly replays on production), D7 (intraday replay look-ahead), #464 steps 1-3 (action_days look-ahead, unadjusted splits), official NSE 2027 calendar check. P1: V2-M01-T05 slice 2, provider licensing (V2-M07-T01 D1), remaining product decisions. Dependency-ready, each needing its own owner approval: V2-M00-T05 (D5 DevCenter location); V2-M01-T03 (not approved in Wave 1; migration if a new table is needed); V2-M01-T07 (migrations likely (point-in-time universe)); V2-M04-T05 (the V2-M04-T01 assistant decision packet (D1-D10)); V2-M05-T03 (design only; synthetic-only scale test); V2-M08-T07 (#315 owner check (calendar and restart recovery)); V2-M08-T09 (V2-M04-T01 decisions; sanitized support data (#376)). No implementation starts without a named owner approval.",
+    "after": "22 Dec 2026 (main 0cbf615b; production 96dfca22 since 21 Dec 20:36 IST). V2 gate-weighted progress 44.6%. In progress (owner-approved 22 Dec ~13:20 IST): V2-M08-T07 G1 interrupted label, Evidence index prod mount (V2-M05-T01), V2-M03-T02 live record (20 days), #464 step 3 (V2-M01-T01). Frozen-file chain waiting for the owner's freeze re-baseline script: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09.",
     "dependency_ready_task_ids": [
       "V2-M00-T05",
       "V2-M01-T03",
       "V2-M01-T07",
       "V2-M04-T05",
-      "V2-M05-T03",
-      "V2-M08-T07",
       "V2-M08-T09"
     ]
   },

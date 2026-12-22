@@ -1583,7 +1583,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "S-C merged 21 Dec 2026; owner reads the 57 lines (services/feature_glossary.py). Owner approved by name 22 Dec 2026 (message 'Resume Parallel Development'): S-A reconcile G5 (#1017) with main, then S-B sidecar .card.json cards with path and size validation (DEV-03, in progress).",
+      "next": "S-C merged 21 Dec 2026; owner reads the 57 lines (services/feature_glossary.py). S-A (G5 model role on the Model Registry page) merged 22 Dec ~15:22 IST: #1017 (a0dacd39), not deployed (production 96dfca22); independent review MERGEABLE (Minor: neutral colour for recorded roles). S-B sidecar .card.json cards with path and size validation in progress (DEV-03). Owner acceptance pending.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1975,11 +1975,12 @@
         1077,
         1094,
         1099,
-        1102
+        1102,
+        1104
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed read-only inventory; mapping of existing replay/evaluation evidence",
-      "next": "Audit accepted 21 Dec. Seal wording fixed (#1077). Owner-only read-only Evidence index #1094 (64417b0e). Option A read-only prod mount of docs/brain: #1099 (54561627); access-snapshot fix for the Evidence index route: #1102 (ac48fff0); both merged 22 Dec 2026 ~15:03 IST, not deployed (production 96dfca22). The mount takes effect only at the next owner-approved deploy.",
+      "next": "Audit accepted 21 Dec. Seal wording fixed (#1077). Owner-only read-only Evidence index #1094 (64417b0e). Option A read-only prod mount of docs/brain: #1099 (54561627); access-snapshot fix for the Evidence index route: #1102 (ac48fff0); both merged 22 Dec 2026 ~15:03 IST, not deployed (production 96dfca22). The mount takes effect only at the next owner-approved deploy. Main e2e fix for the new Admin menu entry: #1104 (4143715c), test-only.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3158,10 +3159,12 @@
       "issues": [
         770
       ],
-      "prs": [],
+      "prs": [
+        1105
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "dated universe and historical consistency fixture design; frozen wiring remains separately approved",
-      "next": "Owner approved by name 22 Dec 2026 (message 'Resume Parallel Development'): DEV-01 audit (read-only, no schema change) in progress.",
+      "next": "Audit merged 22 Dec 2026 ~15:23 IST: #1105 (1b56b4cd), not deployed (production 96dfca22); owner acceptance pending. Owner decisions D1-D6 in the audit. Owner approved by name 22 Dec (AskUserQuestion): S1 read-only universe coverage service + fixture (DEV-01, in progress; no frozen file, no migration, no production read). S2 (run records its symbols) not approved.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3972,7 +3975,7 @@
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "22 Dec 2026 round 2 (main 7d8e2bce + this PR; production 96dfca22). #1099-#1102 merged ~15:03 IST, not deployed. Owner approved by name: V2-M01-T07 audit (DEV-01), V2-M01-T03 audit (DEV-02), V2-M03-T04 S-A + S-B (DEV-03). Frozen-file chain still waits for the owner's freeze re-baseline: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Gate-weighted progress unchanged at 45.2% (merges are not acceptance). Earlier 22 Dec approvals (~13:20 IST) now merged: V2-M08-T07 G1 (#1101), Evidence index prod mount (#1099, V2-M05-T01), V2-M03-T02 live record (#1100); #464 step 3 (V2-M01-T01) coded, parked in the frozen chain. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M04-T05, V2-M08-T09.",
+    "after": "22 Dec 2026 round 2, update 2 (main d95e9de5; production 96dfca22). Merged ~15:19-15:23 IST, not deployed: #1104 e2e fix, #1017 V2-M03-T04 S-A, #1105 V2-M01-T07 audit, #1106 tracker. Owner approved by name: V2-M01-T07 S1 (DEV-01). In progress: V2-M01-T03 audit (DEV-02), V2-M03-T04 S-B (DEV-03). Frozen-file chain still waits for the owner's freeze re-baseline: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Gate-weighted progress unchanged at 45.2% (merges are not acceptance). Dependency-ready, each needing owner approval: V2-M00-T05, V2-M04-T05, V2-M08-T09. Asked 22 Dec and not selected (stay pending): V2-M01-T07 S2, V2-M04-T05 audit, V2-M08-T09 audit.",
     "dependency_ready_task_ids": [
       "V2-M00-T05",
       "V2-M04-T05",

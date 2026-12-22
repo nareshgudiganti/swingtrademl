@@ -2323,7 +2323,8 @@ button.tm-avatar {
   max-height: 70vh;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  scroll-snap-type: x proximity;
+  /* No scroll-snap here: the only snap point was the sticky first column, so a table wider than its box snapped
+     back to the left after every sideways scroll and its right-hand cells (Save, AI analysis) could not be reached. */
   scrollbar-width: thin;
   border-radius: 10px;
   /* soft edge on the right says "there is more, swipe" */
@@ -2348,7 +2349,6 @@ button.tm-avatar {
   left: 0;
   z-index: 1;
   background: #fff;
-  scroll-snap-align: start;
 }
 
 .tm-table-wrap thead th:first-child,

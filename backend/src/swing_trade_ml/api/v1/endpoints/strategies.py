@@ -308,6 +308,14 @@ def delete_strategy(strategy_id: int, db: DbSession) -> MessageResponse:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Deactivate the strategy before deleting it"
         )
+    # V2-M01-T03 G11: signals cascade with their strategy in the database, so deleting one would erase every
+    # decision it ever made. Refuse instead (the schema is unchanged); deactivating keeps the history.
+    if db.scalar(select(Signal.id).where(Signal.strategy_id == strategy.id).limit(1)) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This strategy has past trade signals, so it can't be deleted. "
+            "Deactivate it instead; its history is kept.",
+        )
     db.delete(strategy)
     db.commit()
     return MessageResponse(message=f"Deleted strategy '{strategy.name}'")

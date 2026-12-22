@@ -206,6 +206,21 @@ test.describe('Discover (#227)', () => {
     await expect(row).toContainText('1,430')
   })
 
+  test('a table wider than its box scrolls sideways and stays where the person scrolled it (no snap back)', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 }) // narrow enough that the table is wider than its box, whatever the font
+    await setup(page)
+    await openDiscover(page)
+    const box = page.locator('[data-testid="discover-table"]').locator('xpath=ancestor::*[contains(@class,"tmn-w2-tablebox")][1]')
+    const wide = await box.evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(wide, 'the table is wider than its box at this width').toBeGreaterThan(40)
+    const moved = await box.evaluate(async (el) => {
+      el.scrollLeft = 120
+      await new Promise((r) => setTimeout(r, 400)) // a scroll-snap rule would pull it back to 0 by now
+      return el.scrollLeft
+    })
+    expect(moved).toBeGreaterThan(60)
+  })
+
   test('a score is a ranking, never a chance or probability of profit', async ({ page }) => {
     await setup(page)
     await openDiscover(page)

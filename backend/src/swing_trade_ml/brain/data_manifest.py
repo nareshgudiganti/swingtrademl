@@ -97,7 +97,9 @@ def _instrument_ids(universe: tuple[str, ...]):
 
 def _bars_record(db: Session, request: c.RunRequest, universe: tuple[str, ...]) -> dict | None:
     """The newest daily bar of each stock in the universe on or before as_of, and when each reached us.
-    `bars_arrived_after_as_of_count` counts bars the reader sees (by bar date) not yet known at as_of."""
+    `bars_arrived_after_as_of_count` counts bars the reader sees (by bar date) not yet known at as_of.
+    `latest_received_at` is None when the newest bar is not known yet at as_of (no arrival time on or
+    before as_of)."""
     if not universe:
         return None
     latest = (

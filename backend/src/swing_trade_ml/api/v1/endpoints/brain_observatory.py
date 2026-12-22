@@ -19,6 +19,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import recommendation_status, trial_seal
 from swing_trade_ml.services.brain_observatory import (
     counts,
+    evidence_index,
     health,
     outcomes,
     pack,
@@ -441,6 +442,13 @@ def effectiveness() -> dict:
     return redact_response(
         {"claims": verdicts.evaluate(registry), "rejected_entries": verdicts.rejected_entries(registry)}
     )
+
+
+@router.get("/evidence-index")
+def evidence_index_route() -> dict:
+    """The stored research evidence in one list (V2-M05-T01 C1): verdicts, the exposure ledger and the tools'
+    evidence index. Read only: two text files and the in-code registry; nothing is run, written or decided."""
+    return redact_response(evidence_index.build_evidence_index())
 
 
 @router.get("/evidence-pack")

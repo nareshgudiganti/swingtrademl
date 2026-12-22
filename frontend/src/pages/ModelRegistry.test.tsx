@@ -475,8 +475,8 @@ describe('Live record (V2-M03-T02)', () => {
       'Live record (the calls this model really made, once their time was up)',
       'Asked: reach the target before the stop',
       '40 on 12 separate prediction days',
-      'Calls that matched the outcome (yes and no calls together) 30 of 40 (75.0%)',
-      'Yes calls that reached the target 2 of 8 (25.0%)',
+      'Calls that matched the outcome (yes and no calls together) 30 of 40 Range',
+      'Yes calls that reached the target 2 of 8 Range',
       'Waiting for the horizon to end 5',
       'Horizon ended but not graded yet 2 (a data note, not a model result)',
     ]) expect(t).toContain(w)
@@ -487,6 +487,19 @@ describe('Live record (V2-M03-T02)', () => {
     expect(t).toContain('Not enough days yet (12 of 20)')
     expect(t).toContain('Not enough days yet (7 of 20)')
     expect(t).not.toContain('at least this uncertain: ')
+  })
+
+  it('shows counts only, with no percentage, below the day minimum', () => {
+    const t = text(liveHtml(live([group()])))
+    expect(t).not.toMatch(/\d%/)
+  })
+
+  it('counts the yes line by its own days: 20 days overall shows the matched range, 3 yes-call days does not', () => {
+    const g = group({ days: 20, range_shown: true, matched: share(40, 30, { low: 0.6, high: 0.86 }), yes_calls: { ...share(3, 1), days: 3 } })
+    const t = text(liveHtml(live([g])))
+    expect(t).toContain('Range, at least this uncertain: 60.0% to 86.0%')
+    expect(t).toContain('Yes calls that reached the target 1 of 3 Range for that Not enough days yet (3 of 20)')
+    expect(t).not.toContain('33.3%')
   })
 
   it('shows the range, labelled "at least this uncertain", once the days are there', () => {

@@ -5,9 +5,10 @@ ended-but-not-graded, distinct prediction days counted by IST day, and a range o
 
 from __future__ import annotations
 
-import inspect
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+from sqlalchemy import event
 
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.ml import MLModel, Prediction
@@ -157,7 +158,31 @@ def test_only_the_models_own_rows_are_counted(db_session):
     assert _grp(both[a.id])["graded"] == 3 and _grp(both[b.id])["graded"] == 5
 
 
-def test_the_reader_only_selects(db_session):
-    src = inspect.getsource(svc.live_records)
-    for banned in (".add(", ".commit(", ".flush(", "insert(", "delete(", "db.execute(update", "open("):
-        assert banned not in src, banned
+def test_yes_calls_count_their_own_days_not_the_overall_days(db_session):
+    # 20 graded days (the matched range shows) but yes calls on only 3 of them: the yes line has 3 days, so no range.
+    m, i = _model(db_session), _inst(db_session)
+    base = datetime(2026, 1, 5, 4, 0, tzinfo=UTC)
+    for d in range(20):
+        _pred(db_session, m, i, base + timedelta(days=d), cls=1 if d < 3 else 0, ok=True)
+    g = _grp(_live(db_session, m))
+    assert g["days"] == 20 and g["range_shown"] is True and g["matched"]["range"] is not None
+    assert g["yes_calls"]["n"] == 3 and g["yes_calls"]["days"] == 3 and g["yes_calls"]["range"] is None
+
+
+def test_the_reader_issues_only_selects(db_session):
+    m, i = _model(db_session), _inst(db_session)
+    _days(db_session, m, i, 3)
+    _pred(db_session, m, i, datetime(2026, 12, 16, 4, 0, tzinfo=UTC), ok=None)
+    seen: list[str] = []
+
+    def spy(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    conn = db_session.get_bind()
+    event.listen(conn, "before_cursor_execute", spy)
+    try:
+        svc.live_records(db_session, [m], NOW)
+    finally:
+        event.remove(conn, "before_cursor_execute", spy)
+    assert seen, "the spy saw no statements, so the test proves nothing"
+    assert all(s.lstrip().split(None, 1)[0].upper() == "SELECT" for s in seen)

@@ -209,8 +209,10 @@ function liveRangeText(shown: boolean, days: number, min: number, r: { low: numb
   return `Range, at least this uncertain: ${(r.low * 100).toFixed(1)}% to ${(r.high * 100).toFixed(1)}%`
 }
 
-function liveShareText(s: { n: number; k: number; share: number | null }): string {
-  return s.share === null ? NOT_RECORDED : `${s.k} of ${s.n} (${(s.share * 100).toFixed(1)}%)`
+/** k of n. The percentage appears only once there are enough separate days; before that the counts stand alone. */
+function liveShareText(s: { n: number; k: number; share: number | null }, enoughDays: boolean): string {
+  if (s.share === null) return NOT_RECORDED
+  return enoughDays ? `${s.k} of ${s.n} (${(s.share * 100).toFixed(1)}%)` : `${s.k} of ${s.n}`
 }
 
 function LiveGroup({ g, min }: { g: LiveRecordGroup; min: number }) {
@@ -225,9 +227,9 @@ function LiveGroup({ g, min }: { g: LiveRecordGroup; min: number }) {
       <div>{LIVE_ASKED[g.label_kind] ?? `Asked: ${g.label_kind}`}</div>
       <dl style={{ margin: '4px 0', display: 'grid', gridTemplateColumns: 'minmax(160px,260px) 1fr', gap: '2px 10px' }}>
         {row('Calls graded', g.graded === 0 ? NOT_RECORDED : `${g.graded.toLocaleString('en-US')} on ${g.days} separate prediction days`)}
-        {row('Calls that matched the outcome (yes and no calls together)', liveShareText(g.matched))}
+        {row('Calls that matched the outcome (yes and no calls together)', liveShareText(g.matched, g.range_shown))}
         {g.graded > 0 && row('Range for that', liveRangeText(g.range_shown, g.days, min, g.matched.range))}
-        {row('Yes calls that reached the target', liveShareText(g.yes_calls))}
+        {row('Yes calls that reached the target', liveShareText(g.yes_calls, g.yes_calls.days >= min))}
         {g.yes_calls.n > 0 && row('Range for that', liveRangeText(g.yes_calls.days >= min, g.yes_calls.days, min, g.yes_calls.range))}
         {row('Waiting for the horizon to end', g.waiting.toLocaleString('en-US'))}
         {row('Horizon ended but not graded yet', `${g.ended_not_graded.toLocaleString('en-US')} (a data note, not a model result)`)}

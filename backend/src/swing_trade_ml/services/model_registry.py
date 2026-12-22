@@ -30,13 +30,13 @@ from sqlalchemy import case, distinct, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core import market_session
 from swing_trade_ml.core.plans import BASE_MODEL
 from swing_trade_ml.db.base import utcnow
 from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.models.registry import ModelResearchSlot
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import Strategy
-from swing_trade_ml.ml.predict import trading_horizon_end
 from swing_trade_ml.ml.real_question import resolve_model_name
 from swing_trade_ml.services import audit
 from swing_trade_ml.services.feature_glossary import describe_inputs
@@ -182,6 +182,15 @@ LIVE_MIN_DAYS = 20
 _IST = ZoneInfo("Asia/Kolkata")
 
 
+def _horizon_end(day: date, horizon_days: int) -> datetime:
+    """The end (IST) of the `horizon_days`-th trading day after `day`: the same session count `ml/predict.py:
+    trading_horizon_end` uses, kept here so this file does not depend on that pinned module. It is a "waiting" test
+    only: the grader itself waits for the horizon's price bars, and a barrier row can be graded early."""
+    for _ in range(horizon_days):
+        day = market_session.next_trading_day(day)
+    return datetime.combine(day, time(23, 59), tzinfo=_IST)
+
+
 def _share(k: int, n: int, days: int) -> dict[str, Any]:
     """k of n, the share (None when n is 0: "Not recorded", never 0%) and the 95% range, shown only from LIVE_MIN_DAYS days."""
     share = k / n if n else None
@@ -191,7 +200,11 @@ def _share(k: int, n: int, days: int) -> dict[str, Any]:
 
 def live_records(db: Session, models: list[MLModel], now: datetime | None = None) -> dict[int, dict[str, Any]]:
     """Per model id: its graded live calls and its not-yet-graded calls, split by `label_kind` (barrier and endpoint
-    answers are never pooled). A model with no prediction rows is absent (the page says "Not recorded")."""
+    answers are never pooled). A model with no prediction rows is absent (the page says "Not recorded").
+
+    Cost: both reads are grouped in the database, so they return a few rows per model (graded: per label kind; waiting:
+    per label kind and prediction day), not one row per call. `predictions.model_id` is indexed; the unevaluated set
+    is normally small because the grader clears each row once its horizon's bars exist."""
     now = now or datetime.now(UTC)
     ids = [m.id for m in models]
     if not ids:
@@ -233,8 +246,8 @@ def live_records(db: Session, models: list[MLModel], now: datetime | None = None
         g = group(model_id, kind)
         h = horizon.get(model_id)
         d = d if isinstance(d, date) else date.fromisoformat(str(d))
-        # The horizon end is counted in trading sessions, the same count the grader uses.
-        if h is not None and now < trading_horizon_end(datetime.combine(d, time(12, 0), tzinfo=_IST), h):
+        # The horizon end is counted in trading sessions (see `_horizon_end`).
+        if h is not None and now < _horizon_end(d, h):
             g["waiting"] += int(n)
         else:
             g["ended_not_graded"] += int(n)

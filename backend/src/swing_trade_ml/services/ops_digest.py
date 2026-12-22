@@ -338,7 +338,7 @@ def _freshness_section(db: Session, now_ist: datetime) -> dict[str, Any]:
         "expected_latest_candle": expected.isoformat(),
         "stale": latest is None or latest < expected,
         "trading_days_behind": behind,
-        "calendar_warning": market_session.calendar_warning(now_ist.date()),
+        "calendar_warning": market_session.calendar_warning(now_ist.date(), admin=True),
         # #259: every source judged at its own publication time: ok / expected_lag / stale / incomplete /
         # unavailable. An expected one-day lag is not a failure and adds no attention line.
         "sources": source_freshness.evaluate(db, now_ist),

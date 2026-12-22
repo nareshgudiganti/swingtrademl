@@ -309,3 +309,11 @@ def test_the_route_is_owner_only_and_validates_the_day(client, db_session):
 def test_the_route_accepts_get_only(client, method):
     r = getattr(client, method)(f"{API}/ops/scan-evidence", headers=OWNER)
     assert r.status_code == 405
+
+
+def test_an_ops_service_key_cannot_read_it(client, db_session):
+    from swing_trade_ml.services import service_keys
+
+    key = service_keys.create_key(db_session, name="ev-ops", scope="read_ops", created_by="o")[1]
+    r = client.get(f"{API}/ops/scan-evidence", params={"day": DAY.isoformat()}, headers={"X-API-Key": key})
+    assert r.status_code == 403

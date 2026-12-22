@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from swing_trade_ml.core import holidays as _calendar
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.holidays import NSE_HOLIDAYS
 
@@ -197,8 +198,9 @@ def expected_latest_trading_day(now_ist: datetime) -> date:
 
 
 def calendar_warning(today: date | None = None) -> str | None:
-    """A plain warning when the holiday list for this year — or, from
-    1 November, for next year — is missing; None when it is in place."""
+    """A plain warning when the holiday list for this year (or, from 1 November, for next year) is
+    missing, or is only provisional (compiled ahead of NSE's circular, see
+    `core.holidays.CALENDAR_YEARS`); None when it is in place."""
     today = today or _ist(None).date()
     if today.year not in NSE_HOLIDAYS:
         return (
@@ -209,4 +211,12 @@ def calendar_warning(today: date | None = None) -> str | None:
         return (
             f"The {today.year + 1} NSE holiday list is not added yet. Add it before 1 Jan {today.year + 1}."
         )
+    years = [today.year, *([today.year + 1] if (today.month, today.day) >= CALENDAR_WARN_FROM else [])]
+    for year in years:
+        if _calendar.year_status(year) == _calendar.PROVISIONAL:
+            when = f"before {year} starts" if year > today.year else "now"
+            return (
+                f"The {year} NSE holiday list is only provisional: it has not been checked against NSE's "
+                f"circular, so a closed day may count as a trading day. Check it against NSE {when}."
+            )
     return None

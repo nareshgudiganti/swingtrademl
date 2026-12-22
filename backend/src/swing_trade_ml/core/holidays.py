@@ -13,6 +13,7 @@ bad trade.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 
 NSE_HOLIDAYS: dict[int, set[date]] = {
@@ -73,6 +74,40 @@ NSE_HOLIDAYS: dict[int, set[date]] = {
         date(2027, 12, 25),  # Christmas
     },
 }
+
+
+# --- Which years have been checked, and against what (V2-M01-T08, owner-approved 21 Dec 2026) ---
+# A status per year, so nobody has to guess how far a list can be trusted. It changes no date and no behaviour
+# of `is_trading_holiday`; `core.market_session.calendar_warning` reads it.
+#   confirmed   checked against NSE's official circular on `checked_on` (`source` names the circular)
+#   provisional compiled ahead of NSE's circular; some dates may move (festival dates follow the moon)
+#   unverified  typed from public calendars, never compared with NSE's circular; used as it always has been
+CONFIRMED = "confirmed"
+PROVISIONAL = "provisional"
+UNVERIFIED = "unverified"
+STATUSES = (CONFIRMED, PROVISIONAL, UNVERIFIED)
+
+
+@dataclass(frozen=True)
+class CalendarYear:
+    status: str
+    source: str  # where the dates came from (name the NSE circular number and date once it is confirmed)
+    version: str  # which revision of the list this is
+    checked_on: date | None  # the day it was compared with NSE's circular; None until then
+
+
+_PUBLIC = "public holiday calendars, not the official NSE circular (file header)"
+CALENDAR_YEARS: dict[int, CalendarYear] = {
+    2025: CalendarYear(UNVERIFIED, _PUBLIC, "2026-08-05", None),
+    2026: CalendarYear(UNVERIFIED, _PUBLIC, "2026-08-05", None),
+    2027: CalendarYear(PROVISIONAL, _PUBLIC + "; 7 weekday dates provisional", "2026-08-05", None),
+}
+
+
+def year_status(year: int) -> str | None:
+    """The year's status, or None for a year with no list at all."""
+    record = CALENDAR_YEARS.get(year)
+    return record.status if record else None
 
 
 def is_trading_holiday(d: date) -> bool:

@@ -4,7 +4,8 @@ import { api } from '../../api/client'
 import { BEFORE_TRIAL_NOTE, biggestSector, currentDrawdownPct, drawdownChartSeries, includesBeforeTrial, refusedDecisions } from '../live-system'
 import { useBrainStatus, useLatestRun } from '../live'
 import RiskEventLog from '../RiskEventLog'
-import { BrainOff, Card, CheckItem, GlowArea, Meter, NotConnected, Ring, inr } from '../ui'
+import { BrainOff, Card, CheckItem, Meter, NotConnected, Ring, inr } from '../ui'
+import { GlowArea } from '../GlowArea'
 import { withoutScorePercent } from '../scoreText'
 
 // `hard` marks a check that actually stops new trades outright (the kill

@@ -46,6 +46,7 @@ const NONE = { value: null, note: 'Not measured' }
 function model(over: Partial<RegistryModel> = {}, auc: number | null = null): RegistryModel {
   return {
     slot: '5d-large',
+    role: { role: 'prod', recorded: true },
     provenance: {
       model_id: 2,
       name: 'swing_classifier',
@@ -160,6 +161,40 @@ describe('model registry page', () => {
     const s = data()
     s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ active_strategies: null })]
     expect(render(s)).toContain('Unknown (strategies could not be read)')
+  })
+
+  it('shows the model role the registry returns, and says when it is not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'final', recorded: true } }),
+      model({ role: { role: 'fold', recorded: true } }),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('Role: prod (marked as the production model)<')
+    expect(html).toContain('Role: final (frozen after a passed history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test; from the name, not recorded)<')
+    expect(html).toContain('Role: not recorded<')
+    expect(html).not.toContain('Role: unmarked')
+  })
+
+  it('styles the role badge apart from the registry status badge, and flags roles that are not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('<span class="badge badge-off">Registry status: ACTIVE</span>')
+    expect(html).toContain('<span class="badge badge-on">Role: prod (marked as the production model)</span>')
+    expect(html).toContain(
+      '<span class="badge badge-watch">Role: fold (one slice of a history test; from the name, not recorded)</span>',
+    )
+    expect(html).toContain('<span class="badge badge-watch">Role: not recorded</span>')
   })
 
   it('shows the model card kept with the model, and says Not recorded for anything it did not record', () => {

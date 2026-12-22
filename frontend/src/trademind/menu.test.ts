@@ -223,7 +223,7 @@ describe('oa3: Plans is an Admin page', () => {
   })
 
   it('mounts the existing Plans manager, unchanged, behind the owner check', () => {
-    expect(appSource).toMatch(/import PlansManager from '\.\.\/pages\/PlansManager'/)
+    expect(appSource).toMatch(/const PlansManager = lazyPage\(\(\) => import\('\.\.\/pages\/PlansManager'\)\)/)
     expect(appSource).toMatch(/<Route path="plans" element=\{ownerConsole \? <div className="tm-page"><PlansManager \/><\/div> : <Navigate /)
   })
 })

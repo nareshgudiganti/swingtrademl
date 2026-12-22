@@ -69,9 +69,9 @@ function roleText(r: RegistryModel['role']): string {
   return r.recorded ? `Role: ${r.role} (${meaning})` : `Role: ${r.role} (${meaning}; from the name, not recorded)`
 }
 
-/** Recorded roles get their own badge colour; a role that is not recorded is flagged. */
+/** A recorded role is a plain fact, so it gets the neutral grey badge (green would read as "good"); a role that is not recorded is flagged amber. */
 function roleBadgeClass(r: RegistryModel['role']): string {
-  return r.recorded && r.role !== 'unmarked' ? 'badge badge-on' : 'badge badge-watch'
+  return r.recorded && r.role !== 'unmarked' ? 'badge badge-off' : 'badge badge-watch'
 }
 
 type ModelCard = NonNullable<RegistryModel['provenance']['card']>

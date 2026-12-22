@@ -72,27 +72,53 @@ def test_the_2027_list_still_has_ten_weekday_holidays_and_these_dates_are_unchan
     )  # no date was changed by this slice
 
 
-# --- T2: a started year must not be provisional ---------------------------------------------------------
-def test_a_year_that_has_started_is_never_still_provisional():
-    """A tripwire (audit T2): from 1 Jan of a year its list must be checked against NSE, not left provisional."""
-    this_year = date.today().year
-    stuck = [y for y, r in cal.CALENDAR_YEARS.items() if y <= this_year and r.status == cal.PROVISIONAL]
-    assert not stuck, (
-        f"Holiday list(s) {stuck} started but are still provisional: check them against NSE's circular."
+# --- T2: a started year must not be provisional (fixed dates only: no wall clock) ----------------------------
+def test_the_rule_flags_a_year_that_started_while_still_provisional():
+    """Audit T2 as a pure rule. The real-world tripwire is runtime: `calendar_warning` warns all year."""
+    assert cal.started_provisional_years(date(2026, 12, 21)) == []  # 2027 has not started
+    assert cal.started_provisional_years(date(2027, 1, 5)) == [2027]  # real data: 2027 provisional
+
+
+def test_the_rule_ignores_confirmed_and_unverified_years(monkeypatch):
+    monkeypatch.setitem(
+        cal.CALENDAR_YEARS, 2027, cal.CalendarYear(cal.CONFIRMED, "NSE circular", "t", date(2026, 12, 22))
     )
+    assert cal.started_provisional_years(date(2027, 1, 5)) == []
+    assert 2026 not in cal.started_provisional_years(date(2027, 1, 5))  # 2026 is unverified, not provisional
 
 
-# --- T3: a provisional year warns ----------------------------------------------------------------------
+def test_a_started_provisional_year_keeps_warning_all_year():
+    text = ms.calendar_warning(date(2027, 1, 5))
+    assert text and "2027" in text and "provisional" in text.lower()
+    assert "provisional" in ms.calendar_warning(date(2027, 6, 1)).lower()
+
+
+# --- T3: a provisional or unverified year warns -----------------------------------------------------------
 def test_a_provisional_next_year_warns_from_1_november():
-    assert ms.calendar_warning(date(2026, 10, 31)) is None  # before the warning date: quiet, as before
     text = ms.calendar_warning(date(2026, 11, 1))
     assert text and "2027" in text and "provisional" in text.lower()
     assert ms.calendar_warning(date(2026, 12, 21)) == text
+    assert "2027" not in ms.calendar_warning(date(2026, 10, 31))  # before 1 Nov only this year is named
+
+
+def test_an_unverified_current_year_warns_too():
+    text = ms.calendar_warning(date(2026, 10, 31))
+    assert text and "2026" in text and "not been confirmed" in text
+    both = ms.calendar_warning(date(2026, 12, 21))
+    assert "2026" in both and "2027" in both  # one message names both
+
+
+def test_the_member_wording_is_plain_and_the_admin_wording_says_what_to_do():
+    member = ms.calendar_warning(date(2026, 12, 21))
+    admin = ms.calendar_warning(date(2026, 12, 21), admin=True)
+    assert "A holiday could be treated as a trading day." in member
+    assert "circular" not in member and "holidays.py" not in member
+    assert admin.startswith(member) and "NSE's official circular" in admin
 
 
 def test_a_provisional_current_year_warns_all_year(monkeypatch):
     monkeypatch.setitem(cal.CALENDAR_YEARS, 2026, cal.CalendarYear(cal.PROVISIONAL, "test", "t", None))
-    assert "2026" in ms.calendar_warning(date(2026, 3, 3))
+    assert "provisional" in ms.calendar_warning(date(2026, 3, 3))
 
 
 def test_a_confirmed_year_does_not_warn(monkeypatch):
@@ -108,8 +134,12 @@ def test_a_missing_year_still_reports_missing_first(monkeypatch):
     assert "not added yet" in ms.calendar_warning(date(2026, 12, 21))
 
 
-def test_the_status_page_warns_for_a_provisional_year():
-    assert "provisional" in ms.calendar_warning(date(2026, 12, 21)).lower()
+def test_the_default_day_is_the_ist_date_not_the_machine_date(monkeypatch):
+    from datetime import UTC, datetime
+
+    # 19:00 UTC on 31 Dec 2026 is already 1 Jan 2027 in IST
+    monkeypatch.setattr(ms, "_now", lambda: datetime(2026, 12, 31, 19, 0, tzinfo=UTC))
+    assert "2027" in ms.calendar_warning()
 
 
 # --- T9: the copies of the rule agree with the one clock ----------------------------------------------------

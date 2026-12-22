@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from swing_trade_ml.core import holidays as cal
 from swing_trade_ml.core import market_session as ms
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -100,6 +101,10 @@ def test_last_closed_trading_day_skips_holidays_not_only_weekends():
 
 def test_a_missing_holiday_year_is_flagged_from_november(monkeypatch):
     monkeypatch.setattr(ms, "NSE_HOLIDAYS", {2026: {date(2026, 12, 25)}})
+    # this test is about a missing year, so 2026 is taken as confirmed (an unchecked year warns too)
+    monkeypatch.setitem(
+        cal.CALENDAR_YEARS, 2026, cal.CalendarYear(cal.CONFIRMED, "test", "t", date(2026, 1, 1))
+    )
     assert ms.calendar_warning(date(2026, 10, 31)) is None
     warning = ms.calendar_warning(date(2026, 11, 1))
     assert warning and "2027" in warning

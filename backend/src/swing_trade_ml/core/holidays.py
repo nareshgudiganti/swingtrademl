@@ -110,6 +110,12 @@ def year_status(year: int) -> str | None:
     return record.status if record else None
 
 
+def started_provisional_years(today: date) -> list[int]:
+    """Years that have already started (on or before `today`) but are still provisional: the list should
+    have been confirmed by then. Pure, so a test can pin the rule at a fixed date (no wall clock)."""
+    return sorted(y for y, r in CALENDAR_YEARS.items() if y <= today.year and r.status == PROVISIONAL)
+
+
 def is_trading_holiday(d: date) -> bool:
     """True on a known NSE equity holiday. Unknown years (not yet compiled
     above) always return False rather than raise — an un-modelled holiday

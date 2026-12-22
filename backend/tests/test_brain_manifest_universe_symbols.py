@@ -32,7 +32,12 @@ def _sha(symbols):
 
 def test_a_run_records_the_symbols_it_used_sorted(db_session):
     rec = _manifest(db_session, ["TCS", "ABC", "INFY"])["universe_symbols"]
-    assert rec == {"count": 3, "sha256": _sha(["ABC", "INFY", "TCS"]), "symbols": ["ABC", "INFY", "TCS"]}
+    assert rec == {
+        "count": 3,
+        "sha256": _sha(["ABC", "INFY", "TCS"]),
+        "symbols": ["ABC", "INFY", "TCS"],
+        "truncated": False,
+    }
 
 
 def test_it_records_what_the_run_was_given_not_what_the_snapshot_holds(db_session):
@@ -50,7 +55,7 @@ def test_the_hash_ignores_order_and_changes_with_the_set(db_session):
 
 def test_an_empty_universe_is_recorded_as_empty(db_session):
     rec = _manifest(db_session, [])["universe_symbols"]
-    assert rec == {"count": 0, "sha256": _sha([]), "symbols": []}
+    assert rec == {"count": 0, "sha256": _sha([]), "symbols": [], "truncated": False}
 
 
 def test_the_list_is_capped_and_the_count_and_hash_survive(db_session):
@@ -59,7 +64,10 @@ def test_the_list_is_capped_and_the_count_and_hash_survive(db_session):
     over = [*exact, "S9999"]
     assert _manifest(db_session, exact)["universe_symbols"]["symbols"] == exact
     big = _manifest(db_session, over)["universe_symbols"]
-    assert big == {"count": cap + 1, "sha256": _sha(over), "symbols": None}
+    assert big == {"count": cap + 1, "sha256": _sha(over), "symbols": None, "truncated": True}
+    assert (
+        _manifest(db_session, exact)["universe_symbols"]["truncated"] is False
+    )  # exactly 500 is kept in full
 
 
 def test_the_record_stays_small(db_session):
@@ -117,3 +125,45 @@ def test_the_service_that_builds_the_manifest_is_not_changed():
 
     text = Path(service.__file__).read_text(encoding="utf-8")
     assert "build_data_manifest(db, req, ctx)" in text and "universe_symbols" not in text
+
+
+# --- the fingerprint is deterministic: one canonical form -----------------------------------------------------
+def test_the_canonical_form_is_stripped_upper_case_unique_and_sorted():
+    assert dm.canonical_symbols(("b", " A ", "a", "", "  ", "B", "TCS")) == ["A", "B", "TCS"]
+    assert (
+        dm.universe_fingerprint(["A", "B"]) == hashlib.sha256(b"A" + bytes([10]) + b"B").hexdigest()
+    )  # LF, no trailing one
+    assert dm.universe_fingerprint([]) == hashlib.sha256(b"").hexdigest()
+
+
+def test_any_order_duplicates_or_case_give_the_same_fingerprint_and_record(db_session):
+    base = _manifest(db_session, ["INFY", "TCS", "ABC"])["universe_symbols"]
+    for variant in (
+        ["tcs", "abc", "infy"],
+        ["TCS", "TCS", "ABC", "INFY", "abc"],
+        [" ABC", "INFY ", "TCS"],
+        ["INFY", "", "TCS", "ABC"],
+    ):
+        assert _manifest(db_session, variant)["universe_symbols"] == base
+
+
+def test_the_fingerprint_changes_when_the_set_changes(db_session):
+    base = _manifest(db_session, ["A", "B"])["universe_symbols"]["sha256"]
+    assert _manifest(db_session, ["A", "B", "C"])["universe_symbols"]["sha256"] != base
+    assert _manifest(db_session, ["A"])["universe_symbols"]["sha256"] != base
+    assert dm.universe_fingerprint(["AB"]) != dm.universe_fingerprint(["A", "B"])  # the separator matters
+
+
+# --- backward compatibility: older manifests, unknown keys ------------------------------------------------------------
+def test_a_stored_manifest_without_the_key_is_read_as_before(db_session):
+    from types import SimpleNamespace
+
+    from swing_trade_ml.brain.score_evidence import run_model_identity
+
+    old = {"manifest_version": 2, "universe_count": 3, "score_model": {"name": "m", "version": "1"}}
+    new = {**old, "universe_symbols": {"count": 3, "sha256": "x", "symbols": ["A"], "truncated": False}}
+    future = {**new, "some_future_key": {"anything": 1}}
+    for manifest in (old, new, future):
+        run = SimpleNamespace(id="r", context={"data_manifest": manifest})
+        assert run_model_identity(db_session, run)["name"] == "m"  # readers ignore keys they do not know
+    assert (old.get("universe_symbols") or {}).get("symbols") is None  # a reader of the new key must use .get

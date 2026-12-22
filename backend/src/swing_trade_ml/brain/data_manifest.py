@@ -87,18 +87,33 @@ UNIVERSE_SYMBOLS_CAP = 500
 NL = chr(10)  # the separator the hash is taken over
 
 
+def canonical_symbols(universe: tuple[str, ...]) -> list[str]:
+    """The canonical form of a universe: each symbol stripped and upper-cased, empty ones dropped, duplicates
+    removed, sorted ascending by code point. Any input order, duplicates or letter case give the same list."""
+    return sorted({s.strip().upper() for s in universe if s and s.strip()})
+
+
+def universe_fingerprint(symbols: list[str]) -> str:
+    """SHA-256 (hex) of the canonical symbols joined by a newline (no trailing newline), encoded as UTF-8.
+    The empty universe hashes the empty string."""
+    return hashlib.sha256(NL.join(symbols).encode("utf-8")).hexdigest()
+
+
 def _universe_symbols_record(universe: tuple[str, ...]) -> dict | None:
-    """`{"count", "sha256", "symbols"}` for the stocks the run used: the sorted unique symbols, the SHA-256 of
-    them joined by newlines, and the list itself while it has at most UNIVERSE_SYMBOLS_CAP stocks, else None.
-    `count` is the number of distinct symbols (`universe_count` is the length of the given tuple; the brain's
-    universe builders already de-duplicate, so they agree). Pure (no query). None when it cannot be built:
-    a display record never fails a run."""
+    """`{"count", "sha256", "symbols", "truncated"}` for the stocks the run used (canonical form above).
+    `symbols` is the list while it has at most UNIVERSE_SYMBOLS_CAP stocks; above that it is None and
+    `truncated` is True (the count and the hash are always kept). `count` is the number of distinct canonical
+    symbols (`universe_count` is the length of the given tuple; the brain's universe builders already
+    de-duplicate, so they agree). Pure (no query). None when it cannot be built: a display record never fails
+    a run."""
     try:
-        symbols = sorted(set(universe))
+        symbols = canonical_symbols(universe)
+        keep = len(symbols) <= UNIVERSE_SYMBOLS_CAP
         return {
             "count": len(symbols),
-            "sha256": hashlib.sha256(NL.join(symbols).encode()).hexdigest(),
-            "symbols": symbols if len(symbols) <= UNIVERSE_SYMBOLS_CAP else None,
+            "sha256": universe_fingerprint(symbols),
+            "symbols": symbols if keep else None,
+            "truncated": not keep,
         }
     except Exception:  # noqa: BLE001
         return None

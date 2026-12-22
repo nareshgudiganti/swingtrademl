@@ -2465,6 +2465,8 @@ export interface RegistryModel {
       libraries: Record<string, string | null> | null
       seed: number | null
     } | null
+    /** Where the card came from: its registry record, or a file beside the model file. Absent on an older backend. */
+    card_source?: 'row' | 'file' | null
     /** Plain-English line per stored input, in stored order. */
     input_descriptions?: InputDescription[]
     evaluation: RegistryEvaluation

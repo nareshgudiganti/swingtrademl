@@ -1,6 +1,9 @@
 // Tests run in Node, which has no browser storage. Screens that read the sign-in token (usePlan) need one; an
 // empty in-memory store behaves like a signed-out browser, and tests seed what they need into the query cache.
+import { beforeAll } from 'vitest'
+
 import type { TradingRulesDto } from './api/types'
+import { preloadAllPages } from './lib/lazyPage'
 import { setTradingRules } from './trademind/tradingRules'
 
 // What GET /config/trading-rules answers today. The screens take their trading numbers from the server, so the
@@ -35,3 +38,7 @@ if (typeof globalThis.localStorage === 'undefined') {
     },
   } as Storage
 }
+
+// Screens load on first use in the app (lib/lazyPage). Tests that draw a whole route tree in one pass need them
+// ready first; files that import no router have nothing to load here.
+beforeAll(() => preloadAllPages())

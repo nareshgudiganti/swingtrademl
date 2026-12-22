@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type {
   RegistryCheck,
+  LiveRecordGroup,
   RegistryEvaluation,
+  RegistryLiveRecord,
   RegistryEvidenceItem,
   RegistryModel,
   RegistryRange,
@@ -197,6 +199,67 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
   )
 }
 
+const LIVE_ASKED: Record<string, string> = {
+  barrier: 'Asked: reach the target before the stop',
+  endpoint: 'Asked: be at or above the target when the time is up',
+}
+
+function liveRangeText(shown: boolean, days: number, min: number, r: { low: number; high: number } | null): string {
+  if (!shown || r === null) return `Not enough days yet (${days} of ${min})`
+  return `Range, at least this uncertain: ${(r.low * 100).toFixed(1)}% to ${(r.high * 100).toFixed(1)}%`
+}
+
+/** k of n. The percentage appears only once there are enough separate days; before that the counts stand alone. */
+function liveShareText(s: { n: number; k: number; share: number | null }, enoughDays: boolean): string {
+  if (s.share === null) return NOT_RECORDED
+  return enoughDays ? `${s.k} of ${s.n} (${(s.share * 100).toFixed(1)}%)` : `${s.k} of ${s.n}`
+}
+
+function LiveGroup({ g, min }: { g: LiveRecordGroup; min: number }) {
+  const row = (label: string, value: string) => (
+    <>
+      <dt className="muted">{label}</dt>
+      <dd style={{ margin: 0 }}>{value}</dd>
+    </>
+  )
+  return (
+    <div data-testid="live-group" style={{ marginTop: 4 }}>
+      <div>{LIVE_ASKED[g.label_kind] ?? `Asked: ${g.label_kind}`}</div>
+      <dl style={{ margin: '4px 0', display: 'grid', gridTemplateColumns: 'minmax(160px,260px) 1fr', gap: '2px 10px' }}>
+        {row('Calls graded', g.graded === 0 ? NOT_RECORDED : `${g.graded.toLocaleString('en-US')} on ${g.days} separate prediction days`)}
+        {row('Calls that matched the outcome (yes and no calls together)', liveShareText(g.matched, g.range_shown))}
+        {g.graded > 0 && row('Range for that', liveRangeText(g.range_shown, g.days, min, g.matched.range))}
+        {row('Yes calls that reached the target', liveShareText(g.yes_calls, g.yes_calls.days >= min))}
+        {g.yes_calls.n > 0 && row('Range for that', liveRangeText(g.yes_calls.days >= min, g.yes_calls.days, min, g.yes_calls.range))}
+        {row('Waiting for the horizon to end', g.waiting.toLocaleString('en-US'))}
+        {row('Horizon ended but not graded yet', `${g.ended_not_graded.toLocaleString('en-US')} (a data note, not a model result)`)}
+      </dl>
+    </div>
+  )
+}
+
+/** The calls this model actually made and later graded. Counts and ranges only: no verdict, colour or advice. */
+function LiveRecord({ rec }: { rec: RegistryLiveRecord | null | undefined }) {
+  return (
+    <div data-testid="live-record" style={{ marginTop: 6 }}>
+      <div className="muted">Live record (the calls this model really made, once their time was up)</div>
+      {!rec || rec.groups.length === 0 ? (
+        <div>{NOT_RECORDED}: no stored calls for this model yet.</div>
+      ) : (
+        rec.groups.map((g) => <LiveGroup key={g.label_kind} g={g} min={rec.min_days} />)
+      )}
+      <div className="muted" style={{ fontSize: 12 }}>
+        Limits: most calls are "no", so a match across all calls mostly counts correct "no" calls; the yes-call line is the one
+        about picks. "Yes" here means a score of 0.5 or more, which is not the confidence line used for trades. The range treats
+        each call as separate, but many stocks are scored on the same day, nearby days overlap and one market move decides many
+        calls, so the true range is wider; it is not a forecast. A range appears only from {rec?.min_days ?? 20} separate prediction
+        days. These results cover the market periods the model has run in, which may differ from its history test; the two answer
+        different questions and are not compared.
+      </div>
+    </div>
+  )
+}
+
 function whole2(v: number): string {
   return Math.round(v).toLocaleString('en-US')
 }
@@ -258,6 +321,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
           </li>
         </ul>
         <HistoryTest e={p.evaluation} />
+        <LiveRecord rec={p.live_record} />
         <div className="muted">Forward evidence (kept separate)</div>
         <div>{forward ?? 'Not measured: no forward test for this slot'}</div>
       </div>

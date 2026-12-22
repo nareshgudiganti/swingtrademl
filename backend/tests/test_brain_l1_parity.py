@@ -48,6 +48,17 @@ SCENARIOS = {
 }
 
 
+MANIFEST_V2_KEYS = (
+    "manifest_version",
+    "price_basis",
+    "price_source",
+    "bars",
+    "feeds_latest_created_at",
+    "corrections_since_previous_live_run",
+    "corrections_known_by_as_of",
+)
+
+
 def _row(obj) -> dict:
     return {k.name: getattr(obj, k.name) for k in obj.__table__.columns if k.name not in SKIP}
 
@@ -75,6 +86,10 @@ def stored(db, name: str, multi_horizon: bool | None = None) -> dict:
     run = _row(db.get(BrainRun, name))
     run["trace"] = [{k: v for k, v in e.items() if k != "ms"} for e in run["trace"]]
     run["context"]["data_manifest"].pop("connectors", None)
+    # Manifest v2 keys (V2-M01-T02 N2) are newer than the L1 baseline: leave them out so the golden file and
+    # its pinned sha256 stay unchanged. Everything else in the manifest is still compared.
+    for key in MANIFEST_V2_KEYS:
+        run["context"]["data_manifest"].pop(key, None)
     decisions = db.execute(
         select(BrainDecision).where(BrainDecision.run_id == name).order_by(BrainDecision.symbol)
     ).scalars()

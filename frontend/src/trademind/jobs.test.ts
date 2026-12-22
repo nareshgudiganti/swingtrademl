@@ -89,6 +89,16 @@ describe('jobState', () => {
     // Running still wins: a job that is running now is not overdue.
     expect(jobState({ ...job, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Running')
   })
+  it('a cut-off nightly brain run shows as Interrupted with the server sentence (V2-M08-T07 G1)', () => {
+    const text = 'The nightly brain run for Fri 13 Nov was interrupted: it was cut off before it finished, and it was not re-run.'
+    const job = { ...base, id: 'brain_nightly', interrupted_text: text }
+    expect(jobState(job)).toEqual({ label: 'Interrupted', tone: 'red', detail: text })
+    // The server only sends the sentence when no run is live, so a leftover 'running since' must not hide it.
+    expect(jobState({ ...job, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Interrupted')
+    // No sentence: a real running job still shows Running, and the old labels are unchanged.
+    expect(jobState({ ...job, interrupted_text: null, running_since: '2026-12-17T11:05:00Z' }).label).toBe('Running')
+    expect(jobState({ ...job, interrupted_text: null }).label).toBe('Not run yet')
+  })
   it('other on-time states keep the existing labels', () => {
     const run = { ...base, last_status: 'ok' as const, last_started_at: '2026-12-17T11:00:00Z' }
     expect(jobState({ ...run, on_time_state: 'on_time', on_time_text: 'Started on time.' }).label).toBe('OK')

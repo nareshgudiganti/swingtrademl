@@ -11,13 +11,26 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 5 |
-| Dependency-blocked candidates | 30 |
-| Of those, dependencies met, waiting for owner approval | 7 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M05-T03, V2-M08-T07, V2-M08-T09) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 7 |
+| Dependency-blocked candidates | 28 |
+| Of those, dependencies met, waiting for owner approval | 5 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
-| Overall percentage | 41.9% (21 Dec 2026 evening; confirmed gates only, folded tasks excluded, no deploy credit since 63d0eae2; per milestone in tracker.json summary) |
+| Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 22 Dec 2026 (main 0cbf615b; production 96dfca22)
+
+- Production deployed 96dfca22 on 21 Dec 2026 20:18-20:36 IST (run 50826173464, all run validate jobs, deploy and smoke passed): includes D7 (#1088), V2-M03-T04 S-C (#1066), V2-M08-T03 slices (#1031, #1050, #1053), V2-M01-T05
+  slices 1-2 (#1076, #1087) and the s4 date-independent test (#1089).
+- Merged 22 Dec 13:07-13:08 IST, not deployed: V2-M08-T07 audit (#1091), shared test clock helper (#1092), V2-M01-T02 N2
+  (#1093) and N1 (#1097), V2-M05-T01 Evidence index (#1094), V2-M05-T03 scale-test design (#1095), V2-M01-T08 calendar status
+  (#1096).
+- #1090 (another session: e2e flow 8 Forward Journal, c9e65655, 22 Dec 12:44 IST) merged, not deployed; not a V2 task.
+- Owner decisions 22 Dec (given in the FM session): VIX freshness fix approved, relaxing a NO NEW TRADES trigger (floor 8, max 100, fall 40% vs 5-day
+  median; ~13:02 IST); V2-M08-T07 G1 label, V2-M03-T02 live record (20 days), Evidence index prod mount (option A) and #464
+  step 3 approved (~13:20 IST). Frozen-file chain waits for the owner's re-baseline script.
+- Gate-weighted progress (confirmed gates only): 45.2%.
 
 ### 21 Dec 2026 evening (main 407a59c5)
 

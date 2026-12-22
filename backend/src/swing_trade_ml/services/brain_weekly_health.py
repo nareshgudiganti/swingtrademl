@@ -29,6 +29,7 @@ from swing_trade_ml.core.market_session import (
 )
 from swing_trade_ml.db.models.brain import BrainRun, BrainWeeklyHealth
 from swing_trade_ml.ml.backup import RUN_RECORD, read_run_record
+from swing_trade_ml.services import nightly_interrupted
 
 log = get_logger(__name__)
 
@@ -68,14 +69,16 @@ def _day(d: date) -> str:
     return d.strftime("%a %d %b")
 
 
-def check_last_nightly(health: dict, expected: date) -> dict:
+def check_last_nightly(health: dict, expected: date, interrupted: str | None = None) -> dict:
+    """`interrupted` is why the nightly run was cut off (services/nightly_interrupted.py), or None."""
     last = health.get("last_nightly_ok")
+    cut = f" {nightly_interrupted.text(interrupted, expected)}" if interrupted else ""
     if last is None:
-        return _check("Nightly run", False, "No finished nightly brain run found.")
+        return _check("Nightly run", False, f"No finished nightly brain run found.{cut}")
     ran = _ist_date(last)
     if ran >= expected:
         return _check("Nightly run", True, f"Last nightly finished {_day(ran)}, the latest trading day.")
-    return _check("Nightly run", False, f"Last nightly finished {_day(ran)}; expected {_day(expected)}.")
+    return _check("Nightly run", False, f"Last nightly finished {_day(ran)}; expected {_day(expected)}.{cut}")
 
 
 def check_failed_runs(health: dict) -> dict:
@@ -376,8 +379,10 @@ def _health_checks(service, db: Session, expected: date, now: datetime) -> list[
     from swing_trade_ml.services import source_freshness
 
     health = service.health(db)
+    last_ok = health.get("last_nightly_ok")
+    why = nightly_interrupted.current(expected, finished_day=_ist_date(last_ok) if last_ok else None, now=now)
     return [
-        check_last_nightly(health, expected),
+        check_last_nightly(health, expected, why),
         check_failed_runs(health),
         check_data_fresh(health),
         # #259: every side source judged at ITS OWN publication time (an expected one-day lag is information).

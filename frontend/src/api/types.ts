@@ -2410,6 +2410,31 @@ export interface InputDescription {
   described: boolean
 }
 
+/** One share of the live record: k of n, the share (null when n is 0) and the 95% range (null below the day minimum). */
+export interface LiveShare {
+  n: number
+  k: number
+  share: number | null
+  range: { low: number; high: number } | null
+}
+
+export interface LiveRecordGroup {
+  label_kind: string
+  graded: number
+  days: number
+  matched: LiveShare
+  yes_calls: LiveShare & { days: number }
+  range_shown: boolean
+  waiting: number
+  ended_not_graded: number
+}
+
+/** The bot's own graded calls for one model (V2-M03-T02). Null when it has made none. */
+export interface RegistryLiveRecord {
+  min_days: number
+  groups: LiveRecordGroup[]
+}
+
 export interface RegistryModel {
   slot: string | null
   provenance: {
@@ -2443,6 +2468,8 @@ export interface RegistryModel {
     /** Plain-English line per stored input, in stored order. */
     input_descriptions?: InputDescription[]
     evaluation: RegistryEvaluation
+    /** Absent on an older backend; null when the model has no stored calls. */
+    live_record?: RegistryLiveRecord | null
   }
   registry_status: string
   active_strategies: { strategy: string; mode: string; execution_mode: string }[] | null

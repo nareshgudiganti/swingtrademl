@@ -30,7 +30,7 @@ from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
-from swing_trade_ml.services import source_freshness, trial_seal
+from swing_trade_ml.services import nightly_interrupted, source_freshness, trial_seal
 from swing_trade_ml.workers.job_runs import OTHER_NOTE  # noqa: F401 - re-exported for the bundle
 
 log = get_logger(__name__)
@@ -338,7 +338,7 @@ def _freshness_section(db: Session, now_ist: datetime) -> dict[str, Any]:
         "expected_latest_candle": expected.isoformat(),
         "stale": latest is None or latest < expected,
         "trading_days_behind": behind,
-        "calendar_warning": market_session.calendar_warning(now_ist.date()),
+        "calendar_warning": market_session.calendar_warning(now_ist.date(), admin=True),
         # #259: every source judged at its own publication time: ok / expected_lag / stale / incomplete /
         # unavailable. An expected one-day lag is not a failure and adds no attention line.
         "sources": source_freshness.evaluate(db, now_ist),
@@ -415,12 +415,23 @@ def _safe(name: str, fn, *args) -> dict[str, Any]:
         return {"error": f"{name} could not be read ({type(exc).__name__})"}
 
 
+def _nightly_interrupted(db: Session, now: datetime) -> str | None:
+    """V2-M08-T07 G1: plain text when the latest closed session's scheduled nightly brain run was cut off.
+    Read only; the run itself is not retried."""
+    expected = market_session.last_closed_trading_day(now)
+    why = nightly_interrupted.current(expected, finished_day=nightly_interrupted.finished_day(db), now=now)
+    return nightly_interrupted.text(why, expected) if why else None
+
+
 def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     now_ist = now.astimezone(IST)
     day = now_ist.date()
     session = market_session.session(now_ist)
     brain = _safe("brain", _brain_section, db, day)
+    if "error" not in brain:
+        interrupted = _safe("brain nightly", _nightly_interrupted, db, now)
+        brain["nightly_interrupted"] = interrupted if isinstance(interrupted, str) else None
     jobs = _safe("scheduler", _jobs_section, now)
     fresh = _safe("data_freshness", _freshness_section, db, now_ist)
     risk_ = _safe("risk", _risk_section, db)
@@ -435,6 +446,8 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     if brain.get("failed_runs_today"):
         attention.append(f"{brain['failed_runs_today']} brain run(s) failed today.")
     latest = brain.get("latest_run")
+    if brain.get("nightly_interrupted"):
+        attention.append(brain["nightly_interrupted"])
     if latest and not latest["is_today"] and market_session.is_trading_day(day):
         attention.append("The brain's latest finished run is not from today.")
     if "error" not in jobs:

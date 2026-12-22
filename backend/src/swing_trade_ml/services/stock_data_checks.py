@@ -79,6 +79,50 @@ def split_note_from_block(block: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def score_gap_for(db: Session, symbol: str | None, session: date) -> dict[str, str] | None:
+    """Why the stock has no stored 5-day score, as of the profile's own session (V2-M01-T05 slice 1). Owner only.
+
+    Reuses `no_score_reason`: a reason is named only when the stored bars prove it (no bar, too little history),
+    else `unknown`, with a stale newest bar as an `observed` note and never as the cause. `model_active=None`: the
+    registry is read as of now and cannot speak for a past session, so this never claims "no active model". Bars
+    are read up to the end of the session only (no look-ahead). None when it could not be read: not available."""
+    if not symbol:
+        return None
+    try:
+        from swing_trade_ml.services import no_score_reason as nsr
+
+        moment = _moment(session)
+        with db.begin_nested():
+            count, newest = nsr.bar_facts(db, [symbol], moment).get(symbol.upper(), (0, None))
+        return nsr.code_from_bars(count, newest, moment, model_active=None)
+    except Exception as exc:  # noqa: BLE001 - a display part must never break the profile
+        log.warning("stock_data_checks.score_gap_unavailable", error_kind=type(exc).__name__)
+        return None
+
+
+def corrections_for(db: Session, symbol: str | None, session: date, now: datetime) -> dict[str, Any] | None:
+    """Whether a stored price bar of this stock was CHANGED after we stored it (V2-M01-T05 slice 2). Owner only.
+
+    One price source, so the honest "conflict" is a change over time, recorded in `candle_corrections`. Shown for the
+    last 20 trading sessions up to the profile's session, and only changes recorded by the request time (`now`): a
+    later change never appears. `none_on_record` means none is on record (rows exist only since the table was added),
+    never "none ever". None when it could not be read: not available, and the profile survives."""
+    if not symbol:
+        return None
+    try:
+        from swing_trade_ml.services import admin_candle_log as acl
+
+        with db.begin_nested():
+            found = acl.stock_corrections(db, symbol, session_day=session, known_by=now)
+        items = [{k: v for k, v in r.items() if k not in ("id", "symbol")} for r in found["rows"][:3]]
+        if not found["count"]:
+            return {"state": "none_on_record", "count": 0}
+        return {"state": "changed", "count": found["count"], "newest": items[0] if items else None, "items": items}
+    except Exception as exc:  # noqa: BLE001 - a display part must never break the profile
+        log.warning("stock_data_checks.corrections_unavailable", error_kind=type(exc).__name__)
+        return None
+
+
 NOT_COVERED = "not_covered"
 
 

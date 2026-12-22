@@ -1,3 +1,5 @@
+# ARCHIVED: kept for history, not run. Moved from backend/scripts on 21 Dec 2026 (#397).
+# The code below is unchanged from that move; its output files stay in docs/brain/evidence/sector_prep/.
 """Row reconciliation report for SX5 / SX10 (READ-ONLY: SELECT on the local database; trains nothing).
 
   python scripts/sector_reconcile_report.py --events <events.csv> --out-dir ../docs/brain/evidence/sector_prep

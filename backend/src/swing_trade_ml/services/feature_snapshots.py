@@ -24,7 +24,11 @@ def bar_date_from_candle_ts(ts: datetime) -> date:
 
 
 def invalidate_snapshots_from(db: Session, symbol: str, from_bar_date: date) -> int:
-    """Drop stored M02 rows from `from_bar_date` onward so the next nightly run recomputes them."""
+    """Drop stored M02 rows from `from_bar_date` onward, because a corrected bar makes them wrong.
+
+    A nightly run saves only its own day (`m02_perception/module.py`), so only the newest day is saved again;
+    deleted earlier days are not rebuilt (V2-M01-T04 audit, S3).
+    """
     result = db.execute(
         delete(FeatureSnapshot).where(
             FeatureSnapshot.symbol == symbol,

@@ -24,6 +24,8 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
+**Production, 18 Dec 2026:** `63d0eae2` deployed with the owner's approval ([deploy run 50332910216](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216)). It contains every pull request merged up to #1035. #1036, #1037 and #1038 merged after it and are not deployed. Post-deploy checks: [V1 release tracker](ai/v1-tracker/RELEASE-TRACKER.md). The dated sections below are history.
+
 ### Milestone completion (9 Dec 2026, evening IST)
 
 "Complete" = implemented, integrated, tested and reachable in the app. Merged but not deployed counts as integrated, not

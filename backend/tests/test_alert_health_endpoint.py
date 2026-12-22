@@ -74,7 +74,43 @@ def _entry(entry_id: str, state: str, *, minutes_ago: int = 5, **extra) -> dict:
 def test_owner_sees_an_empty_list_when_nothing_failed(client, db_session, record_dir):
     r = client.get(URL, headers=_as(db_session, "owner"))
     assert r.status_code == 200
-    assert r.json() == {"needs_attention": [], "recent": [], "last_success_at": None}
+    assert r.json() == {"needs_attention": [], "recent": [], "last_success_at": None, "email_failed_24h": 0}
+
+
+def test_a_failed_routine_message_is_in_the_history_but_not_on_the_banner(client, db_session, record_dir):
+    # V2-M06-T05 N4: informational sends that failed are listed for Admin, never raised as urgent.
+    _write(record_dir, [_entry("i1", failure_log.INFO_FAILED, event="daily_summary", status=500, attempts=1)])
+    body = client.get(URL, headers=_as(db_session, "owner")).json()
+    assert body["needs_attention"] == []
+    (row,) = body["recent"]
+    assert row["state"] == "info_failed" and row["event"] == "daily_summary" and set(row) == ROW_FIELDS
+
+
+def _audit(db, action: str, hours_ago: float, target_id: str = "7") -> None:
+    from swing_trade_ml.db.models.audit import AuditLog
+
+    db.add(
+        AuditLog(
+            ts=datetime.now(UTC) - timedelta(hours=hours_ago),
+            actor_label="system",
+            action=action,
+            target_type="user",
+            target_id=target_id,
+            after={"kind": "verify"},
+        )
+    )
+    db.flush()
+
+
+def test_failed_emails_of_the_last_day_are_counted(client, db_session, record_dir):
+    # V2-M06-T05 N2: a count only. No address, no kind, no message leaves the server.
+    _audit(db_session, "auth.email_failed", 1, target_id="n***@example.invalid")
+    _audit(db_session, "auth.email_failed", 23)
+    _audit(db_session, "auth.email_failed", 25)  # older than a day
+    _audit(db_session, "auth.login_failed", 1)  # another action
+    r = client.get(URL, headers=_as(db_session, "owner"))
+    assert r.json()["email_failed_24h"] == 2
+    assert "example.invalid" not in r.text and "verify" not in r.text
 
 
 def test_owner_sees_gave_up_and_permanent_but_not_retrying(client, db_session, record_dir):
@@ -196,7 +232,7 @@ def test_the_api_schema_describes_the_answer_field_by_field(client):
     op = ok["content"]["application/json"]["schema"]
     assert op == {"$ref": "#/components/schemas/AlertHealthOut"}
     out = _schema(client, "AlertHealthOut")
-    assert set(out["properties"]) == {"needs_attention", "recent", "last_success_at"}
+    assert set(out["properties"]) == {"needs_attention", "recent", "last_success_at", "email_failed_24h"}
     for key in ("needs_attention", "recent"):
         assert out["properties"][key]["items"] == {"$ref": "#/components/schemas/AlertHealthRow"}
     assert set(_schema(client, "AlertHealthRow")["properties"]) == ROW_FIELDS

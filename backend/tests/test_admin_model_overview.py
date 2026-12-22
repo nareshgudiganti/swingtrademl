@@ -57,6 +57,9 @@ def test_shape_groups_models_by_horizon_and_unstored_fields_say_so(client, db_se
     assert body["not_recorded"]
 
 
+STATES = {"on_time", "running", "failed", "overdue", "never_ran", "not_due", "unknown"}
+
+
 def test_job_rows_cover_the_scanning_jobs(client, db_session):
     h = _headers(client, db_session)
     jobs = client.get(URL, headers=h).json()["jobs"]
@@ -64,6 +67,8 @@ def test_job_rows_cover_the_scanning_jobs(client, db_session):
     assert {"predict_watchlist", "brain_nightly", "h05_daily", "lane_shadow_daily"} <= ids
     for j in jobs["rows"]:
         assert "scheduled" in j and "next_run" in j and "last_started_at" in j
+        assert j["on_time_state"] in STATES
+        assert j["on_time_text"]
 
 
 def test_brain_usage_from_lane_picks_is_shadow_only(client, db_session):

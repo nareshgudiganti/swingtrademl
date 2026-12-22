@@ -7,7 +7,7 @@ this router can place an order.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -402,8 +402,12 @@ def start_run(payload: RunCreate, db: DbSession) -> dict:
     """Queue a run and answer at once: a full run takes minutes, far longer
     than a web request may (the worker runs it; poll GET /runs/{run_id}).
     A run of the same kind already waiting or running is returned instead."""
-    from swing_trade_ml.brain import queue
+    from swing_trade_ml.brain import asof_guard, queue
 
+    try:
+        asof_guard.check_past_as_of(payload.as_of)
+    except asof_guard.IntradayPastAsOfError as exc:
+        raise HTTPException(422, str(exc)) from exc
     run, already = queue.request_run(
         db, kind=payload.kind, book=payload.book, symbols=payload.symbols, as_of=payload.as_of
     )
@@ -528,6 +532,13 @@ def data_quality_breakdown(
     moment = datetime.now(ZoneInfo("UTC")) if as_of is None else as_of
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    if as_of is not None:
+        from swing_trade_ml.brain import asof_guard
+
+        try:
+            asof_guard.check_past_as_of(moment)
+        except asof_guard.IntradayPastAsOfError as exc:
+            raise HTTPException(422, str(exc)) from exc
     reader = DatedReader(db, as_of=moment, live=as_of is None)
     found = dq.breakdown_at(reader, symbol.upper(), moment)
     if found.no_bars:  # no bars at all is "not available" (null), never a score of 0 (same rule as the stock profile)
@@ -827,6 +838,43 @@ def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
     return out
 
 
+# F11 (V2-M04-T01 audit): GET /brain/why/{symbol} for today used to run and store a brain run on every call.
+# A finished run for the same stock and book from the last few minutes is reused instead. The answer still
+# carries that run's own `answered_as_of`, so a screen shows its real age; nothing about a decision changes.
+# A reused answer can be up to 5 minutes behind a change in the risk state (for example a drawdown halt).
+# That is display only: orders go through the approvals and the entry lock, never through /why.
+# A run is reused only on the IST day it was made for, so today's answer never comes from yesterday's run.
+WHY_REUSE_WINDOW = timedelta(minutes=5)
+
+
+def _recent_why_run(db, target: str, book: str, now: datetime | None = None) -> str | None:
+    """Id of a finished live "why" run for `target` and `book`, made on today's IST day and started within
+    WHY_REUSE_WINDOW, newest first. Read only. None when there is none (the caller then runs the brain)."""
+    from sqlalchemy import select
+
+    from swing_trade_ml.brain.service import _ist_day_bounds
+
+    now = now or datetime.now(UTC)
+    since = now - WHY_REUSE_WINDOW
+    day_start, day_end = _ist_day_bounds(now)
+    return db.scalar(
+        select(BrainRun.id)
+        .join(BrainDecision, BrainDecision.run_id == BrainRun.id)
+        .where(
+            BrainRun.kind == "why",
+            BrainRun.book == book,
+            BrainRun.live.is_(True),
+            BrainRun.status == "done",
+            BrainRun.started_at >= since,
+            BrainRun.as_of >= day_start,
+            BrainRun.as_of < day_end,
+            BrainDecision.symbol == target,
+        )
+        .order_by(BrainRun.started_at.desc())
+        .limit(1)
+    )
+
+
 @router.get("/why/{symbol}")
 def why(
     symbol: str,
@@ -855,7 +903,9 @@ def why(
             "decision": None,
             "trace": [],
         }
-    _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
+    run_id = _recent_why_run(db, target, book)
+    if run_id is None:
+        _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)
     owner = principal.is_owner
     decision = next(

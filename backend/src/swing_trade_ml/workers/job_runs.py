@@ -13,15 +13,19 @@ Rules:
   APScheduler alone would call those runs a success. _report_error therefore also calls
   note_failure(), and the run is shown as failed.
 - Only the error's kind (its class name) is stored, never its message, which can hold secrets.
+- A job that ran but did not do its work (e.g. the model backup with no folder set) calls note_detail() with
+  a fixed sentence written in the code. It is stored as `last_note` on that run only; the next run without
+  a note clears it. Never pass an error message or any other text that could hold a secret.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from apscheduler.events import (
@@ -31,6 +35,7 @@ from apscheduler.events import (
     EVENT_JOB_MISSED,
     EVENT_JOB_SUBMITTED,
 )
+from apscheduler.executors.base import run_job as _apscheduler_run_job
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
@@ -41,6 +46,7 @@ REDIS_KEY = "stml:job_runs"
 REDIS_TIMEOUT_SECONDS = 1.0
 RETRY_SECONDS = 5.0
 WARN_EVERY_SECONDS = 300.0
+NOTE_MAX_CHARS = 160
 
 # Plain-English names, in the order of a trading day. The one place job ids get a name.
 JOB_LABELS: dict[str, tuple[str, str]] = {
@@ -201,6 +207,40 @@ def _redis_client():
     )
 
 
+#: Notes and failures whose finished event never came are dropped after this long. Long, because a job can
+#: report a failure early and keep running for hours (jobs that loop over many items).
+_STALE_AFTER = timedelta(hours=24)
+
+
+_identity_warned = False
+
+
+def _run_identity() -> tuple[str, datetime] | tuple[int]:
+    """Who is calling: the APScheduler run it is inside, as (job id, scheduled time), else the thread id.
+
+    A job leaves its note or failure on its own thread, but the finished-job listener may run on another one
+    (APScheduler runs it on the scheduler thread when the job had already finished). The run itself is the
+    identity both sides can see: the event carries the same job id and scheduled time that run_job is working
+    on. Outside APScheduler (a test, a manual call) the thread id is the identity, as before.
+    """
+    try:
+        frame = sys._getframe(1)
+        while frame is not None:
+            if frame.f_code is _apscheduler_run_job.__code__:
+                job, run_time = frame.f_locals.get("job"), frame.f_locals.get("run_time")
+                if job is not None and run_time is not None:
+                    return (str(job.id), run_time)
+                global _identity_warned
+                if not _identity_warned:  # once: run_job changed, so the thread is used instead
+                    _identity_warned = True
+                    log.warning("job_runs.run_identity_unavailable", found=sorted(frame.f_locals))
+                break
+            frame = frame.f_back
+    except Exception:  # noqa: BLE001 - never disturb the job
+        pass
+    return (threading.get_ident(),)
+
+
 class JobRunRecorder:
     """Keeps each job's last run in memory and hands it to Redis off the job's thread."""
 
@@ -211,17 +251,38 @@ class JobRunRecorder:
         self._records: dict[str, dict[str, Any]] = {}
         self._running: dict[str, tuple[datetime, datetime]] = {}  # job id -> (run key, started)
         self._dirty: set[str] = set()
-        # Failures a job reported itself (jobs._report_error), by thread: (error kind, when).
-        self._reported: dict[int, tuple[str, datetime]] = {}
+        # Failures a job reported itself (jobs._report_error), by run (_run_identity): (error kind, when).
+        self._reported: dict[tuple, tuple[str, datetime]] = {}
+        # Notes a job left on its run (note_detail), by run: (sentence, when).
+        self._notes: dict[tuple, tuple[str, datetime]] = {}
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_warning = 0.0
 
     # -- called by the job itself (through jobs._report_error) --
+    def _drop_stale(self, store: dict, now: datetime) -> None:
+        for key in [k for k, (_v, when) in store.items() if now - when > _STALE_AFTER]:
+            del store[key]
+
     def note_failure(self, exc: BaseException) -> None:
         try:
+            key = _run_identity()
             with self._lock:
-                self._reported[threading.get_ident()] = (type(exc).__name__, _now())
+                now = _now()
+                self._drop_stale(self._reported, now)
+                self._reported[key] = (type(exc).__name__, now)
+        except Exception:  # noqa: BLE001 - never disturb the job
+            pass
+
+    def note_detail(self, text: str) -> None:
+        if not text:
+            return
+        try:
+            key = _run_identity()
+            with self._lock:
+                now = _now()
+                self._drop_stale(self._notes, now)
+                self._notes[key] = (str(text)[:NOTE_MAX_CHARS], now)
         except Exception:  # noqa: BLE001 - never disturb the job
             pass
 
@@ -252,7 +313,13 @@ class JobRunRecorder:
                 if (running := self._running.get(job_id)) and running[0] == run_key:
                     started = running[1]
                     del self._running[job_id]
-                reported = self._reported.pop(threading.get_ident(), None)
+                # By the run the event is about; the thread id only for a job not run by APScheduler.
+                reported = self._reported.pop((job_id, run_key), None) or self._reported.pop(
+                    (threading.get_ident(),), None
+                )
+                note = self._notes.pop((job_id, run_key), None) or self._notes.pop(
+                    (threading.get_ident(),), None
+                )
                 if code == EVENT_JOB_ERROR:
                     status, kind = "failed", type(event.exception).__name__
                 elif reported and reported[1] >= run_key:
@@ -266,6 +333,8 @@ class JobRunRecorder:
                     last_duration_s=round(max(0.0, (now - started).total_seconds()), 1),
                     last_status=status,
                     last_error_kind=kind,
+                    # Only a note left during this run; a run without one clears an old note.
+                    last_note=note[0] if note and note[1] >= run_key and status == "ok" else None,
                     running_since=None,
                 )
             elif code == EVENT_JOB_MISSED:
@@ -341,6 +410,25 @@ def attach(scheduler) -> None:
 
 def note_failure(exc: BaseException) -> None:
     recorder.note_failure(exc)
+
+
+#: The fixed sentences a job may leave on a run. Anything else is never shown outside Admin > Jobs: the ops
+#: digest and the shareable support bundle map it to OTHER_NOTE, so a note built from error text cannot leak.
+BACKUP_SKIPPED_NOTE = "Skipped: no backup folder is set (MODEL_BACKUP_DIR), so no model was copied."
+KNOWN_NOTES = frozenset({BACKUP_SKIPPED_NOTE})
+OTHER_NOTE = "Another note was recorded for this run; see Admin > Jobs."
+
+
+def safe_note(note: Any) -> str | None:
+    """The note itself when it is one of the fixed sentences, OTHER_NOTE for anything else, None for none."""
+    if not note:
+        return None
+    return note if note in KNOWN_NOTES else OTHER_NOTE
+
+
+def note_detail(text: str) -> None:
+    """Leave a short fixed sentence on this run for Admin > Jobs (e.g. why it did nothing). Never raises."""
+    recorder.note_detail(text)
 
 
 # --------------------------------------------------------------------------- reading (API) --

@@ -1,21 +1,21 @@
-// The new look's Evidence page ("Is the brain any good?"): the sealed 15-day trial's progress, counts from the
+// The new look's Evidence page ("Is the brain any good?"): the 15-day trial's progress, counts from the
 // brain's latest run, the road to real money and a LOCKED daily scorecard. Display only, changes nothing.
 //
-// The trial is sealed until its review (7 Nov 2026): this page shows COUNTS ONLY — never the brain trial's profit,
-// win rate or a comparison. The trading stage is owner-only on the server, so everyone else sees the three stages
-// without the live count. The classic Learn page (learning report, proposals, glossary) stays one tap away.
+// Whether the trial is sealed comes from the server (`sealed` on /brain/learning, services/trial_seal.py): the page says
+// "sealed" only when it is, "over" only when the seal is lifted, and "not available" when the answer is missing.
+// It shows COUNTS ONLY here — no profit, win rate or comparison; the learning report below has results.
+// The trading stage is owner-only on the server, so everyone else sees the three stages without the live count. The classic Learn page (learning report, proposals, glossary) stays one tap away.
 
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
-import { useLatestRun } from '../live'
+import { useLatestRun, useLearning } from '../live'
 import { planDays } from '../tradingRules'
 import {
   evidenceCounts,
-  RESULTS_OPEN_TEXT,
-  SEALED_RESULTS_TEXT,
-  SEALED_RESULTS_TITLE,
+  sealStateOf,
+  sealWording,
   STAGES,
   trialProgress,
   trialStartText,
@@ -24,7 +24,10 @@ import Learn from './Learn'
 import '../newlook-w3.css'
 
 export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
-  const progress = trialProgress() // the server's count, up to the last finished trading day
+  const learning = useLearning() // the same query the learning report below uses: no extra request
+  const seal = sealStateOf(learning)
+  const words = sealWording(seal, planDays())
+  const progress = trialProgress(seal) // the server's count, up to the last finished trading day
 
   return (
     <div className="tm-page tmw3" data-page="evidence-new">
@@ -32,9 +35,7 @@ export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
         <h2 className="tmw3-h1">
           Is the brain any good? <span className="tmw3-pill tmw3-pill-violet">Experimental</span>
         </h2>
-        <p className="tm-dim">
-          A sealed {planDays()}-day test. Nobody sees the results until it ends, so they can&apos;t be tweaked along the way.
-        </p>
+        <p className="tm-dim" data-testid="seal-head">{words.head}</p>
       </div>
 
       <section className="tmn-card" aria-label="Trial progress" data-testid="trial-progress">
@@ -47,7 +48,7 @@ export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
         </div>
         <div className="tmw3-between tmn-small tm-dim">
           <span>Started {trialStartText()}</span>
-          <span>Results open on {RESULTS_OPEN_TEXT}</span>
+          {words.progressRight && <span>{words.progressRight}</span>}
         </div>
         <p className="tmn-small tm-dim">
           {`${progress.line}.`} Counted in trading days: weekends and market holidays (20 Oct, 10 Nov) are skipped.
@@ -58,7 +59,7 @@ export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
       <Counts />
 
       <div className="tmn-row-2">
-        <section className="tmn-card tmw3-sealed" aria-label="Results sealed" data-testid="sealed-card">
+        <section className="tmn-card tmw3-sealed" aria-label="Seal status" data-testid="sealed-card">
           <span className="tmw3-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <rect x="4" y="10" width="16" height="10" rx="2" />
@@ -66,8 +67,8 @@ export default function EvidenceNew({ owner = false }: { owner?: boolean }) {
             </svg>
           </span>
           <div>
-            <b>{SEALED_RESULTS_TITLE}</b>
-            <p className="tm-dim">{SEALED_RESULTS_TEXT}</p>
+            <b>{words.title}</b>
+            <p className="tm-dim">{words.text}</p>
           </div>
         </section>
         <RoadToRealMoney owner={owner} />

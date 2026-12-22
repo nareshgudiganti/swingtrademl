@@ -180,6 +180,32 @@ export interface IntelSplitNote {
   text: string | null
 }
 
+/** V2-M01-T05 slice 1 (owner only): why there is no stored 5-day score. Absent when a score is on file or on an older server. */
+export interface IntelScoreGap {
+  code: string
+  text: string
+  /** A fact seen next to the missing score, NOT claimed as its cause (for example a stale newest price). */
+  observed?: string
+}
+
+/** One recorded change of a stored daily price bar (V2-M01-T05 slice 2, owner only). Times are India time. */
+export interface IntelCorrectionItem {
+  /** The bar's day, YYYY-MM-DD. */
+  day: string
+  /** When the change was recorded, ISO with the India offset. */
+  corrected_at: string
+  old_close: number
+  new_close: number
+  close_change_pct: number | null
+  old_volume: number
+  new_volume: number
+}
+
+/** Owner only. 'none_on_record' = none is on record (rows exist only since the table was added): never "none ever". */
+export type IntelCorrections =
+  | { state: 'none_on_record'; count: 0 }
+  | { state: 'changed'; count: number; newest: IntelCorrectionItem | null; items: IntelCorrectionItem[] }
+
 export interface IntelDataChecks {
   /** 'member' = the plan-member version: parts and a one-word result only, no reasons or details. */
   audience?: 'member'
@@ -188,6 +214,10 @@ export interface IntelDataChecks {
   eligibility: IntelEligibility | null
   /** Absent on an older server: nothing is said about splits. */
   split_note?: IntelSplitNote | null
+  /** Owner only. null = the reason could not be read (not available). */
+  score_gap?: IntelScoreGap | null
+  /** Owner only. Absent on an older server (nothing is said); null = could not be read (not available). */
+  corrections?: IntelCorrections | null
 }
 
 /** D24: the profile's plain states, read from stored data only (never computed to fill a gap). */

@@ -320,3 +320,24 @@ def test_redis_down_still_lists_jobs(client, monkeypatch, _worker_state):
     body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
     assert body["runs_available"] is False
     assert [j["id"] for j in body["jobs"]] == ["daily_ingest", "signal_scan"]
+
+
+# ---------------------------------------------------------------- on time or overdue (V2-M08-T03 slice 1) --
+
+
+def test_each_row_says_whether_the_job_started_on_time(client, _worker_state):
+    jobs = {j["id"]: j for j in client.get(URL, headers={"X-API-Key": "test-api-key"}).json()["jobs"]}
+    # daily_ingest has a record but no start time: never ran, with the slot it was expected at.
+    assert jobs["daily_ingest"]["on_time_state"] == "never_ran"
+    text = jobs["daily_ingest"]["on_time_text"]
+    assert text.startswith("No run recorded yet; it was expected at 15:40 on ")
+    assert jobs["daily_ingest"]["expected_at"]
+    # A record for a job that is no longer scheduled is never judged on time.
+    assert jobs["old_removed_job"]["on_time_state"] == "unknown"
+    assert jobs["old_removed_job"]["on_time_text"] == "Not in the current schedule."
+
+
+def test_redis_down_makes_every_on_time_state_unknown(client, monkeypatch, _worker_state):
+    monkeypatch.setattr(job_runs, "read_runs", lambda: _REAL_READ(DownRedis))
+    body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
+    assert {j["on_time_state"] for j in body["jobs"]} == {"unknown"}

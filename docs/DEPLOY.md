@@ -94,6 +94,20 @@ so any fix that has to change prod behaviour must be a **code** change.
    It releases everything merged since the last deploy, and every merged commit must
    pass the tests together, so someone else's red commit blocks your deploy.
 
+   **Before that run, check rollback safety for everything it releases.** Each PR's migrations were
+   already checked in CI. Check them again from the commit production runs, and read every
+   `Rollback:` line it prints:
+
+   ```bash
+   gh run list --workflow deploy.yml --branch main --status success --limit 1 --json headSha   # production
+   git fetch origin
+   python backend/scripts/check_rollback_safe.py --base <that sha> --head origin/main
+   ```
+
+   Exit 0: no migration since that commit could stop the previous release from running, or each one
+   carries a `Rollback:` line you have read. Exit 1: do not deploy; the migration needs a fix or a
+   `Rollback:` line through a PR. Exit 2: the commit is missing locally; fetch and run it again.
+
 6. **Watch the release, don't assume it.**
 
    ```bash
@@ -211,7 +225,14 @@ gh workflow run deploy.yml --ref main # the owner, after the revert is merged
 - Weekdays 09:00 to 16:30 IST the run is refused unless "force" is ticked; tick it for an
   emergency rollback.
 - A revert changes code only. Migrations that already ran stay applied (`release.sh` never
-  downgrades), so check that the older code works on the newer schema first.
+  downgrades), so check that the older code works on the newer schema first. CI's rollback check
+  (`backend/scripts/check_rollback_safe.py`) already rejects a migration that drops, renames or tightens
+  something, or lets an existing column hold empty values, unless its docstring says `Rollback: safe - ...`
+  or `Rollback: NOT safe, owner approved ...`: look for those lines in the migrations the bad release added.
+- Do not roll back past the capability registry (#335, merged as #800, `1d354072`). Older code reads a plan's
+  features from `subscription_plans.features`, and a grant changed on the Admin capabilities tab is saved only in
+  `plan_capabilities`, so it would be lost. Production and the release before it both include the registry, so a
+  normal one-release rollback is not affected (V2-M08-T02 G2).
 - Merging the revert does not change production. Until the new run succeeds, production is
   still running the bad commit.
 
@@ -304,7 +325,8 @@ blocked). Only the owner runs it.
 5. **The database stays migrated.** This puts images back, nothing else. There is no downgrade:
    `release.sh` never runs one, and you shouldn't either. The older code runs on the newer schema. If the
    bad release added a migration the older code can't work with, stop and tell the owner; don't improvise
-   a downgrade.
+   a downgrade. A migration marked `Rollback: NOT safe, owner approved ...` in its docstring is one of
+   those: its line says what breaks and the plan.
 6. **Check.** Run the [post-deploy smoke list](#post-deploy-smoke-list). At least checks 2 (paper mode),
    3 (scheduler and worker up), 4 (brain modes), 7 (server disk) and 8 (no jobs needing a look) must
    pass. Check 1 doesn't apply, because no deploy run released this version.

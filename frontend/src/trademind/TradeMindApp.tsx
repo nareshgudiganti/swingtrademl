@@ -29,6 +29,7 @@ import { useLook, type Look } from './look'
 import Market from './pages/Market'
 import MarketNew from './pages/MarketNew'
 import EvidenceNew from './pages/EvidenceNew'
+import EvidenceIndex from './pages/EvidenceIndex'
 import HistoryNew from './pages/HistoryNew'
 import AdminHome from './pages/AdminHome'
 import Opportunities from './pages/Opportunities'
@@ -373,6 +374,7 @@ export function TradeMindRoutes({
         <Route path="ai/:symbol" element={<AIDecision />} />
         <Route path="observatory" element={ownerConsole ? <Observatory /> : <Navigate to="/trademind" replace />} />
         <Route path="paper-observatory" element={ownerConsole ? <PaperObservatory /> : <Navigate to="/trademind" replace />} />
+        <Route path="evidence-index" element={ownerConsole ? <EvidenceIndex /> : <Navigate to="/trademind" replace />} />
         <Route path="risk" element={ownerConsole ? <Risk /> : <Navigate to="/trademind" replace />} />
         <Route path="learn" element={look === 'new' ? <EvidenceNew owner={ownerConsole} /> : <Learn />} />
         <Route path="system" element={ownerConsole ? <System /> : <Navigate to="/trademind" replace />} />

@@ -24,7 +24,8 @@ export { expect }
  */
 export async function openPage(page: Page, path: string) {
   await page.goto('/trademind')
-  await expect(page.getByTestId('nav-today')).toBeVisible()
+  // A readiness check, not a speed test: with many browsers running at once the first draw can take over 5 s.
+  await expect(page.getByTestId('nav-today')).toBeVisible({ timeout: 15_000 })
   if (path !== '/trademind') {
     await page.evaluate((to) => {
       window.history.pushState({}, '', to)

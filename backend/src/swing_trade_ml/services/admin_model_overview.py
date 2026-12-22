@@ -9,6 +9,7 @@ and whether the Brain used it or only a shadow lane did. Only SELECTs. A value t
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.lane_shadow import LanePick
 from swing_trade_ml.db.models.ml import MLModel, Prediction
+from swing_trade_ml.services.job_overdue import job_on_time
 from swing_trade_ml.workers import heartbeat, job_runs
 from swing_trade_ml.workers.scheduler import list_jobs
 
@@ -49,6 +51,8 @@ def _or(value: Any, missing: str = NOT_RECORDED) -> Any:
 def _jobs() -> dict[str, Any]:
     registered = {j["id"]: j for j in list_jobs() if j.get("id")}
     runs, runs_available = job_runs.read_runs()
+    worker_alive = heartbeat.is_alive()
+    now = datetime.now(UTC)
     rows = []
     for job_id, about in JOBS.items():
         job = registered.get(job_id)
@@ -65,9 +69,16 @@ def _jobs() -> dict[str, Any]:
                 "last_started_at": run.get("last_started_at"),
                 "last_finished_at": run.get("last_finished_at"),
                 "last_status": run.get("last_status"),
+                **job_on_time(
+                    job.get("trigger") if job else None,
+                    run,
+                    now=now,
+                    runs_available=runs_available,
+                    worker_alive=worker_alive,
+                ),
             }
         )
-    return {"worker_alive": heartbeat.is_alive(), "runs_available": runs_available, "rows": rows}
+    return {"worker_alive": worker_alive, "runs_available": runs_available, "rows": rows}
 
 
 def _brain_usage(last_horizon_rec: tuple | None, lane_pick_day: Any) -> dict[str, Any]:
@@ -138,6 +149,18 @@ def _model_row(
     }
 
 
+def _train_serve(now: datetime) -> dict[str, Any]:
+    """V2-M03-T03: the three weekly train/serve reports, read from files. A read error shows every report as
+    unavailable; it never fails the screen and never reads as passing."""
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.services import train_serve_evidence
+
+    try:
+        return train_serve_evidence.build(Path(settings.RELIABILITY_REPORT_DIR), now)
+    except Exception as exc:  # noqa: BLE001 - a broken report folder must not hide the model list
+        return train_serve_evidence.unavailable(exc.__class__.__name__)
+
+
 def build_overview(db: Session) -> dict[str, Any]:
     models = list(
         db.execute(
@@ -185,6 +208,7 @@ def build_overview(db: Session) -> dict[str, Any]:
         "generated_at": datetime.now(UTC).isoformat(),
         "horizons": {str(h): [r for r in rows if r["horizon_days"] == h] for h in HORIZONS},
         "jobs": _jobs(),
+        "train_serve": _train_serve(datetime.now(UTC)),
         "not_recorded": [
             "Who approved each model (ml_models stores no approver)",
             "A link to each model's evaluation report",

@@ -134,13 +134,72 @@ def test_network_error_counts_as_transient(monkeypatch, spawned):
     assert len(spawned) == 1
 
 
-def test_informational_alerts_with_a_kind_are_not_retried_or_recorded(monkeypatch, spawned):
+@pytest.mark.parametrize("status", [429, 500, 400])
+def test_a_failed_informational_alert_is_recorded_but_not_retried(monkeypatch, spawned, status):
+    # V2-M06-T05 N4: listed in the Admin history, never on the urgent banner, not retried (#358 design).
     from swing_trade_ml.services import alert_settings
 
     monkeypatch.setattr(alert_settings, "gate", lambda kind, text: "send")
-    n, calls = _notifier(monkeypatch, [500])
+    n, calls = _notifier(monkeypatch, [status])
     assert asyncio.run(n.send("daily summary", "daily_summary", kind="daily_summary")) is False
-    assert spawned == [] and len(calls) == 1 and failure_log.recent() == []
+    assert spawned == [] and len(calls) == 1
+    (entry,) = failure_log.recent()
+    assert entry["state"] == failure_log.INFO_FAILED
+    assert entry["event"] == "daily_summary" and entry["status"] == status and entry["attempts"] == 1
+    assert failure_log.needing_attention() == []
+
+
+def test_routine_failures_never_push_an_urgent_failure_out_of_the_record():
+    # Review C1: the record keeps MAX_ENTRIES rows; routine rows must make room before urgent ones do.
+    failure_log.record(failure_log.PERMANENT, event="signal", status=401, reason="HTTP 401", attempts=1)
+    for i in range(failure_log.MAX_ENTRIES + 5):
+        failure_log.record_routine(f"kind_{i}", status=500, reason="HTTP 500")
+    assert [e["state"] for e in failure_log.needing_attention()] == ["permanent"]
+    assert len(failure_log.recent()) == failure_log.MAX_ENTRIES
+
+
+def test_repeated_failures_of_one_routine_kind_are_one_row_with_a_count():
+    # A holding warning is resent by its caller every 15 minutes: one row per kind, counting the tries.
+    for status in (500, 502, 429):
+        failure_log.record_routine("holding_warnings", status=status, reason=f"HTTP {status}")
+    failure_log.record_routine("daily_summary", status=500, reason="HTTP 500")
+    rows = {e["event"]: e for e in failure_log.recent()}
+    assert set(rows) == {"holding_warnings", "daily_summary"}
+    assert rows["holding_warnings"]["attempts"] == 3 and rows["holding_warnings"]["status"] == 429
+    assert all(e["state"] == failure_log.INFO_FAILED for e in rows.values())
+
+
+def test_a_routine_row_older_than_a_day_is_not_reused(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    monday = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+    monkeypatch.setattr(failure_log, "_now", lambda: monday)
+    for _ in range(20):
+        failure_log.record_routine("daily_summary", status=500, reason="HTTP 500")
+    monkeypatch.setattr(failure_log, "_now", lambda: monday + timedelta(days=3))
+    failure_log.record_routine("daily_summary", status=502, reason="HTTP 502")
+    (row,) = failure_log.recent(monday + timedelta(days=3))
+    assert row["attempts"] == 1 and row["status"] == 502
+
+
+def test_a_delivered_informational_alert_records_nothing(monkeypatch, spawned):
+    from swing_trade_ml.services import alert_settings
+
+    monkeypatch.setattr(alert_settings, "gate", lambda kind, text: "send")
+    n, _ = _notifier(monkeypatch, [200])
+    assert asyncio.run(n.send("daily summary", "daily_summary", kind="daily_summary")) is True
+    assert failure_log.recent() == [] and failure_log.last_success() is not None
+
+
+def test_a_failed_informational_alert_keeps_the_text_out_of_the_record(monkeypatch, spawned, tmp_path):
+    from swing_trade_ml.services import alert_settings
+
+    monkeypatch.setattr(alert_settings, "gate", lambda kind, text: "send")
+    n, _ = _notifier(monkeypatch, [httpx.ConnectError("boom " + TOKEN)])
+    asyncio.run(n.send("my private idea text", "signal", kind="trade_ideas"))
+    blob = (tmp_path / ".telegram_failures.json").read_text()
+    assert "my private idea text" not in blob and "SECRET-TOKEN-VALUE" not in blob
+    assert failure_log.recent()[0]["event"] == "trade_ideas"
 
 
 def test_token_and_message_text_never_reach_the_log_or_the_record(monkeypatch, spawned, tmp_path):

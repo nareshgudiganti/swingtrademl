@@ -10,16 +10,96 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 |---|---:|
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
-| Ready read-only audits | 3 |
-| Dependency-blocked candidates | 55 |
-| Confirmed completed V2 tasks | 0 |
-| Overall percentage | Not applicable — scope not approved |
+| Ready read-only audits | 0 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 7 |
+| Dependency-blocked candidates | 28 |
+| Of those, dependencies met, waiting for owner approval | 5 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09) |
+| Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
+| Accepted, held until deploy | 0 |
+| Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
+| Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 22 Dec 2026 (main 0cbf615b; production 96dfca22)
+
+- Production deployed 96dfca22 on 21 Dec 2026 20:18-20:36 IST (run 50826173464, all run validate jobs, deploy and smoke passed): includes D7 (#1088), V2-M03-T04 S-C (#1066), V2-M08-T03 slices (#1031, #1050, #1053), V2-M01-T05
+  slices 1-2 (#1076, #1087) and the s4 date-independent test (#1089).
+- Merged 22 Dec 13:07-13:08 IST, not deployed: V2-M08-T07 audit (#1091), shared test clock helper (#1092), V2-M01-T02 N2
+  (#1093) and N1 (#1097), V2-M05-T01 Evidence index (#1094), V2-M05-T03 scale-test design (#1095), V2-M01-T08 calendar status
+  (#1096).
+- #1090 (another session: e2e flow 8 Forward Journal, c9e65655, 22 Dec 12:44 IST) merged, not deployed; not a V2 task.
+- Owner decisions 22 Dec (given in the FM session): VIX freshness fix approved, relaxing a NO NEW TRADES trigger (floor 8, max 100, fall 40% vs 5-day
+  median; ~13:02 IST); V2-M08-T07 G1 label, V2-M03-T02 live record (20 days), Evidence index prod mount (option A) and #464
+  step 3 approved (~13:20 IST). Frozen-file chain waits for the owner's re-baseline script.
+- Gate-weighted progress (confirmed gates only): 45.2%.
+
+### 21 Dec 2026 evening (main 407a59c5)
+
+- Owner accepted ten audits (~15:40 IST, written approval): V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05, V2-M05-T01,
+  V2-M01-T08, V2-M01-T02, V2-M01-T01, V2-M08-T08, V2-M07-T01. Acceptance approves no implementation, migration,
+  frozen-file change, provider contract or model activation.
+- Merged 21 Dec, not deployed: #1073/#1074 (test follow-ups), #1076 (V2-M01-T05 slice 1, owner-only no-score reason),
+  #1077 (Evidence seal wording), #1078 (V2-M07-T01), #1079 + #1084 (V2-M01-T04 audit, accept pending), #1080/#1081/#1083/
+  #1085 (V2-M08-T08 cleanup), #1082 (tracker).
+- P0 owner decisions: D4 (replays overwrite live feature_snapshots; no stored nightly replays on production meanwhile),
+  D7 (intraday replay look-ahead), #464 steps 1-3, official NSE 2027 calendar check.
+- Milestones (confirmed gates): M00 83%, M01 48%, M02 17%, M03 79%, M04 20%, M05 20%, M06 33%, M07 33%, M08 52%, M09 0%.
+
+### 21 Dec 2026 afternoon (main bf4cc8e4)
+
+- Merged by the owner 14:11-14:24 IST, not deployed: audits V2-M05-T01 (#1065), V2-M01-T08 (#1068), V2-M01-T02 (#1069),
+  V2-M01-T01 (#1070), V2-M08-T08 (#1071); V2-M03-T04 S-C plain-English input descriptions (#1066); e2e fix #1072.
+  Each audit waits for owner acceptance.
+- Owner approved V2-M01-T05 slice 1 (no-score reason, owner only) on 21 Dec ~14:15 IST; in review.
+- Look-ahead items for the owner: frozen reader.py `action_days` has no stored-at bound (V2-M01-T01; narrow today,
+  fix = #464 step 1 freeze approval); an intraday replay reads the day's final bar (V2-M01-T02 D7).
+- Gate-weighted progress (confirmed gates only, folded tasks excluded): 32.9% overall.
+
+### 21 Dec 2026 (main e2303771)
+
+- Owner accepted V2-M00-T01..T04 (~13:40 IST) and approved four read-only audits, now in progress: V2-M01-T08 (calendar
+  and sessions), V2-M08-T08 (legacy cleanup), V2-M01-T02 (data provenance design), V2-M05-T01 (historical outcome evidence).
+- Merged by the owner 21 Dec 13:47-13:48 IST, not deployed: #1047 (V2-M03-T02 slice 2 minors), #1048 (V2-M04-T01 F11, brain
+  why reuses today's recent run), #1049 (V2-M06-T05 N2-N4), #1050 and #1053 (V2-M08-T03 slice 1 minors, slice 2 ops digest),
+  #1052 (V2-M08-T02 G5 follow-up: job_runs race). #1045 (V2-M08-T02 G2-a) merged 20 Dec.
+- Dependencies met, waiting for their own owner approval: V2-M00-T05, V2-M01-T01, V2-M01-T03, V2-M01-T04, V2-M01-T05,
+  V2-M07-T01. V2-M08-T03 slice 3 (billing_events reader) is held for the owner (billing parked).
 
 The original 44 candidates were extended where possible; 14 distinct candidate records were added. A candidate is not proof of a missing implementation. The audit must confirm reuse, extension, genuine gaps or duplicate work before final scope approval.
 
 ### Kickoff audits (17 Dec 2026)
 
-V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it, 6 are genuine gaps (the AI assistant and the provider decision), 4 are process and 1 is deferred. Findings that remove work are marked resolved so that existing functionality is not scheduled again. The details and isolation rules are in [KICKOFF-AUDITS.md](KICKOFF-AUDITS.md), with each task's `audit` field in [tracker.json](tracker.json). The audit gates stay `reported` until the independent review confirms them. Scope remains **Proposed** until the owner approves it (V2-M00-T04) and the Wave 1 kickoff.
+V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it, 6 are genuine gaps (the AI assistant and the provider decision), 4 are process and 1 is deferred. Findings that remove work are marked resolved so that existing functionality is not scheduled again. The details and isolation rules are in [KICKOFF-AUDITS.md](KICKOFF-AUDITS.md), with each task's `audit` field in [tracker.json](tracker.json). The audit gates stay `reported` until the independent review confirms them. The owner approved the scope on 17 Dec 2026 (see below).
+
+### Scope approval (17 Dec 2026)
+
+The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions are recorded in `scope_approval` in [tracker.json](tracker.json):
+
+- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call.
+- **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
+- **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
+- **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.
+
+### End of 17 Dec 2026
+
+- Wave 1 is complete: five audits accepted (#1019, #1024).
+- Merged by the owner, not deployed: V2-M03-T04 slice G1, the stored model card on the Model Registry (#1023); V2-M03-T03 slice 1, train/serve checks on the admin Models screen (#1025). G5 (#1017) is closed, branch kept.
+- Dependencies met, waiting for owner approval: P0 V2-M03-T02, V2-M03-T03 and V2-M03-T04 (next slices), V2-M03-T06 (audit); P1 V2-M08-T03, and audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05.
+- Still blocked: V2-M02-T02 (needs V2-M01-T06 and the score-history cutoff from the V2-M02-T01 audit).
+- Owner to restate D1: V2 code is now on main (#1023, #1025).
+
+Scope approval authorizes no coding, merge, deployment, migration, production access, model activation or freeze exception. Each coding slice needs its own owner approval.
+
+### 20 Dec 2026 reconciliation (main 408aca49)
+
+- Recorded merged PRs: V2-M03-T02 slices 1-2 (#1028, #1032); V2-M08-T03 slice 1 (#1031); audits V2-M08-T05 (#1033),
+  V2-M08-T02 (#1034), V2-M06-T05 (#1035), V2-M04-T01 (#1036); V2-M08-T02 follow-ups #1037, #1038, #1040, #1043.
+- Production 63d0eae2 (deployed 18 Dec 2026 21:48 IST) contains #1023, #1025, #1028, #1031-#1035. V2-M03-T03 is now
+  accepted (its only open gate was deploy). #1036-#1043 are not deployed.
+- Audit acceptance is still the owner's for V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05 and the kickoff audits
+  V2-M00-T01..T03 (independent review confirmed 20 Dec 2026).
+- V2-M00-T04 review (20 Dec 2026): one Major fixed here (V2-M02-T02 now records D4 "extend stock_intelligence.py, no new
+  service"; the V2-M02-T01 evidence_read.py facade needs owner reconciliation with D4) and Minors m1-m5 applied.
+- Once V2-M00-T01..T04 are accepted, ten tasks become dependency-ready (ready is not approved; V2-M03-T05 and V2-M08-T06 are folded); see `next_action`.
 
 ## Milestones and task map
 

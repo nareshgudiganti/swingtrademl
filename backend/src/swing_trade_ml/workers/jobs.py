@@ -1474,20 +1474,28 @@ def job_backup_freshness() -> None:
         job_runs.note_failure(exc)
 
 
+BACKUP_SKIPPED_NOTE = job_runs.BACKUP_SKIPPED_NOTE  # one fixed sentence, listed in job_runs.KNOWN_NOTES
+
+
 def job_backup_models() -> None:
     """Copy every trained artifact to the configured backup directory.
 
-    A no-op until MODEL_BACKUP_DIR is set. An artifact that has already gone
-    missing is alerted rather than logged quietly: the MLModel row survives
-    the loss of its file, so nothing else in the system would notice until a
-    scan tried to score with it.
+    A no-op until MODEL_BACKUP_DIR is set; Admin > Jobs then shows the run as
+    skipped (job_runs.note_detail), and a crash shows as failed, not OK (#404).
+    An artifact that has already gone missing is alerted rather than logged
+    quietly: the MLModel row survives the loss of its file, so nothing else in
+    the system would notice until a scan tried to score with it.
     """
     try:
         with session_scope() as db:
             result = backup_model_artifacts(db)
     except Exception as exc:  # noqa: BLE001 - a failed backup must not stop the scheduler
         log.error("jobs.backup_models.failed", error=str(exc))
+        job_runs.note_failure(exc)  # Admin > Jobs shows this run as failed; observe only, never raises
         return
+
+    if not result.get("enabled", True):
+        job_runs.note_detail(BACKUP_SKIPPED_NOTE)
 
     if result.get("missing"):
         notifier.send_sync(

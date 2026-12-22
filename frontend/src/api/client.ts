@@ -107,7 +107,6 @@ import type {
   GrowwStatus,
   GrowwSyncResult,
   KiteLoginResponse,
-  LatestSignal,
   HorizonAccuracy,
   MarketContext,
   MarketRegime,
@@ -151,6 +150,7 @@ import type { InviteDecision, InviteRequestRow } from '../trademind/invites'
 import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
+import type { EvidenceIndex } from '../trademind/evidenceIndex'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
 import type { PaperReport } from '../trademind/paperReport'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
@@ -404,7 +404,6 @@ export const api = {
   // ------------------------------------------------------------- system --
   status: () => get<SystemStatus>('/status'),
   refreshData: () => post<SystemStatus>('/refresh-data'),
-  health: () => get<{ status: string; version: string }>('/health'),
 
   // -------------------------------------------------------------- auth --
   login: (username: string, password: string) =>
@@ -593,12 +592,8 @@ export const api = {
       note,
     }),
   equityCurve: (days = 180) => get<EquityPoint[]>(`/portfolio/equity-curve?days=${days}`),
-  snapshot: () => post<MessageResponse>('/portfolio/snapshot'),
 
   // ------------------------------------------------------------ signals --
-  latestSignals: (limit = 20) => get<LatestSignal[]>(`/signals/latest?limit=${limit}`),
-  signalHistory: (symbol: string) =>
-    get<LatestSignal[]>(`/signals/latest?symbol=${encodeURIComponent(symbol)}`),
   buyList: () => get<BuyListRow[]>('/signals/buy-list'),
   // Today's picks, already cut to what the signed-in person's plan shows.
   picks: () => get<PlanPick[]>('/signals/picks'),
@@ -609,8 +604,6 @@ export const api = {
   strategies: () => get<Strategy[]>('/strategies'),
   strategyTypes: () => get<StrategyType[]>('/strategies/types'),
   createStrategy: (body: Partial<Strategy>) => post<Strategy>('/strategies', body),
-  updateStrategy: (id: number, body: Partial<Strategy>) =>
-    patch<Strategy>(`/strategies/${id}`, body),
   deleteStrategy: (id: number) => del<MessageResponse>(`/strategies/${id}`),
   activateStrategy: (id: number) => post<Strategy>(`/strategies/${id}/activate`),
   deactivateStrategy: (id: number) => post<Strategy>(`/strategies/${id}/deactivate`),
@@ -976,6 +969,7 @@ export const api = {
   obsOutcomes: (from: string, to: string, category: 'practice' | 'backtest') =>
     get<ObsOutcomes>(`/brain/observatory/outcomes?from=${from}&to=${to}&category=${category}`),
   obsEffectiveness: () => get<{ claims: ObsClaim[] }>('/brain/observatory/effectiveness'),
+  obsEvidenceIndex: () => get<EvidenceIndex>('/brain/observatory/evidence-index'),
   obsScoreBands: (from: string, to: string) =>
     get<ObsScoreBands>(`/brain/observatory/score-bands?from=${from}&to=${to}`),
 

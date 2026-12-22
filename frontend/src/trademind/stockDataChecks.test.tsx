@@ -200,9 +200,71 @@ describe('profile states for a member (D24)', () => {
     // no stored number to show: the sentence still says a score is on file, and invents no number
     expect(renderToString(<ProfileStates states={base} />)).not.toContain('out of 100')
   })
+  it('owner: the no-score line is followed by the stored reason, and nothing is added when there is none', () => {
+    const none = { ...base, score: 'unavailable' as const }
+    const gap = { code: 'too_little_history', text: 'Not enough price history yet. The model needs about a year of daily prices for a stock.' }
+    const out = renderToString(<ProfileStates states={none} scoreGap={gap} />).replace(/<!-- -->/g, '')
+    expect(out).toContain('No 5-day score is on file for this stock.')
+    expect(out).toContain('data-testid="state-score-gap"')
+    expect(out).toContain(gap.text)
+    for (const g of [null, undefined]) expect(renderToString(<ProfileStates states={none} scoreGap={g} />)).not.toContain('state-score-gap')
+  })
+  it('a score on file never shows a reason, even if one is passed', () => {
+    const out = renderToString(<ProfileStates states={base} score={0.6} scoreGap={{ code: 'unknown', text: 'x reason' }} />)
+    expect(out).not.toContain('x reason')
+  })
+  it('a member profile never shows the reason (the panel passes none to a member)', () => {
+    const d = detail('member', checks({ score_gap: { code: 'unknown', text: 'secret reason' } }))
+    d.states = { ...base, score: 'unavailable' }
+    expect(draw(d)).not.toContain('secret reason')
+  })
   it('the fresh line shows the date of the latest price', () => {
     const d = detail('member')
     d.states = base
     expect(draw(d)).toContain('Prices are up to date (latest: 25 Nov).')
+  })
+})
+
+describe('changed prices (V2-M01-T05 slice 2, owner only)', () => {
+  const item = { day: '2026-11-20', corrected_at: '2026-11-21T08:30:00+05:30', old_close: 100, new_close: 101.5, close_change_pct: 0.015, old_volume: 10, new_volume: 12 }
+
+  it('says which bar was changed, from what to what, and when it was recorded, plus the count', () => {
+    const out = draw(detail('owner', checks({ corrections: { state: 'changed', count: 2, newest: item, items: [item] } })))
+    expect(out).toContain('Price for 20 Nov was changed after we stored it: close 100.00 to 101.50 (+1.5%), recorded 21 Nov.')
+    expect(out).toContain('2 changed bars on record in the last 20 sessions.')
+  })
+
+  it('names a volume-only change by its volume, never as a close change', () => {
+    const v = { ...item, new_close: 100, close_change_pct: 0, old_volume: 1000, new_volume: 1200 }
+    const out = draw(detail('owner', checks({ corrections: { state: 'changed', count: 1, newest: v, items: [v] } })))
+    expect(out).toContain('volume 1,000 to 1,200')
+    expect(out).toContain('1 changed bar on record')
+  })
+
+  it('none on record is worded "on record", never "none"', () => {
+    const out = draw(detail('owner', checks({ corrections: { state: 'none_on_record', count: 0 } })))
+    expect(out).toContain('No changed prices on record for the last 20 sessions.')
+    expect(out).not.toMatch(/No changed prices\./)
+  })
+
+  it('a read that failed says "not available", and an older server says nothing', () => {
+    expect(draw(detail('owner', checks({ corrections: null })))).toContain('Changed prices: Not available.')
+    const old = draw(detail('owner', checks()))
+    expect(old).not.toContain('corrections')
+    expect(old).not.toContain('Changed prices')
+  })
+
+  it('a member profile never renders it, even if a field is passed', () => {
+    const member = checks({ corrections: { state: 'changed', count: 1, newest: item, items: [item] } })
+    const out = draw(detail('member', { ...member, audience: 'member' }))
+    expect(out).not.toContain('changed after we stored it')
+    expect(out).not.toContain('Changed prices')
+  })
+
+  it('has no verdict, colour or advice words', () => {
+    const out = draw(detail('owner', checks({ corrections: { state: 'changed', count: 1, newest: item, items: [item] } })))
+    const block = out.slice(out.indexOf('data-testid="corrections"'), out.indexOf('data-testid="elig"'))
+    expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|verdict|safe|buy|sell/)
+    expect(block).not.toMatch(/color:\s*(red|green)/)
   })
 })

@@ -188,6 +188,18 @@ SYNTHETIC_VALIDATED_MODULES = (
 
 
 @pytest.fixture()
+def pin_now(monkeypatch):
+    """`pin_now(module, now, "func", ...)`: service functions reached through a route see a fixed `now`
+    (clock_helpers.pin_now_in). For route tests whose fixtures are dated in the past."""
+    from clock_helpers import pin_now_in
+
+    def pin(module, now, *names):
+        pin_now_in(monkeypatch, module, now, *names)
+
+    return pin
+
+
+@pytest.fixture()
 def synthetic_validated(monkeypatch):
     import synthetic_validated as synthetic
 

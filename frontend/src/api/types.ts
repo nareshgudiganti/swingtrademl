@@ -2348,6 +2348,93 @@ export interface RegistryEvidenceItem {
   note?: string
 }
 
+export interface RegistryRange {
+  min: number
+  median: number
+  max: number
+}
+
+export interface RegistryPrecision {
+  /** Share of the model's confident calls that were right in the test period; null when there were none. */
+  precision: number | null
+  n_signals: number | null
+  /** 95% range from the counts; null when the counts are missing or zero. */
+  interval_95: { low: number; high: number } | null
+}
+
+/** V2-M03-T02 slice 2: whether a stored AUC or precision was measured, is a trainer's fill-in (the value is then
+ * null) or cannot be told apart (the stored number is kept and labelled). Null when there is no value to judge. */
+export type RegistryCheck = { status: 'measured' | 'placeholder' | 'ambiguous'; reason: string | null } | null
+
+/** The model's own stored history test (V2-M03-T02). Read-only; every value is null when not stored. */
+export interface RegistryEvaluation {
+  n_test: number | null
+  n_train: number | null
+  test_start: string | null
+  test_end: string | null
+  embargo_days: number | null
+  asof_cutoff: string | null
+  threshold: number | null
+  at_threshold: RegistryPrecision
+  held_out: {
+    accuracy: number | null
+    precision: number | null
+    recall: number | null
+    f1: number | null
+    roc_auc: number | null
+  }
+  /** Optional: an older server sends none, and the values then show as before. */
+  checks?: { held_out_roc_auc: RegistryCheck; held_out_precision: RegistryCheck; at_threshold_precision: RegistryCheck }
+  walk_forward: {
+    n_folds: number
+    n_scored: number
+    folds: (RegistryPrecision & {
+      fold: number | null
+      scored: boolean
+      skipped_reason: string | null
+      test_start: string | null
+      test_end: string | null
+      n_test: number | null
+      roc_auc: number | null
+      checks?: { roc_auc: RegistryCheck; precision: RegistryCheck }
+    })[]
+    spread: { n_test: RegistryRange | null; roc_auc: RegistryRange | null; precision: RegistryRange | null }
+  }
+}
+
+/** One model input with its plain-English line (backend glossary). */
+export interface InputDescription {
+  name: string
+  /** "No description yet" when the glossary has no line for this input. */
+  description: string
+  described: boolean
+}
+
+/** One share of the live record: k of n, the share (null when n is 0) and the 95% range (null below the day minimum). */
+export interface LiveShare {
+  n: number
+  k: number
+  share: number | null
+  range: { low: number; high: number } | null
+}
+
+export interface LiveRecordGroup {
+  label_kind: string
+  graded: number
+  days: number
+  matched: LiveShare
+  yes_calls: LiveShare & { days: number }
+  range_shown: boolean
+  waiting: number
+  ended_not_graded: number
+}
+
+/** The bot's own graded calls for one model (V2-M03-T02). Null when it has made none. */
+export interface RegistryLiveRecord {
+  min_days: number
+  groups: LiveRecordGroup[]
+}
+
 export interface RegistryModel {
   slot: string | null
   /** From services/model_registry.role_of: a stored role is "recorded"; a fold-style name alone is not. */
@@ -2371,6 +2458,20 @@ export interface RegistryModel {
     trained_at: string | null
     calibration: string
     model_file_fingerprint: string
+    /** The model card stored in the registry row (metrics.card); null when the row holds none. Read-only. */
+    card: {
+      git_sha: string | null
+      git_dirty: boolean | null
+      feature_code_sha256: string | null
+      /** Package name to version; null means the package was not installed when the model was trained. */
+      libraries: Record<string, string | null> | null
+      seed: number | null
+    } | null
+    /** Plain-English line per stored input, in stored order. */
+    input_descriptions?: InputDescription[]
+    evaluation: RegistryEvaluation
+    /** Absent on an older backend; null when the model has no stored calls. */
+    live_record?: RegistryLiveRecord | null
   }
   registry_status: string
   active_strategies: { strategy: string; mode: string; execution_mode: string }[] | null
@@ -2787,8 +2888,9 @@ export interface StockScoreRecipes {
  *  Never carries the message, the token, the chat id or the server's free-text reason. */
 export interface AlertHealthRow {
   id: string
-  /** 'gave_up' = retries used up; 'permanent' = Telegram refused it for a reason retrying cannot fix. */
-  state: 'gave_up' | 'permanent' | string
+  /** 'gave_up' = retries used up; 'permanent' = Telegram refused it for a reason retrying cannot fix;
+   *  'info_failed' = a routine message that failed (tried once, listed in Admin only, never on the banner). */
+  state: 'gave_up' | 'permanent' | 'info_failed' | string
   /** The kind of alert: signal, order, fill, error, daily_summary or system. */
   event: string | null
   status: number | null
@@ -2801,10 +2903,12 @@ export interface AlertHealthRow {
 
 export interface AlertHealth {
   needs_attention: AlertHealthRow[]
-  /** #517: every urgent failure of the last 24 hours, newest first (still-retrying ones too). */
+  /** #517: every failure of the last 24 hours, newest first (still-retrying ones and failed routine messages too). */
   recent: AlertHealthRow[]
   /** #517: when a Telegram message last got through (UTC ISO), or null when none is recorded yet. */
   last_success_at: string | null
+  /** V2-M06-T05 N2: emails that could not be sent in the last 24 hours (a count only). Absent on an older server. */
+  email_failed_24h?: number
 }
 
 /** GET /brain/blocked-ideas (owner only): which limit held back the practice ideas, by rule, per day. */

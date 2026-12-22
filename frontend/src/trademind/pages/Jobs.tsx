@@ -12,6 +12,7 @@ import {
   formatNext,
   ingestHeadline,
   jobState,
+  jobsSummary,
   nextSteps,
   scanFinalLine,
   scanScheduledLine,
@@ -175,7 +176,7 @@ export default function Jobs() {
 
           <Card
             title={`${data.jobs.length} scheduled jobs`}
-            sub={failed ? `${failed} failed on their last run.` : 'None failed on their last run.'}
+            sub={jobsSummary(failed, data.jobs)}
           >
             {data.jobs.length === 0 ? (
               <p className="tm-dim">The worker has not sent its job list yet.</p>

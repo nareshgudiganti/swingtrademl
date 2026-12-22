@@ -29,7 +29,6 @@ import {
   learnedLine,
   openRow,
   pctText,
-  RESULTS_OPEN_TEXT,
   shortDate,
   sortRows,
   tradeRow,
@@ -185,7 +184,7 @@ export default function HistoryNew({ owner = false }: { owner?: boolean }) {
                     </td>
                     <td className="tm-right">
                       {r.sealed ? (
-                        <span className="tmw3-pill tmw3-pill-violet" title={`Sealed until ${RESULTS_OPEN_TEXT}: the brain's trial shows counts only.`}>
+                        <span className="tmw3-pill tmw3-pill-violet" title="Sealed: the brain's trial shows counts only.">
                           Sealed
                         </span>
                       ) : r.resultPct == null ? (

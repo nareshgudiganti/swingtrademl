@@ -380,7 +380,7 @@ def _health_checks(service, db: Session, expected: date, now: datetime) -> list[
 
     health = service.health(db)
     last_ok = health.get("last_nightly_ok")
-    why = nightly_interrupted.current(expected, finished_day=_ist_date(last_ok) if last_ok else None)
+    why = nightly_interrupted.current(expected, finished_day=_ist_date(last_ok) if last_ok else None, now=now)
     return [
         check_last_nightly(health, expected, why),
         check_failed_runs(health),

@@ -4,6 +4,7 @@ in the 16:20 daily check, the ops digest and Admin > Jobs. Observability only: n
 
 from __future__ import annotations
 
+import importlib
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -17,6 +18,21 @@ from swing_trade_ml.services import ops_digest
 from swing_trade_ml.workers import heartbeat
 
 FRI = date(2026, 11, 13)
+
+
+def _verdict(state):
+    return {"on_time_state": state, "on_time_text": "x", "expected_at": None}
+
+
+@pytest.fixture()
+def verdict(monkeypatch):
+    """Set what the job's own on-time verdict says (what Admin > Jobs shows) for the brain nightly."""
+
+    def set_(state):
+        monkeypatch.setattr(ni, "job_verdict", lambda now: None if state is None else _verdict(state))
+
+    set_("on_time")
+    return set_
 
 
 def _rec(state="__none__", scan="complete", target=FRI):
@@ -86,7 +102,7 @@ def test_without_a_reason_the_old_texts_are_unchanged():
     )
 
 
-def test_health_checks_read_the_follow_up_state(monkeypatch, db_session):
+def test_health_checks_read_the_follow_up_state(monkeypatch, db_session, verdict):
     class Svc:
         @staticmethod
         def health(db):
@@ -112,7 +128,7 @@ def test_the_telegram_message_keeps_the_alert_in_plain_english():
 
 
 # --- the ops digest -------------------------------------------------------------------------------
-def test_the_digest_says_the_nightly_was_interrupted(monkeypatch, db_session):
+def test_the_digest_says_the_nightly_was_interrupted(monkeypatch, db_session, verdict):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
     now = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)  # 17:30 IST on a Friday, after the nightly's slot
     body = ops_digest.build_digest(db_session, now)
@@ -120,7 +136,7 @@ def test_the_digest_says_the_nightly_was_interrupted(monkeypatch, db_session):
     assert any("interrupted" in line for line in body["needs_attention"])
 
 
-def test_the_digest_has_no_label_on_a_normal_day(monkeypatch, db_session):
+def test_the_digest_has_no_label_on_a_normal_day(monkeypatch, db_session, verdict):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("done"))
     body = ops_digest.build_digest(db_session, datetime(2026, 11, 13, 12, 0, tzinfo=UTC))
     assert body["brain"]["nightly_interrupted"] is None
@@ -157,4 +173,97 @@ def test_the_helper_writes_nothing(monkeypatch):
 
     monkeypatch.setattr(heartbeat, "write_last_scan", boom)
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
-    assert ni.current(FRI) == "running"
+    assert ni.current(FRI, verdict=_verdict("on_time")) == "running"
+
+
+# --- a run that is live right now is never "interrupted" (Major from review) ---------------------------
+class _Svc:
+    @staticmethod
+    def health(db):
+        return {"last_nightly_ok": None, "failed_runs_7d": 0, "data": {"fresh": True}, "stale_count": 0}
+
+
+NOW_1750 = datetime(2026, 11, 13, 12, 20, tzinfo=UTC)  # 17:50 IST
+EXPECTED_FRI = FRI
+
+
+def test_a_live_run_is_not_labelled_in_the_digest(monkeypatch, db_session, verdict):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    verdict("running")  # Admin > Jobs says it is running right now
+    body = ops_digest.build_digest(db_session, datetime(2026, 11, 13, 10, 25, tzinfo=UTC))  # 15:55 IST
+    assert body["brain"]["nightly_interrupted"] is None
+    assert not any("interrupted" in line for line in body["needs_attention"])
+
+
+def test_a_live_run_is_not_labelled_in_the_daily_check_or_telegram(monkeypatch, db_session, verdict):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    verdict("running")
+    checks = weekly._health_checks(_Svc, db_session, FRI, datetime(2026, 11, 13, 10, 25, tzinfo=UTC))
+    nightly = next(c for c in checks if c["name"] == "Nightly run")
+    assert "interrupted" not in nightly["detail"]
+    msg = daily.message_if_problem(
+        {"day": "2026-11-13", "status": "check", "checks": [nightly], "intraday": {}}
+    )
+    assert "interrupted" not in msg
+
+
+def test_a_stale_running_since_does_not_hide_a_cut_off_run(monkeypatch, db_session, verdict):
+    # job_on_time ignores a leftover "running since" (#1050): it reports on_time/overdue, not "running"
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    verdict("overdue")
+    assert "interrupted" in ops_digest.build_digest(db_session, NOW_1750)["brain"]["nightly_interrupted"]
+
+
+@pytest.mark.parametrize("state", ["on_time", "not_due", "running", "unknown", "failed"])
+def test_missing_follow_up_is_not_reported_unless_the_job_is_late(state, verdict):
+    verdict(state)
+    assert ni.current(FRI, now=NOW_1750) is None  # scan complete, no follow-up state, job not late
+
+
+@pytest.mark.parametrize("state", ["overdue", "never_ran"])
+def test_missing_follow_up_is_reported_when_the_job_is_late(state, monkeypatch, verdict):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec())
+    verdict(state)
+    assert ni.current(FRI, now=NOW_1750) == "missing"
+
+
+def test_an_unreadable_verdict_gives_no_label(monkeypatch, verdict):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    verdict(None)
+    assert ni.current(FRI, now=NOW_1750) is None
+
+
+def test_scan_complete_at_1547_with_no_follow_up_state_gives_no_label(monkeypatch):
+    """End to end with the real on-time rule: the 15:50 slot is not here yet; yesterday's run is on record."""
+    from swing_trade_ml.services import job_overdue
+    from swing_trade_ml.workers import job_runs
+
+    scheduler = importlib.import_module("swing_trade_ml.workers.scheduler")
+
+    now = datetime(2026, 11, 13, 15, 47, tzinfo=IST).astimezone(UTC)
+    trigger = "cron[day_of_week='mon-fri', hour='15', minute='50']"
+    yesterday = datetime(2026, 11, 12, 15, 50, tzinfo=IST).astimezone(UTC).isoformat()
+    run = {"last_started_at": yesterday, "last_status": "ok"}
+    monkeypatch.setattr(scheduler, "list_jobs", lambda: [{"id": "brain_nightly", "trigger": trigger}])
+    monkeypatch.setattr(job_runs, "read_runs", lambda: ({"brain_nightly": run}, True))
+    monkeypatch.setattr(heartbeat, "is_alive", lambda: True)
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec())
+    assert ni.job_verdict(now)["on_time_state"] == job_overdue.ON_TIME
+    assert ni.current(FRI, now=now) is None
+
+
+def test_the_real_rule_reports_missing_once_the_slot_is_missed(monkeypatch):
+    from swing_trade_ml.workers import job_runs
+
+    scheduler = importlib.import_module("swing_trade_ml.workers.scheduler")
+
+    now = datetime(2026, 11, 13, 17, 0, tzinfo=IST).astimezone(UTC)
+    trigger = "cron[day_of_week='mon-fri', hour='15', minute='50']"
+    yesterday = datetime(2026, 11, 12, 15, 50, tzinfo=IST).astimezone(UTC).isoformat()
+    monkeypatch.setattr(scheduler, "list_jobs", lambda: [{"id": "brain_nightly", "trigger": trigger}])
+    monkeypatch.setattr(
+        job_runs, "read_runs", lambda: ({"brain_nightly": {"last_started_at": yesterday}}, True)
+    )
+    monkeypatch.setattr(heartbeat, "is_alive", lambda: True)
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec())
+    assert ni.current(FRI, now=now) == "missing"

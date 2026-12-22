@@ -424,7 +424,7 @@ def _nightly_interrupted(db: Session, now: datetime) -> str | None:
     run = latest_run(db, "nightly")
     stamp = (run.finished_at or run.started_at) if run else None
     finished_day = stamp.astimezone(IST).date() if stamp else None
-    why = nightly_interrupted.current(expected, finished_day=finished_day)
+    why = nightly_interrupted.current(expected, finished_day=finished_day, now=now)
     return nightly_interrupted.text(why, expected) if why else None
 
 

@@ -79,9 +79,7 @@ def _interrupted_text(job_id: str, expected: Any, verdict: dict[str, Any]) -> st
     "running" with no live run (the job's own verdict is not "running") means the process died inside it."""
     if job_id != nightly_interrupted.JOB:
         return None
-    why = nightly_interrupted.current(
-        expected, allow_missing=False, live_running=verdict.get("on_time_state") == "running"
-    )
+    why = nightly_interrupted.current(expected, allow_missing=False, verdict=verdict)
     return nightly_interrupted.text(why, expected) if why else None
 
 

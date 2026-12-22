@@ -9,9 +9,10 @@ and Admin > Jobs call the gap by its name. Whether to re-run automatically is a 
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
+from swing_trade_ml.services.job_overdue import NEVER_RAN, OVERDUE, RUNNING
 from swing_trade_ml.workers import heartbeat
 
 JOB = "brain_nightly"
@@ -54,18 +55,50 @@ def text(why: str, expected: date) -> str:
     return f"The nightly brain run for {day} was interrupted: {cause}, and it was not re-run."
 
 
+def job_verdict(now: datetime) -> dict[str, Any] | None:
+    """Admin > Jobs' own verdict for the brain nightly (`job_on_time`: it ignores a stale "running since",
+    #1050), from the same records. None when the records cannot be read."""
+    from swing_trade_ml.services.job_overdue import job_on_time
+    from swing_trade_ml.workers import job_runs
+    from swing_trade_ml.workers.scheduler import list_jobs
+
+    try:
+        trigger = next((j.get("trigger") for j in list_jobs() if j.get("id") == JOB), None)
+        runs, available = job_runs.read_runs()
+        return job_on_time(
+            trigger, runs.get(JOB, {}), now=now, runs_available=available, worker_alive=heartbeat.is_alive()
+        )
+    except Exception:  # noqa: BLE001 - observability must not break the check it decorates
+        return None
+
+
 def current(
     expected: date,
     *,
     finished_day: date | None = None,
     allow_missing: bool = True,
-    live_running: bool = False,
+    verdict: dict[str, Any] | None = None,
+    now: datetime | None = None,
 ) -> str | None:
-    """`reason` on the live scan record. A record that cannot be read is "no label", never a guess."""
+    """`reason` on the live scan record, judged against the job's own on-time verdict.
+
+    - A job that is running right now is never interrupted.
+    - "missing" (the follow-up never recorded) is reported only when the job is late: overdue or never ran.
+      Before its slot, or while the scan is still going, nothing is wrong yet.
+    - An unreadable scan record or verdict means no label, never a guess."""
     try:
         record = heartbeat.read_last_scan()
-    except Exception:  # noqa: BLE001 - observability must not break the check it decorates
+    except Exception:  # noqa: BLE001
         return None
+    verdict = verdict if verdict is not None else job_verdict(now or datetime.now(UTC))
+    if verdict is None:
+        return None
+    state = verdict.get("on_time_state")
+    late = state in (OVERDUE, NEVER_RAN)
     return reason(
-        record, expected, finished_day=finished_day, allow_missing=allow_missing, live_running=live_running
+        record,
+        expected,
+        finished_day=finished_day,
+        allow_missing=allow_missing and late,
+        live_running=state == RUNNING,
     )

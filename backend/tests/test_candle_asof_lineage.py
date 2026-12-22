@@ -99,7 +99,8 @@ def six(db_session):
     _correction(db, inst, 4, ist(6, 9), {"volume": 150}, {"volume": 150, "close": 10.5})
     # D0: legacy bar, no arrival row, no corrections.
     _candle(db, inst, 0)
-    # D5: no arrival row, one correction at D6 09:00 (close 20 -> 21).
+    # D5 is a Saturday: the fixture keys bars by ts, not by trading day.
+    # No arrival row, one correction at D6 09:00 (close 20 -> 21).
     _candle(db, inst, 5, close=21.0)
     _correction(db, inst, 5, ist(6, 9), {"close": 20.0}, {"close": 21.0})
     db.flush()
@@ -298,3 +299,19 @@ def test_nothing_else_in_the_app_imports_candle_asof():
         if p.resolve() != me and "candle_asof" in p.read_text(encoding="utf-8", errors="ignore")
     ]
     assert users == [], f"candle_asof must stay a read-only audit tool; used by {users}"
+
+
+def test_a_tail_broken_bar_shows_the_last_correction_not_the_hand_edited_stored_row(six):
+    """The stored row may have been changed out of band after `at`; only logged versions are evidence."""
+    db, inst = six
+    db.get(Candle, (inst.id, "day", bar_ts(2))).close = 999.0
+    db.flush()
+    got = asof(six, 2, ist(3, 10))
+    assert got.state == "known" and got.values.close == 101.0 and got.versions_seen == 1
+    # same for a bar whose arrival is unknown
+    db.get(Candle, (inst.id, "day", bar_ts(5))).close = 999.0
+    db.flush()
+    got5 = asof(six, 5, ist(6, 10))
+    assert got5.state == "arrival_unknown" and got5.values.close == 21.0
+    # with no logged correction at all the stored row is the only evidence (a known bar)
+    assert asof(six, 1, ist(1, 19)).values.close == 10.0

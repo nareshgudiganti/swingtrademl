@@ -120,11 +120,14 @@ def bar_as_known(
     """The bar as the system held it at time `at`.
 
     - Arrival after `at`: `not_yet_arrived`, no values.
-    - Otherwise the values are the `old_*` of the earliest correction made after `at`, else the stored row.
+    - Otherwise the values are the `old_*` of the earliest correction made after `at`; else the `new_*` of the
+      last correction made at or before `at`; the stored row only when the bar has no correction at all (the
+      stored row may have been changed out of band after `at`, so it is never trusted past a logged version).
     - No arrival row: `arrival_unknown`. The correction log still proves the values before a later
-      correction, and the stored row once a correction at or before `at` produced it. With no log evidence the
+      correction, and the version a correction at or before `at` produced. With no log evidence the
       stored row is shown only when `as_stored=True` ("as stored" view); it is not evidence of what was held
-      at `at`.
+      at `at`. With a later correction the values are those "held at some time before the correction", not
+      proven to be held at `at` itself.
     """
     at = _aware(at)
     received = bar_known_at(db, instrument_id, interval, ts)
@@ -138,11 +141,11 @@ def bar_as_known(
 
     if later:  # the earliest later correction holds the value as it stood at `at`
         return BarAsKnown(state, _old(later[0]), len(seen))
+    if seen:  # the last logged version known by `at`; the stored row may have changed after `at`
+        return BarAsKnown(state, _new(seen[-1]), len(seen))
     stored = db.get(Candle, (instrument_id, interval, ts))
-    if stored is None:
-        return BarAsKnown(state, None, len(seen))
-    if received is not None or seen or as_stored:
-        return BarAsKnown(state, _stored(stored), len(seen))
+    if stored is not None and (received is not None or as_stored):
+        return BarAsKnown(state, _stored(stored), 0)
     return BarAsKnown(state, None, 0)
 
 

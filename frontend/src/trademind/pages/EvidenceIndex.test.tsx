@@ -40,6 +40,12 @@ describe('Evidence index page', () => {
     }
   })
 
+  it('headed the ledger column as a note, so ledger text cannot read as a verdict', () => {
+    const html = render((c) => c.setQueryData(['evidence-index'], { ...demo, sections: [{ ...demo.sections[0], id: 'ledger', state: 'ok' as const }] }))
+    expect(html).toContain('What it decided (ledger note)')
+    expect(html).not.toContain('Result or status')
+  })
+
   it('says "Not recorded" for an empty cell and for a source that is missing', () => {
     const html = render((c) => c.setQueryData(['evidence-index'], demo))
     expect(html).toContain('Not recorded: the exposure ledger file is missing')

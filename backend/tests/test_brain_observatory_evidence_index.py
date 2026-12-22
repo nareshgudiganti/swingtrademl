@@ -137,6 +137,11 @@ def test_a_missing_or_empty_file_says_not_recorded(tmp_path, index, ledger):
     assert _section(out, "verdicts")["state"] == "ok"  # the registry ships in the code, not as a file
 
 
+def test_the_g7_limit_shows_even_when_no_file_is_present(tmp_path):
+    out = ei.build_evidence_index(tmp_path)  # no docs folder, as in prod
+    assert "Phase B and the selection lab produced no evidence (V2-M05-T01 G7)." in out["limits"]
+
+
 def test_a_folder_with_no_docs_at_all_still_answers(tmp_path):
     out = ei.build_evidence_index(tmp_path)
     assert _section(out, "tools")["state"] == "not_recorded"

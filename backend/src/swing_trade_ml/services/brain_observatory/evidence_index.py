@@ -35,6 +35,7 @@ LIMITS = [
     "This lists what is stored. It does not run anything and it does not judge the evidence.",
     "A verdict appears only once it is in the reviewed registry. Research records that are not in it are listed below with their own status.",
     "The index and the ledger are read from the project's documents; where they are not on this server they say so.",
+    "Phase B and the selection lab produced no evidence (V2-M05-T01 G7).",
 ]
 
 

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { Card } from '../ui'
 import { QueryState } from '../PageState'
-import { orNotRecorded, SECTION_INTRO, skippedText, type EvidenceSection } from '../evidenceIndex'
+import { orNotRecorded, SECTION_INTRO, STATUS_HEADING, skippedText, type EvidenceSection } from '../evidenceIndex'
 import { ObservatoryBoundary } from './ObservatoryBoundary'
 
 export default function EvidenceIndex() {
@@ -49,7 +49,7 @@ function Section({ section }: { section: EvidenceSection }) {
           <div className="tm-scroll">
             <table className="tm-table">
               <thead>
-                <tr><th>What it is</th><th>Date</th><th>Period of data</th><th>Result or status</th><th>Where it lives</th></tr>
+                <tr><th>What it is</th><th>Date</th><th>Period of data</th><th>{STATUS_HEADING[section.id] ?? 'Status'}</th><th>Where it lives</th></tr>
               </thead>
               <tbody>
                 {section.items.map((i, n) => (

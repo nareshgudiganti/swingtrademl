@@ -34,6 +34,13 @@ export const SECTION_INTRO: Record<string, string> = {
   tools: 'The research tools, what each one is for, and where its stored results are kept.',
 }
 
+/** The status column's heading per list. The ledger's text is a note, never a verdict: only the registry gives verdicts. */
+export const STATUS_HEADING: Record<string, string> = {
+  verdicts: 'Result',
+  ledger: 'What it decided (ledger note)',
+  tools: 'Freeze status',
+}
+
 export function skippedText(n: number): string {
   if (n <= 0) return ''
   return `${n} ${n === 1 ? 'row' : 'rows'} in the source file could not be read and ${n === 1 ? 'is' : 'are'} left out.`

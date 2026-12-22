@@ -75,13 +75,13 @@ def build_data_manifest(db: Session, request: c.RunRequest, ctx: BrainContext) -
         "corrections_known_by_as_of": None
         if request.live
         else _safe(db, _corrections_known_by, request, universe),
-        # V2-M01-T07 S2: the stocks this run actually looked at (a key added to manifest v2; use .get).
+        # V2-M01-T07 S2: the universe the run was given (holdings are not in it). Added to manifest v2; use .get.
         "universe_symbols": _universe_symbols_record(universe),
     }
 
 
-# The most stocks whose symbols are listed in one manifest. About 10 KB at the cap (a symbol is at most 20
-# characters); above it only the count and the hash are kept, so the stored run context stays small however
+# The most stocks whose symbols are listed in one manifest. About 11 KB at the cap, worst case (a symbol is at
+# most 20 characters); above it only the count and the hash are kept, so the stored run context stays small however
 # large the universe grows. The watchlist is a few dozen stocks today, so the list is normally kept in full.
 UNIVERSE_SYMBOLS_CAP = 500
 NL = chr(10)  # the separator the hash is taken over
@@ -90,7 +90,8 @@ NL = chr(10)  # the separator the hash is taken over
 def _universe_symbols_record(universe: tuple[str, ...]) -> dict | None:
     """`{"count", "sha256", "symbols"}` for the stocks the run used: the sorted unique symbols, the SHA-256 of
     them joined by newlines, and the list itself while it has at most UNIVERSE_SYMBOLS_CAP stocks, else None.
-    Pure (no query). None when it cannot be built: a display record never fails a run."""
+    `count` is the number of distinct symbols (`universe_count` is the length of the given tuple; the brain's
+    universe builders already de-duplicate, so they agree). Pure (no query). None when it cannot be built: a display record never fails a run."""
     try:
         symbols = sorted(set(universe))
         return {

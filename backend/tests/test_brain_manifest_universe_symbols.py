@@ -66,7 +66,7 @@ def test_the_record_stays_small(db_session):
     cap = dm.UNIVERSE_SYMBOLS_CAP
     longest = [f"{'X' * 12}{i:03d}"[:15] for i in range(cap)]  # 15 characters is longer than any NSE symbol
     size = len(json.dumps(_manifest(db_session, longest)["universe_symbols"]))
-    assert size <= 10_000  # about 10 KB at the cap, whatever the universe is
+    assert size <= 12_000  # about 11 KB worst case at the cap, whatever the universe is
 
 
 def test_the_old_keys_stay_and_the_manifest_is_still_version_2(db_session):

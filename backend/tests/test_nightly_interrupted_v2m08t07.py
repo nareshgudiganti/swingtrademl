@@ -1,0 +1,160 @@
+"""V2-M08-T07 G1 (owner-approved 22 Dec 2026): label a cut-off scheduled nightly brain run "interrupted"
+in the 16:20 daily check, the ops digest and Admin > Jobs. Observability only: nothing retries or changes.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from swing_trade_ml.api.v1.endpoints import jobs as jobs_endpoint
+from swing_trade_ml.core.market_session import IST, last_closed_trading_day
+from swing_trade_ml.services import brain_daily_check as daily
+from swing_trade_ml.services import brain_weekly_health as weekly
+from swing_trade_ml.services import nightly_interrupted as ni
+from swing_trade_ml.services import ops_digest
+from swing_trade_ml.workers import heartbeat
+
+FRI = date(2026, 11, 13)
+
+
+def _rec(state="__none__", scan="complete", target=FRI):
+    followups = {} if state == "__none__" else {"brain_nightly": state}
+    return {"status": scan, "target_session": target.isoformat(), "followups": followups}
+
+
+# --- the rule -------------------------------------------------------------------------------------
+def test_a_killed_run_is_interrupted():
+    assert ni.reason(_rec("running"), FRI) == "running"
+
+
+def test_a_finished_run_is_never_interrupted():
+    assert ni.reason(_rec("running"), FRI, finished_day=FRI) is None  # a finished row wins over a stale state
+    assert ni.reason(_rec("done"), FRI) is None
+
+
+@pytest.mark.parametrize("state", ["done", "skipped", "deferred"])
+def test_states_that_are_not_a_cut_off_are_not_labelled(state):
+    assert ni.reason(_rec(state), FRI) is None
+
+
+def test_a_missing_state_after_a_finished_scan_is_interrupted_but_only_where_a_finished_check_exists():
+    assert ni.reason(_rec(), FRI) == "missing"
+    assert ni.reason(_rec(), FRI, allow_missing=False) is None
+    assert ni.reason(_rec(scan="running"), FRI) is None  # the scan itself is not finished: nothing is due yet
+    assert ni.reason(_rec(scan="not_started"), FRI) is None
+
+
+def test_another_day_or_no_record_or_a_live_run_is_not_labelled():
+    assert ni.reason(_rec("running", target=FRI - timedelta(days=1)), FRI) is None
+    assert ni.reason(None, FRI) is None
+    assert ni.reason({}, FRI) is None
+    assert ni.reason(_rec("running"), FRI, live_running=True) is None
+
+
+def test_the_text_is_plain_english():
+    for why in ("running", "missing"):
+        t = ni.text(why, FRI)
+        assert "interrupted" in t and "Fri 13 Nov" in t and "was not re-run" in t
+        assert not any(w in t for w in ("followup", "heartbeat", "last_scan", "state"))
+
+
+# --- the 16:20 daily check ------------------------------------------------------------------------
+def _ist(d: date) -> datetime:
+    return datetime(d.year, d.month, d.day, 16, 0, tzinfo=IST)
+
+
+def test_the_nightly_check_names_an_interrupted_run_and_still_fails():
+    got = weekly.check_last_nightly({"last_nightly_ok": None}, FRI, interrupted="running")
+    assert got["ok"] is False and got["name"] == "Nightly run" and "interrupted" in got["detail"]
+    older = weekly.check_last_nightly(
+        {"last_nightly_ok": _ist(FRI - timedelta(days=3))}, FRI, interrupted="missing"
+    )
+    assert older["ok"] is False and "interrupted" in older["detail"] and "Tue 10 Nov" in older["detail"]
+
+
+def test_a_finished_nightly_is_unchanged_even_if_a_stale_state_says_running():
+    got = weekly.check_last_nightly({"last_nightly_ok": _ist(FRI)}, FRI, interrupted="running")
+    assert got["ok"] is True and "interrupted" not in got["detail"]
+
+
+def test_without_a_reason_the_old_texts_are_unchanged():
+    assert (
+        weekly.check_last_nightly({"last_nightly_ok": None}, FRI)["detail"]
+        == "No finished nightly brain run found."
+    )
+
+
+def test_health_checks_read_the_follow_up_state(monkeypatch, db_session):
+    class Svc:
+        @staticmethod
+        def health(db):
+            return {"last_nightly_ok": None, "failed_runs_7d": 0, "data": {"fresh": True}, "stale_count": 0}
+
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    checks = weekly._health_checks(Svc, db_session, FRI, datetime(2026, 11, 13, 11, 0, tzinfo=UTC))
+    nightly = next(c for c in checks if c["name"] == "Nightly run")
+    assert not nightly["ok"] and "interrupted" in nightly["detail"]
+
+
+def test_the_telegram_message_keeps_the_alert_in_plain_english():
+    result = {
+        "day": "2026-11-13",
+        "status": "check",
+        "checks": [weekly.check_last_nightly({"last_nightly_ok": None}, FRI, interrupted="running")],
+        "intraday": {},
+    }
+    msg = daily.message_if_problem(result)
+    assert msg.startswith("Brain daily check 2026-11-13: something to look at.")
+    assert "CHECK Nightly run:" in msg and "interrupted" in msg
+    assert not any(w in msg for w in ("followups", "brain_nightly", "target_session", "{"))
+
+
+# --- the ops digest -------------------------------------------------------------------------------
+def test_the_digest_says_the_nightly_was_interrupted(monkeypatch, db_session):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    now = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)  # 17:30 IST on a Friday, after the nightly's slot
+    body = ops_digest.build_digest(db_session, now)
+    assert "interrupted" in body["brain"]["nightly_interrupted"]
+    assert any("interrupted" in line for line in body["needs_attention"])
+
+
+def test_the_digest_has_no_label_on_a_normal_day(monkeypatch, db_session):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("done"))
+    body = ops_digest.build_digest(db_session, datetime(2026, 11, 13, 12, 0, tzinfo=UTC))
+    assert body["brain"]["nightly_interrupted"] is None
+    assert not any("interrupted" in line for line in body["needs_attention"])
+
+
+# --- Admin > Jobs ---------------------------------------------------------------------------------
+def _jobs_rows(monkeypatch, record, run):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: record)
+    monkeypatch.setattr(jobs_endpoint, "list_jobs", lambda: [{"id": "brain_nightly", "trigger": None}])
+    monkeypatch.setattr(jobs_endpoint.job_runs, "read_runs", lambda: ({"brain_nightly": run}, True))
+    monkeypatch.setattr(jobs_endpoint.heartbeat, "is_alive", lambda: True)
+    return {r["id"]: r for r in jobs_endpoint.scheduled_jobs()["jobs"]}
+
+
+def test_admin_jobs_labels_the_brain_nightly_row(monkeypatch):
+    expected = last_closed_trading_day(datetime.now(UTC))
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {})
+    assert "interrupted" in rows["brain_nightly"]["interrupted_text"]
+
+
+def test_admin_jobs_has_no_label_when_nothing_is_wrong(monkeypatch):
+    expected = last_closed_trading_day(datetime.now(UTC))
+    rows = _jobs_rows(monkeypatch, _rec("done", target=expected), {})
+    assert rows["brain_nightly"]["interrupted_text"] is None
+    rows = _jobs_rows(monkeypatch, None, {})
+    assert rows["brain_nightly"]["interrupted_text"] is None
+
+
+# --- observability only ---------------------------------------------------------------------------
+def test_the_helper_writes_nothing(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("must not write")
+
+    monkeypatch.setattr(heartbeat, "write_last_scan", boom)
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: _rec("running"))
+    assert ni.current(FRI) == "running"

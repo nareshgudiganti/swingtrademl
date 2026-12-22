@@ -15,7 +15,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from swing_trade_ml.api.deps import require_owner
-from swing_trade_ml.services import scan_readiness, scan_summary
+from swing_trade_ml.core.market_session import last_closed_trading_day
+from swing_trade_ml.services import nightly_interrupted, scan_readiness, scan_summary
 from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
 from swing_trade_ml.services.job_overdue import job_on_time
 from swing_trade_ml.workers import heartbeat, job_runs
@@ -42,12 +43,14 @@ def scheduled_jobs() -> dict[str, Any]:
     runs, runs_available = job_runs.read_runs()
     worker_alive = heartbeat.is_alive()
     now = datetime.now(UTC)
+    expected = last_closed_trading_day(now)
     rows = []
     for job_id in sorted(set(registered) | set(runs), key=job_runs.order_key):
         job = registered.get(job_id)
         run = runs.get(job_id, {})
         name, about = job_runs.label_for(job_id)
         trigger = job.get("trigger") if job else None
+        verdict = job_on_time(trigger, run, now=now, runs_available=runs_available, worker_alive=worker_alive)
         rows.append(
             {
                 "id": job_id,
@@ -58,9 +61,9 @@ def scheduled_jobs() -> dict[str, Any]:
                 "next_run": job.get("next_run") if job else None,
                 **{f: run.get(f) for f in _RUN_FIELDS},
                 # V2-M08-T03: did it start when expected? Additive, read only.
-                **job_on_time(
-                    trigger, run, now=now, runs_available=runs_available, worker_alive=worker_alive
-                ),
+                **verdict,
+                # V2-M08-T07 G1: a scheduled nightly brain run that was cut off. Additive, read only.
+                "interrupted_text": _interrupted_text(job_id, expected, verdict),
             }
         )
     return {
@@ -69,6 +72,17 @@ def scheduled_jobs() -> dict[str, Any]:
         "runs_available": runs_available,
         "jobs": rows,
     }
+
+
+def _interrupted_text(job_id: str, expected: Any, verdict: dict[str, Any]) -> str | None:
+    """Only the brain nightly row. The follow-up state is set to "done" in a finally, so a state still at
+    "running" with no live run (the job's own verdict is not "running") means the process died inside it."""
+    if job_id != nightly_interrupted.JOB:
+        return None
+    why = nightly_interrupted.current(
+        expected, allow_missing=False, live_running=verdict.get("on_time_state") == "running"
+    )
+    return nightly_interrupted.text(why, expected) if why else None
 
 
 def _missing_row(item: Any) -> dict[str, str]:

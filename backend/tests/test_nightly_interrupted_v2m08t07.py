@@ -197,6 +197,17 @@ def test_admin_jobs_has_no_label_after_a_finished_run_even_if_the_after_run_step
     assert ops_digest._nightly_interrupted(db_session, datetime.combine(expected, done.timetz(), IST)) is None
 
 
+def test_admin_jobs_still_loads_with_no_label_when_the_database_read_fails(monkeypatch, db_session):
+    def boom(db):
+        raise RuntimeError("database is down")
+
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: False)
+    monkeypatch.setattr(ni, "finished_day", boom)
+    expected = last_closed_trading_day(datetime.now(UTC))
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {}, db_session)
+    assert rows and all(r["interrupted_text"] is None for r in rows.values())
+
+
 def test_admin_jobs_has_no_label_when_nothing_is_wrong(monkeypatch, db_session):
     expected = last_closed_trading_day(datetime.now(UTC))
     rows = _jobs_rows(monkeypatch, _rec("done", target=expected), {}, db_session)

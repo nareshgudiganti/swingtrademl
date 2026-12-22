@@ -44,7 +44,10 @@ def scheduled_jobs(db: DbSession) -> dict[str, Any]:
     worker_alive = heartbeat.is_alive()
     now = datetime.now(UTC)
     expected = last_closed_trading_day(now)
-    finished = nightly_interrupted.finished_day(db)
+    try:
+        finished = nightly_interrupted.finished_day(db)
+    except Exception:  # noqa: BLE001 - the page must load during an incident (database down): no label then
+        finished = _NO_LABEL
     rows = []
     for job_id in sorted(set(registered) | set(runs), key=job_runs.order_key):
         job = registered.get(job_id)
@@ -75,12 +78,15 @@ def scheduled_jobs(db: DbSession) -> dict[str, Any]:
     }
 
 
+_NO_LABEL = object()  # finished_day could not be read: never guess a label
+
+
 def _interrupted_text(job_id: str, expected: Any, finished: Any) -> str | None:
     """Only the brain nightly row. The follow-up state is set to "done" in a finally, so a state still at
     "running" while the brain-run lock is free means the process died inside the job. The lock is freed when
     the run commits, before the job's after-run steps, so a finished nightly (`finished`) is never labelled.
     """
-    if job_id != nightly_interrupted.JOB:
+    if job_id != nightly_interrupted.JOB or finished is _NO_LABEL:
         return None
     why = nightly_interrupted.current(expected, finished_day=finished, allow_missing=False)
     return nightly_interrupted.text(why, expected) if why else None

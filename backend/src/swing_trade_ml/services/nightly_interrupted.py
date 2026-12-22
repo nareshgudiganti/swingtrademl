@@ -72,6 +72,17 @@ def job_verdict(now: datetime) -> dict[str, Any] | None:
         return None
 
 
+def finished_day(db: Any) -> date | None:
+    """IST date of the newest finished live nightly brain run, or None. Read only: `brain.service.latest_run`
+    is called, never edited. A finished run is never "interrupted", even if a later step of the job died."""
+    from swing_trade_ml.brain.service import latest_run
+    from swing_trade_ml.core.market_session import IST
+
+    run = latest_run(db, "nightly")
+    stamp = (run.finished_at or run.started_at) if run else None
+    return stamp.astimezone(IST).date() if stamp else None
+
+
 def lock_held(kind: str = "nightly", book: str | None = None) -> bool | None:
     """Is the brain-run advisory lock for (kind, book) held right now? Read from `pg_locks`; the lock is never
     taken. Postgres frees it the moment the holding process dies, so held means a run is live and not held
@@ -83,6 +94,8 @@ def lock_held(kind: str = "nightly", book: str | None = None) -> bool | None:
     from swing_trade_ml.db.session import engine
 
     key = _lock_key(kind, book if book is not None else settings.TRADING_MODE)
+    # The key is an unsigned crc32 today. If it ever becomes a signed 64-bit key, the high half needs
+    # (key >> 32) & 0xFFFFFFFF.
     try:
         with engine.connect() as conn:
             return bool(

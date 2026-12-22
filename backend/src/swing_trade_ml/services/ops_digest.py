@@ -418,13 +418,8 @@ def _safe(name: str, fn, *args) -> dict[str, Any]:
 def _nightly_interrupted(db: Session, now: datetime) -> str | None:
     """V2-M08-T07 G1: plain text when the latest closed session's scheduled nightly brain run was cut off.
     Read only; the run itself is not retried."""
-    from swing_trade_ml.brain.service import latest_run
-
     expected = market_session.last_closed_trading_day(now)
-    run = latest_run(db, "nightly")
-    stamp = (run.finished_at or run.started_at) if run else None
-    finished_day = stamp.astimezone(IST).date() if stamp else None
-    why = nightly_interrupted.current(expected, finished_day=finished_day, now=now)
+    why = nightly_interrupted.current(expected, finished_day=nightly_interrupted.finished_day(db), now=now)
     return nightly_interrupted.text(why, expected) if why else None
 
 

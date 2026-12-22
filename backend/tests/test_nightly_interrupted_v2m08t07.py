@@ -145,32 +145,63 @@ def test_the_digest_has_no_label_on_a_normal_day(monkeypatch, db_session, verdic
 
 
 # --- Admin > Jobs ---------------------------------------------------------------------------------
-def _jobs_rows(monkeypatch, record, run):
+def _jobs_rows(monkeypatch, record, run, db):
     monkeypatch.setattr(heartbeat, "read_last_scan", lambda: record)
     monkeypatch.setattr(jobs_endpoint, "list_jobs", lambda: [{"id": "brain_nightly", "trigger": None}])
     monkeypatch.setattr(jobs_endpoint.job_runs, "read_runs", lambda: ({"brain_nightly": run}, True))
     monkeypatch.setattr(jobs_endpoint.heartbeat, "is_alive", lambda: True)
-    return {r["id"]: r for r in jobs_endpoint.scheduled_jobs()["jobs"]}
+    return {r["id"]: r for r in jobs_endpoint.scheduled_jobs(db)["jobs"]}
 
 
-def test_admin_jobs_labels_the_brain_nightly_row(monkeypatch):
+def test_admin_jobs_labels_the_brain_nightly_row(monkeypatch, db_session, verdict):
     expected = last_closed_trading_day(datetime.now(UTC))
-    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {})
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {}, db_session)
     assert "interrupted" in rows["brain_nightly"]["interrupted_text"]
 
 
-def test_admin_jobs_has_no_label_while_the_lock_is_held(monkeypatch):
+def test_admin_jobs_has_no_label_while_the_lock_is_held(monkeypatch, db_session):
     monkeypatch.setattr(ni, "lock_held", lambda *a, **k: True)
     expected = last_closed_trading_day(datetime.now(UTC))
-    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {})
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {}, db_session)
     assert rows["brain_nightly"]["interrupted_text"] is None
 
 
-def test_admin_jobs_has_no_label_when_nothing_is_wrong(monkeypatch):
+def test_admin_jobs_has_no_label_after_a_finished_run_even_if_the_after_run_steps_died(
+    monkeypatch, db_session
+):
+    """The run lock is freed when the run commits, before the job's after-run steps: a finished live nightly
+    for the session means the run was not cut off, whatever the follow-up state still says."""
+    from swing_trade_ml.db.models.brain import BrainRun
+
     expected = last_closed_trading_day(datetime.now(UTC))
-    rows = _jobs_rows(monkeypatch, _rec("done", target=expected), {})
+    done = datetime(expected.year, expected.month, expected.day, 16, 0, tzinfo=IST)
+    db_session.add(
+        BrainRun(
+            id="g1-finished",
+            kind="nightly",
+            as_of=done,
+            book="paper",
+            live=True,
+            started_at=done,
+            finished_at=done,
+            status="done",
+            banner_mode="NORMAL",
+            banner_headline="All clear",
+        )
+    )
+    db_session.flush()
+    monkeypatch.setattr(ni, "lock_held", lambda *a, **k: False)
+    rows = _jobs_rows(monkeypatch, _rec("running", target=expected), {}, db_session)
     assert rows["brain_nightly"]["interrupted_text"] is None
-    rows = _jobs_rows(monkeypatch, None, {})
+    # and the digest and the daily check agree with it
+    assert ops_digest._nightly_interrupted(db_session, datetime.combine(expected, done.timetz(), IST)) is None
+
+
+def test_admin_jobs_has_no_label_when_nothing_is_wrong(monkeypatch, db_session):
+    expected = last_closed_trading_day(datetime.now(UTC))
+    rows = _jobs_rows(monkeypatch, _rec("done", target=expected), {}, db_session)
+    assert rows["brain_nightly"]["interrupted_text"] is None
+    rows = _jobs_rows(monkeypatch, None, {}, db_session)
     assert rows["brain_nightly"]["interrupted_text"] is None
 
 

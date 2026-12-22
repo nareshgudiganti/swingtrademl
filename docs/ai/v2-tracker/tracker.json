@@ -594,7 +594,7 @@
       ],
       "approval_gate": "Existing #464 approvals; frozen changes excluded from this task",
       "acceptance": "dated limitation and synthetic data quality evidence",
-      "next": "Accepted 21 Dec 2026 as a tracking audit; its 'synthetic data quality evidence' waits for #464 step 1 (freeze approval). action_days look-ahead stays a P0 owner item. 22 Dec ~13:20 IST: owner approved #464 step 3 (v1 holds a buy on a proven unadjusted split within 252 sessions; fail closed with a visible count; frozen ml_swing.py with pin, review-risk and owner script). Step 1 (#464, reviewed) waits for the freeze re-baseline and D4.",
+      "next": "Accepted 21 Dec 2026 as a tracking audit; its 'synthetic data quality evidence' waits for #464 step 1 (freeze approval). action_days look-ahead stays a P0 owner item. 22 Dec ~13:20 IST (given in the FM session): owner approved #464 step 3 (v1 holds a buy on a proven unadjusted split within 252 sessions; fail closed with a visible count; frozen ml_swing.py with pin, review-risk and owner script). Step 1 (#464, reviewed) waits for the freeze re-baseline and D4.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -842,7 +842,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show explicit unavailable states; no change to decisions; reuse map and tests for explicit missing/stale reasons",
-      "next": "Slices 1 (owner-only no-score reason) and 2 (owner-only 'price changed after we stored it' line, 20 sessions, known-at = request time) merged and deployed. Owner acceptance pending. Related owner decision 22 Dec ~13:02 IST: VIX freshness fix in frozen m01 module.py approved (relaxes a NO NEW TRADES trigger; floor 8, max 100, fall 40% vs 5-day median); coding after the freeze re-baseline, with review-risk and an owner approval script.",
+      "next": "Slices 1 (owner-only no-score reason) and 2 (owner-only 'price changed after we stored it' line, 20 sessions, known-at = request time) merged and deployed. Owner acceptance pending. Related owner decision 22 Dec ~13:02 IST (given in the FM session): VIX freshness fix in frozen m01 module.py approved (relaxes a NO NEW TRADES trigger; floor 8, max 100, fall 40% vs 5-day median); coding after the freeze re-baseline, with review-risk and an owner approval script.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1602,8 +1602,8 @@
           "evidence": "G1 #1023 -> 4c5ef864 (17 Dec); S-C #1066 head c8d14bc6 -> a23601ee (21 Dec 14:12 IST)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "G1 is in production 63d0eae2; S-C not deployed (production 63d0eae2)"
+          "state": "confirmed",
+          "evidence": "G1 (#1023) and S-C (#1066, a23601ee) are in production 96dfca22 (run 50826173464, 21 Dec 2026 20:18-20:36 IST)"
         },
         "accept": {
           "state": "pending",
@@ -2789,8 +2789,8 @@
           "evidence": "#1031 -> 642e30f7 (18 Dec 16:10 IST); #1050 head 6ee7d3b9 -> c88dc289 and #1053 head 7cecf442 -> 9990ef77 (21 Dec 13:48 IST)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "Slice 1 is in production 63d0eae2 (18 Dec 2026); #1050 and #1053 not deployed"
+          "state": "confirmed",
+          "evidence": "Slice 1 (#1031), slice 1 minors (#1050, c88dc289) and slice 2 (#1053, 9990ef77) are in production 96dfca22 (run 50826173464, 21 Dec 2026 20:18-20:36 IST)"
         },
         "accept": {
           "state": "pending",
@@ -3950,25 +3950,25 @@
     "held_awaiting_deploy": 0,
     "folded": 2,
     "confirmed_complete": 21,
-    "overall_percent": 44.6,
+    "overall_percent": 45.2,
     "dependency_ready_awaiting_owner_approval": 5,
     "milestone_percent": {
       "V2-M00": 83,
       "V2-M01": 50,
       "V2-M02": 17,
-      "V2-M03": 79,
+      "V2-M03": 82,
       "V2-M04": 20,
       "V2-M05": 34,
       "V2-M06": 33,
       "V2-M07": 33,
-      "V2-M08": 61,
+      "V2-M08": 62,
       "V2-M09": 0
     }
   },
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "22 Dec 2026 (main 0cbf615b; production 96dfca22 since 21 Dec 20:36 IST). V2 gate-weighted progress 44.6%. In progress (owner-approved 22 Dec ~13:20 IST): V2-M08-T07 G1 interrupted label, Evidence index prod mount (V2-M05-T01), V2-M03-T02 live record (20 days), #464 step 3 (V2-M01-T01). Frozen-file chain waiting for the owner's freeze re-baseline script: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09.",
+    "after": "22 Dec 2026 (main 0cbf615b; production 96dfca22 since 21 Dec 20:36 IST). V2 gate-weighted progress 45.2%. In progress (owner-approved 22 Dec ~13:20 IST): V2-M08-T07 G1 interrupted label, Evidence index prod mount (V2-M05-T01), V2-M03-T02 live record (20 days), #464 step 3 (V2-M01-T01). Frozen-file chain waiting for the owner's freeze re-baseline script: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09.",
     "dependency_ready_task_ids": [
       "V2-M00-T05",
       "V2-M01-T03",

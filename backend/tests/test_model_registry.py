@@ -416,22 +416,170 @@ def test_a_card_kept_in_the_row_is_shown_as_stored(reg):
     }
 
 
-def test_a_model_without_a_row_card_says_so_and_no_sidecar_file_is_read(reg, monkeypatch, tmp_path):
-    f = tmp_path / "m.joblib"
-    f.write_bytes(b"x")
-    (tmp_path / "m.joblib.card.json").write_text('{"git": {"sha": "deadbeef"}}', encoding="utf-8")
-    m = model(reg, artifact_path=str(f), metrics={"roc_auc": 0.6})
+def test_a_model_with_no_card_anywhere_says_so(reg, tmp_path):
+    assert svc.provenance(model(reg, metrics={"roc_auc": 0.6}))["card"] is None
+    p = svc.provenance(model(reg, "swing_classifier", "v2", metrics=None))
+    assert p["card"] is None and p["card_source"] is None
+    assert svc.provenance(model(reg, "swing_classifier", "v3", metrics={"card": "x"}))["card"] is None
+
+
+# ----------------------------------------------------- 3c. card kept beside the model file (V2-M03-T04 S-B)
+
+SIDE_CARD = {
+    "card_version": 1,
+    "model": {"name": "swing_classifier", "version": "v1"},
+    "feature_code_sha256": "cd" * 32,
+    "git": {"sha": "fedcba9876543210fedcba9876543210fedcba98", "dirty": True},
+    "training": {"seed": 7},
+    "libraries": {"python": "3.12.4", "lightgbm": None},
+}
+
+
+def _models_dir():
+    from pathlib import Path
+
+    from swing_trade_ml.core.config import settings
+
+    d = Path(settings.MODEL_ARTIFACT_DIR)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _sidecar(reg, payload=None, raw: bytes | None = None, name="swing_classifier", version="v1", **kw):
+    import json as _json
+
+    d = _models_dir()
+    f = d / f"{name}_{version}.joblib"
+    f.write_bytes(b"not read")
+    (d / f"{f.name}.card.json").write_bytes(raw if raw is not None else _json.dumps(SIDE_CARD if payload is None else payload).encode())
+    return model(reg, name, version, artifact_path=str(f), **kw)
+
+
+def test_a_card_in_a_file_beside_the_model_is_shown_with_the_same_fields_as_a_row_card(reg):
+    p = svc.provenance(_sidecar(reg))
+    assert p["card_source"] == "file"
+    assert p["card"] == {
+        "git_sha": "fedcba9876543210fedcba9876543210fedcba98",
+        "git_dirty": True,
+        "feature_code_sha256": "cd" * 32,
+        "libraries": {"python": "3.12.4", "lightgbm": None},
+        "seed": 7,
+    }
+
+
+def test_a_card_in_the_row_wins_and_the_file_is_not_opened(reg, monkeypatch):
+    m = _sidecar(reg, metrics={"card": ROW_CARD})
 
     def boom(*a, **k):
-        raise AssertionError("no file may be read for the card")
+        raise AssertionError("the file may not be read when the row has a card")
 
-    monkeypatch.setattr(builtins, "open", boom)
     monkeypatch.setattr(Path, "open", boom)
-    monkeypatch.setattr(Path, "read_text", boom)
-    monkeypatch.setattr(Path, "read_bytes", boom)
-    assert svc.provenance(m)["card"] is None
-    assert svc.provenance(model(reg, "swing_classifier", "v2", metrics=None))["card"] is None
-    assert svc.provenance(model(reg, "swing_classifier", "v3", metrics={"card": "x"}))["card"] is None
+    p = svc.provenance(m)
+    assert p["card_source"] == "row" and p["card"]["seed"] == 42
+
+
+def test_the_model_file_itself_is_never_opened_for_the_card(reg, monkeypatch):
+    m = _sidecar(reg)
+    real_open = Path.open
+    opened: list[str] = []
+
+    def spy(self, *a, **k):
+        opened.append(self.name)
+        return real_open(self, *a, **k)
+
+    monkeypatch.setattr(Path, "open", spy)
+    svc.provenance(m)
+    assert opened == ["swing_classifier_v1.joblib.card.json"]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"{not json",
+        b"[1, 2, 3]",
+        b'"just text"',
+        b"\xff\xfe\x00",
+        b"",
+        b" " * (svc.MAX_CARD_BYTES + 1),  # too big, even though it is only blanks
+    ],
+    ids=["bad-json", "list", "string", "bad-utf8", "empty", "over-the-cap"],  # an id keeps the 64 KB value out of the test name
+)
+def test_an_invalid_or_oversized_card_file_is_not_recorded_never_an_error(reg, raw):
+    p = svc.provenance(_sidecar(reg, raw=raw))
+    assert p["card"] is None and p["card_source"] is None
+
+
+def test_a_card_exactly_at_the_size_cap_is_still_read(reg):
+    import json as _json
+
+    body = _json.dumps({**SIDE_CARD, "pad": ""}).encode()
+    pad = b" " * (svc.MAX_CARD_BYTES - len(body))
+    assert svc.provenance(_sidecar(reg, raw=body + pad))["card_source"] == "file"
+
+
+def test_a_card_that_names_another_model_is_not_used(reg):
+    other = {**SIDE_CARD, "model": {"name": "swing_classifier", "version": "v9"}}
+    assert svc.provenance(_sidecar(reg, payload=other))["card"] is None
+
+
+def test_a_missing_file_or_no_artifact_path_is_not_recorded(reg):
+    d = _models_dir()
+    (d / "gone.joblib").write_bytes(b"x")  # the model file exists, no card beside it
+    assert svc.provenance(model(reg, artifact_path=str(d / "gone.joblib")))["card"] is None
+    assert svc.provenance(model(reg, "swing_classifier", "v2", artifact_path=None))["card"] is None
+    assert svc.provenance(model(reg, "swing_classifier", "v3", artifact_path=""))["card"] is None
+
+
+def test_a_path_that_climbs_out_of_the_model_folder_is_not_read(reg, tmp_path, monkeypatch):
+    import json as _json
+
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "m.joblib").write_bytes(b"x")
+    (outside / "m.joblib.card.json").write_text(_json.dumps(SIDE_CARD), encoding="utf-8")
+    d = _models_dir()
+    paths = (str(outside / "m.joblib"), str(d / ".." / "elsewhere" / "m.joblib"), str(d / ".." / ".." / "x" / ".." / "elsewhere" / "m.joblib"))
+    for n, path in enumerate(paths):
+        assert svc.provenance(model(reg, "swing_classifier", f"v{n + 1}", artifact_path=path))["card"] is None
+
+
+def test_a_card_file_that_is_a_symlink_out_of_the_folder_is_not_read(reg, tmp_path):
+    import json as _json
+
+    secret = tmp_path / "secret.json"
+    secret.write_text(_json.dumps(SIDE_CARD), encoding="utf-8")
+    d = _models_dir()
+    f = d / "swing_classifier_v1.joblib"
+    f.write_bytes(b"x")
+    link = d / (f.name + ".card.json")
+    try:
+        link.symlink_to(secret)
+    except OSError:
+        pytest.skip("this machine does not allow symlinks")
+    assert svc.provenance(model(reg, artifact_path=str(f)))["card"] is None
+
+
+def test_a_card_file_that_is_a_symlink_inside_the_folder_is_also_refused(reg):
+    import json as _json
+
+    d = _models_dir()
+    real = d / "real.json"
+    real.write_text(_json.dumps(SIDE_CARD), encoding="utf-8")
+    f = d / "swing_classifier_v1.joblib"
+    f.write_bytes(b"x")
+    try:
+        (d / (f.name + ".card.json")).symlink_to(real)
+    except OSError:
+        pytest.skip("this machine does not allow symlinks")
+    assert svc.provenance(model(reg, artifact_path=str(f)))["card"] is None
+
+
+def test_a_card_file_that_is_a_folder_is_not_recorded(reg):
+    d = _models_dir()
+    f = d / "swing_classifier_v1.joblib"
+    f.write_bytes(b"x")
+    (d / (f.name + ".card.json")).mkdir()
+    assert svc.provenance(model(reg, artifact_path=str(f)))["card"] is None
 
 
 def test_card_values_of_the_wrong_type_are_none_never_guessed(reg):

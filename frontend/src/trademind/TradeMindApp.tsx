@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { usePlan } from '../lib/plan'
 
+import './scoreChart.css' // before trademind.css, as it was before screens loaded on first use
 import './trademind.css'
 import { api } from '../api/client'
 import { formatDateTime } from '../lib/format'
@@ -22,15 +23,20 @@ import PricesBadge from './PricesBadge'
 import TopBarAlerts from './TopBarAlerts'
 import RealOrdersBadge from './RealOrdersBadge'
 import { Tour } from './Tour'
+import './beginner/beginner.css'
+import './stockpage.css' // shared by the stock parts on many screens; must come before the new-look sheets
 import NewLookShell from './NewLookShell'
 import { useLook, type Look } from './look'
 import { bookOf } from './books'
 import StockSearch from './beginner/StockSearch'
-// Shared new-look styles, loaded up front: components used on many screens (the Today ideas table, cards, bands)
-// rely on them, so they cannot wait for the screen that happens to import them. Kept in the order they had before
-// screens loaded on first use (w3, w4, w2), because later rules win.
+// Shared styles, loaded up front: components used on many screens (the Today ideas table, cards, bands, the
+// stock page parts) rely on them, so they cannot wait for the screen that happens to import them. Kept in the
+// order they had before screens loaded on first use, because later rules win:
+// scoreChart, trademind, bell, tour, beginner, stockpage, newlook, tracker, alertHealth, w3, w4, progressChain, w2.
+import './alertHealth.css'
 import './newlook-w3.css'
 import './newlook-w4.css'
+import './progressChain.css'
 import './newlook-w2.css'
 import { ADMIN_SECTION, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
 import { PageLoading, lazyPage } from '../lib/lazyPage'

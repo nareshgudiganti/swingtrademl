@@ -11,13 +11,20 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 7 |
-| Dependency-blocked candidates | 28 |
-| Of those, dependencies met, waiting for owner approval | 5 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M08-T09) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 9 |
+| Dependency-blocked candidates | 26 |
+| Of those, dependencies met, waiting for owner approval | 3 (V2-M00-T05, V2-M04-T05, V2-M08-T09) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
 | Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 22 Dec 2026, round 2 (main 7d8e2bce; production 96dfca22)
+
+- #1099 (54561627), #1100 (93f31a20), #1101 (144863ff) and #1102 (ac48fff0) merged ~15:03 IST, not deployed. The Evidence
+  index read-only mount (#1099) takes effect only at the next owner-approved deploy. Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (message "Resume Parallel Development"): V2-M01-T07 audit (DEV-01), V2-M01-T03 audit (DEV-02),
+  V2-M03-T04 S-A (reconcile G5 #1017) and S-B (sidecar `.card.json` cards) (DEV-03). The two audits move to in progress.
 
 ### 22 Dec 2026 (main 0cbf615b; production 96dfca22)
 

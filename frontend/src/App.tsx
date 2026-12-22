@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -7,24 +7,6 @@ import DeletionLink from './auth/DeletionLinks'
 import PublicSite from './auth/PublicSite'
 import { deletionLinkKind } from './lib/deletionRules'
 import { Loading } from './components/Loading'
-import Dashboard from './pages/Dashboard'
-import Finance from './pages/Finance'
-import Positions from './pages/Positions'
-import Reports from './pages/Reports'
-import ScanResults from './pages/ScanResults'
-import Strategies from './pages/Strategies'
-import Models from './pages/Models'
-import Holdings from './pages/Holdings'
-import Safety from './pages/Safety'
-import Capital from './pages/Capital'
-import ModelLab from './pages/ModelLab'
-import PlanHome from './pages/PlanHome'
-import AdminUsers from './pages/AdminUsers'
-import HorizonPicks from './pages/HorizonPicks'
-import ModelRegistry from './pages/ModelRegistry'
-import PlansManager from './pages/PlansManager'
-import Settings from './pages/Settings'
-import Brain from './pages/Brain'
 import TradeMindApp from './trademind/TradeMindApp'
 import TradingRulesGate from './trademind/TradingRulesGate'
 import { PLAN_LABELS, usePlan } from './lib/plan'
@@ -44,6 +26,27 @@ import {
   UserIcon,
   WalletIcon,
 } from './components/icons'
+import { PageLoading, lazyPage } from './lib/lazyPage'
+
+// Screens load the first time they are opened (see lib/lazyPage).
+const Dashboard = lazyPage(() => import('./pages/Dashboard'))
+const Finance = lazyPage(() => import('./pages/Finance'))
+const Positions = lazyPage(() => import('./pages/Positions'))
+const Reports = lazyPage(() => import('./pages/Reports'))
+const ScanResults = lazyPage(() => import('./pages/ScanResults'))
+const Strategies = lazyPage(() => import('./pages/Strategies'))
+const Models = lazyPage(() => import('./pages/Models'))
+const Holdings = lazyPage(() => import('./pages/Holdings'))
+const Safety = lazyPage(() => import('./pages/Safety'))
+const Capital = lazyPage(() => import('./pages/Capital'))
+const ModelLab = lazyPage(() => import('./pages/ModelLab'))
+const PlanHome = lazyPage(() => import('./pages/PlanHome'))
+const AdminUsers = lazyPage(() => import('./pages/AdminUsers'))
+const HorizonPicks = lazyPage(() => import('./pages/HorizonPicks'))
+const ModelRegistry = lazyPage(() => import('./pages/ModelRegistry'))
+const PlansManager = lazyPage(() => import('./pages/PlansManager'))
+const Settings = lazyPage(() => import('./pages/Settings'))
+const Brain = lazyPage(() => import('./pages/Brain'))
 
 // Who sees a screen:
 //  - `feature` set: anyone whose plan includes that feature (the owner
@@ -659,6 +662,7 @@ function AppShell() {
           {planLoading || !plan ? (
             <Loading />
           ) : (
+            <Suspense fallback={<PageLoading />}>
             <Routes>
               <Route path="/" element={<Navigate to={homePath} replace />} />
               {SCREENS.map((s) => (
@@ -684,6 +688,7 @@ function AppShell() {
               />
               <Route path="*" element={<Navigate to={homePath} replace />} />
             </Routes>
+            </Suspense>
           )}
         </div>
       </main>

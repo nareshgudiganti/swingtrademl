@@ -20,7 +20,8 @@ vi.mock('recharts', () => {
 })
 
 import { MISSING_DAY_NOTE } from './chartSessions'
-import { Candles, GlowArea } from './ui'
+import { Candles } from './ui'
+import { GlowArea } from './GlowArea'
 
 const bar = (i: number) => ({ t: `${i + 1} Dec`, o: 100 + i, h: 102 + i, l: 98 + i, c: 101 + i, vol: 1000 + i })
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length

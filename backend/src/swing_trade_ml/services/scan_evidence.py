@@ -42,6 +42,7 @@ NOT_RECORDED_LIST = [
     "The outcome of each scan attempt on days before the latest one (waiting, gave up, cut off, retried)",
     "Which bar was scored and whether it was final (the recipe leaves both empty)",
     "Which application version ran",
+    "Trade signals stored before session keys existed (they cannot be matched to a session)",
 ]
 
 
@@ -202,14 +203,14 @@ def _decisions(db: Session, day: date) -> dict[str, Any]:
                 "take_profit": s.take_profit,
                 "horizon_days": s.horizon_days,
                 "reason": _cap(s.reason),
-                "was_executed": s.was_executed,
-                "rejection_reason": _cap(s.rejection_reason),
+                "was_executed_now": s.was_executed,
+                "rejection_reason_now": _cap(s.rejection_reason),
                 "model": (s.features or {}).get("model"),
                 "generated_at": _iso(s.generated_at),
             }
             for s, sym, name, stype in rows
         ],
-        "message": "Stored trade signals (the first decision of each kind per stock and strategy that session).",
+        "message": "Stored trade signals (the first decision of each kind per stock and strategy that session). Fields ending in _now show the current state of the row, which later processing changes; they are not part of the scan record. Older signals stored without a session key are not matched.",
     }
 
 
@@ -283,7 +284,7 @@ def _inputs_rebuilt(db: Session, day: date, scored: list[tuple[int, str | None]]
     for sid, symbol in scored[:MAX_INPUT_ROWS]:
         iid = instruments.get(tokens.get(sid, -1))
         if iid is None:
-            rows.append({"symbol": symbol, "state": "no_price_history", "close_as_known": None, "close_now": None,
+            rows.append({"symbol": symbol, "state": "price_history_not_found", "close_as_known": None, "close_now": None,
                          "changed_since": None})  # fmt: skip
             continue
         known = candle_asof.bar_as_known(db, iid, "day", ts, at)

@@ -11,13 +11,23 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 9 |
-| Dependency-blocked candidates | 26 |
-| Of those, dependencies met, waiting for owner approval | 3 (V2-M00-T05, V2-M04-T05, V2-M08-T09) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 11 |
+| Dependency-blocked candidates | 24 |
+| Of those, dependencies met, waiting for owner approval | 1 (V2-M00-T05) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
 | Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 22 Dec 2026, round 3 (main fdd17e00; production 96dfca22)
+
+- Merged ~16:11 IST, not deployed: #1108 (c35abb0f, V2-M03-T04 S-B card from a file beside the model), #1109 (896a0eef,
+  V2-M01-T07 S1 read-only universe coverage), #1110 (fdd17e00, V2-M01-T03 audit; G11 strategy-delete cascade found, Major).
+  Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (~16:20 IST): V2-M01-T07 S2 and V2-M04-T05 audit (DEV-01), V2-M01-T03 G11 and S1 (DEV-02),
+  main e2e regression after #1103 and V2-M08-T09 audit (DEV-03). V2-M04-T05 and V2-M08-T09 move to in progress.
+- Main e2e red since #1103 (Today visual screenshots ~25 px shorter); DEV-03 is diagnosing. V2-M00-T05: no DevCenter
+  source found; owner decision D5 needed.
 
 ### 22 Dec 2026, round 2 update 2 (main d95e9de5; production 96dfca22)
 

@@ -26,6 +26,12 @@ import NewLookShell from './NewLookShell'
 import { useLook, type Look } from './look'
 import { bookOf } from './books'
 import StockSearch from './beginner/StockSearch'
+// Shared new-look styles, loaded up front: components used on many screens (the Today ideas table, cards, bands)
+// rely on them, so they cannot wait for the screen that happens to import them. Kept in the order they had before
+// screens loaded on first use (w3, w4, w2), because later rules win.
+import './newlook-w3.css'
+import './newlook-w4.css'
+import './newlook-w2.css'
 import { ADMIN_SECTION, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
 import { PageLoading, lazyPage } from '../lib/lazyPage'
 

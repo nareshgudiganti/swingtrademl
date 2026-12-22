@@ -41,4 +41,5 @@ if (typeof globalThis.localStorage === 'undefined') {
 
 // Screens load on first use in the app (lib/lazyPage). Tests that draw a whole route tree in one pass need them
 // ready first; files that import no router have nothing to load here.
-beforeAll(() => preloadAllPages())
+// Loading every screen can take well over the 10 s default when many test files run at once (slow CI runners).
+beforeAll(() => preloadAllPages(), 60_000)

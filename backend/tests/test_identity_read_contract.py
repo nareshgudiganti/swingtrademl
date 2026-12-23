@@ -47,9 +47,12 @@ def test_the_security_ref_fields_are_pinned():
 
 def test_the_ledger_history_signature_is_pinned():
     p = _params(ledger.history)
-    assert list(p) == ["db", "security_id", "view", "horizon_days", "source", "since", "until"]
+    # V2-M02-T02 E1 added `written_by` (keyword only, default None); IDENTITY-READ-API.md updated
+    assert list(p) == [
+        "db", "security_id", "view", "horizon_days", "source", "since", "until", "written_by",
+    ]  # fmt: skip
     assert p["view"] == ("KEYWORD_ONLY", "latest")
-    for name in ("horizon_days", "source", "since", "until"):
+    for name in ("horizon_days", "source", "since", "until", "written_by"):
         assert p[name] == ("KEYWORD_ONLY", None)
 
 
@@ -72,10 +75,14 @@ def test_the_ledger_statuses_and_sources_are_pinned():
 
 def test_session_state_and_the_consumer_adapters_are_pinned():
     p = _params(ledger.session_state)
-    assert list(p) == ["db", "security_ids", "session_date", "horizon_days", "source", "model_name"]
+    # V2-M02-T02 E1 added `written_by` (keyword only, default None); IDENTITY-READ-API.md updated
+    assert list(p) == [
+        "db", "security_ids", "session_date", "horizon_days", "source", "model_name", "written_by",
+    ]  # fmt: skip
     assert p["horizon_days"][0] == "KEYWORD_ONLY"
     assert p["horizon_days"][1] is inspect.Parameter.empty  # required: no default
     assert p["source"] == ("KEYWORD_ONLY", None) and p["model_name"] == ("KEYWORD_ONLY", None)
+    assert p["written_by"] == ("KEYWORD_ONLY", None)
     assert list(_params(consumers.security_for_instrument)) == ["db", "instrument_id"]
     p = _params(consumers.security_for_symbol)
     assert list(p) == ["db", "symbol", "on", "exchange"]

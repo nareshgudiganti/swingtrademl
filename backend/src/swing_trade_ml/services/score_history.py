@@ -449,14 +449,28 @@ def _legacy_trail_rows(db: Session, instrument_id: int, limit: int, model: str |
     return one_model_rows(rows)
 
 
-def bounded_ledger_history(db: Session, security_id: int, limit: int, **kwargs: Any) -> list[Any]:
+def bounded_ledger_history(
+    db: Session, security_id: int, limit: int, *, as_of: datetime | None = None, **kwargs: Any
+) -> list[Any]:
     """The ledger rows a score line of `limit` points needs, without reading a long history in full: first only
     the last `limit * 4` calendar days (about 3x headroom for weekends, holidays and gap days); if those hold
     fewer than `limit * 2` sessions (a stock scored rarely or not lately) the full history is read, so what
-    the line shows never depends on the cut-off."""
+    the line shows never depends on the cut-off.
+
+    `as_of` (V2-M02-T02 E1): the line as it was known then. The window ends at the IST date of `as_of` (not the
+    wall clock), only rows written by `as_of` count, and the full-history fallback keeps the same cutoff. It
+    replaces `until` and `written_by`, so passing either beside it is refused."""
     from swing_trade_ml.services.identity import ledger
 
-    since = datetime.now(IST).date() - timedelta(days=limit * 4)
+    ledger.aware_cutoff(as_of, "as_of")
+    if as_of is None:
+        end = datetime.now(IST).date()
+    else:
+        if "until" in kwargs or "written_by" in kwargs:
+            raise ValueError("`as_of` sets both the last session and the write cutoff; pass it alone")
+        end = as_of.astimezone(IST).date()
+        kwargs = {**kwargs, "until": end, "written_by": as_of}
+    since = end - timedelta(days=limit * 4)
     rows = ledger.history(db, security_id, since=since, **kwargs)
     if len({r.session_date for r in rows}) >= limit * 2:
         return rows

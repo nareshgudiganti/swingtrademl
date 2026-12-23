@@ -186,6 +186,11 @@ and what to do if it goes red.
   `frontend/e2e/support/mockApi.ts` from the JSON in `frontend/e2e/fixtures/` (paper mode, made-up
   values). Anything not in the fixtures gets a 404, and every change request (buy, sell, halt, …)
   gets a 403, so a test can never place or change anything, and nothing can reach production.
+- **Running beside another session (local):** a plain run uses port 4174 and `frontend/dist-e2e/`, as CI does. To run
+  while another session is testing, pick your own port: `E2E_PORT=4191 npm run e2e`. That run builds into
+  `dist-e2e-4191/` and writes results to `test-results-4191/`, so it never overwrites another run's files. A server
+  already on the port is never reused unless `E2E_REUSE_SERVER=1` is set; otherwise a taken port stops the run with a
+  clear message instead of silently testing someone else's build. In CI a server is never reused (always a fresh build).
 - **Visual regression (#953, `visual-regression.spec.ts`):** the 5 key screens at desktop and phone width are
   compared with Linux baseline PNGs (Google Fonts blocked, fallback font). To update them after an intended change run
   `gh workflow run visual-baselines.yml --ref <branch>`, download the artifact and commit the PNGs; steps are in the

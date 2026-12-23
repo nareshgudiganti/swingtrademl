@@ -8,6 +8,8 @@ export default [
     ignores: [
       'dist/**',
       'dist-e2e/**',
+      'dist-e2e-*/**',
+      'test-results*/**',
       'node_modules/**',
       'android/**',
       'ios/**',

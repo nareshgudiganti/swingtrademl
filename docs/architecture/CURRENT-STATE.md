@@ -5,16 +5,16 @@
 
 ## Deployed and merged
 
-- **Production:** `96dfca22`, deployed by the owner on 21 Dec 2026 ([run 50826173464](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464), 20:18 IST). Paper only; Brain in practice (shadow) stage; live trading and real-holdings orders off by code default (production values not re-read for this refresh).
-- **`main`:** `a57a825d`. #1090–#1149 are merged and not deployed. No open pull requests.
-- **Deploys blocked:** the owner's deploy attempts on [22 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416) and [23 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527) stopped at the dependency audit: two known vulnerabilities with no fixed release yet (lightgbm 4.7.0, the model library; pillow 13.0.0). Waiting for the owner's decision.
+- **Production:** `9bab1049`, deployed by the owner on 23 Dec 2026 ([run 51363551572](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572), 20:33-20:50 IST; audit, validate, deploy and smoke passed; from the run record, production not queried). Previous production `96dfca22` (21 Dec). Paper only; Brain in practice (shadow) stage; live trading and real-holdings orders off by code default (production values not re-read for this refresh).
+- **`main`:** `61f00b9c`. Only #1159 (a tracker update) is merged and not deployed.
+- **Deploy blocker cleared:** the 22 Dec and 23 Dec 13:46 IST attempts stopped at the dependency audit (lightgbm 4.7.0, pillow 13.0.0); #1157 (owner-approved audit exceptions, merged 23 Dec 20:30 IST) unblocked it and the 20:33 IST run deployed.
 - **Merges:** the owner merges every PR manually (CLAUDE.md "Development operating model", 23 Dec 2026). A merge never deploys.
 
 ## Releases
 
 - **V1:** all 24 code rows merged and deployed; none of the 33 rows accepted yet (65.0%). R01 acceptance waits on owner checks: running-SHA read-back (E1), ten-flow walk (E2), production role check (E6), #464 re-sign for the running build (E7), test logins, P4b checks. See [V1 tracker](../ai/v1-tracker/RELEASE-TRACKER.md).
-- **V2:** 52.3%; 22 of 58 tasks accepted, 14 in progress, 20 blocked, 2 folded. V2-M01-T06 (#1143) and V2-M00-T05 (#1144) merged 23 Dec, waiting for acceptance; the V2-M02 Central Intelligence chain starts with V2-M02-T02 after T06 is accepted. See [V2 tracker](../ai/v2-tracker/RELEASE-TRACKER.md).
-- **M1 stabilization:** 4 of 9 exit criteria met (E2 for `96dfca22`, E4, E5, E8); see `docs/ROADMAP.md`.
+- **V2:** 54.8%; 23 of 58 tasks accepted, 14 in progress, 19 blocked, 2 folded. V2-M01-T06 is accepted and deployed (23 Dec); V2-M02-T02 slice E1 and V2-M02-T03 slice C1 are accepted and deployed; V2-M00-T05 (#1144, DevCenter) waits for its own deploy and acceptance. See [V2 tracker](../ai/v2-tracker/RELEASE-TRACKER.md).
+- **M1 stabilization:** 4 of 9 exit criteria met (E2 for `9bab1049`, E4, E5, E8); see `docs/ROADMAP.md`.
 
 ## Known issues (23 Dec 2026)
 

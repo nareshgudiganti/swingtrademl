@@ -280,6 +280,35 @@ def test_the_block_writes_nothing_and_asks_a_bounded_number_of_questions(db_sess
     assert total < 120  # a generous ceiling: the block adds a fixed handful, never one per bar or per session
 
 
+# --- universe_coverage.stock_coverage, read directly ------------------------------------------------------------------
+def test_stock_coverage_gives_the_bar_facts_of_a_stock_outside_the_universe(db_session):
+    inst, _ = _stock(db_session, "T06OUT", watch=False)  # not on the watchlist, so not in the universe
+    view = universe_coverage.stock_coverage(
+        db_session, "t06out", SESSION, instrument_ids=[inst.id], known_at=NOW
+    )
+    assert view.stock.symbol == "T06OUT" and view.stock.in_universe is False
+    assert view.stock.last_bar == SESSION and view.stock.first_bar is not None
+    assert view.last_bar_received_at is None  # no arrival row: arrival unknown, never a made-up time
+
+
+def test_stock_coverage_never_reports_an_arrival_after_the_request_time(db_session):
+    # two instrument rows of one stock hold the session's bar: the first has no arrival row (stored before arrivals
+    # were recorded), the second's copy reached us only after the request; the later time must not leak in
+    old, _ = _stock(db_session, "T06TWOA")
+    new, _ = _stock(db_session, "T06TWOB")
+    _arrive(db_session, new, SESSION, NOW + timedelta(hours=3))
+    view = universe_coverage.stock_coverage(
+        db_session, "T06TWOA", SESSION, instrument_ids=[old.id, new.id], known_at=NOW
+    )
+    assert view.stock.last_bar == SESSION
+    assert view.last_bar_received_at is None
+    _arrive(db_session, old, SESSION, datetime.combine(SESSION, time(16, 5), tzinfo=IST))
+    view = universe_coverage.stock_coverage(
+        db_session, "T06TWOA", SESSION, instrument_ids=[old.id, new.id], known_at=NOW
+    )
+    assert view.last_bar_received_at == datetime.combine(SESSION, time(16, 5), tzinfo=IST)
+
+
 def test_the_brain_does_not_import_the_new_code():
     from pathlib import Path
 

@@ -68,8 +68,8 @@ def _coverage(db: Session, security_id: int, symbol: str | None, as_of: date, no
         from swing_trade_ml.services import universe_coverage
         from swing_trade_ml.services.identity import intelligence_reads
 
-        ids = intelligence_reads.instrument_ids_for(db, [security_id]).get(security_id, [])
-        with db.begin_nested():
+        with db.begin_nested():  # a failed read rolls back to here, so the rest of the profile still reads
+            ids = intelligence_reads.instrument_ids_for(db, [security_id]).get(security_id, [])
             return universe_coverage.stock_coverage(db, symbol, as_of, instrument_ids=ids, known_at=now)
     except Exception as exc:  # noqa: BLE001 - a display part must never break the profile
         log.warning("stock_profile_provenance.coverage_unavailable", error_kind=type(exc).__name__)
@@ -91,7 +91,7 @@ def _latest_bar(view) -> dict[str, Any]:
     }
 
 
-def _history(view, owner: bool) -> dict[str, Any]:
+def _history(view) -> dict[str, Any]:
     if view is None:
         return {"state": "not_available"}
     s = view.stock
@@ -186,8 +186,8 @@ def block_for(
         "identity": _identity(security_id, symbol_asof, symbol_now, status),
         "provenance": provenance,
     }
+    run = _run(db, market_run_id) if (detailed or owner) else None
     if detailed:
-        run = _run(db, market_run_id)
         provenance["run"] = (
             {"state": "no_run"}
             if run is None
@@ -198,7 +198,7 @@ def block_for(
                 "manifest_version": _manifest(run).get("manifest_version"),
             }
         )
-        out["history"] = _history(view, owner)
+        out["history"] = _history(view)
         out["quality"] = _quality(checks)
     if owner:
         out["watchlist"] = (
@@ -212,6 +212,6 @@ def block_for(
                 "strategy_only": any(str(f) == "STRATEGY_ONLY" for f in view.stock.findings),
             }
         )
-        out["run_universe"] = _run_universe(_run(db, market_run_id), symbol_asof)
+        out["run_universe"] = _run_universe(run, symbol_asof)
     out["limitations"] = list(LIMITATIONS)
     return out

@@ -234,7 +234,8 @@ def _stock(
             note(Finding.LISTING_INACTIVE)
         if renamed_to:
             note(Finding.SYMBOL_RENAMED, f"It is now {renamed_to}.")
-    if in_universe or with_bars:  # `with_bars`: a single-stock read asks for the bar facts whatever the universe says
+    # `with_bars`: a single-stock read asks for the bar facts whatever the universe says
+    if in_universe or with_bars:
         if span is None:
             note(Finding.NOT_YET_TRADING)
         else:
@@ -272,7 +273,10 @@ def _report_findings(
     elif age:
         report.append(Finding.SNAPSHOT_OLD)
     # every calendar year the window touches, not only the day's own (a window at a year-end reaches into the last one)
-    if any(holiday_status.year_status(y) != holiday_status.CONFIRMED for y in {day.year, *(s.year for s in sessions)}):
+    if any(
+        holiday_status.year_status(y) != holiday_status.CONFIRMED
+        for y in {day.year, *(s.year for s in sessions)}
+    ):
         report.append(Finding.CALENDAR_UNCONFIRMED)
     return snap_day, age, report
 
@@ -325,7 +329,12 @@ def stock_coverage(
     }
     newest = None
     if span is not None:
-        got = [r for (iid, d), r in arrival_times(db, ids, span[1], span[1]).items() if d == span[1]]
+        # only arrivals known by `known_at`: another instrument row's later copy of the same day must not leak in
+        got = [
+            r
+            for (_iid, d), r in arrival_times(db, ids, span[1], span[1]).items()
+            if d == span[1] and r is not None and _known(r, known_at)
+        ]
         newest = min(got) if got else None
     inst = db.get(Instrument, ids[0]) if ids else None
     stock = _stock(

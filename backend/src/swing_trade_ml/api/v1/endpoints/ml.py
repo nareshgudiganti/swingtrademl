@@ -709,13 +709,42 @@ def stock_intelligence_detail(
     until: date | None = None,
     days: Annotated[int | None, Query(ge=1, le=stock_intelligence.MAX_HISTORY_SESSIONS)] = None,
     limit: Annotated[int, Query(ge=1, le=stock_intelligence.MAX_LIST_ITEMS)] = 60,
+    as_known_at: Annotated[
+        datetime | None,
+        Query(description="the stock as the system held it at this time (ISO, with a time zone; not in the future)"),
+    ] = None,
+    book: Annotated[
+        str | None, Query(pattern="^(paper|live)$", description="Brain book for as_known_at; default paper")
+    ] = None,
 ) -> dict:
-    """One stock: identity, freshness, and each horizon on its own line with a bounded history."""
+    """One stock: identity, freshness, and each horizon on its own line with a bounded history.
+
+    `as_known_at` (V2-M02-T02 E2, optional; default = today's response): the same read as known at that time. Rows
+    written after it are absent, the Brain book is always applied (`book`, default "paper"; "live" needs the same
+    right as the Brain routes, `can_read_book`), and what is computed from today's registry or files is left out or
+    labelled `not_as_of` (see the `as_known_at` block of the answer). Same role rules as without it."""
+    now = datetime.now(UTC)
+    known_by = None
+    if as_known_at is None:
+        if book is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "book is only used together with as_known_at.")
+    else:
+        from swing_trade_ml.api.v1.endpoints.brain import require_book_access
+
+        if as_known_at.tzinfo is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "as_known_at must include a time zone.")
+        if as_known_at > now:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "as_known_at must not be in the future.")
+        book = book or "paper"
+        require_book_access(principal, book)
+        known_by = as_known_at
     try:
         found = stock_intelligence.detail(
             db,
             security_id,
-            now=datetime.now(UTC),
+            now=known_by or now,
+            known_by=known_by,
+            book=book,
             include_research=principal.is_owner,
             # D16: the owner, and plans with "trademind", see the data checks (members: the 5D member version).
             include_data_checks=principal.is_owner or access.has("trademind"),

@@ -115,3 +115,22 @@ Writers (`ledger.append_score`, `append_missing`, `append_from_brain_run`, `back
 - No `security_id` column exists yet on `instruments` or `user_watchlist_items`. Resolve by symbol or token.
 - Account data (positions, tracking rows) is never part of an identity answer; join it per account in your own code.
 - Horizon 10 and 15 histories exist only when a writer records them. 5-day recommendations need only 5.
+
+## 4. As known at (V2-M02-T02 E2)
+
+`GET /ml/stock-intelligence/{security_id}?as_known_at=<ISO time with zone>[&book=paper|live]` (service
+`stock_intelligence.detail(now=T, known_by=T, book=...)`). No new route; without the parameter nothing changes. The time
+must carry a zone and not be in the future (422). `book` defaults to "paper"; "live" needs the Brain routes' right
+(`can_read_book`, else 403). Role rules are the route's own (owner; plan with "trademind" gets the 5-day member view).
+
+| Field | Under `as_known_at` |
+|---|---|
+| record history / latest, score history, Brain history and latest | rows written by T only; a Brain run counts once finished by T, paper nightly of the given book only |
+| session, window, freshness, `latest_close` / `latest_bar_date` | the session closed by T; no bar of a later session |
+| market mode and sector | the newest nightly run of the book finished by T |
+| data checks, corporate actions, flows, research context | already bounded by the session and by T (unchanged) |
+| `evidence_status`, model `role` | computed from today's registry: shown as `not_as_of` / null, never as historical |
+| `case_memory.count` | `null` (not stamped with a stored-at time) |
+| `as_known_at` block | added: the time, the book, the `not_as_of` field list |
+
+Daily bars and outcomes derived from them carry no stored-at stamp: they are cut at the session, not at the moment.

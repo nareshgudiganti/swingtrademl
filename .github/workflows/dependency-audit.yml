@@ -11,6 +11,15 @@
 #   PYSEC-2020-25, PYSEC-2026-4027  autobahn 19.11.2 is pinned exactly by kiteconnect; we do not
 #                                   use its websocket server. Clears when kiteconnect unpins it.
 #   CVE-2026-106454                 twisted, no fixed version published yet (2026-10-18).
+#   CVE-2026-92786 (GHSA-fhjh-xqqj-cjf5)  lightgbm 4.7.0 (newest; 4.6.0 has it too), no fixed version
+#                                   (2026-12-23). Needs a crafted text model plus SHAP prediction
+#                                   (pred_contrib). We load only our own model files with joblib and
+#                                   never call pred_contrib. Owner-approved exception 23 Dec 2026.
+#   CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) pillow 13.0.0 (newest; 12.x has 60+ other findings), no fixed
+#                                   version (2026-12-23). Only in ImageMath integer division/modulo.
+#                                   Pillow comes in via pdfplumber; neither our code nor pdfplumber,
+#                                   pdfminer or casparser uses ImageMath. Owner-approved exception
+#                                   23 Dec 2026. Remove both as soon as a fixed version exists.
 
 name: dependency-audit
 
@@ -43,7 +52,9 @@ jobs:
           pip-audit --skip-editable \
             --ignore-vuln PYSEC-2020-25 \
             --ignore-vuln PYSEC-2026-4027 \
-            --ignore-vuln CVE-2026-106454
+            --ignore-vuln CVE-2026-106454 \
+            --ignore-vuln CVE-2026-92786 \
+            --ignore-vuln CVE-2026-137940
 
   frontend:
     runs-on: ubuntu-latest

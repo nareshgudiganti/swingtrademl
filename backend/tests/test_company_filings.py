@@ -117,6 +117,20 @@ def _bar(db, inst, day, close, high, low):
     )
 
 
+def _collected(db, when):
+    """Stamp every stored filing as collected at `when` (the database stamps real 'now' otherwise)."""
+    from sqlalchemy import update
+
+    from swing_trade_ml.db.models.company import CompanyAnnouncement, CompanyShareholding
+
+    db.execute(update(CompanyAnnouncement).values(created_at=when))
+    db.execute(update(CompanyShareholding).values(created_at=when))
+    db.flush()
+
+
+COLLECTED = datetime(2026, 10, 26, 9, 0, tzinfo=IST)
+
+
 def test_storing_the_same_filings_twice_adds_nothing(db_session):
     first = cf.store(db_session, "KEI", [ANN], [SH])
     again = cf.store(db_session, "KEI", [ANN], [SH])
@@ -137,7 +151,8 @@ def test_view_fills_blocks_with_source_and_date(db_session):
     _bar(db_session, inst, date(2026, 3, 2), 6000, 6100, 5900)  # year high
     _bar(db_session, inst, date(2026, 10, 23), 3700, 3750, 3650)
     cf.store(db_session, "KEI", [ANN], [SH])
-    view = cf.build_view(db_session, "KEI", TODAY)
+    _collected(db_session, COLLECTED)
+    view = cf.build_view(db_session, "KEI", TODAY, now=COLLECTED)
     assert view["price_position"]["state"] == "ok"
     assert view["price_position"]["as_of"] == date(2026, 10, 23)
     assert view["price_position"]["text"].startswith("39% below its 1-year high")
@@ -151,7 +166,8 @@ def test_view_fills_blocks_with_source_and_date(db_session):
 
 def test_old_shareholding_is_flagged_out_of_date_and_left_out_of_the_headline(db_session):
     cf.store(db_session, "KEI", [], [{**SH, "date": "31-MAR-2026", "submissionDate": "20-APR-2026"}])
-    view = cf.build_view(db_session, "KEI", TODAY)
+    _collected(db_session, COLLECTED)
+    view = cf.build_view(db_session, "KEI", TODAY, now=COLLECTED)
     assert view["ownership"]["state"] == "out_of_date"
     assert view["headline"] is None
 
@@ -171,3 +187,85 @@ def test_company_route_needs_a_login_and_returns_the_blocks(client, db_session):
     assert body["symbol"] == "KEI"
     assert body["results"]["state"] == "not_available"
     assert "does not change the brain" in body["note"]
+
+
+# ----------------------------------------------- as-of cutoff (no later records) --
+
+NOW = datetime(2026, 12, 24, 10, 0, tzinfo=IST)
+DAY = date(2026, 12, 6)
+
+
+def _ann(seq, an_dt):
+    return {**ANN, "seq_id": seq, "an_dt": an_dt}
+
+
+def _collect_one(db, seq, collected):
+    from sqlalchemy import update
+
+    from swing_trade_ml.db.models.company import CompanyAnnouncement
+
+    db.execute(
+        update(CompanyAnnouncement).where(CompanyAnnouncement.seq_id == seq).values(created_at=collected)
+    )
+    db.flush()
+
+
+def test_filing_collected_late_is_not_in_an_earlier_days_view(db_session):
+    cf.store(db_session, "KEI", [_ann("1", "05-Dec-2026 10:00:00")], [])
+    _collect_one(db_session, "1", datetime(2026, 12, 20, 9, 0, tzinfo=IST))
+    past = cf.build_view(db_session, "KEI", DAY, now=NOW)
+    assert past["announcements"]["items"] == [] and past["announcements"]["state"] == "not_available"
+    assert len(cf.build_view(db_session, "KEI", date(2026, 12, 24), now=NOW)["announcements"]["items"]) == 1
+
+
+def test_filing_published_after_the_day_is_excluded_but_one_collected_that_day_is_kept(db_session):
+    cf.store(db_session, "KEI", [_ann("1", "05-Dec-2026 10:00:00"), _ann("2", "07-Dec-2026 10:00:00")], [])
+    _collect_one(db_session, "1", datetime(2026, 12, 5, 11, 0, tzinfo=IST))
+    _collect_one(db_session, "2", datetime(2026, 12, 7, 11, 0, tzinfo=IST))
+    items = cf.build_view(db_session, "KEI", DAY, now=NOW)["announcements"]["items"]
+    assert [i["at"].astimezone(IST).date() for i in items] == [date(2026, 12, 5)]
+
+
+def test_shareholding_filed_after_the_day_is_excluded(db_session):
+    cf.store(
+        db_session,
+        "KEI",
+        [],
+        [
+            {**SH, "date": "30-SEP-2026", "submissionDate": "16-OCT-2026"},
+            {**SH, "date": "31-DEC-2026", "submissionDate": "10-DEC-2026"},
+        ],
+    )
+    _collected(db_session, datetime(2026, 12, 1, tzinfo=IST))
+    view = cf.build_view(db_session, "KEI", DAY, now=NOW)
+    assert view["ownership"]["as_of"] == date(2026, 9, 30)
+    _collected(db_session, datetime(2026, 12, 20, tzinfo=IST))  # collected late: not known on the day
+    assert cf.build_view(db_session, "KEI", DAY, now=NOW)["ownership"]["state"] == "not_available"
+
+
+def test_candle_after_the_day_is_excluded(db_session):
+    inst = _stock(db_session)
+    _bar(db_session, inst, date(2026, 12, 4), 3700, 3750, 3650)
+    _bar(db_session, inst, date(2026, 12, 6), 3800, 3850, 3750)
+    _bar(db_session, inst, date(2026, 12, 8), 9000, 9500, 8900)
+    p = cf.build_view(db_session, "KEI", DAY, now=NOW)["price_position"]
+    assert p["as_of"] == date(2026, 12, 6) and p["high_1y"] == 3850
+
+
+def test_missing_timestamp_is_not_shown_as_verified_history():
+    f = cf.known_on_day
+    day = date(2026, 12, 6)
+    assert f(datetime(2026, 12, 5, 10, tzinfo=IST), datetime(2026, 12, 5, 11, tzinfo=IST), day, NOW)
+    assert not f(None, datetime(2026, 12, 5, 11, tzinfo=IST), day, NOW)
+    assert not f(datetime(2026, 12, 5, 10, tzinfo=IST), None, day, NOW)
+    # today's view makes no historical claim, so a missing collection time does not hide a current filing
+    assert f(datetime(2026, 12, 24, 8, tzinfo=IST), None, date(2026, 12, 24), NOW)
+    assert not f(None, None, date(2026, 12, 24), NOW)
+
+
+def test_todays_view_is_unchanged(db_session):
+    cf.store(db_session, "KEI", [ANN], [SH])
+    view = cf.build_view(db_session, "KEI", TODAY, now=datetime(2026, 12, 24, tzinfo=IST))
+    assert view["announcements"]["state"] == "not_available"  # collected "now" (real clock) is after TODAY
+    real = cf.build_view(db_session, "KEI", datetime.now(IST).date())
+    assert len(real["announcements"]["items"]) == 1 and real["ownership"]["as_of"] == date(2026, 9, 30)

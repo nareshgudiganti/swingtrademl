@@ -11,13 +11,23 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 11 |
-| Dependency-blocked candidates | 23 |
-| Of those, dependencies met, waiting for owner approval | 2 (V2-M00-T05, V2-M01-T09) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 12 |
+| Dependency-blocked candidates | 22 |
+| Of those, dependencies met, waiting for owner approval | 1 (V2-M00-T05) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 50.0% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 50.7% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~12:30 IST (main a4340e66; production 96dfca22)
+
+- Merged 23 Dec, not deployed: #1130 (T05 reuse map), #1131 (M08-T09 sanitizer, security review), #1133 (M01-T03 S2, trading-path
+  review), #1134 (M04-T05 S1 limits + scrubbing, security review), #1135 (G11 notice), #1136 and #1138 (M01-T09 audit and S1;
+  tolerance D1 kept at 0.1%), #1137 (M01-T07 S1 minors), #1139 (M08-T07 G5 test).
+- Progress 50.7% (was 50.0%). Central Intelligence: V2-M01-T06 in development; M02-T02, T03 and T04 proposals ready.
+- Status words in this tracker: blocked = dependency blocked; dependency-ready = owner approval required; in_progress = in
+  development, PR open, merged or acceptance pending (the "next" text says which); accepted = accepted/completed; folded =
+  folded into other work. A merge or an audit is never counted as an accepted feature.
 
 ### 23 Dec 2026 (main 4eff8294; production 96dfca22)
 

@@ -16,9 +16,24 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Dependency-blocked candidates | 19 |
 | Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 1 (V2-M01-T06, accepted 23 Dec 2026) |
-| Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 54.0% (23 Dec 2026 ~20:30 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Accepted, held until deploy | 0 (V2-M01-T06 deployed 23 Dec 2026 20:50 IST, now accepted) |
+| Confirmed completed V2 tasks | 23 (adds V2-M01-T06: all gates confirmed after the 9bab1049 deploy) |
+| Overall percentage | 54.8% (23 Dec 2026 ~21:00 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 9bab1049) |
+
+### 23 Dec 2026 ~21:00 IST: production now 9bab1049 (deploy run 51363551572); deploy gates reconciled
+
+- Evidence: [deploy run 51363551572](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572) ("Deploy to production",
+  started by the owner) deployed main commit `9bab1049` on 23 Dec 2026, 20:33-20:50 IST. Audit (frontend, backend), validate (all 6
+  backend shards, frontend, e2e, ci-gate), deploy and smoke all succeeded. The previous production commit was `96dfca22`. The run
+  record is the evidence; production itself was not queried.
+- Deploy gate now confirmed (merge commit is in 9bab1049 and not in 96dfca22): **V2-M01-T06** (#1143, #1148), **V2-M02-T02**
+  slice E1 (#1155, #1156) and **V2-M02-T03** slice C1 (#1151). No other gate changed.
+- **V2-M01-T06: held -> accepted** (accepted by the owner 23 Dec 19:43 IST; it waited only for the deploy). V2-M02-T02 stays
+  in progress (E1 accepted, task not; E2 and follow-ups m1-m3 open). V2-M02-T03 stays in progress (ledger score point open).
+- Not changed: V2-M00-T05 (DevCenter goes to Cloudflare Pages, not the production droplet; its deploy gate stays pending).
+  Tasks on audit or verification profiles have no deploy gate.
+- Progress 54.8% (was 54.0%): M01 83 (was 82), M02 33 (was 28); other milestones unchanged. Counts: in progress 14, blocked 19,
+  held 0 (was 1), accepted 23 (was 22), folded 2. Production now 9bab1049.
 
 ### 23 Dec 2026 ~20:35 IST: owner accepted V2-M02-T02 slice E1 (main 9bab1049)
 

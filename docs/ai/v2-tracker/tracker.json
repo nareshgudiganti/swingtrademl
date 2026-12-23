@@ -106,7 +106,7 @@
       "unknown",
       "pending"
     ],
-    "overall_percent_method": "22 Dec 2026: mean over the non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; deploy credit only where the merge is in production 96dfca22."
+    "overall_percent_method": "22 Dec 2026, updated 23 Dec 2026: mean over the non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; deploy credit only where the merge is in production 9bab1049 (deploy run 51363551572)."
   },
   "statuses": {
     "ready": "dependencies met and approved to start",
@@ -910,7 +910,7 @@
         "V2-M01-T02"
       ],
       "scope": "proposed",
-      "status": "held",
+      "status": "accepted",
       "requirement": "Compose authorized dated identity and source metadata from existing read paths.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -923,7 +923,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Accepted by the owner 23 Dec 2026 19:43 IST after a PASS [data integrity] review (0 Critical/Major, 6 Minor follow-ups m1-m6). Held: waits only for a production deploy (deploys blocked at pip-audit: lightgbm 4.7.0, pillow 13.0.0). Acceptance made V2-M02-T02 E1 ready; re-issued to DEV-02. Audit note 23 Dec 2026: #1143 was merged with backend-tests (6) and ci-gate red (identity guard); #1148 fixed it and its PR CI was green.",
+      "next": "Accepted by the owner 23 Dec 2026 19:43 IST after a PASS [data integrity] review (0 Critical/Major, 6 Minor follow-ups m1-m6). Deployed: in production 9bab1049 (deploy run 51363551572, 23 Dec 2026 20:50 IST, smoke passed); all gates confirmed. Acceptance made V2-M02-T02 E1 ready; re-issued to DEV-02. Audit note 23 Dec 2026: #1143 was merged with backend-tests (6) and ci-gate red (identity guard); #1148 fixed it and its PR CI was green.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -943,8 +943,8 @@
           "evidence": "#1143 5cc057dc + #1148 db7c1359 on main"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Not in production (96dfca22). Deploy runs 22 Dec and 23 Dec 13:46 IST failed at audit/backend pip-audit (lightgbm 4.7.0, pillow 13.0.0)"
+          "state": "confirmed",
+          "evidence": "#1143 (5cc057dc) and #1148 (db7c1359) in production 9bab1049 (deploy run 51363551572, 23 Dec 2026 20:50 IST, smoke passed)"
         },
         "accept": {
           "state": "confirmed",
@@ -1076,8 +1076,8 @@
           "evidence": "#1155 e6111d9b + #1156 50bfcb7c on main (owner merges)"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Not in production (96dfca22; deploys blocked at pip-audit)"
+          "state": "confirmed",
+          "evidence": "Slice E1 (#1155 e6111d9b, #1156 50bfcb7c) in production 9bab1049 (deploy run 51363551572, 23 Dec 2026 20:50 IST, smoke passed). Later slices (E2, follow-ups m1-m3) are not built"
         },
         "accept": {
           "state": "pending",
@@ -1145,8 +1145,8 @@
           "evidence": "C1 slice merged (#1151 3e1e95f1); rest of the task not merged"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Not in production (96dfca22); deploys blocked at pip-audit"
+          "state": "confirmed",
+          "evidence": "Slice C1 (#1151 3e1e95f1) in production 9bab1049 (deploy run 51363551572, 23 Dec 2026 20:50 IST, smoke passed). The ledger score point is not built"
         },
         "accept": {
           "state": "pending",
@@ -3987,15 +3987,15 @@
     "ready_read_only": 0,
     "in_progress": 14,
     "blocked_on_dependencies": 19,
-    "held_awaiting_deploy": 1,
+    "held_awaiting_deploy": 0,
     "folded": 2,
-    "confirmed_complete": 22,
-    "overall_percent": 54.0,
+    "confirmed_complete": 23,
+    "overall_percent": 54.8,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 89,
-      "V2-M01": 82,
-      "V2-M02": 28,
+      "V2-M01": 83,
+      "V2-M02": 33,
       "V2-M03": 82,
       "V2-M04": 34,
       "V2-M05": 34,

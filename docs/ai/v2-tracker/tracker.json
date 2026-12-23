@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-22",
-  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
+  "as_of_date": "2026-12-23",
+  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec) [23 Dec 2026: the D1 release boundary is outdated in practice; restatement pending the owner.]",
   "scope_approval": {
     "date": "2026-12-17",
     "approved_by": "owner",
@@ -22,7 +22,7 @@
       ]
     },
     "decisions": {
-      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner.",
+      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner. [Audit note 23 Dec 2026: this text conflicts with the owner's 12 Dec 2026 rule that release acceptance does not block development merges; V2 code has merged to main since mid-December. Restatement pending the owner; nothing changed here.]",
       "D2": "#618 (Not now) is not linked to V2-M01-T05; the task stays verification of existing data-quality exposure. Applied in #1016.",
       "D3": "Pending: whether #616 is parked. Its link on V2-M02-T01 stays until the owner rules.",
       "D4": "Approved scope changes: M01-T03 re-scoped to recording the 15:45 legacy scan in scan_runs; M01-T06 and M02-T02 extend stock_intelligence.py (no new service); M02-T03, M02-T06 and M03-T03 reuse existing code; M03-T05 folded into the V2-M00-T02 register; M08-T06 folded into #422/#423; M08-T02 drops #335. Recorded in each task's audit.proposed_change; requirement texts not yet rewritten.",
@@ -519,15 +519,17 @@
         "CLAUDE.md"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1144
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
-      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions') with D5: reuse the existing DevCenter, https://trademind-devcenter.pages.dev/ (Cloudflare Pages). FM check 23 Dec: the live site (index.html, app.js, v2.js, intelligence.js) is not in this repository; app.js reads docs/ai/devcenter/versions.json from GitHub main (absent, so it falls back to a bundled baseline) and the V2 tab shows a static 16 Dec v2-tracker.json snapshot. docs/ai/v2-tracker/devcenter-preview.html is a review preview only. DEV-03: reuse the live site, read tracker.json directly, no duplicate application; the Pages publishing source and deploy are owner-side (Cloudflare).",
+      "next": "Merged #1144 (1c48769d, 23 Dec 2026). The repository now holds a copy of the live site (devcenter/site/); publishing to https://trademind-devcenter.pages.dev/ stays owner-side (Cloudflare). Owner to confirm which copy is the master (the task said 'no duplicate application') and to accept after the published site shows the tracker from main. Review and tests not evidenced.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "PR #1144: snapshot of the live DevCenter site under devcenter/site/ (unchanged copy, 23 Dec) + the V2 tab reads docs/ai/v2-tracker/tracker.json from main"
         },
         "tests": {
           "state": "unknown",
@@ -538,8 +540,8 @@
           "evidence": null
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1144 head 3c8b43e9 -> 1c48769d (owner, 23 Dec 17:54 IST; CI green)"
         },
         "deploy": {
           "state": "unknown",
@@ -915,27 +917,30 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1143,
+        1148
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Owner approved conditionally 22 Dec ~20:30 IST; condition met by the V2-M01-T05 acceptance 23 Dec ~11:00 IST. DEV-01 in progress: compose dated identity, provenance, history and quality metadata from existing read paths; point-in-time; no migration, no frozen file. Development state 23 Dec: local WIP 029e08e4 (research_context block on stock_intelligence.detail; 18 tests); remaining: neighbour tests one by one on a private DB, lint, PR [data integrity] for the specialist review. DEV-01 only (no second test developer).",
+      "next": "Merged 23 Dec 2026 by the owner: #1143 (5cc057dc, 17:54 IST, ci-gate red at merge: identity guard) and the guard fix #1148 (db7c1359). Not deployed (production 96dfca22; deploys blocked by the dependency audit). Open: the [data integrity] specialist review is not evidenced on #1143 (no review comment on the PR), a green full run on main, and owner acceptance. V2-M02-T02 E1 starts only after T06 acceptance.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "research_context block on the stock profile (services/stock_intelligence detail; PR #1143); identity guard registration of stock_profile_provenance (PR #1148)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Developer report (HANDOFF 23 Dec): T06 + universe_coverage + candle_asof_lineage 76 passed on a private DB, neighbour files passed one by one. PR #1143 CI: backend-tests (6) and ci-gate FAILED at merge (identity cross-module guard); fixed afterwards by #1148. Not confirmed until a green full run includes both."
         },
         "review": {
           "state": "unknown",
           "evidence": null
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1143 head f34c8890 -> 5cc057dc (owner, 23 Dec 17:54 IST, merged with ci-gate red); #1148 head 8d87d514 -> db7c1359 (owner, 23 Dec 18:23 IST)"
         },
         "deploy": {
           "state": "unknown",
@@ -1048,7 +1053,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
+      "next": "T06 merged 23 Dec (#1143, #1148), acceptance pending; this task stays blocked until T06 is accepted and E1 is approved. Wait for dependency evidence and applicable approval; confirm reuse before coding. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1115,7 +1120,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "golden historical evidence and missing-data tests",
-      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local).",
+      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local). Audit note 23 Dec 2026: not started as of the evening. C1 compares stored past Brain runs; until D4 (V2-M01-T04) merges, a stored nightly replay can overwrite a past day's feature snapshots and re-point its run, so C1 either waits for D4 or must detect an overwritten day before comparing (owner to choose).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3980,11 +3985,11 @@
     "held_awaiting_deploy": 0,
     "folded": 2,
     "confirmed_complete": 22,
-    "overall_percent": 50.7,
+    "overall_percent": 52.0,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
-      "V2-M00": 83,
-      "V2-M01": 72,
+      "V2-M00": 89,
+      "V2-M01": 76,
       "V2-M02": 17,
       "V2-M03": 82,
       "V2-M04": 34,
@@ -3998,7 +4003,7 @@
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "23 Dec 2026 ~17:45 IST (main 46cd0b61; production 96dfca22). #1141 merged (operating model in CLAUDE.md/AGENTS.md). Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): DEV-01 finishes V2-M01-T06 (WIP 029e08e4); DEV-02 V2-M02-T03 C1 (limited override); V2-M02-T04 D1 after M02-T02 E1 merged and accepted; DEV-03 V2-M00-T05 reusing the existing Pages DevCenter; V2-M01-T09 S3 deferred. Freeze re-baseline: owner verifies the drift and runs the approval script himself (worktree ready at 46cd0b61). Progress 50.7% (unchanged: approvals are not gates). Dependency-ready awaiting approval: none.",
+    "after": "23 Dec 2026 ~19:00 IST (main a57a825d; production 96dfca22). Merged by the owner after the 17:45 decisions: #1143 V2-M01-T06 (ci-gate red at merge) + #1148 guard fix, #1144 V2-M00-T05 DevCenter, #1145 Compare spec fix, #1146 local browser-test ports, #1147 Shadow Test spec, #1149 Evidence index spec + phone-width fix. No open PRs. Deploys blocked by the dependency audit (lightgbm 4.7.0, pillow 13.0.0; runs 51115563416, 51284530527). h05 missed the 21 and 22 Dec sessions. Freeze re-baseline worktree must be fast-forwarded to main before the owner's script will run (then D4 -> #464 s1 -> #464 s3 -> VIX). Waiting for the owner: T06 acceptance (then M02-T02 E1), M00-T05 acceptance, M02-T03 C1 vs D4 order, D1 restatement, D3/D7. Earlier: 23 Dec 2026 ~17:45 IST (main 46cd0b61; production 96dfca22). #1141 merged (operating model in CLAUDE.md/AGENTS.md). Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): DEV-01 finishes V2-M01-T06 (WIP 029e08e4); DEV-02 V2-M02-T03 C1 (limited override); V2-M02-T04 D1 after M02-T02 E1 merged and accepted; DEV-03 V2-M00-T05 reusing the existing Pages DevCenter; V2-M01-T09 S3 deferred. Freeze re-baseline: owner verifies the drift and runs the approval script himself (worktree ready at 46cd0b61). Progress 50.7% (unchanged: approvals are not gates). Dependency-ready awaiting approval: none.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

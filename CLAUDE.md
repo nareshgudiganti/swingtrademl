@@ -45,14 +45,16 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
    *next to* v1 tables and are read only by the brain.
 9. **Keep it understandable for a single developer.**
 
-## Current implementation status (2026-10-04)
+## Current implementation status
 
-- Brain modules M00–M17 on `main`, folded into `brain/integration`.
-- **M18 (shadow → manual approval → auto)** on `main` (`10ae6d1` integration; brain stack through
-  `753e3e7`). **Production is in M18 practice mode** (shadow): brain runs and records ideas; stage
-  advances after 30 finished brain ideas, then manual approval, then auto — per `docs/brain/GO_LIVE.md`.
-- **Service 1 gap integration (13 "NEW GAP" items): analysed only. Nothing implemented. Owner has
-  not yet approved a build list.** See `docs/architecture/architecture-gaps.md`.
+- **Live status is not kept here.** Read `docs/ROADMAP.md` ("Current state", milestones, M1 exit criteria, owner decisions
+  log), then the [V1](docs/ai/v1-tracker/RELEASE-TRACKER.md) and [V2](docs/ai/v2-tracker/RELEASE-TRACKER.md) trackers and
+  GitHub. `docs/architecture/CURRENT-STATE.md` is a short dated summary of the same.
+- Stable facts: Brain modules M00–M18 are on `main`; production runs the Brain in M18 practice (shadow) mode, which records
+  ideas and places no orders; the stage advances only per `docs/brain/GO_LIVE.md` and the owner's approvals.
+- **Service 1 gaps:** the P0 build (owner-approved 5 Oct 2026) shipped gaps #4, #5/#8 (lite), #7, #10, #11 (provisional
+  2027 calendar) and #13; the rest are partial, pending or deferred, and V2-M01 now carries most follow-ups. Status per gap:
+  `docs/architecture/architecture-gaps.md`. No further gap is built without the owner's approval.
 
 ## Risk rules (settled 2026-09-14 — never loosen without the owner)
 

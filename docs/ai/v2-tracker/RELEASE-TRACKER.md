@@ -17,7 +17,20 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 50.7% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 52.0% (23 Dec 2026 evening; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~19:00 IST: audit refresh (main a57a825d; production 96dfca22)
+
+- Merged by the owner after the 17:45 decisions, not deployed: #1143 V2-M01-T06 (5cc057dc; merged with ci-gate red on the
+  identity guard) and its guard fix #1148 (db7c1359); #1144 V2-M00-T05 DevCenter (1c48769d; copies the live site into
+  `devcenter/site/`); #1145, #1146, #1147, #1149 (browser specs and test infrastructure). No open PRs.
+- Progress 52.0% (was 50.7%): artifact and merge gates of V2-M01-T06 and V2-M00-T05. T06 tests stay *reported* (CI red at
+  merge); the [data integrity] review of #1143 is not evidenced on the PR. Both tasks wait for owner acceptance.
+- Deploys are blocked by the dependency audit (lightgbm 4.7.0, pillow 13.0.0; [22 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416), [23 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527)).
+  The h05 lane missed the 21 and 22 Dec sessions (separate research register; not V2 progress).
+- V2-M02-T03 C1 (not started) compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past
+  day's snapshots. Owner to choose: wait for D4, or detect overwritten days first.
+- D1 below is outdated in practice (see the note there); restatement pending the owner.
 
 ### 23 Dec 2026 ~17:45 IST: owner decisions
 
@@ -126,7 +139,7 @@ V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it
 
 The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions are recorded in `scope_approval` in [tracker.json](tracker.json):
 
-- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call.
+- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call. *(23 Dec 2026: outdated in practice; the owner's 12 Dec rule lets development merge while release acceptance runs separately, and V2 code has merged since mid-December. Restatement pending the owner.)*
 - **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
 - **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
 - **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.

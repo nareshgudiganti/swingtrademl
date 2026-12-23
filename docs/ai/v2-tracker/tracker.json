@@ -713,24 +713,27 @@
       ],
       "issues": [],
       "prs": [
-        1110
+        1110,
+        1116,
+        1121,
+        1128
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed contract and replay fixtures",
-      "next": "Audit merged 22 Dec ~16:11 IST: #1110 (fdd17e00), not deployed (production 96dfca22); independent review MERGEABLE (2 Minors applied). Finding G11 (Major): deleting an inactive strategy cascades to delete all its signals. A scan-attempt history needs a new table (separate owner-approved migration; not designed). Owner approved by name 22 Dec 2026 ~16:20 IST (message 'Continue TradeMind V2 development'): G11 refuse strategy deletion when signals exist, then S1 read-only scan evidence view (DEV-02, in progress; no migration, no frozen file). Owner acceptance and seven decisions pending.",
+      "next": "Audit merged #1110. G11 strategy delete refused when signals exist #1116 (3a844a70) and S1 owner-only scan evidence view #1121 (07ee021e) merged 22 Dec ~17:47 IST, not deployed (production 96dfca22). #1121 merged with 5 backend guard tests red (candle_asof lineage, identity read API, keyed modules, trial seal x2); fixed by #1128 (4eff8294, review MERGEABLE: trial-seal property holds, identity via the read API, full-path candle_asof allow-list). Next: S2 unscored-stock evidence (approved 22 Dec ~20:30 IST). Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Audit #1110 (fdd17e00, 22 Dec ~16:11 IST)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review MERGEABLE, 2 Minors applied"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance and seven decisions pending"
         }
       },
       "layers": [
@@ -825,7 +828,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Reuse freshness and coverage services; expose missing, stale and conflicting data in educational research views. Map stock-level readiness, freshness and missing-score explanations before adding UI; do not duplicate existing data-quality services.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -844,7 +847,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "fixtures show explicit unavailable states; no change to decisions; reuse map and tests for explicit missing/stale reasons",
-      "next": "Slices 1 (owner-only no-score reason) and 2 (owner-only 'price changed after we stored it' line, 20 sessions, known-at = request time) merged and deployed. Owner acceptance pending. Related owner decision 22 Dec ~13:02 IST (given in the FM session): VIX freshness fix in frozen m01 module.py approved (relaxes a NO NEW TRADES trigger; floor 8, max 100, fall 40% vs 5-day median); coding after the freeze re-baseline, with review-risk and an owner approval script.",
+      "next": "Accepted 23 Dec 2026 ~11:00 IST (owner-only scope). Follow-ups: member version, cross-source conflicts (V2-M01-T09), O-m1. VIX freshness fix (frozen m01 module.py, approved 22 Dec) stays in the frozen-file chain after the re-baseline. Unblocks V2-M01-T06.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -868,8 +871,8 @@
           "evidence": "Slices 1 and 2 are in production 96dfca22 deployed 21 Dec 2026 20:18-20:36 IST (run 50826173464, workflow_dispatch, all validate jobs + smoke passed)"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner acceptance not recorded"
+          "state": "confirmed",
+          "evidence": "Owner accepted 23 Dec 2026 ~11:00 IST (AskUserQuestion, FM session), owner-only scope; follow-ups recorded: member version, cross-source conflicts, O-m1 (252-271 bars). Evidence: acceptance packet + reuse map (docs/ai/v2-tracker/audits/V2-M01-T05-REUSE-MAP.md, review MERGEABLE at 75ade1d5)."
         }
       },
       "layers": [
@@ -903,7 +906,7 @@
         "V2-M01-T02"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Compose authorized dated identity and source metadata from existing read paths.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -913,7 +916,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner approved conditionally 22 Dec ~20:30 IST; condition met by the V2-M01-T05 acceptance 23 Dec ~11:00 IST. DEV-01 in progress: compose dated identity, provenance, history and quality metadata from existing read paths; point-in-time; no migration, no frozen file.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1582,11 +1585,12 @@
         1017,
         1023,
         1066,
-        1108
+        1108,
+        1112
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "metadata lineage tests",
-      "next": "S-C merged 21 Dec 2026; owner reads the 57 lines (services/feature_glossary.py). S-A (G5 model role) merged 22 Dec ~15:22 IST: #1017 (a0dacd39). S-B (card read from a <model>.card.json file beside the model: inside MODEL_ARTIFACT_DIR only, symlinks refused, 64 KB cap on the read, JSON object naming the same model, otherwise 'Not recorded') merged 22 Dec ~16:11 IST: #1108 (c35abb0f); independent review MERGEABLE (Minors: require model name and version, a symlinked-parent test, filesystem touch per load). Both not deployed (production 96dfca22). #1108 merged while main's e2e was red from #1103 (unrelated Today screenshots). Follow-up in review: neutral badge colour for recorded roles. Owner acceptance pending.",
+      "next": "S-C merged 21 Dec 2026; owner reads the 57 lines (services/feature_glossary.py). S-A (G5 model role) merged 22 Dec ~15:22 IST: #1017 (a0dacd39). S-B (card read from a <model>.card.json file beside the model: inside MODEL_ARTIFACT_DIR only, symlinks refused, 64 KB cap on the read, JSON object naming the same model, otherwise 'Not recorded') merged 22 Dec ~16:11 IST: #1108 (c35abb0f); independent review MERGEABLE (Minors: require model name and version, a symlinked-parent test, filesystem touch per load). Both not deployed (production 96dfca22). #1108 merged while main's e2e was red from #1103 (unrelated Today screenshots). Neutral role badge follow-up #1112 (2da5bd66, 22 Dec ~16:22 IST) merged, not deployed (production 96dfca22). Owner acceptance pending.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3164,24 +3168,25 @@
       ],
       "prs": [
         1105,
-        1109
+        1109,
+        1113
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "dated universe and historical consistency fixture design; frozen wiring remains separately approved",
-      "next": "Audit merged 22 Dec ~15:23 IST: #1105 (1b56b4cd); independent review 1 Major, fixed (verified post-merge at 1b56b4cd). S1 read-only universe coverage service merged 22 Dec ~16:11 IST: #1109 (896a0eef), review MERGEABLE (4 Minors: early known_at window, bare-filename allow-list, listed-holiday test, multi-year calendar check). Both not deployed (production 96dfca22). S2 (each run records its symbols in the data manifest) approved by name 22 Dec and in review (DEV-01). Owner acceptance and decisions D1-D6 pending.",
+      "next": "Audit merged #1105 (1b56b4cd). S1 read-only universe coverage #1109 (896a0eef) and S2 run symbols in the data manifest #1113 (b672210e, 22 Dec ~16:21 IST; review MERGEABLE incl. canonical fingerprint and 500/501 cap) merged, not deployed (production 96dfca22). Owner acceptance and decisions D1-D6 pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Audit #1105 (1b56b4cd, 22 Dec ~15:23 IST)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review: 1 Major fixed, verified post-merge at 1b56b4cd"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance and decisions D1-D6 pending"
         }
       },
       "layers": [
@@ -3389,23 +3394,25 @@
         "backend/src/swing_trade_ml/services/account_deletion.py"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1119
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reviewed cost/latency limits and privacy test fixtures; no paid provider use",
-      "next": "Owner approved by name 22 Dec 2026 ~16:20 IST (message 'Continue TradeMind V2 development'): DEV-01 read-only audit, after V2-M01-T07 S2; no paid provider calls.",
+      "next": "Audit merged #1119 (b344342b), not deployed (production 96dfca22). No AI code exists; proposes limits, 21 privacy fixtures (P1-P21), provider-terms checklist. Owner acceptance and 7 decisions pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Audit #1119 (b344342b, 22 Dec ~17:47 IST)"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review MERGEABLE at 0ad415d7, 3 Minors applied"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance and 7 decisions pending"
         }
       },
       "layers": [
@@ -3857,23 +3864,26 @@
       "issues": [
         376
       ],
-      "prs": [],
+      "prs": [
+        1118,
+        1129
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "redaction and permission fixture plan",
-      "next": "Owner approved by name 22 Dec 2026 ~16:20 IST (message 'Continue TradeMind V2 development'): DEV-03 read-only audit; no new endpoints, no production change.",
+      "next": "Audit merged #1118 (62c2a7f4) without an independent review. G1/G2 support bundle sanitizer approved 22 Dec ~20:30 IST: PR #1129 (b9e48364) in review. Follow-up G8 audit record + backups: owner 'neither for now' (23 Dec). Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Audit #1118 (62c2a7f4, 22 Dec ~17:47 IST)"
         },
         "review": {
           "state": "unknown",
-          "evidence": null
+          "evidence": "Merged before an independent review; none recorded"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance and 5 decisions pending"
         }
       },
       "layers": [
@@ -3957,31 +3967,32 @@
     "candidate_tasks": 58,
     "ready_read_only": 0,
     "in_progress": 11,
-    "blocked_on_dependencies": 24,
+    "blocked_on_dependencies": 23,
     "held_awaiting_deploy": 0,
     "folded": 2,
-    "confirmed_complete": 21,
-    "overall_percent": 45.2,
-    "dependency_ready_awaiting_owner_approval": 1,
+    "confirmed_complete": 22,
+    "overall_percent": 50.0,
+    "dependency_ready_awaiting_owner_approval": 2,
     "milestone_percent": {
       "V2-M00": 83,
-      "V2-M01": 50,
+      "V2-M01": 68,
       "V2-M02": 17,
       "V2-M03": 82,
-      "V2-M04": 20,
+      "V2-M04": 34,
       "V2-M05": 34,
       "V2-M06": 33,
       "V2-M07": 33,
-      "V2-M08": 62,
+      "V2-M08": 68,
       "V2-M09": 0
     }
   },
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "22 Dec 2026 round 3 (main fdd17e00; production 96dfca22). Merged ~16:11 IST, not deployed: #1108 V2-M03-T04 S-B, #1109 V2-M01-T07 S1, #1110 V2-M01-T03 audit. Owner approved by name 22 Dec 2026 ~16:20 IST (message 'Continue TradeMind V2 development'): V2-M01-T07 S2 then V2-M04-T05 audit (DEV-01); V2-M01-T03 G11 then S1 (DEV-02); V2-M03-T04 role-badge follow-up, main e2e regression after #1103, then V2-M08-T09 audit (DEV-03). Main e2e red since #1103 (Today visual screenshots). Frozen-file chain still waits for the owner's freeze re-baseline: re-baseline -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. V2-M01-T05 acceptance packet prepared (accepting it makes V2-M01-T06 dependency-ready). V2-M00-T05 needs owner decision D5 (DevCenter location). Gate-weighted progress unchanged at 45.2% (merges are not acceptance). Dependency-ready, each needing owner approval: V2-M00-T05.",
+    "after": "23 Dec 2026 (main 4eff8294; production 96dfca22). Owner accepted V2-M01-T05 (~11:00 IST); V2-M01-T06 in progress (DEV-01). Merged 22 Dec, not deployed: #1112, #1113, #1116, #1118, #1119, #1121 (V2 tasks) and #1115, #1117, #1124 (main e2e fixes), #1120, #1122 (temporary diagnostic, removed by #1124), #1123, #1125-#1127 (browser tests). #1128 fixed the 5 backend guard failures #1121 left on main. In progress: V2-M01-T03 S2 (DEV-02), V2-M08-T09 G1/G2 #1129 (DEV-03). Frozen-file chain: re-baseline ready for the owner (worktree on d9ff065f, exactly the 18 expected files drifted) -> D4 (V2-M01-T04) -> #464 step 1 -> #464 step 3 -> VIX freshness fix. Gate-weighted progress 50.0% (was 45.2%): T05 acceptance plus map/review gates of independently reviewed audits (V2-M01-T07, V2-M01-T03, V2-M04-T05) and the map gate of V2-M08-T09. Dependency-ready, each needing owner approval: V2-M00-T05, V2-M01-T09.",
     "dependency_ready_task_ids": [
-      "V2-M00-T05"
+      "V2-M00-T05",
+      "V2-M01-T09"
     ]
   },
   "out_of_scope": [

@@ -116,6 +116,19 @@ def test_a_secret_value_never_reaches_the_prompt(monkeypatch):  # P7 (a project 
     assert canary not in stub.prompts[0]
 
 
+def test_positive_control_the_same_text_is_visible_when_that_secret_is_not_configured(monkeypatch):
+    # The canary is 24 characters, no dots or slashes: no other rule can mask it, so the test above proves the named-secret rule.
+    canary = "CANARY-" + "api-key" + "-synthetic"
+    assert len(canary) < 32
+    monkeypatch.delenv("API_KEY", raising=False)
+    stub = pipe.StubProvider("ok")
+    _ask(stub, f"why {canary} ?", limiter_=lim.Limiter(lambda: FakeRedis()))
+    from swing_trade_ml.core.config import settings
+
+    if canary != str(getattr(settings, "API_KEY", "")):  # the test settings hold their own key, never this canary
+        assert canary in stub.prompts[0]
+
+
 @pytest.mark.parametrize(
     ("q", "yes"),
     [

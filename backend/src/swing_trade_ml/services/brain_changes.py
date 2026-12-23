@@ -204,3 +204,73 @@ def changes(db: Session, run_id: str | None = None, book: str = "paper", owner: 
         "previous": _run_ref(prev),
         "ideas": rows,
     }
+
+
+# V2-M02-T03 C1: any two past days, from the stored runs only. The owner's safe-default span cap is
+# the Observatory's 92 days; a wider window is the owner's decision.
+MAX_SPAN_DAYS = 92
+
+
+def no_run_on(days: list[str]) -> str:
+    return (
+        f"There is no finished nightly run on {' or '.join(days)}, so the two days are not compared. "
+        "A nearby day is never used instead."
+    )
+
+
+def span_problem(day_from: date, day_to: date, today: date) -> str | None:
+    """A plain sentence when the pair of days cannot be compared, else None."""
+    if day_from >= day_to:
+        return "The first day must be before the second day."
+    if day_to > today:
+        return "That day has not happened yet."
+    if (day_to - day_from).days > MAX_SPAN_DAYS:
+        return f"Pick two days at most {MAX_SPAN_DAYS} days apart."
+    return None
+
+
+def changes_between(
+    db: Session, day_from: date, day_to: date, book: str = "paper", owner: bool = True
+) -> dict:
+    """The stored live nightly ideas of `day_from` next to those of `day_to` (IST days), stock by stock.
+
+    Each day's run is the one strategies/brain.py::todays_run picks (the latest finished live nightly run
+    made that day), the same run the stored "why" of a past day reads. Nothing is run or recomputed. A
+    day without such a run gives a fixed note and no rows: the nearest day is never used instead."""
+    from swing_trade_ml.strategies import brain as brain_strategy
+
+    before_run = brain_strategy.todays_run(db, day_from, book)
+    now_run = brain_strategy.todays_run(db, day_to, book)
+    out = {
+        "comparable": False,
+        "note": None,
+        "from_day": day_from.isoformat(),
+        "to_day": day_to.isoformat(),
+        "missing_days": [d.isoformat() for d, r in ((day_from, before_run), (day_to, now_run)) if r is None],
+        "current": _run_ref(now_run) if now_run is not None else None,
+        "previous": _run_ref(before_run) if before_run is not None else None,
+        "ideas": [],
+    }
+    if before_run is None or now_run is None:
+        out["note"] = no_run_on(out["missing_days"])
+        return out
+
+    now_ideas, now_held = _by_symbol(db, now_run)
+    before_ideas, _ = _by_symbol(db, before_run)
+    now_rank, before_rank = _ranks(list(now_ideas.values())), _ranks(list(before_ideas.values()))
+    for symbol in sorted(set(now_ideas) | set(before_ideas)):
+        now, before = now_ideas.get(symbol), before_ideas.get(symbol)
+        out["ideas"].append(
+            {
+                "symbol": symbol,
+                "now": _side(now, now_rank.get(symbol), db=db, run=now_run, owner=owner)
+                if now is not None
+                else None,
+                "before": _side(before, before_rank.get(symbol), db=db, run=before_run, owner=owner)
+                if before is not None
+                else None,
+                "held_now": owner and now is None and symbol in now_held,
+            }
+        )
+    out["comparable"] = True
+    return out

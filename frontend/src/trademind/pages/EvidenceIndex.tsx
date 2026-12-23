@@ -46,7 +46,9 @@ function Section({ section }: { section: EvidenceSection }) {
         <>
           {section.built && <p className="tm-note">Index built {section.built}.</p>}
           {skipped && <p className="tm-note" data-testid={`evidence-${section.id}-skipped`}>{skipped}</p>}
-          <div className="tm-scroll">
+          {/* tm-table-wrap scrolls a wide table inside its own box (there is no tm-scroll style), so a phone screen
+              does not scroll sideways. */}
+          <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Table, scroll sideways to see more">
             <table className="tm-table">
               <thead>
                 <tr><th>What it is</th><th>Date</th><th>Period of data</th><th>{STATUS_HEADING[section.id] ?? 'Status'}</th><th>Where it lives</th></tr>

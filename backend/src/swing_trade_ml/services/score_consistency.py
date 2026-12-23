@@ -231,7 +231,7 @@ def check_stock_session(
 
 def _headline_block(db: Session, security_id: int, horizon_days: int, now: datetime) -> dict[str, Any] | None:
     detail = stock_intelligence.detail(
-        db, security_id, now=now, include_research=True, horizons=[horizon_days], limit=1
+        db, security_id, now=now, include_research=True, horizons=[horizon_days], limit=1, known_by=now
     )
     return None if detail is None else detail["horizons"].get(str(horizon_days))
 

@@ -248,6 +248,40 @@ def test_an_unconfirmed_holiday_year_is_flagged_and_a_confirmed_one_is_not(world
     assert F.CALENDAR_UNCONFIRMED not in day_report(world, 5).findings
 
 
+def test_a_window_that_spans_a_year_end_is_flagged_if_either_year_is_unconfirmed(db_session, monkeypatch):
+    # day in Jan 2027, window back into Dec 2026: 2027 confirmed, 2026 not -> still flagged (the old check read only day.year)
+    monkeypatch.setitem(cal.CALENDAR_YEARS, 2027, cal.CalendarYear(cal.CONFIRMED, "NSE circular", "t", date(2026, 12, 22)))
+    day = date(2027, 1, 5)
+    r = uc.universe_coverage(db_session, day)
+    assert r.sessions[0].year == 2026 and day.year == 2027
+    assert F.CALENDAR_UNCONFIRMED in r.findings
+    monkeypatch.setitem(cal.CALENDAR_YEARS, 2026, cal.CalendarYear(cal.CONFIRMED, "NSE circular", "t", date(2026, 12, 22)))
+    assert F.CALENDAR_UNCONFIRMED not in uc.universe_coverage(db_session, day).findings
+
+
+def test_a_listed_holiday_inside_the_window_is_not_a_missing_session(db_session):
+    day = date(2026, 12, 29)  # 25 Dec (a listed holiday) falls inside the window
+    sessions = uc.session_window(day)
+    holiday = date(2026, 12, 25)
+    assert holiday not in sessions and not ms.is_trading_day(holiday) and sessions[0] < holiday < sessions[-1]
+    inst = _inst(db_session, "HOLIDAYCO", watch=True)
+    for s in sessions:
+        _bar(db_session, inst, s)
+    db_session.add(WatchlistSnapshot(snapshot_date=sessions[0], symbol="HOLIDAYCO"))
+    db_session.flush()
+    x = stock(uc.universe_coverage(db_session, day), "HOLIDAYCO")
+    assert x is not None and x.in_universe
+    assert x.missing_sessions == () and F.MISSING_SESSION not in x.findings
+
+
+def test_a_bar_not_yet_due_at_the_asked_time_is_not_reported_as_the_prices_stopping(world):
+    # BRAVO's last bar is S5. Asking about S6 as known at the end of S5: S6 has not closed yet, so nothing has stopped.
+    early = uc.universe_coverage(world, S[6], known_at=_at(S[5], 23))
+    assert F.NO_BARS_AFTER not in stock(early, "BRAVO").findings
+    # asked at the end of S6 the S6 bar is due and absent: now it is reported
+    assert F.NO_BARS_AFTER in stock(uc.universe_coverage(world, S[6]), "BRAVO").findings
+
+
 def test_a_non_trading_day_is_read_as_the_last_trading_day_before_it(world):
     sat = S[5] + timedelta(days=(5 - S[5].weekday()) % 7 or 7)
     assert not ms.is_trading_day(sat)

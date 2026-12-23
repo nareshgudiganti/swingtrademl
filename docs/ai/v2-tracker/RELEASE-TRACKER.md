@@ -17,7 +17,16 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 50.7% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 52.3% (23 Dec 2026 ~18:45 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22)
+
+- Merged, **not reviewed, not deployed, not accepted**: #1143 + #1148 (V2-M01-T06 research context; #1143 merged with one red
+  guard test, fixed by #1148) and #1144 (V2-M00-T05 DevCenter V2 tab; owner deploys to Cloudflare Pages). #1142 recorded the
+  owner decisions. T06 needs the [data integrity] specialist review, then owner acceptance (which makes V2-M02-T02 E1 ready).
+- Production deploys of 22 Dec (d9ff065f) and 23 Dec 13:46 IST (a4340e66) stopped at the pip-audit gate (lightgbm 4.7.0,
+  pillow 13.0.0); production stays on 96dfca22.
+- Progress 52.3% (was 50.7%): M00 89, M01 78. Status counts unchanged (both tasks stay in progress until accepted).
 
 ### 23 Dec 2026 ~17:45 IST: owner decisions
 

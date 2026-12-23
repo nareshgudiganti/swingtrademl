@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../api/client'
 import pageSource from './Strategies.tsx?raw'
-import { ActionNotice } from './Strategies'
+import ActionNotice from '../components/ActionNotice'
 
 const SERVER_409 =
   "This strategy has past trade signals, so it can't be deleted. Deactivate it instead; its history is kept."

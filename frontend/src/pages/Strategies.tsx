@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import type { Strategy, StrategyPerformance } from '../api/types'
+import ActionNotice from '../components/ActionNotice'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import SymbolPicker from '../components/SymbolPicker'
 import TierBadge from '../components/TierBadge'
@@ -17,17 +18,6 @@ const RISK_BADGE_CLASS: Record<RiskLabel, string> = {
 }
 
 const MIN_TRADES_FOR_RECOMMENDATION = 10
-
-/** A refused action (delete, activate, create, scan): the server's own sentence, as it wrote it, with no "Could not load" prefix. */
-export function ActionNotice({ error }: { error: unknown }) {
-  const sentence =
-    error instanceof ApiError || error instanceof Error ? error.message : 'That did not work. Nothing was changed.'
-  return (
-    <div className="banner banner-warn" role="alert" data-testid="strategy-action-error">
-      {sentence || 'That did not work. Nothing was changed.'}
-    </div>
-  )
-}
 
 function ExecutionIcon({ auto }: { auto: boolean }) {
   return auto ? (

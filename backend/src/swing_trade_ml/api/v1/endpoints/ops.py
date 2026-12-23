@@ -17,6 +17,7 @@ from swing_trade_ml.services import (
     scan_evidence,
     scoring_coverage,
     source_freshness,
+    source_reconciliation,
     support_bundle,
 )
 
@@ -72,6 +73,16 @@ def scan_evidence_read(db: DbSession, day: Annotated[date, Query()]) -> dict[str
     if day > now.date():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That day has not happened yet.")
     return scan_evidence.build(db, day, now)
+
+
+@router.get("/source-reconciliation", dependencies=[Depends(_owner_only)])
+def source_reconciliation_read(db: DbSession, day: Annotated[date, Query()]) -> dict[str, Any]:
+    """Kite close against the NSE file close for one day: agree, disagree or unknown, unknown by default
+    (V2-M01-T09 S1). Owner only, GET only, reads only, display only."""
+    now = datetime.now(UTC).astimezone(ZoneInfo("Asia/Kolkata"))
+    if day > now.date():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "That day has not happened yet.")
+    return source_reconciliation.build(db, day, now)
 
 
 @router.get("/support-bundle", dependencies=[Depends(_owner_only)])

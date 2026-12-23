@@ -12796,6 +12796,34 @@
        "type": "integer"
       }
      },
+     "query:as_known_at": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:book": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(paper|live)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "query:days": {
       "required": false,
       "schema": {

@@ -43,10 +43,14 @@ services:
       EVIDENCE_ROOT: /app/evidence
       # D27: the owner's ops view reads the two small backup status files from here, read-only (never the dumps).
       BACKUP_STATUS_DIR: /host-backups
+      # TM-029: the owner-only support bundle (api) reads the model-backup record (last-run.json) that the
+      # worker writes. Same path as the worker, mounted read-only below, so the api can never write there.
+      MODEL_BACKUP_DIR: /app/data/model_backups
     volumes:
       - ./docs/model-audit:/app/evidence/docs/model-audit:ro
       - ./docs/brain:/app/evidence/docs/brain:ro
       - /root/backups/status:/host-backups:ro
+      - model_backups:/app/data/model_backups:ro
 
   worker:
     environment:

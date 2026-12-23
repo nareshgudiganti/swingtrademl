@@ -66,3 +66,34 @@ jobs:
             --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" || true)
           if [ "$code" = "200" ]; then echo "telegram delivered (HTTP 200)"; else echo "::error::telegram NOT delivered (HTTP $code)"; fi
           exit 1
+
+      # Required research jobs (e.g. h05_daily): the app itself says which jobs it expects to be scheduled
+      # (switch on) and Admin > Jobs lists the ones that are not. A code change once left h05_daily
+      # unregistered for 5 days with nothing alerting (23 Dec 2026). Runs even when the step above failed.
+      - uses: actions/checkout@v7
+        if: always()
+        with:
+          sparse-checkout: infra/deploy/smoke.py
+          sparse-checkout-cone-mode: false
+
+      - name: Look for required jobs that are not registered (read-only)
+        id: jobs
+        if: always()
+        env:
+          SMOKE_BASE_URL: https://swingtrademl.com
+          API_KEY: ${{ secrets.API_KEY }}
+          SMOKE_DEADLINE_SECONDS: "30"
+        run: python3 infra/deploy/smoke.py --required-jobs-only || true
+
+      - name: Message on Telegram (required job not registered)
+        if: always() && steps.jobs.outputs.problems != ''
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PROBLEMS: ${{ steps.jobs.outputs.problems }}
+        run: |
+          text=$(printf '🔴 A required scheduled job is NOT registered (%s)\n%s\nOpen Admin > Jobs. A research job stays silent until the owner fixes this.' "$(TZ=Asia/Kolkata date '+%d %b')" "$PROBLEMS")
+          code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" || true)
+          if [ "$code" = "200" ]; then echo "telegram delivered (HTTP 200)"; else echo "::error::telegram NOT delivered (HTTP $code)"; fi
+          exit 1

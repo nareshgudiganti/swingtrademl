@@ -57,6 +57,7 @@ KEYED_MODULES = {
     "services/watchlist_identity.py",  # personal list rows by security id, names, duplicate check, backfill (#476); test_watchlist_identity.py
     "services/favourite_state.py",  # list row state read through the row's stock id, so a renamed stock keeps its state; test_favourite_state.py
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
+    "services/stock_profile_provenance.py",  # the profile's research context, by security id (V2-M01-T06); test_stock_research_context_t06.py (dated symbol, bars kept across a rename, owner vs member)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
     "services/paper_reporting.py",  # paper trades by period, stock filter by security id via consumers; test_paper_reporting.py (survives a rename)

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.core.market_session import IST, SESSION_FINAL
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.db.models.trading import PositionScore, StockScore
@@ -306,7 +306,16 @@ def append_to_ledger(
                 scored_securities.add(security_id)
                 # Record only: the number above is untouched. The scan and the tracker both score through the
                 # classic strategy (Path A), so both carry its recipe (#616 row 6).
-                recipe = ledger.path_a_recipe(model, name, version)
+                # The bar that was scored is the stock's own newest daily bar (its session); "final" means the
+                # exchange's 15:40 IST settling time of that day had passed when this was written (#616 row 6).
+                bar_day = sessions[instrument_id]
+                recipe = ledger.path_a_recipe(
+                    model,
+                    name,
+                    version,
+                    scored_bar_ts=datetime.combine(bar_day, time(0, 0), tzinfo=IST).isoformat(),
+                    bar_final=datetime.now(IST) >= datetime.combine(bar_day, SESSION_FINAL, tzinfo=IST),
+                )
                 result = ledger.append_score(
                     db,
                     security_id=security_id,

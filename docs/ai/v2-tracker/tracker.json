@@ -1043,42 +1043,45 @@
         "V2-M01-T06"
       ],
       "scope": "proposed",
-      "status": "ready",
+      "status": "in_progress",
       "requirement": "Reuse stored evidence and capability/book access rules in one read-only interface.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1155,
+        1156
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "Ready: dependencies met (V2-M02-T01 accepted 17 Dec; V2-M01-T06 accepted 23 Dec 19:43 IST). Owner re-issued E1 to DEV-02 23 Dec 2026 19:43 IST; not started, no PR yet. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
+      "next": "Slice E1 merged (#1155 + #1156) and reviewed (no open Critical/Major); ready for owner acceptance of E1. Follow-ups m1-m3 from the review (owner approval reported by the status session ~20:15 IST, not yet started; own PR). E1 closes the carried G0 blocker (scored_at <= cutoff before the view; bounded_ledger_history as_of; outcomes graded after the cutoff excluded; no-look-ahead tests; backfilled rows hidden before their load time = proposal D1 default). E2 (the single retrieval interface, route-level G1/G2, role and cross-account isolation tests = this task's acceptance) needs its own approval; E2 must always pass book with known_by (m3), must not use known_by customer-facing before m1 is fixed, and must never present current probability evidence as historical (C1 review n3). V2-M02-T04 D1 (TM-052) after E1 is accepted.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1155 (e6111d9b, merged 23 Dec 2026 19:52 IST): optional written_by / as_of / known_by / book cutoffs on identity/ledger, horizon_records, score_history.bounded_ledger_history and identity/intelligence_reads.brain_assessments; IDENTITY-READ-API.md. #1156 (50bfcb7c, 20:10 IST): the #258 interfaces inventory lists written_by"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "tests/test_evidence_cutoff_m02t02.py 14 (red on unchanged main, green after). On main 50bfcb7c the PR's CI test scope (24 files) passed locally: 767 passed, 1 skipped. #1155 merged at a red head (CI run 51354778871: test_inventory_258_interfaces); fixed by #1156, whose CI test run passed on a tree identical to main 50bfcb7c"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent post-merge [data integrity] review of main e6111d9b (code-reviewer, 23 Dec ~20:15 IST): 0 Critical, 1 Major (M1: the red inventory test, CI only), 3 Minor; the data-integrity design passed every check. M1 fixed by #1156, which the reviewer verified (inventory test 10/10 with it). Minor m1 (known_by uses started_at, not finish time), m2 (book keeps only runs 'done' now), m3 (known_by without book keeps replay/why runs; docstring overstates) are follow-ups"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1155 e6111d9b + #1156 50bfcb7c on main (owner merges)"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Not in production (96dfca22; deploys blocked at pip-audit)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner acceptance of E1 (no open Critical or Major finding)"
         }
       },
       "layers": [
@@ -3982,17 +3985,17 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 13,
+    "in_progress": 14,
     "blocked_on_dependencies": 19,
     "held_awaiting_deploy": 1,
     "folded": 2,
     "confirmed_complete": 22,
-    "overall_percent": 52.9,
+    "overall_percent": 54.0,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 89,
       "V2-M01": 82,
-      "V2-M02": 17,
+      "V2-M02": 28,
       "V2-M03": 82,
       "V2-M04": 34,
       "V2-M05": 34,
@@ -4001,7 +4004,7 @@
       "V2-M08": 68,
       "V2-M09": 0
     },
-    "ready_approved": 1
+    "ready_approved": 0
   },
   "next_action": {
     "type": "development",

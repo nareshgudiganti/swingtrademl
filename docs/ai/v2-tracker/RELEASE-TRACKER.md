@@ -17,20 +17,24 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 52.0% (23 Dec 2026 evening; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 52.3% (23 Dec 2026 ~18:45 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
 
-### 23 Dec 2026 ~19:00 IST: audit refresh (main a57a825d; production 96dfca22)
+### 23 Dec 2026 ~19:15 IST: audit notes (main b2a630ac)
 
-- Merged by the owner after the 17:45 decisions, not deployed: #1143 V2-M01-T06 (5cc057dc; merged with ci-gate red on the
-  identity guard) and its guard fix #1148 (db7c1359); #1144 V2-M00-T05 DevCenter (1c48769d; copies the live site into
-  `devcenter/site/`); #1145, #1146, #1147, #1149 (browser specs and test infrastructure). No open PRs.
-- Progress 52.0% (was 50.7%): artifact and merge gates of V2-M01-T06 and V2-M00-T05. T06 tests stay *reported* (CI red at
-  merge); the [data integrity] review of #1143 is not evidenced on the PR. Both tasks wait for owner acceptance.
-- Deploys are blocked by the dependency audit (lightgbm 4.7.0, pillow 13.0.0; [22 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416), [23 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527)).
-  The h05 lane missed the 21 and 22 Dec sessions (separate research register; not V2 progress).
-- V2-M02-T03 C1 (not started) compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past
-  day's snapshots. Owner to choose: wait for D4, or detect overwritten days first.
+- The h05 lane missed the 21 and 22 Dec sessions (separate research register; not V2 progress); see docs/ROADMAP.md "Current state".
+- V2-M02-T03 C1 compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past day's snapshots.
+  Owner to choose: wait for D4, or detect overwritten days before comparing.
+- V2-M00-T05 copied the live DevCenter site into `devcenter/site/`; owner to confirm which copy is the master.
 - D1 below is outdated in practice (see the note there); restatement pending the owner.
+
+### 23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22)
+
+- Merged, **not reviewed, not deployed, not accepted**: #1143 + #1148 (V2-M01-T06 research context; #1143 merged with one red
+  guard test, fixed by #1148) and #1144 (V2-M00-T05 DevCenter V2 tab; owner deploys to Cloudflare Pages). #1142 recorded the
+  owner decisions. T06 needs the [data integrity] specialist review, then owner acceptance (which makes V2-M02-T02 E1 ready).
+- Production deploys of 22 Dec (d9ff065f) and 23 Dec 13:46 IST (a4340e66) stopped at the pip-audit gate (lightgbm 4.7.0,
+  pillow 13.0.0); production stays on 96dfca22.
+- Progress 52.3% (was 50.7%): M00 89, M01 78. Status counts unchanged (both tasks stay in progress until accepted).
 
 ### 23 Dec 2026 ~17:45 IST: owner decisions
 

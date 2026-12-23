@@ -13,7 +13,7 @@
 ## Releases
 
 - **V1:** all 24 code rows merged and deployed; none of the 33 rows accepted yet (65.0%). R01 acceptance waits on owner checks: running-SHA read-back (E1), ten-flow walk (E2), production role check (E6), #464 re-sign for the running build (E7), test logins, P4b checks. See [V1 tracker](../ai/v1-tracker/RELEASE-TRACKER.md).
-- **V2:** 52.0%; 22 of 58 tasks accepted, 14 in progress, 20 blocked, 2 folded. V2-M01-T06 (#1143) and V2-M00-T05 (#1144) merged 23 Dec, waiting for acceptance; the V2-M02 Central Intelligence chain starts with V2-M02-T02 after T06 is accepted. See [V2 tracker](../ai/v2-tracker/RELEASE-TRACKER.md).
+- **V2:** 52.3%; 22 of 58 tasks accepted, 14 in progress, 20 blocked, 2 folded. V2-M01-T06 (#1143) and V2-M00-T05 (#1144) merged 23 Dec, waiting for acceptance; the V2-M02 Central Intelligence chain starts with V2-M02-T02 after T06 is accepted. See [V2 tracker](../ai/v2-tracker/RELEASE-TRACKER.md).
 - **M1 stabilization:** 4 of 9 exit criteria met (E2 for `96dfca22`, E4, E5, E8); see `docs/ROADMAP.md`.
 
 ## Known issues (23 Dec 2026)

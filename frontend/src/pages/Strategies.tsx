@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import type { Strategy, StrategyPerformance } from '../api/types'
+import ActionNotice from '../components/ActionNotice'
 import { Empty, ErrorBox, Loading } from '../components/Loading'
 import SymbolPicker from '../components/SymbolPicker'
 import TierBadge from '../components/TierBadge'
@@ -207,7 +208,7 @@ export default function Strategies() {
         </div>
       )}
       {(create.error || toggle.error || remove.error || scan.error) && (
-        <ErrorBox error={create.error ?? toggle.error ?? remove.error ?? scan.error} />
+        <ActionNotice error={create.error ?? toggle.error ?? remove.error ?? scan.error} />
       )}
 
       {showForm && (

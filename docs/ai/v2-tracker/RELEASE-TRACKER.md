@@ -11,13 +11,40 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 11 |
-| Dependency-blocked candidates | 24 |
-| Of those, dependencies met, waiting for owner approval | 1 (V2-M00-T05) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
+| Dependency-blocked candidates | 20 |
+| Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
-| Overall percentage | 45.2% (22 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
+| Overall percentage | 50.7% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~17:45 IST: owner decisions
+
+- #1141 merged (operating model). Approved: V2-M02-T03 C1 as a limited dependency override (DEV-02); V2-M02-T04 D1 conditional on
+  V2-M02-T02 E1 being merged and accepted; V2-M00-T05 with D5 = reuse the existing DevCenter (trademind-devcenter.pages.dev) (DEV-03).
+  V2-M01-T09 S3 (#1140) deferred, not cancelled. V2-M01-T06 continues with DEV-01. Progress unchanged (50.7%).
+
+### 23 Dec 2026 ~12:30 IST (main a4340e66; production 96dfca22)
+
+- Merged 23 Dec, not deployed: #1130 (T05 reuse map), #1131 (M08-T09 sanitizer, security review), #1133 (M01-T03 S2, trading-path
+  review), #1134 (M04-T05 S1 limits + scrubbing, security review), #1135 (G11 notice), #1136 and #1138 (M01-T09 audit and S1;
+  tolerance D1 kept at 0.1%), #1137 (M01-T07 S1 minors), #1139 (M08-T07 G5 test).
+- Progress 50.7% (was 50.0%). Central Intelligence: V2-M01-T06 in development; M02-T02, T03 and T04 proposals ready.
+- Status words in this tracker: blocked = dependency blocked; dependency-ready = owner approval required; in_progress = in
+  development, PR open, merged or acceptance pending (the "next" text says which); accepted = accepted/completed; folded =
+  folded into other work. A merge or an audit is never counted as an accepted feature.
+
+### 23 Dec 2026 (main 4eff8294; production 96dfca22)
+
+- Owner accepted V2-M01-T05 (~11:00 IST, owner-only scope; follow-ups: member version, cross-source conflicts, O-m1). V2-M01-T06
+  is now in progress (DEV-01).
+- Merged 22 Dec, not deployed: #1112, #1113 (V2-M01-T07 S2), #1116 (V2-M01-T03 G11), #1118 (V2-M08-T09 audit, merged without a
+  review), #1119 (V2-M04-T05 audit), #1121 (V2-M01-T03 S1), #1128 (guard tests fixed); main e2e fixes #1115, #1117, #1124;
+  #1120, #1122 (temporary diagnostic, removed by #1124), #1123, #1125-#1127 (browser tests).
+- Progress 50.0% (was 45.2%): the T05 acceptance plus the map and review gates of independently reviewed audits
+  (V2-M01-T07, V2-M01-T03, V2-M04-T05) and the map gate of V2-M08-T09.
+- Frozen-file chain: re-baseline ready for the owner (worktree on main, exactly the 18 expected files drifted).
 
 ### 22 Dec 2026, round 3 (main fdd17e00; production 96dfca22)
 

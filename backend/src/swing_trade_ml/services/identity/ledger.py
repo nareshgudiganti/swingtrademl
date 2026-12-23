@@ -48,7 +48,14 @@ _PATH_C_BARS = 400
 _BRAIN_STAMP_MAX_AGE = timedelta(days=2)
 
 
-def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dict[str, Any]:
+def path_a_recipe(
+    model: Any | None,
+    model_name: str,
+    model_version: str,
+    *,
+    scored_bar_ts: str | None = None,
+    bar_final: bool | None = None,
+) -> dict[str, Any]:
     """The recipe record for a score made by the v1 scan (or the tracker, which scores through the same strategy)."""
     sha = ((getattr(model, "metrics", None) or {}).get("artifact_sha256")) if model is not None else None
     return InputRecipe(
@@ -65,6 +72,8 @@ def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dic
             "artifact_sha16": sha[:16] if isinstance(sha, str) and sha else None,
         },
         feature_code_sha=feature_code_sha(),
+        scored_bar_ts=scored_bar_ts,
+        bar_final=bar_final,
     ).to_dict()
 
 

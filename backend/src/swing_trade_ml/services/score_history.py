@@ -308,14 +308,20 @@ def append_to_ledger(
                 # classic strategy (Path A), so both carry its recipe (#616 row 6).
                 # The bar that was scored is the stock's own newest daily bar (its session); "final" means the
                 # exchange's 15:40 IST settling time of that day had passed when this was written (#616 row 6).
-                bar_day = sessions[instrument_id]
-                recipe = ledger.path_a_recipe(
-                    model,
-                    name,
-                    version,
-                    scored_bar_ts=datetime.combine(bar_day, time(0, 0), tzinfo=IST).isoformat(),
-                    bar_final=datetime.now(IST) >= datetime.combine(bar_day, SESSION_FINAL, tzinfo=IST),
-                )
+                # The extras can never cost a score row: any failure while building them falls back to the plain
+                # recipe the ledger has always written.
+                try:
+                    bar_day = sessions[instrument_id]
+                    recipe = ledger.path_a_recipe(
+                        model,
+                        name,
+                        version,
+                        scored_bar_ts=datetime.combine(bar_day, time(0, 0), tzinfo=IST).isoformat(),
+                        bar_final=datetime.now(IST) >= datetime.combine(bar_day, SESSION_FINAL, tzinfo=IST),
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("score_history.recipe_extras_failed", error_kind=type(exc).__name__)
+                    recipe = ledger.path_a_recipe(model, name, version)
                 result = ledger.append_score(
                     db,
                     security_id=security_id,

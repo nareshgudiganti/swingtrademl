@@ -319,3 +319,23 @@ def test_the_new_recipe_fields_do_not_change_the_recipe_identity_or_the_score(db
     assert (
         plain["scored_bar_ts"] is None and plain["bar_final"] is None
     )  # the writer, not the recipe, fills them
+
+
+def test_a_failure_building_the_recipe_extras_never_drops_the_score_row(db_session, monkeypatch):
+    inst = _stock(db_session, "G2FALLBACK", bars=3)
+    real = ledger.path_a_recipe
+    calls = []
+
+    def flaky(model, name, version, **extras):
+        calls.append(bool(extras))
+        if extras:
+            raise RuntimeError("extras broke")
+        return real(model, name, version)
+
+    monkeypatch.setattr(ledger, "path_a_recipe", flaky)
+    score_history.record_stock_scores(
+        db_session, [(inst.id, 0.6, "swing_classifier:g2v1")], 0.4, today=SESSION
+    )
+    row = _recipe_row(db_session, inst)
+    assert row.score == 0.6 and row.recipe["scored_bar_ts"] is None  # the old plain recipe, the row is kept
+    assert calls == [True, False]

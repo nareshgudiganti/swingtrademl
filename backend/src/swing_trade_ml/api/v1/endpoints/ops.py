@@ -16,6 +16,7 @@ from swing_trade_ml.services import (
     ops_digest,
     scan_evidence,
     scoring_coverage,
+    snapshot_evidence,
     source_freshness,
     source_reconciliation,
     support_bundle,
@@ -83,6 +84,21 @@ def source_reconciliation_read(db: DbSession, day: Annotated[date, Query()]) -> 
     if day > now.date():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That day has not happened yet.")
     return source_reconciliation.build(db, day, now)
+
+
+@router.get("/snapshot-evidence", dependencies=[Depends(_owner_only)])
+def snapshot_evidence_read(
+    db: DbSession,
+    run_id: Annotated[str, Query(min_length=1, max_length=40)],
+    symbol: Annotated[str, Query(min_length=1, max_length=64)],
+) -> dict[str, Any]:
+    """What is stored about the saved inputs behind one brain decision, with "Not recorded" for what is not
+    (V2-M01-T04 R0). Owner only, GET only, reads only; a replaced or removed row is "not kept", never replaced
+    by the newer row's values."""
+    out = snapshot_evidence.build(db, run_id, symbol.strip())
+    if out is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No brain run with that id.")
+    return out
 
 
 @router.get("/support-bundle", dependencies=[Depends(_owner_only)])

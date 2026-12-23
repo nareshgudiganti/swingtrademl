@@ -510,7 +510,7 @@
         "V2-M00-T04"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Locate actual DevCenter source; add independent version selector, evidence checklist, next tasks and blocker filters; use the existing UI.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -522,7 +522,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
-      "next": "Dependencies met; not approved for coding. FM readiness check 22 Dec 2026: no DevCenter source found in this repository (only the static docs/ai/v2-tracker/devcenter-preview.html snapshot), in the owner's GitHub repositories or local project folders, or among the owner's claude.ai artifacts. Owner decision D5 (where the DevCenter lives) must be answered before a proposal.",
+      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions') with D5: reuse the existing DevCenter, https://trademind-devcenter.pages.dev/ (Cloudflare Pages). FM check 23 Dec: the live site (index.html, app.js, v2.js, intelligence.js) is not in this repository; app.js reads docs/ai/devcenter/versions.json from GitHub main (absent, so it falls back to a bundled baseline) and the V2 tab shows a static 16 Dec v2-tracker.json snapshot. docs/ai/v2-tracker/devcenter-preview.html is a review preview only. DEV-03: reuse the live site, read tracker.json directly, no duplicate application; the Pages publishing source and deploy are owner-side (Cloudflare).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -918,7 +918,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Owner approved conditionally 22 Dec ~20:30 IST; condition met by the V2-M01-T05 acceptance 23 Dec ~11:00 IST. DEV-01 in progress: compose dated identity, provenance, history and quality metadata from existing read paths; point-in-time; no migration, no frozen file.",
+      "next": "Owner approved conditionally 22 Dec ~20:30 IST; condition met by the V2-M01-T05 acceptance 23 Dec ~11:00 IST. DEV-01 in progress: compose dated identity, provenance, history and quality metadata from existing read paths; point-in-time; no migration, no frozen file. Development state 23 Dec: local WIP 029e08e4 (research_context block on stock_intelligence.detail; 18 tests); remaining: neighbour tests one by one on a private DB, lint, PR [data integrity] for the specialist review. DEV-01 only (no second test developer).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1105,7 +1105,7 @@
         "V2-M02-T02"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Compare existing dated explanation records; never recompute historical decisions.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1115,7 +1115,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "golden historical evidence and missing-data tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1183,7 +1183,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "no fabricated facts; source trace tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice D1 approved CONDITIONALLY; development starts only after V2-M02-T02 E1 is merged and accepted. Status stays blocked until then.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3294,7 +3294,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reviewed source availability/quality contract; unsupported agreement is explicitly unknown",
-      "next": "Started under the owner's 23 Dec 'start the waiting tracker tasks' instruction. Audit #1136 merged; S1 display-only Kite vs NSE close comparison (owner-only route) #1138 (a5b3dac9), not deployed (production 96dfca22). Owner decision D1 tolerance: keep 0.1% (23 Dec). S2 is part of #1138. S3 (detect revised NSE rows, detect only) built and closed unmerged as #1140, awaiting named approval; S4 needs a migration.",
+      "next": "Started under the owner's 23 Dec 'start the waiting tracker tasks' instruction. Audit #1136 merged; S1 display-only Kite vs NSE close comparison (owner-only route) #1138 (a5b3dac9), not deployed (production 96dfca22). Owner decision D1 tolerance: keep 0.1% (23 Dec). S2 is part of #1138. S3 (detect revised NSE rows, detect only) DEFERRED by the owner 23 Dec (not cancelled): built, PR #1140 closed unmerged, branch feat/t09-s3-revision-detect (b8db86eb) preserved; S4 needs a migration.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3975,13 +3975,13 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 12,
-    "blocked_on_dependencies": 22,
+    "in_progress": 14,
+    "blocked_on_dependencies": 20,
     "held_awaiting_deploy": 0,
     "folded": 2,
     "confirmed_complete": 22,
     "overall_percent": 50.7,
-    "dependency_ready_awaiting_owner_approval": 1,
+    "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 83,
       "V2-M01": 72,
@@ -3998,10 +3998,8 @@
   "next_action": {
     "type": "owner_decisions",
     "ready_task_ids": [],
-    "after": "23 Dec 2026 ~12:30 IST (main a4340e66; production 96dfca22). Merged 23 Dec, not deployed: #1129-#1139 V2 work (#1130 T05 reuse map, #1131 M08-T09 sanitizer, #1132 tracker, #1133 M01-T03 S2, #1134 M04-T05 S1, #1135 G11 UI, #1136/#1138 M01-T09 audit and S1, #1137 M01-T07 S1 minors, #1139 M08-T07 G5). Central Intelligence chain: V2-M01-T06 in development (DEV-01, local WIP 029e08e4) -> V2-M02-T02 (proposal ready) -> V2-M02-T03/T04 (proposals ready) -> V2-M02-T05 -> V2-M02-T06. Operating model changed 23 Dec (CLAUDE.md). Frozen chain: re-baseline ready for the owner -> D4 -> #464 step 1 -> #464 step 3 -> VIX fix. Gate-weighted progress 50.7% (was 50.0%). Dependency-ready, each needing owner approval: V2-M00-T05.",
-    "dependency_ready_task_ids": [
-      "V2-M00-T05"
-    ]
+    "after": "23 Dec 2026 ~17:45 IST (main 46cd0b61; production 96dfca22). #1141 merged (operating model in CLAUDE.md/AGENTS.md). Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): DEV-01 finishes V2-M01-T06 (WIP 029e08e4); DEV-02 V2-M02-T03 C1 (limited override); V2-M02-T04 D1 after M02-T02 E1 merged and accepted; DEV-03 V2-M00-T05 reusing the existing Pages DevCenter; V2-M01-T09 S3 deferred. Freeze re-baseline: owner verifies the drift and runs the approval script himself (worktree ready at 46cd0b61). Progress 50.7% (unchanged: approvals are not gates). Dependency-ready awaiting approval: none.",
+    "dependency_ready_task_ids": []
   },
   "out_of_scope": [
     "Real transactions, live trading, personalized investment recommendations, model promotion, retraining or experiment activation",

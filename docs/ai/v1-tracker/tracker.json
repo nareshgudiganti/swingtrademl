@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-19",
+  "as_of_date": "2026-12-23",
   "scope_state": "owner_approved_2026_12_15",
   "scope_approval": {
     "date": "2026-12-15",
@@ -106,10 +106,10 @@
     "tracker": "presentation and candidate release sequencing only; does not supersede approved roadmap or rules"
   },
   "baseline": {
-    "last_reported_production": "63d0eae2",
-    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (Deploy to production, owner-approved in chat 18 Dec 2026, RELEASE_SHA 63d0eae28f97b516093edf4c4507756584a6e756, dispatched 21:30 IST; window, audit, validate incl. ci-gate, deploy and smoke passed; release.sh logged 'Verified deployment 63d0eae28f97b516093edf4c4507756584a6e756' about 21:48 IST). Previous reported production: a4536ef3 (run 48808988791, 11 Dec). No independent read-back of the running SHA linked; see E1.",
-    "last_observed_release_merge": "63d0eae28f97b516093edf4c4507756584a6e756",
-    "main_head": "4086ec8e6d82408d389f2ef571374361b148406c (origin/main, fetched 19 Dec 2026 ~15:30 IST; production 63d0eae2; merged after the deploy and not deployed: #1036 c88b6be4 docs, #1038 3e7cbeb1 and #1037 4086ec8e code)",
+    "last_reported_production": "96dfca22",
+    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464 (Deploy to production, workflow_dispatch from the owner's account, 21 Dec 2026 20:18 IST, RELEASE_SHA 96dfca22310d8331e7e955492a012f2d80d5738d; validate ran the full regression: all 6 backend shards and e2e passed; deploy succeeded). Later attempts did NOT deploy: https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416 (22 Dec 22:24 IST, d9ff065f: dependency audit plus backend shards 5-6 failed) and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527 (23 Dec 13:46 IST, a4340e66: dependency audit failed on two known vulnerabilities with no fixed release yet, lightgbm 4.7.0 and pillow 13.0.0). Previous reported production: 63d0eae2 (run 50332910216, 18 Dec), a4536ef3 (run 48808988791, 11 Dec). No independent read-back of the running SHA linked; see E1.",
+    "last_observed_release_merge": "96dfca22310d8331e7e955492a012f2d80d5738d",
+    "main_head": "a57a825d7a053f118305effa69cea4f4a0c02172 (origin/main, fetched 23 Dec 2026 ~19:00 IST; production 96dfca22; merged after it and not deployed: #1090-#1149, including the V2 work recorded in docs/ai/v2-tracker)",
     "pr_metadata": "11 Dec GitHub connector lookup, 11 current release PRs merged and 8 post-release PRs open; #758 design only. 12 Dec 2026 (owner process change: R01 acceptance no longer blocks development merges): 17 PRs squash-merged to main 13:03-16:50 IST, each owner-approved, none deployed; queue of record https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247",
     "registry_counts": {
       "application": 14,
@@ -1520,7 +1520,7 @@
       },
       "note": "Owner decision 14 Dec: option (a). Rule on main 9cfcd7ab: failed only when fetched == 0, no stock already current, at least one stock missing, and every miss a real fetch error; records the most common error class name only. Already up-to-date, one-of-many failures and not-published-only stay ok. Rule since #1006 (86b734cc, 15 Dec): failed when nothing was fetched, no stock already current, and at least one miss is a real download error (other misses may be not published); publication delays alone stay ok. Minors open: #1006 test docstring states the old rule; retry_ingest never records a failure (retry download off in prod); a later failed step overwrites the error kind; skipping ~300 Kite calls with no session is out of scope.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+      "next": "Merged and in the deployed commits 63d0eae2 (18 Dec) and 96dfca22 (21 Dec). Runtime acceptance with R01."
     },
     {
       "id": "R03-T03",
@@ -1573,7 +1573,7 @@
       },
       "note": "Owner-approved 14 Dec (run in parallel with R07-T04). Scheduled 15:45 run comes from the signal_scan job-run record; who produced the result from the scan record's trigger + attempts. Minors open: a crashed scan shows 'still running' up to 5 min until the next retry marks it interrupted; errors are a count only (scan record has no detail); the scheduled run's own outcome is not stored when a later run overwrites the record. Duplicate PR #999 (another session) closed unmerged 14 Dec 23:14 IST.",
       "acceptance": "Confirm requirement and diff; record exact tests, independent review, approved merge and deployment SHA, and relevant runtime acceptance evidence.",
-      "next": "Merged, not deployed (production stays a4536ef3). Deploy and runtime acceptance with the next release candidate."
+      "next": "Merged and in the deployed commits 63d0eae2 (18 Dec) and 96dfca22 (21 Dec). Runtime acceptance with R01."
     },
     {
       "id": "R02-T01",
@@ -2084,8 +2084,8 @@
       "title": "Exact RC deployed",
       "state": "reported",
       "evidence_needed": "Owner-approved deployment workflow and matching running SHA",
-      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216",
-      "evidence_note": "18 Dec 2026: owner-approved deploy of 63d0eae28f97b516093edf4c4507756584a6e756 (main after #1035; 97 commits after a4536ef3; no alembic migration). Run 50332910216: window, audit, validate (all backend shards, e2e, frontend, ci-gate), deploy and smoke passed. release.sh checks that the server checkout equals RELEASE_SHA, builds from it and runs verify.py; it logged 'Verified deployment 63d0eae28f97b516093edf4c4507756584a6e756' (API, migration, advisory policy, heartbeat and scheduler verified; database backup taken first). Smoke from outside: health, ready, paper mode, brain stage, risk limits, / and /trademind all 200. Not confirmed: still no independent read-back of the running SHA (no production route returns it). Confirm with a sanitized owner read of `git rev-parse HEAD` in the app folder on the droplet. Earlier (11 Dec, a4536ef3): Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version. 12 Dec 2026: no production route returns a commit SHA, so the read-back can only be indirect (for example GET /api/v1/admin/capabilities answers 200 only from R01, which added the route) or a server-side `git rev-parse HEAD` by the owner. The indirect read was not run on 12 Dec (a local permission rule blocks reading the API key)."
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464",
+      "evidence_note": "21 Dec 2026: deploy of 96dfca22310d8331e7e955492a012f2d80d5738d from the owner's account, run 50826173464 (20:18 IST): validate (full regression), deploy and smoke passed. Not confirmed: no independent read-back of the running SHA. Two later attempts did not deploy (22 Dec run 51115563416, 23 Dec run 51284530527). Earlier: 18 Dec 2026: owner-approved deploy of 63d0eae28f97b516093edf4c4507756584a6e756 (main after #1035; 97 commits after a4536ef3; no alembic migration). Run 50332910216: window, audit, validate (all backend shards, e2e, frontend, ci-gate), deploy and smoke passed. release.sh checks that the server checkout equals RELEASE_SHA, builds from it and runs verify.py; it logged 'Verified deployment 63d0eae28f97b516093edf4c4507756584a6e756' (API, migration, advisory policy, heartbeat and scheduler verified; database backup taken first). Smoke from outside: health, ready, paper mode, brain stage, risk limits, / and /trademind all 200. Not confirmed: still no independent read-back of the running SHA (no production route returns it). Confirm with a sanitized owner read of `git rev-parse HEAD` in the app folder on the droplet. Earlier (11 Dec, a4536ef3): Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version. 12 Dec 2026: no production route returns a commit SHA, so the read-back can only be indirect (for example GET /api/v1/admin/capabilities answers 200 only from R01, which added the route) or a server-side `git rev-parse HEAD` by the owner. The indirect read was not run on 12 Dec (a local permission rule blocks reading the API key)."
     },
     {
       "id": "E2",
@@ -2094,7 +2094,7 @@
       "state": "reported",
       "evidence_needed": "Exact RC/deployed SHA, passing results; recheck if SHA changes",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339488474",
-      "evidence_note": "19 Dec 2026 (deployed 63d0eae2): full regression, nightly workflow started by hand on main c88b6be4 (= 63d0eae2 + docs-only #1036): attempt 1 had 1 failure, tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step (200 instead of 400): the test makes its second code after enrolment, and when a 30-second TOTP step boundary falls between the two calls the second code is a fresh step that the server rightly accepts; services/admin_mfa.py refuses any step at or before the last used one. Attempt 2 re-ran the failed jobs: green, ci-gate passed. Totals: backend 12,134 passed, 0 failed (shards 1, 3-6 from attempt 1, shard 2 from attempt 2); e2e 327 passed; frontend 2,089 passed. Follow-up: make that test clock-safe. Not done for 63d0eae2: the ten-flow walk (last on RC bb62bb55, 15 Dec); the V2 merges after bb62bb55 (#1015-#1035) had PR CI and one review each but no ten-flow walk. Earlier (a4536ef3): Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked. 12 Dec 2026: an Integration Manager restatement of this summary is posted at https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645771670; QA's own sanitized summary is still the item to link."
+      "evidence_note": "21 Dec 2026 (deployed 96dfca22): deploy run 50826173464 ran the full regression in its validate job: all 6 backend shards and e2e passed. Ten-flow walk not done on 96dfca22. Nightly on later main commits failed 20 Dec (41ed07fc) and 23 Dec (d9ff065f: identity guard, fixed by #1128; one Compare browser test, fixed by #1145); no full regression yet on current main. Earlier: 19 Dec 2026 (deployed 63d0eae2): full regression, nightly workflow started by hand on main c88b6be4 (= 63d0eae2 + docs-only #1036): attempt 1 had 1 failure, tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step (200 instead of 400): the test makes its second code after enrolment, and when a 30-second TOTP step boundary falls between the two calls the second code is a fresh step that the server rightly accepts; services/admin_mfa.py refuses any step at or before the last used one. Attempt 2 re-ran the failed jobs: green, ci-gate passed. Totals: backend 12,134 passed, 0 failed (shards 1, 3-6 from attempt 1, shard 2 from attempt 2); e2e 327 passed; frontend 2,089 passed. Follow-up: make that test clock-safe. Not done for 63d0eae2: the ten-flow walk (last on RC bb62bb55, 15 Dec); the V2 merges after bb62bb55 (#1015-#1035) had PR CI and one review each but no ten-flow walk. Earlier (a4536ef3): Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked. 12 Dec 2026: an Integration Manager restatement of this summary is posted at https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645771670; QA's own sanitized summary is still the item to link."
     },
     {
       "id": "E3",
@@ -2133,7 +2133,7 @@
       "state": "pending",
       "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439",
-      "evidence_note": "19 Dec 2026: production now runs 63d0eae2 (deployed 18 Dec). The 11 Dec sign-off below covers a4536ef3 only and does not carry to a new release; no owner re-sign for bb62bb55 or 63d0eae2 is on GitHub, so the gate is back to pending until the owner re-signs for 63d0eae2 on #464. Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes. Owner instruction 14 Dec 2026 (IST): record E7 as an accepted limitation (docs/ROADMAP.md E7 row updated in PR #994); the remaining #464 steps keep their individual freeze approvals. Scope: the 11 Dec sign-off applies only to RC a4536ef3; it does not carry to a new release candidate, which needs a fresh owner sign-off."
+      "evidence_note": "23 Dec 2026: production runs 96dfca22 (deployed 21 Dec); the owner re-signs for 96dfca22 on #464. #464 steps 1 and 3 wait for the freeze re-baseline. Earlier: 19 Dec 2026: production now runs 63d0eae2 (deployed 18 Dec). The 11 Dec sign-off below covers a4536ef3 only and does not carry to a new release; no owner re-sign for bb62bb55 or 63d0eae2 is on GitHub, so the gate is back to pending until the owner re-signs for 63d0eae2 on #464. Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes. Owner instruction 14 Dec 2026 (IST): record E7 as an accepted limitation (docs/ROADMAP.md E7 row updated in PR #994); the remaining #464 steps keep their individual freeze approvals. Scope: the 11 Dec sign-off applies only to RC a4536ef3; it does not carry to a new release candidate, which needs a fresh owner sign-off."
     },
     {
       "id": "E8",
@@ -2150,8 +2150,8 @@
       "title": "Deployed state and board reconcile",
       "state": "reported",
       "evidence_needed": "Update canonical roadmap/board after deployment",
-      "evidence": "branch docs/e9-deploy-63d0eae2 (this tracker refresh)",
-      "evidence_note": "19 Dec 2026: tracker.json, RELEASE-TRACKER.md, progress-history.json and docs/ROADMAP.md updated for production 63d0eae2 (deploy gates of the 24 code tasks recorded as reported). Not done: project board 2 item statuses. Confirmed once this refresh is merged and the board is reconciled."
+      "evidence": "branch docs/audit-reconcile-dec23 (this tracker refresh)",
+      "evidence_note": "23 Dec 2026: tracker.json, RELEASE-TRACKER.md, docs/ROADMAP.md and docs/architecture/CURRENT-STATE.md refreshed for production 96dfca22. Not done: project board 2 item statuses (owner rulings pending on the Not now list, the Groww items and 29 items in Review). Earlier: 19 Dec 2026: tracker.json, RELEASE-TRACKER.md, progress-history.json and docs/ROADMAP.md updated for production 63d0eae2 (deploy gates of the 24 code tasks recorded as reported). Not done: project board 2 item statuses. Confirmed once this refresh is merged and the board is reconciled."
     }
   ],
   "post_deploy_checks": [
@@ -2162,7 +2162,7 @@
       "state": "pending",
       "due": "Monday 21 Dec 2026, after 17:20 IST (the 18 Dec evening jobs ran before the 21:30 IST deploy; 19-20 Dec are not trading days)",
       "evidence": null,
-      "evidence_note": "Deploy of 63d0eae2 on 18 Dec 2026. Daily check watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339482029): 'Daily check stored for 2026-12-18 (status ok)'. That daily check ran before the deploy, so it is context, not evidence for the new build. N1-N4 due Mon 21 Dec. Earlier (a4536ef3): Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence. N1-N3 can be read after 16:30 IST on 14 Dec. N4: GitHub has started this 17:15 IST workflow 11 to 17 hours late (9-12 Dec runs began 04:06-10:13 IST the next day), so the 14 Dec run may only appear on the morning of Tue 15 Dec."
+      "evidence_note": "23 Dec 2026, deploy of 96dfca22 (21 Dec 20:18 IST, after that day's evening jobs): the first evening on the new build was 22 Dec; Daily check watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/51133245294: 'Daily check stored for 2026-12-22 (status check)', i.e. not ok, needs a look. N1-N3 still need authorized reads. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. Daily check watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339482029): 'Daily check stored for 2026-12-18 (status ok)'. That daily check ran before the deploy, so it is context, not evidence for the new build. N1-N4 due Mon 21 Dec. Earlier (a4536ef3): Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence. N1-N3 can be read after 16:30 IST on 14 Dec. N4: GitHub has started this 17:15 IST workflow 11 to 17 hours late (9-12 Dec runs began 04:06-10:13 IST the next day), so the 14 Dec run may only appear on the morning of Tue 15 Dec."
     },
     {
       "id": "P4b-morning",
@@ -2170,7 +2170,7 @@
       "title": "Next morning: Daily backup, backup freshness, digest all-clear, alerts",
       "state": "pending",
       "evidence": null,
-      "evidence_note": "Deploy of 63d0eae2 on 18 Dec 2026. N5: the scheduled 18 Dec 23:00 IST Daily backup ran 19 Dec 02:45 IST (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50389852914) and logged 'DAILY BACKUP OK (off-server: ok)': the first backup after the deploy. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) needs an authorized production read. State stays pending until N6-N8. Earlier (a4536ef3): Read-only checks N5-N8 of packet P4b. As of 12 Dec: no Daily backup run after the deploy was on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec. 16 Dec: N5 evidenced on GitHub: the scheduled 14 Dec 23:00 IST Daily backup ran 15 Dec 18:54 IST (about 20 hours late), run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769, 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending (owner looks / authorized read). State stays pending until N6-N8."
+      "evidence_note": "23 Dec 2026, deploy of 96dfca22: N5 Daily backup runs https://github.com/nareshgudiganti/swingtrademl/actions/runs/50927883972 and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51183936226: 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. N5: the scheduled 18 Dec 23:00 IST Daily backup ran 19 Dec 02:45 IST (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50389852914) and logged 'DAILY BACKUP OK (off-server: ok)': the first backup after the deploy. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) needs an authorized production read. State stays pending until N6-N8. Earlier (a4536ef3): Read-only checks N5-N8 of packet P4b. As of 12 Dec: no Daily backup run after the deploy was on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec. 16 Dec: N5 evidenced on GitHub: the scheduled 14 Dec 23:00 IST Daily backup ran 15 Dec 18:54 IST (about 20 hours late), run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769, 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending (owner looks / authorized read). State stays pending until N6-N8."
     },
     {
       "id": "P4b-kite-login",
@@ -2219,9 +2219,9 @@
       "release": "R06",
       "title": "h05 lane accepts the #972 protocol hash on the deployed build",
       "state": "pending",
-      "due": "First h05 session after the deploy (Mon 21 Dec 2026) and that evening's h05 watch (19:45 IST schedule)",
-      "evidence": null,
-      "evidence_note": "The owner-approved #972 re-pin changed the h05 protocol hash. Before the 18 Dec deploy the owner set LANE_H05_ACCEPTED_PROTOCOL_HASH on the droplet to aa3fa090983da41d76b7343ec28ea5938ba27ec592eb72a4ef1181e92eef0c3b (computed by this session from brain/lanes/h05_protocol.protocol_hash() on main 63d0eae2; matches the aa3fa090 recorded on 16 Dec). h05 watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339476567): 'h05 report fine for 2026-12-18', no refusal or missed session in the last 26 hours; but the lane has not run since the deploy, so acceptance is not yet shown. Confirmed when the first post-deploy session is recorded and the watch stays clean."
+      "due": "First h05 sessions after the deploys of 18 Dec (63d0eae2) and 21 Dec (96dfca22)",
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51160914513",
+      "evidence_note": "FAILING (23 Dec 2026): h05 watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/50909627093 reported 'no record for session 2026-12-21 (recorded 30 of 35)' and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51160914513 reported 'no record for session 2026-12-21 | 2026-12-22 (recorded 30 of 36)'. The 19 and 20 Dec watches were clean. No h05 file changed between 63d0eae2 and 96dfca22, so the cause is not known; it needs an authorized read of the production h05 report. Earlier: The owner-approved #972 re-pin changed the h05 protocol hash. Before the 18 Dec deploy the owner set LANE_H05_ACCEPTED_PROTOCOL_HASH on the droplet to aa3fa090983da41d76b7343ec28ea5938ba27ec592eb72a4ef1181e92eef0c3b (computed by this session from brain/lanes/h05_protocol.protocol_hash() on main 63d0eae2; matches the aa3fa090 recorded on 16 Dec). h05 watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339476567): 'h05 report fine for 2026-12-18', no refusal or missed session in the last 26 hours; but the lane has not run since the deploy, so acceptance is not yet shown. Confirmed when the first post-deploy session is recorded and the watch stays clean."
     }
   ],
   "deferred": [
@@ -2276,30 +2276,32 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "Deployed 63d0eae2 on 18 Dec 2026 (owner-approved). R01 acceptance pending; post-deploy checks in progress. Development and release verification continue on separate tracks.",
+    "task": "Production runs 96dfca22 (deployed 21 Dec 2026, 20:18 IST). R01 acceptance pending; post-deploy checks open. New deploys are blocked by the dependency audit (two known vulnerabilities, no fixed release yet). Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
-      "E1: sanitized owner read-back of the running SHA (expected 63d0eae2)",
-      "E2: ten-flow walk on 63d0eae2 (last walk on bb62bb55; the V2 merges #1015-#1035 were not walked)",
-      "E6: owner role/security check on 63d0eae2 (post the two result lines and the SHA on #426)",
-      "E7: owner re-sign of the corporate-action limitation for 63d0eae2 on #464",
-      "PRIV-roles: owner test logins on 63d0eae2",
-      "h05-hash-accepted: first post-deploy h05 session (Mon 21 Dec 2026) and that evening's h05 watch",
-      "P4b-evening (Mon 21 Dec after 17:20 IST), P4b-morning N6-N8, P4b-kite-login (Mon 21 Dec 06:15 IST)",
-      "R02-rename-runtime: steps 1-4 and 6 forward from the first post-deploy read; step 5 was missed before the deploy",
-      "E9: reconcile project board 2 statuses after this tracker refresh merges",
+      "Deploy blocker (owner decision): dependency audit fails on lightgbm 4.7.0 and pillow 13.0.0 (no fixed release listed, 23 Dec); options: a dated exception, or a dependency change (lightgbm is the model library, so a change needs its own review)",
+      "h05-hash-accepted: FAILING. h05 watch 21 and 22 Dec: no record for sessions 21 Dec and 22 Dec (30 of 36 recorded); cause not yet investigated (needs an authorized production read)",
+      "E1: sanitized owner read-back of the running SHA (expected 96dfca22)",
+      "E2: ten-flow walk on 96dfca22 (last walk on bb62bb55); the regression part passed in deploy run 50826173464",
+      "E6: owner role/security check on 96dfca22 (post the two result lines and the SHA on #426)",
+      "E7: owner re-sign of the corporate-action limitation for 96dfca22 on #464",
+      "PRIV-roles: owner test logins on 96dfca22",
+      "P4b-evening N1-N3 and P4b-morning N6-N8 for 96dfca22 (owner looks / authorized reads); P4b-kite-login evidence",
+      "R02-rename-runtime: steps 1-4 and 6 forward from the first post-deploy read; step 5 was missed before the 18 Dec deploy",
+      "E9: reconcile project board 2 statuses",
       "Follow-up: make tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step clock-safe (TOTP step-boundary flake seen in nightly run 50339488474)"
     ],
     "blockers": [
+      "Deploys blocked by the dependency audit since 22 Dec 2026 (runs 51115563416, 51284530527); owner decision needed",
+      "h05 lane missed the 21 and 22 Dec sessions (h05 watch runs 50909627093, 51160914513; Telegram alert delivered); observation for the same investigation: the Daily check watch run 50891438520 (22 Dec 01:55 IST) reported 'Not a trading day (2026-12-22)', and the 22 Dec daily check stored status 'check' (run 51133245294)",
       "E6, the P4b checks, PRIV-roles and R02-rename-runtime need owner-run or authorized production evidence",
-      "h05 watch run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49528621903 (15 Dec 16:52 IST, a delayed 14 Dec schedule): the 14 Dec h05 session was not recorded by its 09:00 IST 15 Dec cut-off; cause needs a read of the production h05 report. The 15 Dec line in the same alert was a timing artefact (the report counts a session from 15:40 IST; the job records it from 18:30 IST). Research lane only; no V1 code in the RC changes the h05 job or report.",
       "GitHub scheduled watches start hours late (h05 watch, Daily check watch, Daily backup): they are late alarms, not timely ones",
       "R01 is not accepted; only the owner can accept it",
       "Dependency order between releases is still a proposal; V1 scope approved 15 Dec 2026"
     ],
     "open_prs": [],
     "open_pr_needs": {},
-    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 14 Dec 2026: a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs. Production runs 63d0eae2 (deployed 18 Dec 2026 with the owner's approval); the next deployment again needs separate owner approval. #1036, #1037 and #1038 merged after it and are not deployed.",
+    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 23 Dec 2026 (CLAUDE.md 'Development operating model'): the owner merges every PR manually after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open; agents never merge and never deploy. Production runs 96dfca22 (deployed 21 Dec 2026); the next deployment needs separate owner approval and is currently blocked by the dependency audit.",
     "not_authorized": [
       "any freeze change",
       "deploying",

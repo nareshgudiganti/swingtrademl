@@ -1,7 +1,32 @@
-> **9 Dec 2026:** the authoritative milestone status, delivery workflow and owner decisions are in
-> [`docs/ROADMAP.md`](../ROADMAP.md). This file is an older summary (21 Nov 2026); where they disagree, the roadmap wins.
+> The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
+> task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-11-21
+# Current state: 2026-12-23 (~19:00 IST)
+
+## Deployed and merged
+
+- **Production:** `96dfca22`, deployed by the owner on 21 Dec 2026 ([run 50826173464](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464), 20:18 IST). Paper only; Brain in practice (shadow) stage; live trading and real-holdings orders off by code default (production values not re-read for this refresh).
+- **`main`:** `a57a825d`. #1090–#1149 are merged and not deployed. No open pull requests.
+- **Deploys blocked:** the owner's deploy attempts on [22 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416) and [23 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527) stopped at the dependency audit: two known vulnerabilities with no fixed release yet (lightgbm 4.7.0, the model library; pillow 13.0.0). Waiting for the owner's decision.
+- **Merges:** the owner merges every PR manually (CLAUDE.md "Development operating model", 23 Dec 2026). A merge never deploys.
+
+## Releases
+
+- **V1:** all 24 code rows merged and deployed; none of the 33 rows accepted yet (65.0%). R01 acceptance waits on owner checks: running-SHA read-back (E1), ten-flow walk (E2), production role check (E6), #464 re-sign for the running build (E7), test logins, P4b checks. See [V1 tracker](../ai/v1-tracker/RELEASE-TRACKER.md).
+- **V2:** 52.3%; 22 of 58 tasks accepted, 14 in progress, 20 blocked, 2 folded. V2-M01-T06 (#1143) and V2-M00-T05 (#1144) merged 23 Dec, waiting for acceptance; the V2-M02 Central Intelligence chain starts with V2-M02-T02 after T06 is accepted. See [V2 tracker](../ai/v2-tracker/RELEASE-TRACKER.md).
+- **M1 stabilization:** 4 of 9 exit criteria met (E2 for `96dfca22`, E4, E5, E8); see `docs/ROADMAP.md`.
+
+## Known issues (23 Dec 2026)
+
+- **h05 trial missed two sessions:** no record for 21 and 22 Dec (30 of 36 recorded). Cause unknown; needs an authorized read of the production h05 report.
+- **Nightly regression** failed 19, 20 and 23 Dec on earlier `main` commits (fixed by #1052, #1128, #1145); no full run yet on current `main`.
+- **Stored nightly replays overwrite live feature snapshots** (frozen `brain/service.py`; V2-M01-T04 D4). Interim rule: never run stored nightly replays on production. The fix waits for the freeze re-baseline (owner-run script), followed by #464 steps 1 and 3 (split prices) and the VIX freshness fix.
+- **Split and bonus prices** are not adjusted (#464); accepted only as a limitation for release `a4536ef3`, so the running build needs a new owner sign-off.
+- **Earlier known issues** below (obv_slope train/serve mismatch, M06 below break-even, gap #3) still apply.
+
+---
+
+# History: state on 2026-11-21
 
 Refreshed 2026-11-21 from `origin/main` `40bf4b0` (merge of PR #384, dated 2026-11-20); the previous version was written
 at `9deb26a` (2026-11-10). The authoritative project status is `docs/brain/PROJECT_COMPLETION_MATRIX.md`; its latest

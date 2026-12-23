@@ -1,7 +1,7 @@
 # TradeMind master roadmap (authoritative)
 
 The single roadmap for Claude, Codex and the owner. It replaces the local-only roadmap file used until 9 Dec 2026 (that
-file is now history). Kept current by the Claude Feature Manager; every merge needs the owner's explicit approval of that PR (owner, 14 Dec 2026); the owner deploys and starts Codex audits. This repository is public:
+file is now history). Kept current by the Claude Feature Manager; the owner merges every PR manually (owner, 23 Dec 2026), deploys and starts Codex audits. This repository is public:
 no secrets, addresses, credentials, backup locations or security details go here. Those stay in owner-held notes.
 
 - **Product:** TradeMind, a swing-trading research and paper-trading app (FastAPI + Postgres/TimescaleDB + Redis +
@@ -13,10 +13,10 @@ no secrets, addresses, credentials, backup locations or security details go here
 
 ## Milestones
 
-| # | Milestone | Exit criterion | State (9 Dec 2026) |
+| # | Milestone | Exit criterion | State (9 Dec 2026; history, see "Current state" below) |
 |---|---|---|---|
 | M0 | Application foundation | nightly regression green, single alembic head, router-protection test | mostly done; the nightly fix merged (#803), first green run pending |
-| **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 2 of 9 met; engineering done, the rest is owner production steps |
+| **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 23 Dec: 4 of 9 met (E2 for `96dfca22`, E4, E5, E8); see "M1 exit criteria" |
 | M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link, #822 current symbol in lists, #818 provenance without a migration merged); not deployed |
 | M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) and weekly drift for every live model (#817) merged |
 | M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) merged 10 Dec |
@@ -24,7 +24,17 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-**Production, 18 Dec 2026:** `63d0eae2` deployed with the owner's approval ([deploy run 50332910216](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216)). It contains every pull request merged up to #1035. #1036, #1037 and #1038 merged after it and are not deployed. Post-deploy checks: [V1 release tracker](ai/v1-tracker/RELEASE-TRACKER.md). The dated sections below are history.
+## Current state (23 Dec 2026, ~19:00 IST)
+
+- **Production:** `96dfca22`, deployed by the owner on 21 Dec 2026 ([deploy run 50826173464](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464), 20:18 IST; full regression in validate, deploy and smoke passed).
+- **`main`:** `a57a825d`. Merged after production and not deployed: #1090–#1149 (V2 work listed in the [V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)). No open pull requests.
+- **Deploys are blocked:** the owner's attempts on [22 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51115563416) and [23 Dec](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51284530527) stopped before deploying. The dependency audit reports two known vulnerabilities with no fixed release yet (lightgbm 4.7.0, the model library; pillow 13.0.0). Owner decision: a dated exception or a dependency change (a lightgbm change needs its own review because the model files depend on it).
+- **h05 trial:** the h05 watch found no record for the 21 and 22 Dec sessions (30 of 36 recorded). Cause not investigated yet; it needs an authorized read of the production h05 report.
+- **Nightly regression:** failed 19, 20 and 23 Dec on earlier `main` commits (fixed by #1052, #1128 and #1145). No full regression has run on current `main` yet.
+- **Releases:** V1 R01 acceptance pending (65.0%, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 52.3%, 22 of 58 tasks accepted ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)). Development merges and release acceptance run on separate tracks (owner, 12 Dec 2026).
+- **Data-correctness chain waiting on one owner step:** freeze re-baseline (owner-run script; its worktree must first be fast-forwarded to `main`) → D4 (stored replays must not overwrite live snapshots) → #464 step 1 → #464 step 3 → VIX freshness fix. Interim rule: no stored nightly replays on production.
+
+**History: production, 18 Dec 2026:** `63d0eae2` deployed with the owner's approval ([deploy run 50332910216](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216)). It contains every pull request merged up to #1035. #1036, #1037 and #1038 merged after it and are not deployed. Post-deploy checks: [V1 release tracker](ai/v1-tracker/RELEASE-TRACKER.md). The dated sections below are history.
 
 ### Milestone completion (9 Dec 2026, evening IST)
 
@@ -107,28 +117,34 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open: production is behind main; deploy waiting on an owner production step | owner: production preparation, then deploy |
-| E2 | One green full regression on the deployed commit | open, after E1 | QA (one run on the release candidate) |
+| E1 | Production runs current main | open (23 Dec): production `96dfca22` (21 Dec) is behind `main`; deploys blocked by the dependency audit | owner: dependency decision, then deploy |
+| E2 | One green full regression on the deployed commit | **met for `96dfca22`** (validate job of deploy run 50826173464: 6 backend shards + e2e passed); re-check after the next deploy | QA |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
 | E5 | Market data fresh on a trading day (#246) | **met** | — |
 | E6 | Security closed with production evidence (#426, #414) | open | owner: production role check + access-log review |
-| E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | **accepted limitation**: owner sign-off 11 Dec 2026 with a dated plan in #464, valid only for release candidate a4536ef3 (a new candidate needs a fresh sign-off; recorded 14 Dec 2026); not a fix, #464 stays open | owner: each remaining #464 step (1 on 16 Dec, 2 on 18 Dec, 3 on 22 Dec with a risk review) needs its own freeze approval |
+| E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | **accepted limitation**: owner sign-off 11 Dec 2026 with a dated plan in #464, valid only for release candidate a4536ef3 (a new candidate needs a fresh sign-off; recorded 14 Dec 2026); not a fix, #464 stays open. 23 Dec: no re-sign yet for `63d0eae2` or `96dfca22`, so open again | owner: each remaining #464 step (1 on 16 Dec, 2 on 18 Dec, 3 on 22 Dec with a risk review) needs its own freeze approval |
 | E8 | Off-server backup proven, or the gap signed off (#256) | **met 14 Dec 2026** (owner-run, sanitized: Daily backup run 49287324238 `DAILY BACKUP OK (off-server: ok)`; restore drill from the Drive copy `RESTORE DRILL PASSED`, https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370); restore drill checks row totals (#801) | owner: check the first scheduled backup with the off-server alarm (P4b-morning) |
-| E9 | Board matches code; status names the deployed commit (#217) | open, after E1 | Feature Manager |
+| E9 | Board matches code; status names the deployed commit (#217) | partly (23 Dec): this file, the V1/V2 trackers and CURRENT-STATE name `96dfca22`; board 2 not reconciled (owner rulings pending on the Not now list, the Groww items and the items in Review) | Feature Manager, owner |
 
 ## Roles
 
 - **Owner:** decisions, approvals (migrations, trading-sensitive changes, model activation, deploys, production).
 - **Claude Feature Manager:** plans features against this roadmap, assigns the Claude development agents, keeps the
-  team on dependency-ready milestone work, records progress here and on board 2. Every merge needs the owner's explicit approval of that PR (owner, 14 Dec 2026).
+  team on dependency-ready milestone work, records progress here and on board 2. The owner merges every PR manually (owner, 23 Dec 2026).
 - **Claude development and QA agents:** implementation with targeted tests; one QA regression per release candidate.
 - **Codex:** independent read-only technical auditor for architecture, milestone completion, critical changes, security,
   data integrity and end-to-end verification (owner, 9 Dec 2026). Codex runs when the owner starts a session; it has no
   unattended automation. Codex never edits
   feature code, never deploys and never touches production.
 
-## Delivery workflow (owner, 9 Dec 2026; permanent)
+## Delivery workflow (owner, 9 Dec 2026; permanent; merge and review rules updated 23 Dec 2026)
+
+**23 Dec 2026 (owner; full text in CLAUDE.md "Development operating model"), replaces items 1 and 3 where they disagree:** reviews
+follow risk. Routine PRs get self-review, CI and one consolidated review round; trading and order paths, risk and sizing, scoring,
+data integrity and point-in-time reads, authentication and authorisation, security and privacy, migrations and frozen files always
+get a specialist review. The owner merges every PR manually after required CI (`ci-gate`, gitleaks) is green and that review has
+no Critical or Major finding open. Agents never merge and never deploy.
 
 The goal is the application and its milestones. PRs, CI and reviews support it.
 
@@ -165,12 +181,25 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of everything merged since 6 Dec | owner production preparation, then the owner starts the deploy |
+| Deploy of everything merged since 21 Dec (`96dfca22`) | the owner's dependency-audit decision (lightgbm 4.7.0, pillow 13.0.0), then the owner starts the deploy |
+| D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
+| V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
+| V2 release boundary rule D1 | owner restatement (the 17 Dec text predates the practice of merging V2 work while V1 acceptance runs separately) |
 
 ## Owner decisions log (newest first)
 
 | Date | Decision | Scope |
 |---|---|---|
+| 23 Dec 2026 | Development operating model | independent DEV-01/02/03 sessions; risk-based reviews; the owner merges every PR manually; agents never merge or deploy (CLAUDE.md, #1141) |
+| 23 Dec 2026 | V2 task decisions | V2-M01-T05 accepted (owner-only scope); V2-M01-T06 continues; V2-M02-T03 C1 approved as a limited dependency override; V2-M02-T04 D1 conditional on V2-M02-T02 E1 merged and accepted; V2-M00-T05 reuses the existing DevCenter site; V2-M01-T09 S3 deferred; Kite vs NSE close tolerance stays 0.1% |
+| 22 Dec 2026 | VIX freshness fix approved | relaxes the NO NEW TRADES trigger for implausible VIX values (plausible range 8–100; a fall of more than 40% against the median of the previous 5 closes is treated as suspect); coding after the freeze re-baseline, with review-risk and the owner's freeze approval |
+| 21 Dec 2026 | Freeze drift and audits | accepted the recorded drifts of frozen files and the retrospective ratification of #714; accepted 10 V2 audits; interim rule: no stored nightly replays on production until D4; ask before starting any task not approved by name |
+| 21 Dec 2026 | Deploy `96dfca22` | the owner ran the production deploy (run 50826173464) |
+| 18 Dec 2026 | Deploy `63d0eae2` | owner-approved production deploy (run 50332910216) |
+| 17 Dec 2026 | V2 scope approved (V2-M00-T04) | decisions D1–D7 recorded in `docs/ai/v2-tracker/tracker.json`; D1, D3, D5 and D7 still open or due for restatement |
+| 15 Dec 2026 | V1 scope approved | 33 rows (24 code, 9 verification); decision A for #464, #536, the 15:45 scan history, the post-h05 frozen changes, D18 and R06-T01 criterion 16 (V1 tracker) |
+| 12 Dec 2026 | Release acceptance separated from development | R01 acceptance no longer blocks development merges |
+| 11 Dec 2026 | Two tracks | a release track (only the release candidate is frozen) and a development track |
 | 9 Dec 2026 | **C4 position state (decided 10 Dec 2026: Option 1, #837 merged `b2bb4c8a`, deployed in `a4536ef3`)** | the positions screen follows the plan percentages and ignores the position's stored stop. Option 1: a server-computed state (one answer for both looks; touches the positions endpoint, a new service, the API types, the screen and the OpenAPI snapshot). Option 2: the screen reads the stored stop and target (smaller, but the rule stays in the browser). Sub-questions: what to show when no stop is stored; whether "stop reached" follows a trailing stop; what "near" means. Recommended: Option 1. |
 | 9 Dec 2026 | **PENDING owner decision (not approved): stale-bar scoring** | an outcome can be scored from partial price data and then counts toward the go-live gate; the gate reads 0 today because no model is validated. A: leave frozen and document. B: guard outside the frozen file (count only outcomes with enough bars). C: a freeze-approved fix (leave a signal open until enough bars exist), for new outcomes only. Recommended: A now, C approved before the first model is validated. |
 | 9 Dec 2026 | **PENDING owner decision (not approved): #536 migration part** | storing provenance on records needs a schema change; nothing is built until approved. |
@@ -186,7 +215,7 @@ forgotten; each item says what it waits for.
 
 ## Codex audit batch
 
-Critical PRs waiting for a Codex audit (read-only). To run: start a Codex session and ask it to "audit the Codex audit
+23 Dec 2026: no Codex audit has run since the 21 Dec attempt (the Codex sandbox did not start on the development machine); the owner decides whether to fix it, run Codex directly, or rely on Claude specialist reviews. Critical PRs waiting for a Codex audit (read-only). To run: start a Codex session and ask it to "audit the Codex audit
 batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA, review verdict, exact tests) and
 `CLAUDE.md`/`AGENTS.md`. Codex writes findings with file:line, labelled Critical/Major/Minor, as a PR comment or in
 `docs/ai/REVIEW.md`.
@@ -201,7 +230,7 @@ batch in docs/ROADMAP.md", reading each PR's diff, its handoff comment (head SHA
 
 ## Verification evidence for Codex
 
-- **Deployed:** production runs `b6596f2b` (6 Dec). Everything merged after that is on `main` only. Production health
+- **Deployed (23 Dec 2026):** production runs `96dfca22` (21 Dec); see "Current state". The rest of this section is history from 9–10 Dec. **History:** production ran `b6596f2b` (6 Dec). Everything merged after that was on `main` only. Production health
   (read-only check, 9 Dec): healthy, paper mode, live trading off, Brain in practice (shadow) mode, data fresh. The
   deploy is waiting on an owner production step.
 - **Merged since production (main):** nothing is deployed since 6 Dec. 9 Dec (IST): #775, #794, #796, #798,

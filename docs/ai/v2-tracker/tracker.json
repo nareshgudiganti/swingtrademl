@@ -2,7 +2,7 @@
   "schema_version": 1,
   "version": "V2",
   "as_of_date": "2026-12-23",
-  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec)",
+  "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec) [23 Dec 2026: the D1 release boundary is outdated in practice; restatement pending the owner.]",
   "scope_approval": {
     "date": "2026-12-17",
     "approved_by": "owner",
@@ -22,7 +22,7 @@
       ]
     },
     "decisions": {
-      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner.",
+      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner. [Audit note 23 Dec 2026: this text conflicts with the owner's 12 Dec 2026 rule that release acceptance does not block development merges; V2 code has merged to main since mid-December. Restatement pending the owner; nothing changed here.]",
       "D2": "#618 (Not now) is not linked to V2-M01-T05; the task stays verification of existing data-quality exposure. Applied in #1016.",
       "D3": "Pending: whether #616 is parked. Its link on V2-M02-T01 stays until the owner rules.",
       "D4": "Approved scope changes: M01-T03 re-scoped to recording the 15:45 legacy scan in scan_runs; M01-T06 and M02-T02 extend stock_intelligence.py (no new service); M02-T03, M02-T06 and M03-T03 reuse existing code; M03-T05 folded into the V2-M00-T02 register; M08-T06 folded into #422/#423; M08-T02 drops #335. Recorded in each task's audit.proposed_change; requirement texts not yet rewritten.",
@@ -524,7 +524,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
-      "next": "Merged 23 Dec 2026 (#1144). Owner: deploy devcenter/site/ to Cloudflare Pages per devcenter/README.md, then accept (V1 unchanged, V2 renders from tracker.json, unknown shown as unknown).",
+      "next": "Merged 23 Dec 2026 (#1144). Owner: deploy devcenter/site/ to Cloudflare Pages per devcenter/README.md, then accept (V1 unchanged, V2 renders from tracker.json, unknown shown as unknown). Audit note 23 Dec 2026: the repository now holds a copy of the live site (devcenter/site/); the task said 'no duplicate application', so the owner confirms which copy is the master.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -923,7 +923,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Merged 23 Dec 2026 (#1143 17:54 IST, guard-list fix #1148 18:23 IST). Not deployed. Needs: [data integrity] specialist review of #1143+#1148 (post-merge), then owner acceptance. Acceptance unblocks V2-M02-T02 E1 (approved conditionally).",
+      "next": "Merged 23 Dec 2026 (#1143 17:54 IST, guard-list fix #1148 18:23 IST). Not deployed. Needs: [data integrity] specialist review of #1143+#1148 (post-merge), then owner acceptance. Acceptance unblocks V2-M02-T02 E1 (approved conditionally). Audit note 23 Dec 2026: #1143 was merged with backend-tests (6) and ci-gate red (identity guard); #1148 fixed it and its PR CI was green.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1120,7 +1120,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "golden historical evidence and missing-data tests",
-      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local).",
+      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local). Audit note 23 Dec 2026: C1 compares stored past Brain runs; until D4 (V2-M01-T04) merges, a stored nightly replay can overwrite a past day's feature snapshots and re-point its run, so C1 either waits for D4 or must detect an overwritten day before comparing (owner to choose).",
       "gate_profile": "code",
       "gates": {
         "artifact": {

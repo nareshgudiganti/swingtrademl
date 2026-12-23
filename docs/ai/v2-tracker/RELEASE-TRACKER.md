@@ -19,6 +19,14 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
 | Overall percentage | 52.3% (23 Dec 2026 ~18:45 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
 
+### 23 Dec 2026 ~19:15 IST: audit notes (main b2a630ac)
+
+- The h05 lane missed the 21 and 22 Dec sessions (separate research register; not V2 progress); see docs/ROADMAP.md "Current state".
+- V2-M02-T03 C1 compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past day's snapshots.
+  Owner to choose: wait for D4, or detect overwritten days before comparing.
+- V2-M00-T05 copied the live DevCenter site into `devcenter/site/`; owner to confirm which copy is the master.
+- D1 below is outdated in practice (see the note there); restatement pending the owner.
+
 ### 23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22)
 
 - Merged, **not reviewed, not deployed, not accepted**: #1143 + #1148 (V2-M01-T06 research context; #1143 merged with one red
@@ -135,7 +143,7 @@ V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it
 
 The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions are recorded in `scope_approval` in [tracker.json](tracker.json):
 
-- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call.
+- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call. *(23 Dec 2026: outdated in practice; the owner's 12 Dec rule lets development merge while release acceptance runs separately, and V2 code has merged since mid-December. Restatement pending the owner.)*
 - **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
 - **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
 - **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.

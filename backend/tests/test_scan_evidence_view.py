@@ -191,7 +191,7 @@ def test_predictions_and_their_revisions_are_counted_for_the_bar(db_session):
 
 
 def test_a_day_with_nothing_stored_says_not_recorded_everywhere(db_session):
-    out = _build(db_session, date(2026, 12, 14))
+    out = _build(db_session, date(2026, 12, 17))
     for part in ("scores", "decisions", "predictions", "recipes", "scan_record", "inputs_rebuilt"):
         assert out[part]["recorded"] is False, part
         assert "Not recorded" in out[part]["message"], part
@@ -317,3 +317,47 @@ def test_an_ops_service_key_cannot_read_it(client, db_session):
     key = service_keys.create_key(db_session, name="ev-ops", scope="read_ops", created_by="o")[1]
     r = client.get(f"{API}/ops/scan-evidence", params={"day": DAY.isoformat()}, headers={"X-API-Key": key})
     assert r.status_code == 403
+
+
+# ----------------------------------------------------------------------------- identity and the trial seal
+
+
+def test_a_renamed_stock_keeps_one_id_and_shows_the_symbol_it_had_on_that_day(db_session):
+    from identity_fixtures import seed_renamed_stock
+
+    stock = seed_renamed_stock(db_session, renamed_on=date(2026, 12, 16))
+    _bar(db_session, stock.instrument, DAY)
+    _score(db_session, stock.security_id, 0.7, recipe=RECIPE)
+    before = _build(db_session, DAY)["scores"]["rows"][0]
+    assert (
+        before["symbol"] == stock.old_symbol and before["security_id"] == stock.security_id
+    )  # DAY is before the rename
+    _score(db_session, stock.security_id, 0.65, day=date(2026, 12, 16), recipe=RECIPE)
+    _score(db_session, stock.security_id, 0.66, day=date(2026, 12, 17), recipe=RECIPE)
+    after = _build(db_session, date(2026, 12, 17))["scores"]["rows"][0]
+    assert after["symbol"] == stock.new_symbol and after["security_id"] == stock.security_id
+    # the bar is found through the identity read API, so the renamed stock's price history is still matched
+    assert _build(db_session, DAY)["inputs_rebuilt"]["rows"][0]["state"] != "price_history_not_found"
+
+
+def test_the_view_never_carries_an_outcome_or_a_result_even_on_a_sealed_day(db_session, monkeypatch):
+    """Trial seal (evidence plan amendment 1): no outcome, return, hit rate or best/worst move may be shown for the
+    brain's live ideas. The view reads signals but never their outcome fields; this pins that, with the seal ON."""
+    import json
+
+    from swing_trade_ml.services import trial_seal
+
+    monkeypatch.setattr(trial_seal, "SEALED", True)
+    inst, _ = _stock(db_session, "EVSEAL")
+    strat = v1_strategy(db_session, "ev-seal-strat")
+    sig = m18_signal(db_session, strat, inst, DAY, outcome="TARGET_HIT", outcome_pct=0.0777)
+    sig.signal_key = f"{strat.id}:{inst.id}:paper:BUY:15:{DAY.isoformat()}"
+    db_session.flush()
+    out = _build(db_session)
+    body = json.dumps(out, default=str)
+    for leak in ("0.0777", "7.77", "TARGET_HIT"):
+        assert leak not in body, leak
+    keys = {k for row in out["decisions"]["rows"] for k in row}
+    assert not {
+        k for k in keys if "outcome" in k or "return" in k or k in {"hit", "net", "max_up", "max_down"}
+    }

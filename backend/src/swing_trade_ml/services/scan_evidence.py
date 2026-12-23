@@ -17,15 +17,15 @@ from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import is_trading_day
-from swing_trade_ml.db.models.identity import ScoreLedger, SecurityAlias, SecuritySymbol
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.ml import MLModel, Prediction, PredictionRevision
 from swing_trade_ml.db.models.trading import Signal, Strategy
 from swing_trade_ml.services import candle_asof, scan_readiness, scan_summary
+from swing_trade_ml.services.identity import consumers, ledger
 
 IST = ZoneInfo("Asia/Kolkata")
 SCAN_TIME = time(15, 45)  # the scan's own time; the inputs are rebuilt as known at this moment
@@ -60,24 +60,10 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.astimezone(IST).isoformat() if dt is not None else None
 
 
-def _symbols(db: Session, security_ids: set[int], day: date) -> dict[int, str]:
-    if not security_ids:
-        return {}
-    rows = db.execute(
-        select(SecuritySymbol.security_id, SecuritySymbol.symbol).where(
-            SecuritySymbol.security_id.in_(security_ids),
-            SecuritySymbol.exchange == "NSE",
-            SecuritySymbol.valid_from <= day,
-            or_(SecuritySymbol.valid_to.is_(None), SecuritySymbol.valid_to >= day),
-        )
-    ).all()
-    return dict(rows)
-
-
-def _latest_revisions(rows: list[ScoreLedger]) -> list[tuple[ScoreLedger, ScoreLedger]]:
+def _latest_revisions(rows: list[Any]) -> list[tuple[Any, Any]]:
     """(latest revision, first revision) per security, horizon, model name and version."""
-    first: dict[tuple, ScoreLedger] = {}
-    last: dict[tuple, ScoreLedger] = {}
+    first: dict[tuple, Any] = {}
+    last: dict[tuple, Any] = {}
     for r in rows:  # ordered by revision
         key = (r.security_id, r.horizon_days, r.model_name, r.model_version)
         first.setdefault(key, r)
@@ -88,18 +74,12 @@ def _latest_revisions(rows: list[ScoreLedger]) -> list[tuple[ScoreLedger, ScoreL
 def _scores_and_recipes(
     db: Session, day: date
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[tuple[int, str | None]]]:
-    rows = list(
-        db.scalars(
-            select(ScoreLedger)
-            .where(ScoreLedger.session_date == day, ScoreLedger.source == "v1_scan")
-            .order_by(ScoreLedger.security_id, ScoreLedger.revision)
-        )
-    )
+    rows = ledger.session_rows(db, day, source="v1_scan")
     if not rows:
         none = _missing("no score of the 15:45 scan is stored for this session", "")
         return none, _missing("the recipes", "of scores that are not stored"), {}, []
     pairs = _latest_revisions(rows)
-    names = _symbols(db, {r.security_id for r, _ in pairs}, day)
+    names = consumers.symbols_on(db, {r.security_id for r, _ in pairs}, day)
     counts = Counter(r.status for r, _ in pairs)
     out_rows = []
     for last, first in sorted(
@@ -263,26 +243,20 @@ def _inputs_rebuilt(db: Session, day: date, scored: list[tuple[int, str | None]]
     if not scored:
         return _missing("there are no stored scores to rebuild inputs for", "")
     ids = {sid for sid, _ in scored}
-    alias = dict(
-        db.execute(
-            select(SecurityAlias.security_id, SecurityAlias.external_id).where(
-                SecurityAlias.provider == "kite_token", SecurityAlias.security_id.in_(ids)
-            )
-        ).all()
-    )
-    tokens = {sid: int(ext) for sid, ext in alias.items() if str(ext).isdigit()}
-    instruments = dict(
-        db.execute(
-            select(Instrument.instrument_token, Instrument.id).where(
-                Instrument.instrument_token.in_(set(tokens.values()))
-            )
-        ).all()
-    )
+    ts = candle_asof.daily_bar_ts(day)
+    # security -> instrument through the identity read API: the instruments that have this session's bar, each
+    # resolved to its security (a fixed number of statements), kept only when it is one of the scored stocks.
+    with_bar = [
+        i
+        for (i,) in db.execute(select(Candle.instrument_id).where(Candle.interval == "day", Candle.ts == ts))
+    ]
+    resolved = consumers.security_for_instruments(db, with_bar)
+    instruments = {sid: iid for iid, sid in resolved.items() if sid in ids}
     ts = candle_asof.daily_bar_ts(day)
     at = datetime.combine(day, SCAN_TIME, tzinfo=IST)
     rows: list[dict[str, Any]] = []
     for sid, symbol in scored[:MAX_INPUT_ROWS]:
-        iid = instruments.get(tokens.get(sid, -1))
+        iid = instruments.get(sid)
         if iid is None:
             rows.append({"symbol": symbol, "state": "price_history_not_found", "close_as_known": None, "close_now": None,
                          "changed_since": None})  # fmt: skip

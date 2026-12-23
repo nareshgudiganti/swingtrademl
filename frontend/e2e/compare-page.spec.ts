@@ -87,7 +87,9 @@ test.describe('Stock Compare', () => {
     await expect(page).toHaveURL(/\/trademind\/compare\?s=INFY$/)
     await pick(page, 'TC', 'TCS')
     await expect(page).toHaveURL(/\/trademind\/compare\?s=INFY%2CTCS$/)
-    expect(asked).toContain('INFY,TCS')
+    // The link changes first and the comparison is asked for on the next render, so wait for the request rather
+    // than checking at the instant the URL changed (that raced on CI, nightly 23 Dec).
+    await expect.poll(() => asked).toContain('INFY,TCS')
 
     const tiles = card(page, 'INFY').locator('.cmp-tile')
     await expect(tiles).toHaveText(['+1.23%1 Week', '-2.50%1 Month', '+8.94%3 Months', '+12.00%6 Months', '+20.50%1 Year', '–5 Years'])

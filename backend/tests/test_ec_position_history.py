@@ -9,7 +9,8 @@ never touched); everything is read from rows the test writes."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -101,6 +102,13 @@ def test_the_models_score_comes_from_the_central_ledger_with_its_own_model_versi
                         horizon_days=horizon, model_name="synthetic_h5", model_version="v9")
     ledger.append_score(db, security_id=p["security_id"], session_date=day, source="v1_scan", score=0.11,
                         horizon_days=horizon, model_name="some_other_model", model_version="v1")
+    # The fixture's session is in the past but the rows are written now; the journal reads as of that day's end, so mark them written then.
+    from sqlalchemy import update as _update
+
+    from swing_trade_ml.db.models.identity import ScoreLedger
+
+    db.execute(_update(ScoreLedger).values(scored_at=datetime(day.year, day.month, day.day, 17, 0, tzinfo=ZoneInfo("Asia/Kolkata"))))
+    db.expire_all()
     h2 = fp.position_history(db, RUN, p["portfolio"], p["security_id"], date.fromisoformat(p["opened_on"]))
     line = h2["days"][0]["model"]
     assert (line["score"], line["name"], line["version"], line["source"]) == (0.61, "synthetic_h5", "v9", "score_ledger")
@@ -135,7 +143,7 @@ def test_the_brains_assessment_and_the_evidence_show_beside_the_model(fwd):
     from zoneinfo import ZoneInfo
 
     as_of = datetime(day.year, day.month, day.day, 16, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
-    db.add(BrainRun(id="ec-run", kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, status="done"))
+    db.add(BrainRun(id="ec-run", kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, finished_at=as_of, status="done"))
     db.flush()
     db.add(BrainHorizonDecision(run_id="ec-run", symbol=p["symbol"], horizon_days=h["horizon_days"],
                                 prediction_id=f"ec-run:idea:{p['symbol']}:{h['horizon_days']}d", state="decided",

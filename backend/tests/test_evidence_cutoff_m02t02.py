@@ -173,7 +173,8 @@ def test_bounded_history_refuses_a_second_cutoff_next_to_as_of(db_session):
 # --- brain_assessments -------------------------------------------------------------------------------------------------
 def _brain_run(db, run_id, *, started=None, book="paper", live=True, kind="nightly", status="done"):
     as_of = datetime(S.year, S.month, S.day, 16, tzinfo=UTC)  # 21:30 IST on S: its session is S
-    db.add(BrainRun(id=run_id, kind=kind, as_of=as_of, book=book, live=live, started_at=started or as_of, status=status))  # fmt: skip
+    # a finished run: it ends when it starts (follow-up m1: a run is known only once finished; see the follow-up tests)
+    db.add(BrainRun(id=run_id, kind=kind, as_of=as_of, book=book, live=live, started_at=started or as_of, finished_at=started or as_of, status=status))  # fmt: skip
     db.flush()
     return run_id
 

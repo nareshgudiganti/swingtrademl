@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import (
@@ -168,6 +168,32 @@ def ids_for_symbols(db: Session, symbols: Iterable[str], on_date: date) -> tuple
     return found, sorted(wanted - set(found))
 
 
+def _ist_day(column):
+    return func.date(func.timezone("Asia/Kolkata", column))
+
+
+def _not_yet_superseded(known_by: datetime):
+    """V2-M02-T02 E1 follow-up m2: the run had not been superseded by `known_by`. A run still "done" now never was. A
+    run "superseded" now was replaced when a newer full live nightly run of the same IST day and book finished
+    (brain/service.py `_supersede_earlier`, at that run's store), so it still counts until such a run had finished."""
+    newer = aliased(BrainRun)
+    replaced_by_then = (
+        select(newer.id)
+        .where(
+            newer.id != BrainRun.id,
+            newer.book == BrainRun.book,
+            newer.kind == "nightly",
+            newer.live.is_(True),
+            newer.status.in_(("done", "superseded")),
+            _ist_day(newer.as_of) == _ist_day(BrainRun.as_of),
+            newer.finished_at > BrainRun.finished_at,
+            newer.finished_at <= known_by,
+        )
+        .exists()
+    )
+    return or_(BrainRun.status == "done", ~replaced_by_then)
+
+
 def brain_assessments(
     db: Session,
     security_ids: Iterable[int],
@@ -181,10 +207,13 @@ def brain_assessments(
     """The Brain's per-horizon assessments of these stocks whose session is in [since, until], oldest first, with the
     graded outcome beside each one when it exists. Two or three statements whatever the number of stocks.
 
-    V2-M02-T02 E1, both optional (None: today's behaviour). `known_by`: what was known then: an assessment from a run
-    started after it is absent, and an outcome graded after it is left off (the assessment stays, with no outcome:
-    never a guess). `book`: only finished live nightly runs of that book (no replay, why, intraday, failed or
-    superseded run, and no other book)."""
+    V2-M02-T02 E1, both optional (None: today's behaviour). `known_by` limits WHEN: only runs finished by then count (a
+    run still going, or with no recorded finish, is not known), and an outcome graded after it is left off (the
+    assessment stays, with no outcome: never a guess). It does not limit WHICH runs: a replay or why run finished by
+    then is still returned, so pass `book` for the finished live nightly runs of one book only (no replay, why,
+    intraday or failed run, no other book). With both, a run is judged as it stood at `known_by`: one superseded later
+    still counts before that, and the run that superseded it counts from its own finish. `book` alone keeps only the
+    runs whose status is "done" now."""
     from swing_trade_ml.brain.horizon_outcomes import entry_session
     from swing_trade_ml.core.market_session import previous_trading_day
     from swing_trade_ml.services.identity.ledger import aware_cutoff
@@ -222,15 +251,21 @@ def brain_assessments(
             BrainRun.as_of < ceiling,
         )
     )
-    if known_by is not None:  # a run made after the cutoff (a later re-run or replay) was not known then
-        query = query.where(BrainRun.started_at <= known_by, BrainRun.as_of <= known_by)
-    if book is not None:
+    if (
+        known_by is not None
+    ):  # m1: known only once FINISHED by the cutoff; no recorded finish -> not known (owner m1-D)
         query = query.where(
-            BrainRun.book == book,
-            BrainRun.kind == "nightly",
-            BrainRun.live.is_(True),
-            BrainRun.status == "done",
+            BrainRun.started_at <= known_by,
+            BrainRun.as_of <= known_by,
+            BrainRun.finished_at.is_not(None),
+            BrainRun.finished_at <= known_by,
         )
+    if book is not None:
+        query = query.where(BrainRun.book == book, BrainRun.kind == "nightly", BrainRun.live.is_(True))
+        if known_by is None:
+            query = query.where(BrainRun.status == "done")
+        else:  # m2: the run as it stood at known_by (no migration: only stored statuses and finish times)
+            query = query.where(BrainRun.status.in_(("done", "superseded")), _not_yet_superseded(known_by))
     rows = db.execute(query.order_by(BrainRun.as_of, BrainHorizonDecision.id)).all()
     out: list[BrainAssessment] = []
     for dec, as_of, outcome in rows:

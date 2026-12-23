@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from swing_trade_ml.brain.lanes import h05_job, h05_models, h05_report, h05_service
 from swing_trade_ml.brain.lanes import h05_protocol as P
-from swing_trade_ml.db.models.lanes import H05Event, H05GroupDay, H05Signal
+from swing_trade_ml.db.models.lanes import H05Event, H05GroupDay, H05Run, H05Signal
 from test_h05_service import (
     add_stock,
     fake_models,
@@ -163,3 +163,19 @@ def test_report_lists_the_amendment_even_with_no_run_recorded_yet(db_session):
     rep = h05_report.build_report(db_session)
     assert rep["protocol_amendments"][0]["id"] == "A1"
     assert rep["protocol_amendments"][0]["signal_days_recorded"] == []
+
+
+def test_a_new_run_two_or_three_is_refused_when_run_one_froze_the_old_pin(db_session, monkeypatch):
+    """Owner 24 Dec: A1 is for run 1 only. Starting run 2/3 uses the exact comparison, no A1 exception."""
+    monkeypatch.setattr(P, "require_runnable", lambda *a, **k: None)
+    monkeypatch.setattr(h05_service, "verify_models", lambda db: fake_models())
+    monkeypatch.setattr(h05_service, "build_universe", lambda db: ({"A1": "large"}, {}, "u1"))
+    monkeypatch.setattr(h05_service, "parity_report", lambda db, models: {"ok": True, "groups": {}})
+    run1 = make_run(db_session, {"A1": "large"}, run_no=1)
+    with unguarded(db_session):
+        run1.models = _old_identities()
+        run1.status = "closed"
+        run1.end_day = date(2026, 12, 31)
+    with pytest.raises(P.ProtocolError, match="identity changed"):
+        h05_service.start_run(db_session, 2, date(2027, 1, 4), date(2027, 2, 26))
+    assert db_session.scalar(select(H05Run).where(H05Run.run_no == 2)) is None

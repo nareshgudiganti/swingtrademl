@@ -83,3 +83,11 @@ def test_a_naive_cutoff_is_refused(db_session, world):
     sid, _ = world
     with pytest.raises(ValueError):
         si.detail(db_session, sid, now=NOW, known_by=datetime(2026, 11, 18, 23, 0))
+
+
+def test_a_past_day_carries_the_not_as_of_label_and_no_registry_role(db_session, world):
+    """Review of #1167 (Major 3): `_intel` passes known_by, so today's registry evidence is labelled, not shown."""
+    sid, _ = world
+    intel = fp._intel(db_session, sid, 5, D1, D3, "s4_model_5")
+    assert intel["records"] and all(r["evidence_status"] == "not_as_of" for r in intel["records"].values())
+    assert all(r["model"].get("role") is None for r in intel["records"].values())

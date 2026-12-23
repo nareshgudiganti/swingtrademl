@@ -54,7 +54,8 @@ def _ids(db, sid, known_by):
 def _setup(db, symbol, *, partial_request=None, partial_count=3, b_request=None, b_count=FULL, b_live=True):
     sid = _security(db, symbol)
     p_full = (
-        partial_request in (None, {"symbols": None, "as_of": None}) and partial_count == FULL
+        partial_request in (None, {"symbols": None, "as_of": None}, {"symbols": [], "as_of": None})
+        and partial_count == FULL
     )  # a real full P: B replaced it
     for name, finished, status, req, cnt in (
         ("a", _at(21, 10), "superseded", None, FULL),
@@ -77,6 +78,21 @@ def test_api_named_stock_run_does_not_supersede_full_run(db_session):
     )
     assert _ids(db_session, sid, _at(21, 50)) == ["A2M1API-a", "A2M1API-p"]  # A stays: P was partial
     assert _ids(db_session, sid, _at(22, 30)) == ["A2M1API-b", "A2M1API-p"]  # full B finished: A is replaced
+
+
+def test_a_named_run_with_a_full_sized_universe_count_does_not_supersede(db_session):
+    """Post-review of #1162 (m1): the `named` test alone keeps A visible, even when P's stored count equals a full run's."""
+    sid = _setup(
+        db_session, "A2M1NAM", partial_request={"symbols": ["A2M1NAM"], "as_of": None}, partial_count=FULL
+    )
+    assert _ids(db_session, sid, _at(21, 50)) == ["A2M1NAM-a", "A2M1NAM-p"]
+
+
+def test_a_queued_run_with_an_empty_symbols_list_is_a_full_run_and_supersedes(db_session):
+    """Post-review of #1162 (m2): brain/service.py treats `not symbols` as the full list, so `[]` is not named."""
+    sid = _setup(db_session, "A2M1EMP", partial_request={"symbols": [], "as_of": None}, partial_count=FULL)
+    assert _ids(db_session, sid, _at(21, 50)) == ["A2M1EMP-p"]
+    assert _ids(db_session, sid, _at(22, 30)) == ["A2M1EMP-b"]
 
 
 def test_cli_run_without_a_stored_request_but_fewer_stocks_does_not_supersede(db_session):

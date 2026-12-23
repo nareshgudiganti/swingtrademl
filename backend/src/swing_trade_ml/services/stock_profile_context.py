@@ -40,6 +40,19 @@ def _latest_run(
     query = select(BrainRun).where(BrainRun.status == "done", BrainRun.live.is_(True), BrainRun.as_of <= now)
     if known_by is not None:
         query = query.where(BrainRun.finished_at.is_not(None), BrainRun.finished_at <= known_by)
+        if book is not None:
+            # A run now "superseded" was still current at `known_by` unless a newer full run had finished by then:
+            # the same rule E1/A2 use for brain_history, so both blocks name the same run.
+            from swing_trade_ml.services.identity.intelligence_reads import _not_yet_superseded
+
+            query = select(BrainRun).where(
+                BrainRun.status.in_(("done", "superseded")),
+                BrainRun.live.is_(True),
+                BrainRun.as_of <= now,
+                BrainRun.finished_at.is_not(None),
+                BrainRun.finished_at <= known_by,
+                _not_yet_superseded(known_by),
+            )
     if book is not None:
         query = query.where(BrainRun.book == book, BrainRun.kind == "nightly")
     return db.execute(

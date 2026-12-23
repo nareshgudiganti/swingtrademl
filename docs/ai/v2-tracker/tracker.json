@@ -910,7 +910,7 @@
         "V2-M01-T02"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "held",
       "requirement": "Compose authorized dated identity and source metadata from existing read paths.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -923,7 +923,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "identity, as-of and missing-data tests pass",
-      "next": "Merged 23 Dec 2026 (#1143 17:54 IST, guard-list fix #1148 18:23 IST). Not deployed. Needs: [data integrity] specialist review of #1143+#1148 (post-merge), then owner acceptance. Acceptance unblocks V2-M02-T02 E1 (approved conditionally). Audit note 23 Dec 2026: #1143 was merged with backend-tests (6) and ci-gate red (identity guard); #1148 fixed it and its PR CI was green.",
+      "next": "Accepted by the owner 23 Dec 2026 19:43 IST after a PASS [data integrity] review (0 Critical/Major, 6 Minor follow-ups m1-m6). Held: waits only for a production deploy (deploys blocked at pip-audit: lightgbm 4.7.0, pillow 13.0.0). Acceptance made V2-M02-T02 E1 ready; re-issued to DEV-02. Audit note 23 Dec 2026: #1143 was merged with backend-tests (6) and ci-gate red (identity guard); #1148 fixed it and its PR CI was green.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -935,8 +935,8 @@
           "evidence": "tests/test_stock_research_context_t06.py (identity, as-of, missing-data, owner/member). #1143 merged with CI shard 6 red (identity cross-module guard list); fixed by #1148 (db7c1359, 23 Dec 18:23 IST), PR CI green"
         },
         "review": {
-          "state": "pending",
-          "evidence": "[data integrity] PR: specialist review required; none recorded on #1143 or #1148 before merge"
+          "state": "confirmed",
+          "evidence": "Independent post-merge [data integrity] review at main 802a894e, 23 Dec 2026 ~19:35 IST: PASS, 0 Critical, 0 Major, 6 Minor follow-ups (m1 rename-day in_universe vs run_universe; m2-m6). 93 focused tests passed; full backend suite green via #1151 CI"
         },
         "merge": {
           "state": "confirmed",
@@ -947,8 +947,8 @@
           "evidence": "Not in production (96dfca22). Deploy runs 22 Dec and 23 Dec 13:46 IST failed at audit/backend pip-audit (lightgbm 4.7.0, pillow 13.0.0)"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner acceptance after the specialist review"
+          "state": "confirmed",
+          "evidence": "Owner accepted 23 Dec 2026 19:43 IST (Claude Code session: \"accept TM-045 and re-issue TM-050 to DEV-02\"); Minor m1-m6 kept as follow-ups"
         }
       },
       "layers": [
@@ -1043,7 +1043,7 @@
         "V2-M01-T06"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "ready",
       "requirement": "Reuse stored evidence and capability/book access rules in one read-only interface.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1053,7 +1053,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "Approved conditionally (E1) once V2-M01-T06 is accepted; T06 merged 23 Dec (#1143/#1148), review and acceptance pending. Wait for dependency evidence and applicable approval; confirm reuse before coding. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
+      "next": "Ready: dependencies met (V2-M02-T01 accepted 17 Dec; V2-M01-T06 accepted 23 Dec 19:43 IST). Owner re-issued E1 to DEV-02 23 Dec 2026 19:43 IST; not started, no PR yet. Carried blocker from the V2-M02-T01 audit (section 3b / G0): no existing score-history read enforces a point-in-time cutoff. This task must add scored_at <= as_of before view resolution (column exists, NOT NULL; no migration), stop using bounded_ledger_history for past sessions, exclude outcomes graded after the cutoff, ship a no-look-ahead test, and decide how backfilled rows are treated.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1117,35 +1117,37 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1151
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "golden historical evidence and missing-data tests",
-      "next": "Owner approved 23 Dec 2026 ~17:45 IST (message 'Approved. Proceed with the following decisions'): slice C1 only, as a LIMITED DEPENDENCY OVERRIDE (V2-M02-T02 not yet accepted): compare stored historical Brain runs of two past days. No scoring change, migration, frozen-file edit or anything needing V2-M02-T02 (the ledger-backed score point waits for E1). DEV-02. Proposal: docs/ai/ops/v2-audits/V2-M02-T03-T04-PROPOSAL.md (local). Audit note 23 Dec 2026: C1 compares stored past Brain runs; until D4 (V2-M01-T04) merges, a stored nightly replay can overwrite a past day's feature snapshots and re-point its run, so C1 either waits for D4 or must detect an overwritten day before comparing (owner to choose).",
+      "next": "Slice C1 merged (#1151) and accepted by the owner 23 Dec 2026 19:44 IST: 92-day cap and owner-only access kept; Minor n1-n4 follow-ups; no overwritten-day check needed for C1. Remaining: the ledger-backed score point, after V2-M02-T02 E1 is merged and accepted (not yet assigned).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Slice C1 only: #1151 (3e1e95f1, merged 23 Dec 2026 18:44 IST) brain_changes.changes_between + from/to/explain on GET /brain/changes. Ledger-backed score point not built (needs V2-M02-T02 E1)"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "C1: test_brain_changes_between 33 + test_brain_changes 14 + why_past_date + module_boundaries = 72 passed in review; PR CI green. Task-level tests for the ledger score point not written yet"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "C1: independent [data integrity] review 23 Dec 2026 ~19:35 IST PASS, 0 Critical/Major, 4 Minor (n1-n4). D4 replay overwrite cannot reach C1 output (replays live=False; C1 reads no feature_snapshots)"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "C1 slice merged (#1151 3e1e95f1); rest of the task not merged"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Not in production (96dfca22); deploys blocked at pip-audit"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Owner accepted slice C1 23 Dec 2026 19:44 IST with the 92-day inclusive cap and owner-only access as merged; task acceptance waits for the ledger score point (after E1)"
         }
       },
       "layers": [
@@ -3980,16 +3982,16 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 14,
-    "blocked_on_dependencies": 20,
-    "held_awaiting_deploy": 0,
+    "in_progress": 13,
+    "blocked_on_dependencies": 19,
+    "held_awaiting_deploy": 1,
     "folded": 2,
     "confirmed_complete": 22,
-    "overall_percent": 52.3,
+    "overall_percent": 52.9,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 89,
-      "V2-M01": 78,
+      "V2-M01": 82,
       "V2-M02": 17,
       "V2-M03": 82,
       "V2-M04": 34,
@@ -3998,12 +4000,15 @@
       "V2-M07": 33,
       "V2-M08": 68,
       "V2-M09": 0
-    }
+    },
+    "ready_approved": 1
   },
   "next_action": {
-    "type": "owner_decisions",
-    "ready_task_ids": [],
-    "after": "23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22). Merged: #1142 (owner decisions), #1143 + #1148 (V2-M01-T06), #1144 (V2-M00-T05). Merged is not reviewed, deployed or accepted: T06 needs the [data integrity] specialist review, then owner acceptance; M00-T05 needs the owner Pages deploy, then acceptance. DEV-02 continues V2-M02-T03 C1 (no PR yet). Production deploys 22 and 23 Dec failed at pip-audit (lightgbm 4.7.0, pillow 13.0.0; no fix version listed): owner remediation decision. Progress 52.3%. V2-M02-T02 E1 becomes dependency-ready on T06 acceptance.",
+    "type": "development",
+    "ready_task_ids": [
+      "V2-M02-T02"
+    ],
+    "after": "23 Dec 2026 19:44 IST (main 802a894e; production 96dfca22). Owner accepted V2-M01-T06 (held until deploy) and V2-M02-T03 slice C1 (92-day cap, owner-only). V2-M02-T02 E1 re-issued to DEV-02 (ready, not started). Open owner items: V2-M00-T05 Pages deploy and acceptance; production deploy blocked at pip-audit (lightgbm 4.7.0, pillow 13.0.0). Progress 52.9%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

@@ -20,6 +20,12 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
 | Overall percentage | 54.0% (23 Dec 2026 ~20:30 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
 
+### 23 Dec 2026 ~20:35 IST: owner accepted V2-M02-T02 slice E1 (main 9bab1049)
+
+- Owner accepted E1 (TM-050-E1) on its passing independent review, tests and merged #1155 + #1156. V2-M02-T02 (TM-050) stays in
+  progress: its acceptance (role and cross-account isolation tests) belongs to E2. Remaining work (m1-m3 follow-ups, E2) is
+  proposed for approval; TM-050 finishes before TM-052. Progress unchanged at 54.0% (the task's acceptance gate stays pending).
+
 ### 23 Dec 2026 ~20:30 IST: V2-M02-T02 E1 merged and reviewed, waiting for owner acceptance (main 50bfcb7c)
 
 - #1155 (E1 written-at cutoffs, e6111d9b) merged 19:52 IST at a red CI head (one inventory test); #1156 (50bfcb7c) fixed the

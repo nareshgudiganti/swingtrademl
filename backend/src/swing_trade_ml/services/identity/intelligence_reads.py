@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Integer, and_, cast, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from swing_trade_ml.core.market_session import IST
@@ -177,6 +177,14 @@ def _not_yet_superseded(known_by: datetime):
     run "superseded" now was replaced when a newer full live nightly run of the same IST day and book finished
     (brain/service.py `_supersede_earlier`, at that run's store), so it still counts until such a run had finished."""
     newer = aliased(BrainRun)
+    # A2 (review of #1160, M-1): service.py supersedes only on a FULL-list run. Scope is read from stored data only
+    # (no migration): a queued run keeps `request["symbols"]` (an array = named stocks = partial); a run with no stored
+    # request (CLI, scheduled job) counts as full only when its data manifest says it covered at least as many stocks as
+    # the run it would replace. Named, smaller or unknown scope never supersedes: the older run then stays visible
+    # (more rows, never future data).
+    named = func.coalesce(func.jsonb_typeof(newer.request["symbols"]), "null") == "array"
+    newer_count = cast(newer.context["data_manifest"]["universe_count"].astext, Integer)
+    older_count = cast(BrainRun.context["data_manifest"]["universe_count"].astext, Integer)
     replaced_by_then = (
         select(newer.id)
         .where(
@@ -185,6 +193,9 @@ def _not_yet_superseded(known_by: datetime):
             newer.kind == "nightly",
             newer.live.is_(True),
             newer.status.in_(("done", "superseded")),
+            ~named,
+            newer_count
+            >= older_count,  # NULL (no manifest on either run) is not true: unknown scope never supersedes
             _ist_day(newer.as_of) == _ist_day(BrainRun.as_of),
             newer.finished_at > BrainRun.finished_at,
             newer.finished_at <= known_by,

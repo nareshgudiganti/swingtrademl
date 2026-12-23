@@ -27,7 +27,7 @@ def _at(hour: int, minute: int = 0) -> datetime:
 
 def _run(db, run_id, *, started, finished, status="done", live=True, kind="nightly", book="paper"):
     as_of = datetime(S.year, S.month, S.day, 16, tzinfo=UTC)  # 21:30 IST on S: its session is S
-    db.add(BrainRun(id=run_id, kind=kind, as_of=as_of, book=book, live=live, started_at=started, finished_at=finished, status=status))  # fmt: skip
+    db.add(BrainRun(id=run_id, kind=kind, as_of=as_of, book=book, live=live, started_at=started, finished_at=finished, status=status, context={"data_manifest": {"universe_count": 50}}))  # fmt: skip  (a full run: A2 reads scope from the stored manifest)
     db.flush()
     return run_id
 

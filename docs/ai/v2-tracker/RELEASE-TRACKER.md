@@ -11,14 +11,26 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| Ready (approved, dependencies met) | 1 (V2-M02-T02 E1, DEV-02) |
-| In progress (work merged or under way, or waiting for owner acceptance) | 13 |
+| Ready (approved, dependencies met) | 0 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
 | Dependency-blocked candidates | 19 |
 | Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 1 (V2-M01-T06, accepted 23 Dec 2026) |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 52.9% (23 Dec 2026 19:44 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 54.0% (23 Dec 2026 ~20:30 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~20:30 IST: V2-M02-T02 E1 merged and reviewed, waiting for owner acceptance (main 50bfcb7c)
+
+- #1155 (E1 written-at cutoffs, e6111d9b) merged 19:52 IST at a red CI head (one inventory test); #1156 (50bfcb7c) fixed the
+  inventory, so main is green on the E1 test scope (767 passed, 1 skipped, run locally on 50bfcb7c).
+- Independent post-merge [data integrity] review: 0 Critical, 1 Major (CI only, fixed by #1156 and verified by the reviewer),
+  3 Minor follow-ups (m1 known_by uses the run start, not its finish; m2 book keeps only runs "done" now; m3 known_by without
+  book). **E1 is ready for owner acceptance.** Follow-ups m1-m3 not started (own PR, needs the owner's go-ahead in the DEV-02
+  session). E2 needs its own approval.
+- Open, not V2 progress: #1157 (pip-audit exceptions in dependency-audit.yml, production deploy unblock).
+- Progress 54.0% (was 52.9%): M02 28 (E1 artifact, tests, review and merge confirmed; deploy and acceptance pending).
+  Ready 1 -> 0, in progress 13 -> 14.
 
 ### 23 Dec 2026 19:44 IST: owner acceptances (main 802a894e; production 96dfca22)
 

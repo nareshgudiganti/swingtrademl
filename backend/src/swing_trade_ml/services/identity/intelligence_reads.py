@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Integer, and_, cast, func, or_, select
+from sqlalchemy import Integer, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from swing_trade_ml.core.market_session import IST
@@ -182,7 +182,15 @@ def _not_yet_superseded(known_by: datetime):
     # request (CLI, scheduled job) counts as full only when its data manifest says it covered at least as many stocks as
     # the run it would replace. Named, smaller or unknown scope never supersedes: the older run then stays visible
     # (more rows, never future data).
-    named = func.coalesce(func.jsonb_typeof(newer.request["symbols"]), "null") == "array"
+    # m2 (review of #1162): an empty list is a FULL run in brain/service.py (`not symbols`): only a non-empty array is named.
+    symbols_json = newer.request["symbols"]
+    named = case(
+        (
+            func.coalesce(func.jsonb_typeof(symbols_json), "null") == "array",
+            func.jsonb_array_length(symbols_json) > 0,
+        ),
+        else_=False,
+    )
     newer_count = cast(newer.context["data_manifest"]["universe_count"].astext, Integer)
     older_count = cast(BrainRun.context["data_manifest"]["universe_count"].astext, Integer)
     replaced_by_then = (

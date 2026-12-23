@@ -41,6 +41,13 @@ describe('one paper position, day by day', () => {
     expect(out).toContain('Held-back ideas are not positions')
   })
 
+  it('words a past day\'s current-only evidence in plain English, with no model role', () => {
+    const out = draw(hist([day({ evidence: { status: 'not_as_of', registry_role: null, research_config_sha256: null, from: 'horizon_record' } })]))
+    expect(out).toContain('Not shown for past days: model evidence is current, not as of this day')
+    expect(out).not.toContain('not_as_of')
+    expect(out).not.toContain('model role')
+  })
+
   it('says Not available for every part that is not stored, and never fills it in', () => {
     const out = draw(hist([day({ model: null, brain: null, evidence: null, mark: null, inputs_complete: false, brain_day: null })], { profile_read: false }))
     expect(out.match(/Not available/g)!.length).toBeGreaterThanOrEqual(5)

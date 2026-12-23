@@ -292,6 +292,27 @@ def _verdicts(db_runs: list[dict]) -> dict:
     return out
 
 
+def _amendment_labels(run_no: int, recorded_days: set) -> list[dict]:
+    """Which recorded signal days fall under each owner-approved protocol amendment (results are labelled by it)."""
+    out = []
+    for a in P.PROTOCOL_AMENDMENTS:
+        if a["applies_to_run"] != run_no:
+            continue
+        eff = a["effective_signal_day"]
+        out.append(
+            {
+                "id": a["id"],
+                "applies_to_run": run_no,
+                "effective_signal_day": eff,
+                "approved_on": a["approved_on"],
+                "reason": a["reason"],
+                "effect_on_results": a["effect_on_results"],
+                "signal_days_recorded": sorted(str(d) for d in recorded_days if str(d) >= eff),
+            }
+        )
+    return out
+
+
 def build_report(db: Session, run_no: int | None = None, now: datetime | None = None) -> dict:
     from swing_trade_ml.brain.lanes.h05_service import market_sessions
 
@@ -334,6 +355,7 @@ def build_report(db: Session, run_no: int | None = None, now: datetime | None = 
                 "universe_hash": run.universe_hash,
                 "universe_excluded": run.universe["excluded"],
                 "days_recorded": len(recorded),
+                "protocol_amendments": _amendment_labels(run.run_no, recorded),
                 "days_missed": [str(d) for d in expected if d not in recorded],
                 # why each unrecorded session was missed (saved once by the daily job); never made up later
                 "missed_sessions": [
@@ -357,6 +379,19 @@ def build_report(db: Session, run_no: int | None = None, now: datetime | None = 
                 "_shortfall_share": shortfall,
             }
         )
+    top_amendments = [
+        {
+            **a,
+            "signal_days_recorded": sorted(
+                d
+                for r in out_runs
+                for x in r["protocol_amendments"]
+                if x["id"] == a["id"]
+                for d in x["signal_days_recorded"]
+            ),
+        }
+        for a in P.PROTOCOL_AMENDMENTS
+    ]
     accepted = P.accepted()
     verdict = _verdicts(out_runs) if accepted and out_runs else None
     for r in out_runs:
@@ -367,6 +402,7 @@ def build_report(db: Session, run_no: int | None = None, now: datetime | None = 
         "protocol_code": P.PROTOCOL_CODE,
         "protocol_hash": P.protocol_hash(),
         "protocol_accepted": accepted,
+        "protocol_amendments": top_amendments,
         "runs": out_runs,
         "verdict": verdict if verdict is not None else {"state": "not_calculated", "why": NO_VERDICT},
         "verdict_note": "calculated mechanically from the frozen rule" if verdict is not None else NO_VERDICT,

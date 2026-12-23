@@ -13952,6 +13952,68 @@
     }
    }
   },
+  "/api/v1/ops/snapshot-evidence": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:run_id": {
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "query:symbol": {
+      "required": true,
+      "schema": {
+       "maxLength": 64,
+       "minLength": 1,
+       "type": "string"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/ops/source-reconciliation": {
    "get": {
     "parameters": {

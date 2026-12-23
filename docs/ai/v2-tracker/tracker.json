@@ -1052,11 +1052,15 @@
       "issues": [],
       "prs": [
         1155,
-        1156
+        1156,
+        1160,
+        1162,
+        1163,
+        1164
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "E1 accepted by the owner 23 Dec 2026 ~20:35 IST; V2-M02-T02 (TM-050) stays IN PROGRESS. Remaining, proposed for owner approval (TM-050 to finish before TM-052): (1) E1 follow-ups m1-m3 in one PR (m1 known_by also requires the run's finish time; m2 book judges a run as it stood at known_by, from stored finish times, no migration; m3 docstring corrected, defaults unchanged); (2) E2: an optional as-known-at point in time on the existing stock_intelligence.detail and GET /ml/stock-intelligence/{security_id} (no new service or route), passing the E1 cutoffs down, never presenting current probability evidence as historical, with role and cross-account isolation tests (this task's acceptance). E1 closed the carried G0 blocker. V2-M02-T04 D1 (TM-052) after TM-050.",
+      "next": "E1 accepted by the owner 23 Dec 2026 ~20:35 IST; V2-M02-T02 (TM-050) stays IN PROGRESS. Update 23 Dec 2026 (owner merges, GitHub 56bafa67): E1 follow-ups m1-m3 merged as #1160 (5a0a0cc5, ~22:17 IST); A2 merged as #1162 (527dd630, ~22:39 IST): partial or unknown-scope runs never supersede a full nightly run. Related look-ahead fixes (owner-approved data-leakage work, not new scope): #1163 (34b3698d, paper_forward_positions._intel) and #1164 (26e125a8, score_consistency._headline_block), both ~22:49 IST; stock_intelligence.detail() gained an optional known_by. Post-merge independent review of #1162 is in progress (not yet confirmed). #1160 and #1162 are merged but NOT deployed (production stays 9bab1049). Remaining (TM-050 to finish before TM-052): E2 PR #1167 is OPEN (not merged): (2) E2: an optional as-known-at point in time on the existing stock_intelligence.detail and GET /ml/stock-intelligence/{security_id} (no new service or route), passing the E1 cutoffs down, never presenting current probability evidence as historical, with role and cross-account isolation tests (this task's acceptance). E1 closed the carried G0 blocker. V2-M02-T04 D1 (TM-052) after TM-050.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3884,12 +3888,11 @@
       ],
       "prs": [
         1118,
-        1129,
         1131
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "redaction and permission fixture plan",
-      "next": "Audit #1118 merged without a review (map confirmed). G1/G2 support bundle sanitizer #1131 (06dc4a33, 23 Dec ~11:24 IST; [security] review MERGEABLE after the canary fix; old branch removed so the secret scan is green), not deployed (production 96dfca22). G8 audit record + backups: owner 'not now'. Owner acceptance pending.",
+      "next": "Audit #1118 merged without a review (map confirmed). G1/G2 support bundle sanitizer #1131 (06dc4a33, 23 Dec ~11:24 IST; [security] review MERGEABLE after the canary fix; old branch removed so the secret scan is green), in production 9bab1049 (deploy run 51363551572). #1129 was closed, superseded by #1131. G8 audit record + backups: owner 'not now'. Owner acceptance pending.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -4011,7 +4014,7 @@
     "ready_task_ids": [
       "V2-M02-T02"
     ],
-    "after": "23 Dec 2026 19:44 IST (main 802a894e; production 96dfca22). Owner accepted V2-M01-T06 (held until deploy) and V2-M02-T03 slice C1 (92-day cap, owner-only). V2-M02-T02 E1 re-issued to DEV-02 (ready, not started). Open owner items: V2-M00-T05 Pages deploy and acceptance; production deploy blocked at pip-audit (lightgbm 4.7.0, pillow 13.0.0). Progress 52.9%.",
+    "after": "23 Dec 2026 ~23:00 IST (main 56bafa67; production 9bab1049, deploy run 51363551572). V2-M02-T02 stays in progress: E1 follow-ups #1160 and A2 #1162 merged, not deployed; #1162 post-merge review in progress; E2 PR #1167 open. Related, not V2 tracker tasks: #1163/#1164 look-ahead fixes, #1165 alert when a required research job is not registered, #1166 h05 amendment A1 (TM-093). Open owner items: V2-M00-T05 Pages deploy and acceptance; a production deploy of 56bafa67 needs the owner. Progress 54.8%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

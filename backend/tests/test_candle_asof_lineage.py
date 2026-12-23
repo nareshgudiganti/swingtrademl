@@ -301,7 +301,12 @@ def test_nothing_else_in_the_app_imports_candle_asof():
     # The other read-only audit tools allowed to use it, by FULL path (a same-named file elsewhere is not
     # excused): services/universe_coverage.py (V2-M01-T07 S1) and services/scan_evidence.py (V2-M01-T03 S1,
     # the owner-only scan evidence view: SELECT only, labels what it rebuilds, never writes or scores).
-    allowed = {"services/universe_coverage.py", "services/scan_evidence.py"}
+    # services/stock_profile_provenance.py (V2-M01-T06): the profile's research context, same kind of reader.
+    allowed = {
+        "services/universe_coverage.py",
+        "services/scan_evidence.py",
+        "services/stock_profile_provenance.py",
+    }
     users = [u for u in users if Path(u).as_posix() not in allowed]
     assert users == [], f"candle_asof must stay a read-only audit tool; used by {users}"
 

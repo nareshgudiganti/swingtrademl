@@ -213,6 +213,7 @@ def _stock(
     on_window: set[date],
     late: set[date],
     sessions: tuple[date, ...],
+    with_bars: bool = False,
 ) -> StockCoverage:
     findings: list[Finding] = []
     details: list[str] = []
@@ -232,7 +233,7 @@ def _stock(
             note(Finding.LISTING_INACTIVE)
         if renamed_to:
             note(Finding.SYMBOL_RENAMED, f"It is now {renamed_to}.")
-    if in_universe:
+    if in_universe or with_bars:  # `with_bars`: a single-stock read asks for the bar facts whatever the universe says
         if span is None:
             note(Finding.NOT_YET_TRADING)
         else:
@@ -256,6 +257,87 @@ def _stock(
         findings=tuple(findings),
         details=tuple(details),
     )
+
+
+def _report_findings(db: Session, day: date) -> tuple[date | None, int | None, list[Finding]]:
+    snap_day = snapshot_date_on(db, day)
+    age = snapshot_age_sessions(snap_day, day)
+    report: list[Finding] = []
+    if snap_day is None:
+        report.append(Finding.NO_UNIVERSE_RECORDED)
+    elif age:
+        report.append(Finding.SNAPSHOT_OLD)
+    if holiday_status.year_status(day.year) != holiday_status.CONFIRMED:
+        report.append(Finding.CALENDAR_UNCONFIRMED)
+    return snap_day, age, report
+
+
+@dataclass(frozen=True)
+class StockView:
+    """One stock's coverage on a day (V2-M01-T06): the same facts and findings as one entry of `universe_coverage`,
+    found through the stock's instrument rows (so a rename keeps its bars), plus the snapshot facts and the
+    arrival time of its newest known bar."""
+
+    stock: StockCoverage
+    sessions: tuple[date, ...]
+    snapshot_date: date | None
+    snapshot_age_sessions: int | None
+    findings: tuple[Finding, ...]  # about the day: no universe recorded, old snapshot, unconfirmed calendar
+    last_bar_received_at: datetime | None  # None: the newest known bar has no arrival row (arrival unknown)
+
+
+def stock_coverage(
+    db: Session,
+    symbol: str,
+    day: date,
+    *,
+    instrument_ids: list[int],
+    window_sessions: int = DEFAULT_WINDOW_SESSIONS,
+    known_at: datetime | None = None,
+) -> StockView:
+    """One stock's coverage on `day`, as known at `known_at` (default: the end of `day`, IST). `instrument_ids` are the
+    stock's `instruments` rows (from the identity read, not from the symbol), so bars stored under an earlier symbol
+    still count. Read only; the same known-at rule as `universe_coverage`."""
+    known_at = known_at or end_of_day(day)
+    sessions = session_window(day, window_sessions)
+    symbol = symbol.upper()
+    universe = tuple(brain_universe(db, as_of=day))
+    snapshot = watchlist_as_of(db, day)
+    hindsight = strategy_only_symbols(universe, snapshot, _strategy_scan_symbols(db))
+    ids = list(instrument_ids)
+    spans = list(_bar_span(db, ids, day, known_at).values())
+    span = (min(lo for lo, _ in spans), max(hi for _, hi in spans)) if spans else None
+    by_id = _window_bars(db, ids, sessions)
+    present = set().union(*by_id.values()) if by_id else set()
+    arrivals = arrival_times(db, ids, sessions[0], sessions[-1])
+    late = {
+        s
+        for iid in ids
+        for s in sessions
+        if s in by_id.get(iid, set())
+        and (received := arrivals.get((iid, s))) is not None
+        and not _known(received, known_at)
+    }
+    newest = None
+    if span is not None:
+        got = [r for (iid, d), r in arrival_times(db, ids, span[1], span[1]).items() if d == span[1]]
+        newest = min(got) if got else None
+    inst = db.get(Instrument, ids[0]) if ids else None
+    stock = _stock(
+        symbol,
+        inst,
+        in_universe=symbol in universe,
+        in_snapshot=symbol in snapshot,
+        strategy_only=symbol in hindsight,
+        renamed_to=None,
+        span=span,
+        on_window=present,
+        late=late,
+        sessions=sessions,
+        with_bars=True,
+    )
+    snap_day, age, report = _report_findings(db, day)
+    return StockView(stock, sessions, snap_day, age, tuple(report), newest)
 
 
 def universe_coverage(
@@ -315,15 +397,7 @@ def universe_coverage(
             )
         )
 
-    snap_day = snapshot_date_on(db, day)
-    age = snapshot_age_sessions(snap_day, day)
-    report: list[Finding] = []
-    if snap_day is None:
-        report.append(Finding.NO_UNIVERSE_RECORDED)
-    elif age:
-        report.append(Finding.SNAPSHOT_OLD)
-    if holiday_status.year_status(day.year) != holiday_status.CONFIRMED:
-        report.append(Finding.CALENDAR_UNCONFIRMED)
+    snap_day, age, report = _report_findings(db, day)
     return DayCoverage(
         day=day,
         known_at=known_at,

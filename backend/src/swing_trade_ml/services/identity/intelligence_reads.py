@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
@@ -175,12 +175,21 @@ def brain_assessments(
     *,
     since: date,
     until: date,
+    known_by: datetime | None = None,
+    book: str | None = None,
 ) -> list[BrainAssessment]:
     """The Brain's per-horizon assessments of these stocks whose session is in [since, until], oldest first, with the
-    graded outcome beside each one when it exists. Two or three statements whatever the number of stocks."""
+    graded outcome beside each one when it exists. Two or three statements whatever the number of stocks.
+
+    V2-M02-T02 E1, both optional (None: today's behaviour). `known_by`: what was known then: an assessment from a run
+    started after it is absent, and an outcome graded after it is left off (the assessment stays, with no outcome:
+    never a guess). `book`: only finished live nightly runs of that book (no replay, why, intraday, failed or
+    superseded run, and no other book)."""
     from swing_trade_ml.brain.horizon_outcomes import entry_session
     from swing_trade_ml.core.market_session import previous_trading_day
+    from swing_trade_ml.services.identity.ledger import aware_cutoff
 
+    aware_cutoff(known_by, "known_by")
     ids = set(security_ids)
     hs = sorted(set(horizons))
     if not ids or not hs:
@@ -199,18 +208,30 @@ def brain_assessments(
     owners = _symbol_owners(db, names)
     floor = datetime.combine(since - timedelta(days=7), datetime.min.time(), tzinfo=IST)
     ceiling = datetime.combine(until + timedelta(days=8), datetime.min.time(), tzinfo=IST)
-    rows = db.execute(
+    graded = BrainHorizonOutcome.horizon_decision_id == BrainHorizonDecision.id
+    if known_by is not None:  # in the join, so a later grade drops only the outcome, never the assessment
+        graded = and_(graded, BrainHorizonOutcome.graded_at <= known_by)
+    query = (
         select(BrainHorizonDecision, BrainRun.as_of, BrainHorizonOutcome)
         .join(BrainRun, BrainRun.id == BrainHorizonDecision.run_id)
-        .outerjoin(BrainHorizonOutcome, BrainHorizonOutcome.horizon_decision_id == BrainHorizonDecision.id)
+        .outerjoin(BrainHorizonOutcome, graded)
         .where(
             BrainHorizonDecision.symbol.in_(sorted(names)),
             BrainHorizonDecision.horizon_days.in_(hs),
             BrainRun.as_of >= floor,
             BrainRun.as_of < ceiling,
         )
-        .order_by(BrainRun.as_of, BrainHorizonDecision.id)
-    ).all()
+    )
+    if known_by is not None:  # a run made after the cutoff (a later re-run or replay) was not known then
+        query = query.where(BrainRun.started_at <= known_by, BrainRun.as_of <= known_by)
+    if book is not None:
+        query = query.where(
+            BrainRun.book == book,
+            BrainRun.kind == "nightly",
+            BrainRun.live.is_(True),
+            BrainRun.status == "done",
+        )
+    rows = db.execute(query.order_by(BrainRun.as_of, BrainHorizonDecision.id)).all()
     out: list[BrainAssessment] = []
     for dec, as_of, outcome in rows:
         sid = _owner_on(owners.get(dec.symbol, []), as_of.astimezone(IST).date())

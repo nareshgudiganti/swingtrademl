@@ -103,6 +103,25 @@ def judge_ready(resp: Response) -> str | None:
     return None
 
 
+def judge_required_jobs(resp: Response) -> str | None:
+    """Admin > Jobs says which jobs the app expects to be scheduled (its switch is on) but are not. An older
+    app without the field passes: only a clear "missing" answer fails. Reasons are the app's own fixed
+    plain-English sentences (never secrets)."""
+    problem = expect_200(resp)
+    if problem:
+        return problem
+    missing = _json(resp).get("required_jobs_missing")
+    if not isinstance(missing, list) or not missing:
+        return None
+    parts = []
+    for item in missing:
+        item = item if isinstance(item, dict) else {}
+        parts.append(
+            f"{str(item.get('id') or '?')[:60]}: {str(item.get('problem') or 'not registered')[:300]}"
+        )
+    return "a required scheduled job is NOT registered - " + " | ".join(parts)
+
+
 def judge_page(resp: Response) -> str | None:
     problem = expect_200(resp)
     if problem:
@@ -120,6 +139,7 @@ CHECKS = [
     Check("bot status (paper mode)", "/api/v1/status", True, judge_status),
     Check("brain stage", "/api/v1/brain/stage", True, expect_200),
     Check("risk limits", "/api/v1/risk/limits", True, expect_200),
+    Check("required scheduled jobs registered", "/api/v1/admin/jobs", True, judge_required_jobs),
     Check("home page /", "/", False, judge_page),
     Check("TradeMind page /trademind", "/trademind", False, judge_page),
 ]
@@ -199,10 +219,12 @@ def run(
     return False, lines
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     base = os.environ.get("SMOKE_BASE_URL") or DEFAULT_BASE
     api_key = os.environ.get("API_KEY") or None
     deadline = float(os.environ.get("SMOKE_DEADLINE_SECONDS") or 150)
+    if "--required-jobs-only" in (argv if argv is not None else sys.argv[1:]):
+        return jobs_only(base, api_key, deadline)
     print(f"Smoke test of {base} (read-only GETs, up to {deadline:.0f}s of retries)")
     passed, problems = run(base, api_key, deadline)
     if passed:
@@ -210,6 +232,30 @@ def main() -> int:
         return 0
     summary = "\n".join(f"- {p}" for p in problems)
     print("SMOKE TEST FAILED after the deploy:\n" + summary)
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write(f"problems<<SMOKE_EOF\n{summary}\nSMOKE_EOF\n")
+    return 1
+
+
+def jobs_only(base: str, api_key: str | None, deadline: float) -> int:
+    """Used by the daily watch: only the "required jobs registered" check. No API_KEY = skipped (exit 0)."""
+    if not api_key:
+        print("No API_KEY: required-jobs check skipped.")
+        return 0
+    global CHECKS
+    saved = CHECKS
+    CHECKS = [c for c in CHECKS if c.path == "/api/v1/admin/jobs"]
+    try:
+        passed, problems = run(base, api_key, deadline)
+    finally:
+        CHECKS = saved
+    if passed:
+        print("Required jobs are all registered.")
+        return 0
+    summary = "\n".join(f"- {p}" for p in problems)
+    print("REQUIRED JOB PROBLEM:\n" + summary)
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as stream:

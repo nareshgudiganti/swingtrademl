@@ -341,3 +341,49 @@ def test_redis_down_makes_every_on_time_state_unknown(client, monkeypatch, _work
     monkeypatch.setattr(job_runs, "read_runs", lambda: _REAL_READ(DownRedis))
     body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
     assert {j["on_time_state"] for j in body["jobs"]} == {"unknown"}
+
+
+# ---------------------------------------------------------------- required jobs not registered --
+
+
+def test_required_enabled_but_unregistered_is_flagged(client, monkeypatch, _worker_state):
+    monkeypatch.setattr(
+        jobs_endpoint.required_jobs, "required_jobs", lambda: {"h05_daily": "hash not accepted"}
+    )
+    body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
+    row = next(j for j in body["jobs"] if j["id"] == "h05_daily")
+    assert row["registered"] is False and row["required"] and row["required_missing"]
+    assert row["required_problem"] == "hash not accepted"
+    assert body["required_jobs_missing"] == [{"id": "h05_daily", "problem": "hash not accepted"}]
+
+
+def test_required_and_registered_is_not_flagged(client, monkeypatch, _worker_state):
+    monkeypatch.setattr(jobs_endpoint.required_jobs, "required_jobs", lambda: {"daily_ingest": "x"})
+    body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
+    row = next(j for j in body["jobs"] if j["id"] == "daily_ingest")
+    assert row["required"] is True and row["required_missing"] is False and row["required_problem"] is None
+    assert body["required_jobs_missing"] == []
+
+
+def test_switched_off_lane_is_not_flagged(client, monkeypatch, _worker_state):
+    monkeypatch.delenv("LANE_H05_ENABLED", raising=False)
+    body = client.get(URL, headers={"X-API-Key": "test-api-key"}).json()
+    assert body["required_jobs_missing"] == []
+    assert "h05_daily" not in [j["id"] for j in body["jobs"]]
+
+
+def test_unknown_worker_snapshot_never_alarms(client, monkeypatch, _worker_state):
+    monkeypatch.setattr(jobs_endpoint, "list_jobs", lambda: [])
+    monkeypatch.setattr(jobs_endpoint.required_jobs, "required_jobs", lambda: {"h05_daily": "x"})
+    assert client.get(URL, headers={"X-API-Key": "test-api-key"}).json()["required_jobs_missing"] == []
+
+
+def test_required_jobs_service_follows_the_lane_switch_and_hash(monkeypatch):
+    from swing_trade_ml.services import required_jobs as rj
+
+    monkeypatch.setenv("LANE_H05_ENABLED", "false")
+    assert rj.required_jobs() == {}
+    monkeypatch.setenv("LANE_H05_ENABLED", "true")
+    monkeypatch.setenv("LANE_H05_ACCEPTED_PROTOCOL_HASH", "not-the-hash")
+    assert "does not match" in rj.required_jobs()["h05_daily"]
+    assert "scan_recovery" not in rj.REQUIRED  # one-off start-up job: legitimately absent after it runs

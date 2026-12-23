@@ -492,11 +492,13 @@ def evidence_report(
     horizon_days: int | None = None,
     *,
     as_known_at: datetime | None = None,
-    book: str | None = None,
+    book: str = "paper",
 ) -> EvidenceReport:
     """Which stored evidence exists for one stock and session, each row traced to its table, key and time, and
     which stored records disagree. Read only. With `as_known_at` (timezone-aware) every row is judged as it
-    stood then (a row written later is `missing`); with none it is today's view and `basis` says so."""
+    stood then (a row written later is `missing`); with none it is today's view and `basis` says so.
+    `book` (default paper): only finished nightly runs of that book count as a decision; replay and why runs
+    never do."""
     at = ledger.aware_cutoff(as_known_at, "as_known_at")
     sources = (
         _ledger_source(db, security_id, session_date, horizon_days, at),

@@ -251,3 +251,19 @@ def test_no_score_or_outcome_figure_in_any_trace(db_session, models):
     for s in _report(db_session, sid, as_known_at=NOW).sources:
         for t in s.trace:
             assert not banned & set(t)
+
+
+def test_a_replay_or_why_run_alone_is_not_a_decision_and_a_paper_nightly_run_is(db_session, models):
+    _, sid, hd = _world(db_session, models)
+    assert _by(_report(db_session, sid, as_known_at=NOW))["brain_decision"].state == sc.PRESENT
+    for kind in ("replay", "why"):
+        db_session.execute(update(BrainRun).where(BrainRun.id == hd.run_id).values(kind=kind))
+        db_session.flush()
+        db_session.expire_all()
+        s = _by(_report(db_session, sid, as_known_at=NOW))["brain_decision"]
+        assert s.state == sc.MISSING and "Not recorded" in s.detail and s.trace == ()
+    db_session.execute(update(BrainRun).where(BrainRun.id == hd.run_id).values(kind="nightly", book="live"))
+    db_session.flush()
+    db_session.expire_all()
+    assert _by(_report(db_session, sid, as_known_at=NOW))["brain_decision"].state == sc.MISSING
+    assert _by(_report(db_session, sid, as_known_at=NOW, book="live"))["brain_decision"].state == sc.PRESENT

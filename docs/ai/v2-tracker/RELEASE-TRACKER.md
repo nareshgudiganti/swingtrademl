@@ -11,13 +11,19 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 12 |
-| Dependency-blocked candidates | 22 |
-| Of those, dependencies met, waiting for owner approval | 1 (V2-M00-T05) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
+| Dependency-blocked candidates | 20 |
+| Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
 | Overall percentage | 50.7% (23 Dec 2026; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~17:45 IST: owner decisions
+
+- #1141 merged (operating model). Approved: V2-M02-T03 C1 as a limited dependency override (DEV-02); V2-M02-T04 D1 conditional on
+  V2-M02-T02 E1 being merged and accepted; V2-M00-T05 with D5 = reuse the existing DevCenter (trademind-devcenter.pages.dev) (DEV-03).
+  V2-M01-T09 S3 (#1140) deferred, not cancelled. V2-M01-T06 continues with DEV-01. Progress unchanged (50.7%).
 
 ### 23 Dec 2026 ~12:30 IST (main a4340e66; production 96dfca22)
 

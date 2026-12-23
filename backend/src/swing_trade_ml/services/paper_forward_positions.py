@@ -148,6 +148,7 @@ def _intel(db: Any, security_id: int, horizon: int | None, first: date, last: da
             since=first,
             until=last,
             limit=si.MAX_LIST_ITEMS,
+            known_by=now,  # a past view holds only what was written by then (no look-ahead)
         )
     except Exception as exc:  # noqa: BLE001 - a display part must never break the journal
         log.warning("paper_forward_positions.intel_unavailable", error_kind=type(exc).__name__)

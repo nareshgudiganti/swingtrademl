@@ -368,8 +368,13 @@ def detail(
     until: date | None = None,
     days: int | None = None,
     limit: int = 60,
+    known_by: datetime | None = None,
 ) -> dict[str, Any] | None:
-    """One stock, each horizon on its own line, a bounded history. None when the stock is not known."""
+    """One stock, each horizon on its own line, a bounded history. None when the stock is not known.
+
+    `known_by` (data-integrity fix, optional, None = today's behaviour): the written-at cutoff for a HISTORICAL view. Only
+    records, ledger rows and Brain assessments written by then are read, so evidence written after a past `now` cannot
+    leak into it. Must carry a time zone."""
     if not 1 <= limit <= MAX_LIST_ITEMS:
         raise IntelligenceError(f"limit must be 1 to {MAX_LIST_ITEMS}")
     hs = _horizons(horizons, include_research)
@@ -385,24 +390,26 @@ def detail(
         return None
     product_only = not include_research
 
-    newest = horizon_records.latest_per_horizon(db, [security_id], hs, until=as_of, product_only=product_only)
+    newest = horizon_records.latest_per_horizon(
+        db, [security_id], hs, until=as_of, product_only=product_only, written_by=known_by
+    )
     window_rows = [
         r
         for r in horizon_records.records_for(
-            db, security_id, view="latest", since=start, until=end, product_only=product_only
+            db, security_id, view="latest", since=start, until=end, product_only=product_only, written_by=known_by
         )
         if r.horizon_days in hs
     ]
     rows = {r.id: r for r in [*window_rows, *newest.values()]}.values()
     lives = research_lifecycle.lifecycles_for_rows(db, list(rows), as_of)
     brain = (
-        intelligence_reads.brain_assessments(db, [security_id], hs, since=start, until=end)
+        intelligence_reads.brain_assessments(db, [security_id], hs, since=start, until=end, known_by=known_by)
         if include_research
         else []
     )
     brain_latest = (
         intelligence_reads.brain_assessments(
-            db, [security_id], hs, since=as_of - timedelta(days=RECENT_DAYS), until=as_of
+            db, [security_id], hs, since=as_of - timedelta(days=RECENT_DAYS), until=as_of, known_by=known_by
         )
         if include_research
         else []
@@ -423,7 +430,9 @@ def detail(
             ],
             limit,
         )
-        ledger_rows = ledger.history(db, security_id, view="latest", horizon_days=h, since=start, until=end)
+        ledger_rows = ledger.history(
+            db, security_id, view="latest", horizon_days=h, since=start, until=end, written_by=known_by
+        )
         scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
         brain_items, more_brain = _newest_first(
             [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit

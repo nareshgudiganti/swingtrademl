@@ -1056,7 +1056,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "role and cross-account isolation tests",
-      "next": "Slice E1 merged (#1155 + #1156) and reviewed (no open Critical/Major); ready for owner acceptance of E1. Follow-ups m1-m3 from the review (owner approval reported by the status session ~20:15 IST, not yet started; own PR). E1 closes the carried G0 blocker (scored_at <= cutoff before the view; bounded_ledger_history as_of; outcomes graded after the cutoff excluded; no-look-ahead tests; backfilled rows hidden before their load time = proposal D1 default). E2 (the single retrieval interface, route-level G1/G2, role and cross-account isolation tests = this task's acceptance) needs its own approval; E2 must always pass book with known_by (m3), must not use known_by customer-facing before m1 is fixed, and must never present current probability evidence as historical (C1 review n3). V2-M02-T04 D1 (TM-052) after E1 is accepted.",
+      "next": "E1 accepted by the owner 23 Dec 2026 ~20:35 IST; V2-M02-T02 (TM-050) stays IN PROGRESS. Remaining, proposed for owner approval (TM-050 to finish before TM-052): (1) E1 follow-ups m1-m3 in one PR (m1 known_by also requires the run's finish time; m2 book judges a run as it stood at known_by, from stored finish times, no migration; m3 docstring corrected, defaults unchanged); (2) E2: an optional as-known-at point in time on the existing stock_intelligence.detail and GET /ml/stock-intelligence/{security_id} (no new service or route), passing the E1 cutoffs down, never presenting current probability evidence as historical, with role and cross-account isolation tests (this task's acceptance). E1 closed the carried G0 blocker. V2-M02-T04 D1 (TM-052) after TM-050.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1081,7 +1081,7 @@
         },
         "accept": {
           "state": "pending",
-          "evidence": "Owner acceptance of E1 (no open Critical or Major finding)"
+          "evidence": "Slice E1 ACCEPTED by the owner 23 Dec 2026 ~20:35 IST (passing independent review, tests, merged #1155 + #1156). The task stays in progress: its acceptance (role and cross-account isolation tests) belongs to E2. Follow-ups m1-m3 open."
         }
       },
       "layers": [

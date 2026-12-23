@@ -72,6 +72,30 @@ FEATURE_CODE_SHA256 = {
     # Re-pinned for #948 (owner approved 2026-12-14, PR #972): signal grading only; predict_instrument unchanged.
     "ml/predict.py": "21df03580b4affe7b6f8ed0ba8c807cc6a786c2135ecf4b30154a4b625edfe25",
 }
+# Owner-approved amendments to the frozen protocol. Each is part of protocol_hash(), so accepting the hash accepts
+# the amendment. A1 (TM-093): PR #972 changed only signal GRADING in ml/predict.py and re-pinned its hash. h05
+# imports only predict_instrument from that file (unchanged) and grades its own outcomes in h05_service, so scores,
+# picks and verdict maths are untouched. Run 1 froze the OLD pin in its model identities; this lets run 1 (only)
+# continue with exactly that old -> new change. Nothing already recorded is rewritten.
+PROTOCOL_AMENDMENTS = (
+    {
+        "id": "A1",
+        "approved_by": "owner",
+        "approved_on": "2026-12-23",
+        "effective_signal_day": "2026-12-23",
+        "applies_to_run": 1,
+        "pr": "#972 (issue #948)",
+        "reason": "#948/#972: v1 signal grading only; predict_instrument, features, models and h05 grading unchanged",
+        "feature_code_repins": {
+            "ml/predict.py": {
+                "from": "4c1c53e8e2406dec3da697c1d467006794124a8a7a63b9e439910ce074113815",
+                "to": "21df03580b4affe7b6f8ed0ba8c807cc6a786c2135ecf4b30154a4b625edfe25",
+            }
+        },
+        "effect_on_results": "none on scores, picks or h05 grading; results are comparable across the amendment, so the verdict maths is not split by protocol version",
+    },
+)
+
 # Which input values score a stock. The saved models expect obv_slope as it was when they were trained
 # (OBV-level denominator, full history); production has used a different formula since 2026-10-05. The
 # primary score is the one the saved models expect; the production-path score is stored as a diagnostic.
@@ -311,6 +335,7 @@ class FrozenParams:
     rules: dict
     run_values: dict
     extras: dict
+    amendments: tuple
 
 
 def frozen_params() -> FrozenParams:
@@ -342,6 +367,7 @@ def frozen_params() -> FrozenParams:
             "data_ready_share": DATA_READY_SHARE,
             "job_cutoff_hour_ist": JOB_CUTOFF_HOUR_IST,
         },
+        PROTOCOL_AMENDMENTS,
     )
 
 

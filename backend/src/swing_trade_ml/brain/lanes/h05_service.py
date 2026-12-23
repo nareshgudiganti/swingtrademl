@@ -100,7 +100,7 @@ def start_run(db: Session, run_no: int, start_day: date, end_day: date) -> H05Ru
     frozen = {g: m.identity() for g, m in models.items()}
     first = db.scalar(select(H05Run).where(H05Run.run_no == 1))
     if first is not None:
-        assert_same_models(first.models, models)
+        assert_same_models(first.models, models, frozen_run_no=first.run_no)
         if first.universe_hash != universe_hash:
             raise P.ProtocolError(
                 "the stock universe changed since run 1; the draft protocol freezes it (U9)"
@@ -283,7 +283,7 @@ def score_day(db: Session, run: H05Run, signal_day: date, now: datetime | None =
         raise P.ProtocolError("this signal day is already recorded; a recorded day is never rewritten")
     try:
         models = verify_models(db)
-        assert_same_models(run.models, models)
+        assert_same_models(run.models, models, frozen_run_no=run.run_no)
     except P.ProtocolError as exc:
         # The whole lane stops for this day, whichever group failed. The reason is persisted (the caller
         # commits) and the day stays unrecorded; the report lists it. No other model is ever used.

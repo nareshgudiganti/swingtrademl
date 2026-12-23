@@ -32,6 +32,7 @@ def protocol() -> dict:
         "rules": P.RULES,
         "models": P.EXPECTED_MODELS,
         "earlier_evidence": P.EARLIER_EVIDENCE,
+        "amendments": list(P.PROTOCOL_AMENDMENTS),
     }
 
 

@@ -45,6 +45,7 @@ services:
       BACKUP_STATUS_DIR: /host-backups
     volumes:
       - ./docs/model-audit:/app/evidence/docs/model-audit:ro
+      - ./docs/brain:/app/evidence/docs/brain:ro
       - /root/backups/status:/host-backups:ro
 
   worker:

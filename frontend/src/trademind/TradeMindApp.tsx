@@ -1,11 +1,12 @@
 // The TradeMind area: a full-screen app of its own (own top menu, own dark
 // glowing theme) mounted at /trademind. The classic app is untouched.
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { usePlan } from '../lib/plan'
 
+import './scoreChart.css' // before trademind.css, as it was before screens loaded on first use
 import './trademind.css'
 import { api } from '../api/client'
 import { formatDateTime } from '../lib/format'
@@ -22,49 +23,64 @@ import PricesBadge from './PricesBadge'
 import TopBarAlerts from './TopBarAlerts'
 import RealOrdersBadge from './RealOrdersBadge'
 import { Tour } from './Tour'
-import Today from './pages/Today'
-import Account from './Account'
+import './beginner/beginner.css'
+import './stockpage.css' // shared by the stock parts on many screens; must come before the new-look sheets
 import NewLookShell from './NewLookShell'
 import { useLook, type Look } from './look'
-import Market from './pages/Market'
-import MarketNew from './pages/MarketNew'
-import EvidenceNew from './pages/EvidenceNew'
-import HistoryNew from './pages/HistoryNew'
-import AdminHome from './pages/AdminHome'
-import Opportunities from './pages/Opportunities'
-import Watchlist from './pages/Watchlist'
-import Compare from './pages/Compare'
-import PaperPositions from './pages/PaperPositions'
-import ShadowTest from './pages/ShadowTest'
-import StockAnalysis from './pages/StockAnalysis'
-import ManualTest from './pages/ManualTest'
-import StockDetail from './pages/StockDetail'
-import StockNew from './pages/StockNew'
-import DiscoverNew from './pages/DiscoverNew'
-import PortfolioNew from './pages/PortfolioNew'
-import WatchlistNew from './pages/WatchlistNew'
-import GrowwTracker from './pages/GrowwTracker'
-import Portfolio from './pages/Portfolio'
-import Positions from './pages/Positions'
-import AIDecision from './pages/AIDecision'
-import Risk from './pages/Risk'
-import Learn from './pages/Learn'
-import System from './pages/System'
-import Control from './pages/Control'
-import GoLive from './pages/GoLive'
-import Records from './pages/Records'
-import MyHoldings from './pages/MyHoldings'
-import Setup from './pages/Setup'
-import Observatory from './pages/Observatory'
-import PaperObservatory from './pages/PaperObservatory'
-import Invites from './pages/Invites'
-import Jobs from './pages/Jobs'
-import Alerts from './pages/Alerts'
-import AdminUsers from '../pages/AdminUsers'
-import PlansManager from '../pages/PlansManager'
 import { bookOf } from './books'
 import StockSearch from './beginner/StockSearch'
+// Shared styles, loaded up front: components used on many screens (the Today ideas table, cards, bands, the
+// stock page parts) rely on them, so they cannot wait for the screen that happens to import them. Kept in the
+// order they had before screens loaded on first use, because later rules win:
+// scoreChart, trademind, bell, tour, beginner, stockpage, newlook, tracker, alertHealth, w3, w4, progressChain, w2.
+import './alertHealth.css'
+import './newlook-w3.css'
+import './newlook-w4.css'
+import './progressChain.css'
+import './newlook-w2.css'
 import { ADMIN_SECTION, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
+import { PageLoading, lazyPage } from '../lib/lazyPage'
+
+// Screens load the first time they are opened (see lib/lazyPage).
+const Today = lazyPage(() => import('./pages/Today'))
+const Account = lazyPage(() => import('./Account'))
+const Market = lazyPage(() => import('./pages/Market'))
+const MarketNew = lazyPage(() => import('./pages/MarketNew'))
+const EvidenceNew = lazyPage(() => import('./pages/EvidenceNew'))
+const EvidenceIndex = lazyPage(() => import('./pages/EvidenceIndex'))
+const HistoryNew = lazyPage(() => import('./pages/HistoryNew'))
+const AdminHome = lazyPage(() => import('./pages/AdminHome'))
+const Opportunities = lazyPage(() => import('./pages/Opportunities'))
+const Watchlist = lazyPage(() => import('./pages/Watchlist'))
+const Compare = lazyPage(() => import('./pages/Compare'))
+const PaperPositions = lazyPage(() => import('./pages/PaperPositions'))
+const ShadowTest = lazyPage(() => import('./pages/ShadowTest'))
+const StockAnalysis = lazyPage(() => import('./pages/StockAnalysis'))
+const ManualTest = lazyPage(() => import('./pages/ManualTest'))
+const StockDetail = lazyPage(() => import('./pages/StockDetail'))
+const StockNew = lazyPage(() => import('./pages/StockNew'))
+const DiscoverNew = lazyPage(() => import('./pages/DiscoverNew'))
+const PortfolioNew = lazyPage(() => import('./pages/PortfolioNew'))
+const WatchlistNew = lazyPage(() => import('./pages/WatchlistNew'))
+const GrowwTracker = lazyPage(() => import('./pages/GrowwTracker'))
+const Portfolio = lazyPage(() => import('./pages/Portfolio'))
+const Positions = lazyPage(() => import('./pages/Positions'))
+const AIDecision = lazyPage(() => import('./pages/AIDecision'))
+const Risk = lazyPage(() => import('./pages/Risk'))
+const Learn = lazyPage(() => import('./pages/Learn'))
+const System = lazyPage(() => import('./pages/System'))
+const Control = lazyPage(() => import('./pages/Control'))
+const GoLive = lazyPage(() => import('./pages/GoLive'))
+const Records = lazyPage(() => import('./pages/Records'))
+const MyHoldings = lazyPage(() => import('./pages/MyHoldings'))
+const Setup = lazyPage(() => import('./pages/Setup'))
+const Observatory = lazyPage(() => import('./pages/Observatory'))
+const PaperObservatory = lazyPage(() => import('./pages/PaperObservatory'))
+const Invites = lazyPage(() => import('./pages/Invites'))
+const Jobs = lazyPage(() => import('./pages/Jobs'))
+const Alerts = lazyPage(() => import('./pages/Alerts'))
+const AdminUsers = lazyPage(() => import('../pages/AdminUsers'))
+const PlansManager = lazyPage(() => import('../pages/PlansManager'))
 
 // The menu lives in ./menu.ts (five sections: Today, Discover, Portfolio, Insights, Admin).
 
@@ -318,6 +334,7 @@ export function TradeMindRoutes({
   return (
     <>
     {/* Rendered outside any parent <Route>, so the paths are anchored here. */}
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       <Route path="/trademind">
         {/* oa5: one Today page (the old Home + Swing Picks). /trademind/dashboard keeps working: Today at the pick list. */}
@@ -373,6 +390,7 @@ export function TradeMindRoutes({
         <Route path="ai/:symbol" element={<AIDecision />} />
         <Route path="observatory" element={ownerConsole ? <Observatory /> : <Navigate to="/trademind" replace />} />
         <Route path="paper-observatory" element={ownerConsole ? <PaperObservatory /> : <Navigate to="/trademind" replace />} />
+        <Route path="evidence-index" element={ownerConsole ? <EvidenceIndex /> : <Navigate to="/trademind" replace />} />
         <Route path="risk" element={ownerConsole ? <Risk /> : <Navigate to="/trademind" replace />} />
         <Route path="learn" element={look === 'new' ? <EvidenceNew owner={ownerConsole} /> : <Learn />} />
         <Route path="system" element={ownerConsole ? <System /> : <Navigate to="/trademind" replace />} />
@@ -393,6 +411,7 @@ export function TradeMindRoutes({
         <Route path="*" element={<Navigate to="/trademind" replace />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   )
 }

@@ -14,8 +14,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from swing_trade_ml.api.deps import require_owner
-from swing_trade_ml.services import scan_readiness, scan_summary
+from swing_trade_ml.api.deps import DbSession, require_owner
+from swing_trade_ml.core.market_session import last_closed_trading_day
+from swing_trade_ml.services import nightly_interrupted, required_jobs, scan_readiness, scan_summary
 from swing_trade_ml.services.ingest_report import REASON_TEXT, next_step
 from swing_trade_ml.services.job_overdue import job_on_time
 from swing_trade_ml.workers import heartbeat, job_runs
@@ -37,38 +38,71 @@ _RUN_FIELDS = (
 
 
 @router.get("")
-def scheduled_jobs() -> dict[str, Any]:
+def scheduled_jobs(db: DbSession) -> dict[str, Any]:
     registered = {j["id"]: j for j in list_jobs() if j.get("id")}
     runs, runs_available = job_runs.read_runs()
     worker_alive = heartbeat.is_alive()
     now = datetime.now(UTC)
+    expected = last_closed_trading_day(now)
+    try:
+        finished = nightly_interrupted.finished_day(db)
+    except Exception:  # noqa: BLE001 - the page must load during an incident (database down): no label then
+        finished = _NO_LABEL
+    required = required_jobs.required_jobs()
+    # An empty snapshot means the worker's list is unknown (restarting, heartbeat gone): never alarm on that.
+    snapshot_known = bool(registered)
     rows = []
-    for job_id in sorted(set(registered) | set(runs), key=job_runs.order_key):
+    for job_id in sorted(set(registered) | set(runs) | set(required), key=job_runs.order_key):
         job = registered.get(job_id)
         run = runs.get(job_id, {})
         name, about = job_runs.label_for(job_id)
         trigger = job.get("trigger") if job else None
+        verdict = job_on_time(trigger, run, now=now, runs_available=runs_available, worker_alive=worker_alive)
         rows.append(
             {
                 "id": job_id,
                 "name": name,
                 "about": about,
                 "registered": job is not None,
+                # Additive: the app expects this job to be registered now (its switch is on) but it is not.
+                "required": job_id in required,
+                "required_missing": job_id in required and job is None and snapshot_known,
+                "required_problem": required[job_id]
+                if job_id in required and job is None and snapshot_known
+                else None,
                 "schedule": job_runs.describe_schedule(trigger) if trigger else None,
                 "next_run": job.get("next_run") if job else None,
                 **{f: run.get(f) for f in _RUN_FIELDS},
                 # V2-M08-T03: did it start when expected? Additive, read only.
-                **job_on_time(
-                    trigger, run, now=now, runs_available=runs_available, worker_alive=worker_alive
-                ),
+                **verdict,
+                # V2-M08-T07 G1: a scheduled nightly brain run that was cut off. Additive, read only.
+                "interrupted_text": _interrupted_text(job_id, expected, finished),
             }
         )
     return {
         "generated_at": now.isoformat(),
         "worker_alive": worker_alive,
         "runs_available": runs_available,
+        # Additive: ids of required jobs that are not registered, with plain-English reasons.
+        "required_jobs_missing": [
+            {"id": r["id"], "problem": r["required_problem"]} for r in rows if r["required_missing"]
+        ],
         "jobs": rows,
     }
+
+
+_NO_LABEL = object()  # finished_day could not be read: never guess a label
+
+
+def _interrupted_text(job_id: str, expected: Any, finished: Any) -> str | None:
+    """Only the brain nightly row. The follow-up state is set to "done" in a finally, so a state still at
+    "running" while the brain-run lock is free means the process died inside the job. The lock is freed when
+    the run commits, before the job's after-run steps, so a finished nightly (`finished`) is never labelled.
+    """
+    if job_id != nightly_interrupted.JOB or finished is _NO_LABEL:
+        return None
+    why = nightly_interrupted.current(expected, finished_day=finished, allow_missing=False)
+    return nightly_interrupted.text(why, expected) if why else None
 
 
 def _missing_row(item: Any) -> dict[str, str]:

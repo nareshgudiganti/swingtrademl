@@ -39,6 +39,11 @@ test.describe('brain on, no run yet', () => {
     const latest = await noRunYet(page)
     await openPage(page, '/trademind/golive')
     const loading = page.getByText(/Loading the trading controls/)
+    // Wait for the page itself, not just "no Loading text": that also holds before the page has started loading, and
+    // on a slow machine the page's own FIRST load then landed inside the refetch below (a false failure) or the
+    // refetch ran before the page existed (a pass that tested nothing).
+    const heading = page.getByRole('heading', { name: 'Go-live' })
+    await expect(heading).toBeVisible()
     await expect(loading).toHaveCount(0)
     await page.waitForTimeout(1000)
     latest.answer = { ...NO_RUN, delay: 3000 }
@@ -47,6 +52,7 @@ test.describe('brain on, no run yet', () => {
     await expect.poll(() => latest.calls).toBeGreaterThan(before)
     await page.waitForTimeout(500) // inside the refetch
     expect(await loading.count()).toBe(0)
+    expect(await heading.count()).toBe(1) // the open page is still on screen
   })
 
   test('the first run replaces "no run yet"', async ({ page }) => {

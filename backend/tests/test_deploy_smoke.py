@@ -41,6 +41,7 @@ def _ok_site(**overrides):
         "/api/v1/status": smoke.Response(200, "application/json", STATUS_PAPER),
         "/api/v1/brain/stage": smoke.Response(200, "application/json", b"{}"),
         "/api/v1/risk/limits": smoke.Response(200, "application/json", b"{}"),
+        "/api/v1/admin/jobs": smoke.Response(200, "application/json", b'{"required_jobs_missing": []}'),
         "/": PAGE,
         "/trademind": PAGE,
     }
@@ -74,7 +75,7 @@ def test_api_key_is_sent_only_to_authed_endpoints():
     get, calls = _ok_site()
     _run(get, key="secret")
     keyed = {p for p, k in calls if k == "secret"}
-    assert keyed == {"/api/v1/status", "/api/v1/brain/stage", "/api/v1/risk/limits"}
+    assert keyed == {"/api/v1/status", "/api/v1/brain/stage", "/api/v1/risk/limits", "/api/v1/admin/jobs"}
     assert all(k is None for p, k in calls if p not in keyed)
 
 
@@ -278,3 +279,34 @@ def test_a_scheduler_that_comes_up_after_the_restart_passes_on_a_retry():
 def test_expect_200():
     assert smoke.expect_200(smoke.Response(200, "", b"")) is None
     assert smoke.expect_200(smoke.Response(500, "", b"")) == "answered 500"
+
+
+def _jobs_resp(missing):
+    return smoke.Response(200, "application/json", json.dumps({"required_jobs_missing": missing}).encode())
+
+
+def test_required_jobs_check_fails_only_on_a_clear_missing_answer():
+    assert smoke.judge_required_jobs(_jobs_resp([])) is None
+    assert smoke.judge_required_jobs(smoke.Response(200, "application/json", b"{}")) is None  # older app
+    problem = smoke.judge_required_jobs(_jobs_resp([{"id": "h05_daily", "problem": "hash not accepted"}]))
+    assert "h05_daily" in problem and "hash not accepted" in problem
+    assert smoke.judge_required_jobs(smoke.Response(0, "", b"")) == "no answer"
+
+
+def test_required_jobs_check_is_part_of_the_smoke_run_and_fails_it():
+    get, _ = _ok_site(**{"/api/v1/admin/jobs": _jobs_resp([{"id": "h05_daily", "problem": "x"}])})
+    passed, problems = smoke.run(BASE, "k", deadline_seconds=0, get=get, say=lambda m: None)
+    assert not passed and any("required scheduled job" in p for p in problems)
+
+
+def test_jobs_only_mode_skips_without_key_and_fails_when_missing(monkeypatch, tmp_path):
+    assert smoke.jobs_only(BASE, None, 0) == 0
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setattr(
+        smoke, "http_get", lambda url, key, timeout=20: _jobs_resp([{"id": "h05_daily", "problem": "p"}])
+    )
+    assert smoke.jobs_only(BASE, "k", 0) == 1
+    assert "h05_daily" in out.read_text()
+    monkeypatch.setattr(smoke, "http_get", lambda url, key, timeout=20: _jobs_resp([]))
+    assert smoke.jobs_only(BASE, "k", 0) == 0

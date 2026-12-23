@@ -37,6 +37,7 @@ from swing_trade_ml.services import (
     ingest_report,
     ingestion,
     portfolio,
+    scan_gaps,
     scan_readiness,
 )
 from swing_trade_ml.services.groww import brain_review as groww_brain_review
@@ -1303,6 +1304,13 @@ def _scan_session(
             **({"prediction": base["prediction"]} if base.get("prediction") else {}),
         }
     )
+
+    # V2-M01-T03 S2: after ALL trading work and the scan record, write the "not scored, and why"
+    # evidence for the session (add-only, forward-only, own savepoint). It never stops or changes the scan.
+    try:
+        scan_gaps.record_unscored_safely(db, readiness.target_session)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("job.scan.gap_evidence_failed", error_kind=type(exc).__name__)
 
     # Gated on a refusal actually being recorded, not on
     # `buys and not executed`: a full book re-signals BUY on stocks it

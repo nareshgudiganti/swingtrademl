@@ -18,6 +18,9 @@ import SaveToWatchlistButton from './SaveToWatchlistButton'
 import { oneReason } from './today/answerRules'
 import { halfText, planDays, stopText, targetText } from './tradingRules'
 import { inr, StockLogo } from './ui'
+// The table's tmn-w2-* styles. Today and Discover both draw this table, but only Discover-side screens imported the file, so
+// once screens load on their own (#1103) Today drew the table unstyled. Import it where the classes are used.
+import './newlook-w2.css'
 
 export type IdeaSortKey = 'rank' | 'stock' | 'decision' | 'score' | 'stopped'
 

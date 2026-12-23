@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import type {
   RegistryCheck,
+  LiveRecordGroup,
   RegistryEvaluation,
+  RegistryLiveRecord,
   RegistryEvidenceItem,
   RegistryModel,
   RegistryRange,
@@ -53,6 +55,25 @@ function strategiesText(m: RegistryModel): string {
   return m.active_strategies.map((s) => `${s.strategy} (${s.mode}, ${s.execution_mode})`).join(', ')
 }
 
+/** Plain-English meaning of each recorded role (backend `services/model_registry.py` ROLES). */
+const ROLE_MEANING: Record<'fold' | 'final' | 'prod', string> = {
+  fold: 'one slice of a history test',
+  final: 'frozen after a passed history test',
+  prod: 'marked as the production model',
+}
+
+/** The role the registry API returns. A role read only from the model's name is labelled as not recorded. */
+function roleText(r: RegistryModel['role']): string {
+  if (r.role === 'unmarked') return 'Role: not recorded'
+  const meaning = ROLE_MEANING[r.role]
+  return r.recorded ? `Role: ${r.role} (${meaning})` : `Role: ${r.role} (${meaning}; from the name, not recorded)`
+}
+
+/** A recorded role is a plain fact, so it gets the neutral grey badge (green would read as "good"); a role that is not recorded is flagged amber. */
+function roleBadgeClass(r: RegistryModel['role']): string {
+  return r.recorded && r.role !== 'unmarked' ? 'badge badge-off' : 'badge badge-watch'
+}
+
 type ModelCard = NonNullable<RegistryModel['provenance']['card']>
 
 function codeVersionText(c: ModelCard): string {
@@ -68,17 +89,21 @@ function librariesText(libs: ModelCard['libraries']): string {
   return entries.map(([name, v]) => `${name} ${v ?? 'not installed'}`).join(' · ')
 }
 
-/** The model card stored with the model's registry record (V2-M03-T04 G1). Read-only; never guessed. */
-function CardRows({ card }: { card: RegistryModel['provenance']['card'] }) {
+const CARD_SOURCE_TEXT = { row: "The model's registry record", file: 'A separate file kept beside the model file' } as const
+
+/** The model card kept in the registry record, or in a file beside the model (V2-M03-T04 G1, S-B). Read-only; never guessed. */
+function CardRows({ card, source }: { card: RegistryModel['provenance']['card']; source?: 'row' | 'file' | null }) {
   if (card === null)
     return (
       <>
         <dt className="muted">Model card</dt>
-        <dd style={{ margin: 0 }}>Not stored with this model. A card kept in a separate file is not shown here.</dd>
+        <dd style={{ margin: 0 }}>Not recorded: no card is stored with this model, in its record or in a file beside it.</dd>
       </>
     )
   return (
     <>
+      <dt className="muted">Model card kept in</dt>
+      <dd style={{ margin: 0 }}>{source ? CARD_SOURCE_TEXT[source] : NOT_RECORDED}</dd>
       <dt className="muted">Code version</dt>
       <dd style={{ margin: 0 }}>{codeVersionText(card)}</dd>
       <dt className="muted">Feature code fingerprint</dt>
@@ -197,6 +222,67 @@ function HistoryTest({ e }: { e: RegistryEvaluation }) {
   )
 }
 
+const LIVE_ASKED: Record<string, string> = {
+  barrier: 'Asked: reach the target before the stop',
+  endpoint: 'Asked: be at or above the target when the time is up',
+}
+
+function liveRangeText(shown: boolean, days: number, min: number, r: { low: number; high: number } | null): string {
+  if (!shown || r === null) return `Not enough days yet (${days} of ${min})`
+  return `Range, at least this uncertain: ${(r.low * 100).toFixed(1)}% to ${(r.high * 100).toFixed(1)}%`
+}
+
+/** k of n. The percentage appears only once there are enough separate days; before that the counts stand alone. */
+function liveShareText(s: { n: number; k: number; share: number | null }, enoughDays: boolean): string {
+  if (s.share === null) return NOT_RECORDED
+  return enoughDays ? `${s.k} of ${s.n} (${(s.share * 100).toFixed(1)}%)` : `${s.k} of ${s.n}`
+}
+
+function LiveGroup({ g, min }: { g: LiveRecordGroup; min: number }) {
+  const row = (label: string, value: string) => (
+    <>
+      <dt className="muted">{label}</dt>
+      <dd style={{ margin: 0 }}>{value}</dd>
+    </>
+  )
+  return (
+    <div data-testid="live-group" style={{ marginTop: 4 }}>
+      <div>{LIVE_ASKED[g.label_kind] ?? `Asked: ${g.label_kind}`}</div>
+      <dl style={{ margin: '4px 0', display: 'grid', gridTemplateColumns: 'minmax(160px,260px) 1fr', gap: '2px 10px' }}>
+        {row('Calls graded', g.graded === 0 ? NOT_RECORDED : `${g.graded.toLocaleString('en-US')} on ${g.days} separate prediction days`)}
+        {row('Calls that matched the outcome (yes and no calls together)', liveShareText(g.matched, g.range_shown))}
+        {g.graded > 0 && row('Range for that', liveRangeText(g.range_shown, g.days, min, g.matched.range))}
+        {row('Yes calls that reached the target', liveShareText(g.yes_calls, g.yes_calls.days >= min))}
+        {g.yes_calls.n > 0 && row('Range for that', liveRangeText(g.yes_calls.days >= min, g.yes_calls.days, min, g.yes_calls.range))}
+        {row('Waiting for the horizon to end', g.waiting.toLocaleString('en-US'))}
+        {row('Horizon ended but not graded yet', `${g.ended_not_graded.toLocaleString('en-US')} (a data note, not a model result)`)}
+      </dl>
+    </div>
+  )
+}
+
+/** The calls this model actually made and later graded. Counts and ranges only: no verdict, colour or advice. */
+function LiveRecord({ rec }: { rec: RegistryLiveRecord | null | undefined }) {
+  return (
+    <div data-testid="live-record" style={{ marginTop: 6 }}>
+      <div className="muted">Live record (the calls this model really made, once their time was up)</div>
+      {!rec || rec.groups.length === 0 ? (
+        <div>{NOT_RECORDED}: no stored calls for this model yet.</div>
+      ) : (
+        rec.groups.map((g) => <LiveGroup key={g.label_kind} g={g} min={rec.min_days} />)
+      )}
+      <div className="muted" style={{ fontSize: 12 }}>
+        Limits: most calls are "no", so a match across all calls mostly counts correct "no" calls; the yes-call line is the one
+        about picks. "Yes" here means a score of 0.5 or more, which is not the confidence line used for trades. The range treats
+        each call as separate, but many stocks are scored on the same day, nearby days overlap and one market move decides many
+        calls, so the true range is wider; it is not a forecast. A range appears only from {rec?.min_days ?? 20} separate prediction
+        days. These results cover the market periods the model has run in, which may differ from its history test; the two answer
+        different questions and are not compared.
+      </div>
+    </div>
+  )
+}
+
 function whole2(v: number): string {
   return Math.round(v).toLocaleString('en-US')
 }
@@ -210,7 +296,8 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <strong>
           #{p.model_id} {p.name} {p.version}
         </strong>{' '}
-        <span className="badge badge-off">Registry status: {m.registry_status}</span>
+        <span className="badge badge-off">Registry status: {m.registry_status}</span>{' '}
+        <span className={roleBadgeClass(m.role)}>{roleText(m.role)}</span>
       </div>
       <div className="muted">
         Asks: reach +{((p.target_return_pct ?? 0) * 100).toFixed(0)}% within {p.horizon_days} days
@@ -235,7 +322,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
         <dd style={{ margin: 0 }}>{p.calibration}</dd>
         <dt className="muted">Model file fingerprint</dt>
         <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{p.model_file_fingerprint}</dd>
-        <CardRows card={p.card} />
+        <CardRows card={p.card} source={p.card_source} />
       </dl>
       <InputDescriptions items={p.input_descriptions} />
       <div>
@@ -258,6 +345,7 @@ function ModelBlock({ m, forward }: { m: RegistryModel; forward: string | null }
           </li>
         </ul>
         <HistoryTest e={p.evaluation} />
+        <LiveRecord rec={p.live_record} />
         <div className="muted">Forward evidence (kept separate)</div>
         <div>{forward ?? 'Not measured: no forward test for this slot'}</div>
       </div>

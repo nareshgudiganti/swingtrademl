@@ -64,8 +64,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     test.use({ viewport, isMobile: size === 'phone', hasTouch: size === 'phone', deviceScaleFactor: 1 })
     for (const s of SCREENS) {
       test(`${s.name} (${size})`, async ({ page }) => {
-        // No network for fonts: Inter loads live from Google Fonts, so block it and use the fixed fallback font.
-        await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort())
         await page.clock.install({ time: FROZEN })
         await mockApi(page, { role: 'owner' })
         await page.addInitScript(() => localStorage.setItem('tm-look', 'new'))

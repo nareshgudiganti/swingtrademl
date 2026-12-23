@@ -60,10 +60,12 @@ QUERY = {
     "from": "2026-10-01",
     "to": "2026-10-31",
     "date": SEALED_DAY.isoformat(),
+    "day": SEALED_DAY.isoformat(),
     "month": "2026-10",
     "category": "practice",
     "horizon_days": "15",
     "symbol": "SEALX",
+    "run_id": "sealx-run",
     "symbols": "SEALX",
     "q": "SEALX",
 }

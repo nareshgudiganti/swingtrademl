@@ -45,14 +45,16 @@ follow the resume steps at the top of the queue. Resuming approves no merge, dep
    *next to* v1 tables and are read only by the brain.
 9. **Keep it understandable for a single developer.**
 
-## Current implementation status (2026-10-04)
+## Current implementation status
 
-- Brain modules M00–M17 on `main`, folded into `brain/integration`.
-- **M18 (shadow → manual approval → auto)** on `main` (`10ae6d1` integration; brain stack through
-  `753e3e7`). **Production is in M18 practice mode** (shadow): brain runs and records ideas; stage
-  advances after 30 finished brain ideas, then manual approval, then auto — per `docs/brain/GO_LIVE.md`.
-- **Service 1 gap integration (13 "NEW GAP" items): analysed only. Nothing implemented. Owner has
-  not yet approved a build list.** See `docs/architecture/architecture-gaps.md`.
+- **Live status is not kept here.** Read `docs/ROADMAP.md` ("Current state", milestones, M1 exit criteria, owner decisions
+  log), then the [V1](docs/ai/v1-tracker/RELEASE-TRACKER.md) and [V2](docs/ai/v2-tracker/RELEASE-TRACKER.md) trackers and
+  GitHub. `docs/architecture/CURRENT-STATE.md` is a short dated summary of the same.
+- Stable facts: Brain modules M00–M18 are on `main`; production runs the Brain in M18 practice (shadow) mode, which records
+  ideas and places no orders; the stage advances only per `docs/brain/GO_LIVE.md` and the owner's approvals.
+- **Service 1 gaps:** the P0 build (owner-approved 5 Oct 2026) shipped gaps #4, #5/#8 (lite), #7, #10, #11 (provisional
+  2027 calendar) and #13; the rest are partial, pending or deferred, and V2-M01 now carries most follow-ups. Status per gap:
+  `docs/architecture/architecture-gaps.md`. No further gap is built without the owner's approval.
 
 ## Risk rules (settled 2026-09-14 — never loosen without the owner)
 
@@ -125,15 +127,48 @@ items for new code; never claim they exist.
   workflow was removed). Merging needs the owner's explicit approval of that PR (see **Merge approval** below).
 - Owner is not a finance/ML expert: plain English in UI and summaries.
 
+## Development operating model (owner, 23 Dec 2026; supersedes older lines below where they disagree)
+
+- **Team:** Feature Manager (planning, assignments, dependencies, tracker), DEV-01 backend/market data/data engineering,
+  DEV-02 Brain/ML/Central Intelligence, DEV-03 application/frontend, an on-demand reviewer, and the owner (approvals and
+  every merge). Prefer independent task-focused sessions; never run the same developer twice (old background agent and a
+  new session). The FM works on demand, does not poll, and closes idle agents with no approved work.
+- **Per developer:** own worktree and feature branch, one active task plus up to two dependency-ready next tasks, tracker
+  task IDs, acceptance criteria, permitted files and expected tests agreed before starting, no overlapping file ownership.
+  Blocked: record it and move to the next approved task. No scope expansion; new scope needs the owner's named approval,
+  grouped into one decision list.
+- **Priority:** (1) critical production, security and data-correctness defects; (2) Brain and Central Intelligence
+  (V2-M01-T06 -> V2-M02-T02 -> V2-M02-T03/T04 -> V2-M02-T05 -> V2-M02-T06; a dependent task starts only after its
+  prerequisite is accepted); (3) finishing existing user features; (4) remaining P0; (5) P1/P2.
+- **Lifecycle:** task -> scoped change -> focused local tests + lint/type -> self-review -> commit -> push -> PR -> required
+  CI -> review by risk -> owner merge -> tracker update. Read only relevant files; reuse what exists; never rerun the same
+  tests on unchanged code; investigate failures from evidence. After two failed attempts at one problem, write the root
+  cause down and escalate.
+- **Reviews by risk:** routine changes (docs, display-only UI, small isolated fixes, read-only reports, non-sensitive tests)
+  get self-review + CI + ONE consolidated review round before merge. A specialist review is mandatory for trading and order
+  execution, risk, ML predictions and scoring, data correctness and point-in-time integrity, authentication and
+  authorisation, security and privacy, migrations and frozen files. Re-review only Critical/Major fixes; Critical and Major
+  must be resolved before a merge is recommended. Integration regression and Playwright run after an approved batch merges.
+- **Merges:** the owner merges every PR manually. No auto-merge, no deploy, no force-push, no rebasing just because main moved,
+  no frozen-file change, migration or activation without the owner's explicit approval. The FM keeps one merge-ready list:
+  PR, task ID, head SHA, CI, review, dependencies.
+- **Records:** update DEV-QUEUE/HANDOFF/tracker only on events (assigned, started, blocked, done, PR opened, CI/review done,
+  merged, accepted, usage checkpoint). The tracker is authoritative; track engineering, merge, deploy and acceptance
+  separately; never count an open PR or an audit as a finished feature; keep the existing percentage method.
+- **Usage checkpoints:** ~80%: finish the current change, start nothing large. ~90%: checkpoint the tracker, DEV-QUEUE and
+  HANDOFF (task IDs, branches, worktrees, commits, PRs, uncommitted files, tests run, failures, exact next step) and save work
+  safely (a local WIP commit, never a bare `git stash`). ~95%: start nothing; close safely. No usage figure: checkpoint at each
+  task end and before closing or compaction. A new session resumes from the checkpoint and never redoes finished work.
+
 ## Checks and merging (owner rules, updated 9 Dec 2026; full text in `docs/ROADMAP.md` "Delivery workflow")
 
 - A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate` and `gitleaks` must
   pass. Full regression runs nightly on `main` and once per release candidate before a production deploy.
-- **Merge gate:** green checks + ONE review with no Critical or Major finding open. Minor findings become
-  follow-ups and never block. A re-check covers only the Critical/Major fixes.
+- **Merge gate:** green checks + the review its risk class needs (see "Development operating model") with no Critical or
+  Major finding open. Minor findings become follow-ups and never block. A re-check covers only the Critical/Major fixes.
 - Sensitive PRs (the list in `.github/scripts/sensitive_paths.py`: migrations, trading-sensitive code, frozen files,
   CI safety checks) always run the full test suite; their merge follows **Merge approval** below, and the owner approves every production deploy.
-- **Merge approval:** a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). Merges are squash merges. PRs touching migrations, authentication or
+- **Merge approval:** the owner merges every PR manually (23 Dec 2026), after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open. Agents never merge, auto-merge or deploy. Merges are squash merges. PRs touching migrations, authentication or
   access control, trading-sensitive code or data integrity also need a Codex audit (`docs/ROADMAP.md` "Codex audit
   batch"). No stacked PRs; update branches by merging `main` in, never force-push.
 - A failure that also happens on `main` gets ONE fix there, in its own PR. Never patch it
@@ -157,7 +192,7 @@ items for new code; never claim they exist.
 
 ## Merging (owner rules, 9 Dec 2026; replaces the 4 Dec `dev-integration` batch flow, which is retired)
 
-Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (only the session named in the owner's approval merges, see
+Every change goes to `main` by its own PR, branched from `main`. It merges under the merge gate above (the owner merges it manually, see
 **Merge approval** above; critical PRs need a Codex audit first). A merge never deploys: production deploys come only from `main`, each with the
 owner's approval.
 

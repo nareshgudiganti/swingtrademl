@@ -58,6 +58,7 @@ const EVIDENCE_WORDS: Record<string, string> = {
   unvalidated: 'Not validated',
   insufficient: 'Not enough evidence',
   missing: 'No evidence recorded',
+  not_as_of: 'Not shown for past days: model evidence is current, not as of this day',
 }
 export const evidenceWords = (status: string) => EVIDENCE_WORDS[status] ?? status
 

@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import research_config
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
-from swing_trade_ml.services.identity import resolve
+from swing_trade_ml.services.identity import ledger, resolve
 
 _SAME = 1e-12
 _ATTEMPTS = 4
@@ -166,13 +166,18 @@ def records_for(
     since: date | None = None,
     until: date | None = None,
     product_only: bool = False,
+    written_by: datetime | None = None,
 ) -> list[HorizonRecordRow]:
     """One stock's records, oldest session first. `view`: "latest" (newest revision of each key; what a screen
     shows), "first" (revision 1; the evidence) or "all". Each horizon is its own line: nothing joins 5, 10 and 15.
-    `product_only` leaves out every research-only row."""
+    `product_only` leaves out every research-only row. `written_by` (V2-M02-T02 E1): only records written by then
+    (`scored_at`), filtered before the view is resolved; a record written later is absent."""
     if view not in ("latest", "first", "all"):
         raise ValueError("view must be latest, first or all")
+    ledger.aware_cutoff(written_by)
     query = select(HorizonRecordRow).where(HorizonRecordRow.security_id == security_id)
+    if written_by is not None:
+        query = query.where(HorizonRecordRow.scored_at <= written_by)
     if horizon_days is not None:
         query = query.where(HorizonRecordRow.horizon_days == horizon_days)
     if since is not None:
@@ -226,15 +231,19 @@ def latest_per_horizon(
     since: date | None = None,
     until: date | None = None,
     product_only: bool = False,
+    written_by: datetime | None = None,
 ) -> dict[tuple[int, int], HorizonRecordRow]:
     """(security id, horizon) -> the newest record of that stock for that horizon only: newest session, then newest
     revision, in ONE statement however many stocks (#390 S4). A horizon with no record is simply absent: another
-    horizon's record never stands in."""
+    horizon's record never stands in. `written_by`: as in `records_for`."""
+    ledger.aware_cutoff(written_by)
     if not security_ids or not horizons:
         return {}
     query = select(HorizonRecordRow).where(
         HorizonRecordRow.security_id.in_(security_ids), HorizonRecordRow.horizon_days.in_(horizons)
     )
+    if written_by is not None:
+        query = query.where(HorizonRecordRow.scored_at <= written_by)
     if since is not None:
         query = query.where(HorizonRecordRow.session_date >= since)
     if until is not None:

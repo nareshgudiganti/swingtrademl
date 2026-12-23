@@ -22,16 +22,20 @@ import json
 import math
 import statistics
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime, time
+from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import case, distinct, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core import market_session
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.plans import BASE_MODEL
 from swing_trade_ml.db.base import utcnow
-from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.db.models.ml import MLModel, Prediction
 from swing_trade_ml.db.models.registry import ModelResearchSlot
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import Strategy
@@ -118,8 +122,8 @@ def _str_or_none(value: Any) -> str | None:
 def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
     """The model card kept in the row (`metrics["card"]`, written by ml/train.py), read-only (V2-M03-T04 G1).
 
-    None when the row holds no card. Cards kept only in a sidecar file beside the model are not read here
-    (a separate design decision). A stored value of the wrong type is None, never guessed.
+    None when the row holds no card; a card kept in a sidecar file is read by `sidecar_card` and passed through
+    here too, so both sources show the same fields. A stored value of the wrong type is None, never guessed.
     """
     card = metrics.get("card")
     if not isinstance(card, dict):
@@ -141,6 +145,47 @@ def row_card(metrics: dict[str, Any]) -> dict[str, Any] | None:
         ),
         "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) else None,
     }
+
+
+CARD_SUFFIX = ".card.json"  # brain/card_trainers.py writes `<model file>.card.json` beside the model file
+MAX_CARD_BYTES = 64 * 1024  # a real card is about 2 KB; anything bigger is not read
+
+
+def sidecar_card(m: MLModel) -> dict[str, Any] | None:
+    """The card kept beside the model file (V2-M03-T04 S-B), for a model whose row holds none. Read only.
+
+    Returns the card as stored, or None ("Not recorded") for anything not safe or not usable: no artifact path, no
+    file, a symlink, a path that resolves outside the model folder (`MODEL_ARTIFACT_DIR`), not a regular file, over
+    64 KB, not valid JSON, not a JSON object, or a card that names a different model name or version. It never raises.
+    The model file itself is not opened or hashed.
+    """
+    path = m.artifact_path
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        root = Path(settings.MODEL_ARTIFACT_DIR).resolve()
+        artifact = Path(path)
+        side = artifact.with_name(artifact.name + CARD_SUFFIX)
+        if side.is_symlink():
+            return None
+        real = side.resolve(strict=True)
+        if not real.is_relative_to(root) or not real.is_file() or real.stat().st_size > MAX_CARD_BYTES:
+            return None
+        with real.open("rb") as fh:
+            raw = fh.read(MAX_CARD_BYTES + 1)
+        if len(raw) > MAX_CARD_BYTES:
+            return None
+        card = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, RuntimeError):  # missing, unreadable, bad JSON or encoding, loop in the path
+        return None
+    if not isinstance(card, dict):
+        return None
+    named = card.get("model")
+    if isinstance(named, dict) and (
+        ("name" in named and named["name"] != m.name) or ("version" in named and named["version"] != m.version)
+    ):
+        return None  # a card for another model
+    return card
 
 
 WILSON_Z = 1.96  # 95% interval
@@ -172,6 +217,102 @@ def wilson_interval(p: float | None, n: int | None) -> dict[str, float] | None:
     centre = (p + z2 / (2 * n)) / (1 + z2 / n)
     half = WILSON_Z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / (1 + z2 / n)
     return {"low": max(0.0, centre - half), "high": min(1.0, centre + half)}
+
+
+# V2-M03-T02 live record (owner-approved 22 Dec, minimum 20 distinct prediction days). Read only: one grouped SELECT over
+# `predictions` (graded rows) and one over the rows still waiting. Nothing is graded, scored, trained or written here.
+LIVE_MIN_DAYS = 20
+_IST = ZoneInfo("Asia/Kolkata")
+
+
+def _horizon_end(day: date, horizon_days: int) -> datetime:
+    """The end (IST) of the `horizon_days`-th trading day after `day`: the same session count `ml/predict.py:
+    trading_horizon_end` uses, kept here so this file does not depend on that pinned module. It is a "waiting" test
+    only: the grader itself waits for the horizon's price bars, and a barrier row can be graded early."""
+    for _ in range(horizon_days):
+        day = market_session.next_trading_day(day)
+    return datetime.combine(day, time(23, 59), tzinfo=_IST)
+
+
+def _share(k: int, n: int, days: int) -> dict[str, Any]:
+    """k of n, the share (None when n is 0: "Not recorded", never 0%) and the 95% range, shown only from LIVE_MIN_DAYS days."""
+    share = k / n if n else None
+    shown = days >= LIVE_MIN_DAYS
+    return {"n": n, "k": k, "share": share, "range": wilson_interval(share, n) if shown else None}
+
+
+def live_records(db: Session, models: list[MLModel], now: datetime | None = None) -> dict[int, dict[str, Any]]:
+    """Per model id: its graded live calls and its not-yet-graded calls, split by `label_kind` (barrier and endpoint
+    answers are never pooled). A model with no prediction rows is absent (the page says "Not recorded").
+
+    Cost: both reads are grouped in the database, so they return a few rows per model (graded: per label kind; waiting:
+    per label kind and prediction day), not one row per call. `predictions.model_id` is indexed; the unevaluated set
+    is normally small because the grader clears each row once its horizon's bars exist."""
+    now = now or datetime.now(UTC)
+    ids = [m.id for m in models]
+    if not ids:
+        return {}
+    day = func.date(func.timezone("Asia/Kolkata", Prediction.ts))
+    yes = Prediction.predicted_class == 1
+    graded_rows = db.execute(
+        select(
+            Prediction.model_id,
+            Prediction.label_kind,
+            func.count(),
+            func.coalesce(func.sum(case((Prediction.was_correct.is_(True), 1), else_=0)), 0),
+            func.count(distinct(day)),
+            func.coalesce(func.sum(case((yes, 1), else_=0)), 0),
+            func.coalesce(func.sum(case((yes & Prediction.was_correct.is_(True), 1), else_=0)), 0),
+            func.count(distinct(case((yes, day)))),
+        )
+        .where(Prediction.model_id.in_(ids), Prediction.evaluated_at.is_not(None))
+        .group_by(Prediction.model_id, Prediction.label_kind)
+    ).all()
+    pending_rows = db.execute(
+        select(Prediction.model_id, Prediction.label_kind, day, func.count())
+        .where(Prediction.model_id.in_(ids), Prediction.evaluated_at.is_(None))
+        .group_by(Prediction.model_id, Prediction.label_kind, day)
+    ).all()
+    horizon = {m.id: m.prediction_horizon_days for m in models}
+    groups: dict[int, dict[str, dict[str, Any]]] = {}
+
+    def group(model_id: int, kind: str | None) -> dict[str, Any]:
+        return groups.setdefault(model_id, {}).setdefault(
+            kind or "endpoint",
+            {"graded": 0, "matched": 0, "days": 0, "yes": 0, "yes_reached": 0, "yes_days": 0, "waiting": 0, "ended_not_graded": 0},
+        )
+
+    for model_id, kind, n, matched, days, yes_n, yes_ok, yes_days in graded_rows:
+        g = group(model_id, kind)
+        g.update(graded=int(n), matched=int(matched), days=int(days), yes=int(yes_n), yes_reached=int(yes_ok), yes_days=int(yes_days))
+    for model_id, kind, d, n in pending_rows:
+        g = group(model_id, kind)
+        h = horizon.get(model_id)
+        d = d if isinstance(d, date) else date.fromisoformat(str(d))
+        # The horizon end is counted in trading sessions (see `_horizon_end`).
+        if h is not None and now < _horizon_end(d, h):
+            g["waiting"] += int(n)
+        else:
+            g["ended_not_graded"] += int(n)
+    out: dict[int, dict[str, Any]] = {}
+    for model_id, kinds in groups.items():
+        out[model_id] = {
+            "min_days": LIVE_MIN_DAYS,
+            "groups": [
+                {
+                    "label_kind": kind,
+                    "graded": g["graded"],
+                    "days": g["days"],
+                    "matched": _share(g["matched"], g["graded"], g["days"]),
+                    "yes_calls": {**_share(g["yes_reached"], g["yes"], g["yes_days"]), "days": g["yes_days"]},
+                    "range_shown": g["days"] >= LIVE_MIN_DAYS,
+                    "waiting": g["waiting"],
+                    "ended_not_graded": g["ended_not_graded"],
+                }
+                for kind, g in sorted(kinds.items())
+            ],
+        }
+    return out
 
 
 # V2-M03-T02 slice 2: tell a measured AUC or precision from the fill-in value a trainer stores when it cannot measure
@@ -416,6 +557,12 @@ def provenance(m: MLModel) -> dict[str, Any]:
     metrics = m.metrics if isinstance(m.metrics, dict) else {}
     features = list(m.feature_names or [])
     symbols = sorted(m.training_symbols or [])
+    card = row_card(metrics)
+    card_source = "row" if card is not None else None
+    if card is None:
+        side = sidecar_card(m)
+        if side is not None:
+            card, card_source = row_card({"card": side}), "file"
     stored_file_fp = metrics.get("artifact_sha256")
     return {
         "model_id": m.id,
@@ -438,7 +585,9 @@ def provenance(m: MLModel) -> dict[str, Any]:
         "calibration": calibration_status(m.metrics),
         # Only a fingerprint stored at training time counts. The file is never read here.
         "model_file_fingerprint": stored_file_fp if isinstance(stored_file_fp, str) else "Unknown",
-        "card": row_card(metrics),
+        "card": card,
+        # Where the card came from: "row" (kept in the registry record), "file" (kept beside the model file) or None.
+        "card_source": card_source,
         # V2-M03-T04 S-C: a plain-English line per stored input (static text; "No description yet" when unknown).
         "input_descriptions": describe_inputs(m.feature_names),
         "evaluation": evaluation_info(m),
@@ -506,7 +655,7 @@ def active_strategy_usage(db: Session) -> dict[str, list[dict[str, Any]]] | None
         return None
 
 
-def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None) -> dict[str, Any]:
+def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None, live: dict[str, Any] | None = None) -> dict[str, Any]:
     if usage is None:
         used_by: list[dict[str, Any]] | None = None  # Unknown
     elif m.status == "ACTIVE":
@@ -516,7 +665,7 @@ def model_view(m: MLModel, usage: dict[str, list[dict[str, Any]]] | None) -> dic
     return {
         "slot": slot_for(m.name, m.prediction_horizon_days),
         "role": role_of(m),
-        "provenance": provenance(m),
+        "provenance": {**provenance(m), "live_record": live},
         # Two separate facts, never merged into one label.
         "registry_status": m.status,
         "active_strategies": used_by,
@@ -560,10 +709,11 @@ def list_slots(db: Session) -> dict[str, Any]:
     models = (
         db.execute(select(MLModel).order_by(MLModel.created_at.desc(), MLModel.id.desc())).scalars().all()
     )
+    live = live_records(db, list(models))
     by_slot: dict[str, list[dict[str, Any]]] = {}
     unassigned: list[dict[str, Any]] = []
     for m in models:
-        v = model_view(m, usage)
+        v = model_view(m, usage, live.get(m.id))
         (by_slot.setdefault(v["slot"], []) if v["slot"] else unassigned).append(v)
     return {
         "ordering": "priority 1 first, unranked last; equal priorities by longer horizon, then large, mid, small",
@@ -578,7 +728,7 @@ def list_slots(db: Session) -> dict[str, Any]:
 
 def get_model(db: Session, model_id: int) -> dict[str, Any] | None:
     m = db.get(MLModel, model_id)
-    return None if m is None else model_view(m, active_strategy_usage(db))
+    return None if m is None else model_view(m, active_strategy_usage(db), live_records(db, [m]).get(m.id))
 
 
 @dataclass(frozen=True)

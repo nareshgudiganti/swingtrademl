@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Integer, and_, case, cast, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import (
@@ -168,6 +168,51 @@ def ids_for_symbols(db: Session, symbols: Iterable[str], on_date: date) -> tuple
     return found, sorted(wanted - set(found))
 
 
+def _ist_day(column):
+    return func.date(func.timezone("Asia/Kolkata", column))
+
+
+def _not_yet_superseded(known_by: datetime):
+    """V2-M02-T02 E1 follow-up m2: the run had not been superseded by `known_by`. A run still "done" now never was. A
+    run "superseded" now was replaced when a newer full live nightly run of the same IST day and book finished
+    (brain/service.py `_supersede_earlier`, at that run's store), so it still counts until such a run had finished."""
+    newer = aliased(BrainRun)
+    # A2 (review of #1160, M-1): service.py supersedes only on a FULL-list run. Scope is read from stored data only
+    # (no migration): a queued run keeps `request["symbols"]` (an array = named stocks = partial); a run with no stored
+    # request (CLI, scheduled job) counts as full only when its data manifest says it covered at least as many stocks as
+    # the run it would replace. Named, smaller or unknown scope never supersedes: the older run then stays visible
+    # (more rows, never future data).
+    # m2 (review of #1162): an empty list is a FULL run in brain/service.py (`not symbols`): only a non-empty array is named.
+    symbols_json = newer.request["symbols"]
+    named = case(
+        (
+            func.coalesce(func.jsonb_typeof(symbols_json), "null") == "array",
+            func.jsonb_array_length(symbols_json) > 0,
+        ),
+        else_=False,
+    )
+    newer_count = cast(newer.context["data_manifest"]["universe_count"].astext, Integer)
+    older_count = cast(BrainRun.context["data_manifest"]["universe_count"].astext, Integer)
+    replaced_by_then = (
+        select(newer.id)
+        .where(
+            newer.id != BrainRun.id,
+            newer.book == BrainRun.book,
+            newer.kind == "nightly",
+            newer.live.is_(True),
+            newer.status.in_(("done", "superseded")),
+            ~named,
+            newer_count
+            >= older_count,  # NULL (no manifest on either run) is not true: unknown scope never supersedes
+            _ist_day(newer.as_of) == _ist_day(BrainRun.as_of),
+            newer.finished_at > BrainRun.finished_at,
+            newer.finished_at <= known_by,
+        )
+        .exists()
+    )
+    return or_(BrainRun.status == "done", ~replaced_by_then)
+
+
 def brain_assessments(
     db: Session,
     security_ids: Iterable[int],
@@ -175,12 +220,24 @@ def brain_assessments(
     *,
     since: date,
     until: date,
+    known_by: datetime | None = None,
+    book: str | None = None,
 ) -> list[BrainAssessment]:
     """The Brain's per-horizon assessments of these stocks whose session is in [since, until], oldest first, with the
-    graded outcome beside each one when it exists. Two or three statements whatever the number of stocks."""
+    graded outcome beside each one when it exists. Two or three statements whatever the number of stocks.
+
+    V2-M02-T02 E1, both optional (None: today's behaviour). `known_by` limits WHEN: only runs finished by then count (a
+    run still going, or with no recorded finish, is not known), and an outcome graded after it is left off (the
+    assessment stays, with no outcome: never a guess). It does not limit WHICH runs: a replay or why run finished by
+    then is still returned, so pass `book` for the finished live nightly runs of one book only (no replay, why,
+    intraday or failed run, no other book). With both, a run is judged as it stood at `known_by`: one superseded later
+    still counts before that, and the run that superseded it counts from its own finish. `book` alone keeps only the
+    runs whose status is "done" now."""
     from swing_trade_ml.brain.horizon_outcomes import entry_session
     from swing_trade_ml.core.market_session import previous_trading_day
+    from swing_trade_ml.services.identity.ledger import aware_cutoff
 
+    aware_cutoff(known_by, "known_by")
     ids = set(security_ids)
     hs = sorted(set(horizons))
     if not ids or not hs:
@@ -199,18 +256,36 @@ def brain_assessments(
     owners = _symbol_owners(db, names)
     floor = datetime.combine(since - timedelta(days=7), datetime.min.time(), tzinfo=IST)
     ceiling = datetime.combine(until + timedelta(days=8), datetime.min.time(), tzinfo=IST)
-    rows = db.execute(
+    graded = BrainHorizonOutcome.horizon_decision_id == BrainHorizonDecision.id
+    if known_by is not None:  # in the join, so a later grade drops only the outcome, never the assessment
+        graded = and_(graded, BrainHorizonOutcome.graded_at <= known_by)
+    query = (
         select(BrainHorizonDecision, BrainRun.as_of, BrainHorizonOutcome)
         .join(BrainRun, BrainRun.id == BrainHorizonDecision.run_id)
-        .outerjoin(BrainHorizonOutcome, BrainHorizonOutcome.horizon_decision_id == BrainHorizonDecision.id)
+        .outerjoin(BrainHorizonOutcome, graded)
         .where(
             BrainHorizonDecision.symbol.in_(sorted(names)),
             BrainHorizonDecision.horizon_days.in_(hs),
             BrainRun.as_of >= floor,
             BrainRun.as_of < ceiling,
         )
-        .order_by(BrainRun.as_of, BrainHorizonDecision.id)
-    ).all()
+    )
+    if (
+        known_by is not None
+    ):  # m1: known only once FINISHED by the cutoff; no recorded finish -> not known (owner m1-D)
+        query = query.where(
+            BrainRun.started_at <= known_by,
+            BrainRun.as_of <= known_by,
+            BrainRun.finished_at.is_not(None),
+            BrainRun.finished_at <= known_by,
+        )
+    if book is not None:
+        query = query.where(BrainRun.book == book, BrainRun.kind == "nightly", BrainRun.live.is_(True))
+        if known_by is None:
+            query = query.where(BrainRun.status == "done")
+        else:  # m2: the run as it stood at known_by (no migration: only stored statuses and finish times)
+            query = query.where(BrainRun.status.in_(("done", "superseded")), _not_yet_superseded(known_by))
+    rows = db.execute(query.order_by(BrainRun.as_of, BrainHorizonDecision.id)).all()
     out: list[BrainAssessment] = []
     for dec, as_of, outcome in rows:
         sid = _owner_on(owners.get(dec.symbol, []), as_of.astimezone(IST).date())

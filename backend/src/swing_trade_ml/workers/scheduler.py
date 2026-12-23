@@ -380,6 +380,31 @@ def add_h05_job(target: BackgroundScheduler) -> bool:
         return False
 
 
+def h05_job_problem() -> str | None:
+    """None = the lane is off (not required). Otherwise the plain-English reason it should be registered
+    (the reason is only used when it is NOT registered)."""
+    from swing_trade_ml.brain.lanes import h05_protocol as p05
+
+    s = p05.H05Settings()
+    if not s.ENABLED:
+        return None
+    if not p05.accepted(s):
+        return (
+            "The 5-day evaluation lane is switched on, but its job is not scheduled because the accepted "
+            "protocol hash (LANE_H05_ACCEPTED_PROTOCOL_HASH) does not match the deployed protocol. "
+            "The lane records nothing until the owner accepts the current hash and the worker restarts."
+        )
+    if p05.missing_values():
+        return (
+            "The 5-day evaluation lane is switched on, but its job is not scheduled because some protocol "
+            "values are still missing."
+        )
+    return (
+        "The 5-day evaluation lane is switched on and accepted, but its job is not scheduled. "
+        "Restart the worker and check its log."
+    )
+
+
 def add_lane_job(target: BackgroundScheduler) -> bool:
     """Register the shared shadow-lane daily job only if LANE_SHADOW_ENABLED is true. Never raises: an
     evaluation lane must not stop the bot from starting. Disabled (the default) imports nothing of it."""

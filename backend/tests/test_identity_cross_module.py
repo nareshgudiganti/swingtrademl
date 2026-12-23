@@ -57,12 +57,15 @@ KEYED_MODULES = {
     "services/watchlist_identity.py",  # personal list rows by security id, names, duplicate check, backfill (#476); test_watchlist_identity.py
     "services/favourite_state.py",  # list row state read through the row's stock id, so a renamed stock keeps its state; test_favourite_state.py
     "services/stock_intelligence.py",  # one stock intelligence read, by security id (#390 S4); test_s4_stock_intelligence.py (owner vs member, one horizon never fills another, constant statements)
+    "services/stock_profile_provenance.py",  # the profile's research context, by security id (V2-M01-T06); test_stock_research_context_t06.py (dated symbol, bars kept across a rename, owner vs member)
     "services/research_lifecycle.py",  # derived state of each horizon record by security id (#390 S3); test_s3_research_lifecycle.py
     "services/paper_observatory.py",  # pairs buys with sales by security id (check below)
     "services/paper_reporting.py",  # paper trades by period, stock filter by security id via consumers; test_paper_reporting.py (survives a rename)
     "services/paper_forward_positions.py",  # forward Journal positions by security id, scores from the ledger by id (E-c); test_ec_position_history.py
     "services/paper_forward_view.py",  # read-only helper: one stock's stored pick scores in a forward run, by security id (E-c); test_ec_position_history.py
     "services/scan_rank_writer.py",  # ranks horizon records by security id; behaviour checked in test_scan_rank_writer.py
+    "services/scan_evidence.py",  # read-only scan evidence view: ledger rows, signals and bars by security id, symbol as of the day (V2-M01-T03 S1); test_scan_evidence_view.py (rename keeps one id and the symbol of that day; unmatched stock -> price history not found)
+    "services/scan_gaps.py",  # "not scored, and why" ledger rows for the scan's universe, by security id through the read API, never creating a stock (V2-M01-T03 S2); test_scan_unscored_evidence.py (no identity -> counted and left alone; same line as the scored rows; a later score is the next revision)
     "services/score_consistency.py",  # ledger row = score-line point = headline by security id, mismatches listed (INT-06); test_score_consistency.py
     "services/score_history.py",
     "simulation/brain_group.py",  # Model-only picks and Brain scores by security id (check below)

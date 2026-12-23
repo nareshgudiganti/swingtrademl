@@ -1,0 +1,375 @@
+{
+  "comparable": true,
+  "current": {
+    "as_of": "2011-03-10T10:20:00+00:00",
+    "banner_mode": "NORMAL",
+    "day": "2011-03-10",
+    "run_id": "c1-d3"
+  },
+  "from_day": "2011-03-08",
+  "ideas": [
+    {
+      "before": {
+        "brain_word": "WAIT",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 4,
+        "rank_of": 4,
+        "reasons": [
+          "Model score 40% is below the buy level 55%."
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "below_buy_level",
+            "text": "Its score was not high enough. The brain only buys stocks that rank above its buy level."
+          }
+        ],
+        "word": "WAIT"
+      },
+      "held_now": false,
+      "now": {
+        "brain_word": "TRADE",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 1,
+        "rank_of": 4,
+        "reasons": [
+          "AAA reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [],
+        "word": "TRADE"
+      },
+      "symbol": "AAA"
+    },
+    {
+      "before": {
+        "brain_word": "TRADE",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 1,
+        "rank_of": 4,
+        "reasons": [
+          "BBB reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [],
+        "word": "TRADE"
+      },
+      "held_now": false,
+      "now": {
+        "brain_word": "WATCH",
+        "downgrade_reason": "risk said no",
+        "downgraded_from": "TRADE",
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 2,
+        "rank_of": 4,
+        "reasons": [
+          "BBB reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "other",
+            "text": "risk said no"
+          }
+        ],
+        "word": "WATCH"
+      },
+      "symbol": "BBB"
+    },
+    {
+      "before": {
+        "brain_word": "WATCH",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 2,
+        "rank_of": 4,
+        "reasons": [
+          "CCC reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "other",
+            "text": "CCC reason"
+          }
+        ],
+        "word": "WATCH"
+      },
+      "held_now": false,
+      "now": {
+        "brain_word": "WATCH",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 3,
+        "rank_of": 4,
+        "reasons": [
+          "CCC reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "other",
+            "text": "CCC reason"
+          }
+        ],
+        "word": "WATCH"
+      },
+      "symbol": "CCC"
+    },
+    {
+      "before": {
+        "brain_word": "WAIT",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 3,
+        "rank_of": 4,
+        "reasons": [
+          "DDD reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "other",
+            "text": "DDD reason"
+          }
+        ],
+        "word": "WAIT"
+      },
+      "held_now": true,
+      "now": null,
+      "symbol": "DDD"
+    },
+    {
+      "before": null,
+      "held_now": false,
+      "now": {
+        "brain_word": "WAIT",
+        "downgrade_reason": null,
+        "downgraded_from": null,
+        "overrule_reason": null,
+        "overruled_word": null,
+        "plan_horizon_days": 15,
+        "prediction_horizon_days": null,
+        "rank": 4,
+        "rank_of": 4,
+        "reasons": [
+          "EEE reason"
+        ],
+        "recommendation": {
+          "actionable": false,
+          "experiment": "unknown-horizon score / 15D-plan research experiment",
+          "reasons": [
+            {
+              "code": "HORIZON_UNKNOWN",
+              "text": "The forecast horizon of this score was not recorded, so it cannot be trusted"
+            },
+            {
+              "code": "POLICY_MISMATCH",
+              "text": "The plan's target, stop and horizon are not recorded as one approved trading rule"
+            },
+            {
+              "code": "MODEL_UNKNOWN",
+              "text": "The model that produced this score is not recorded"
+            }
+          ],
+          "status": "research_experiment",
+          "validated_model": null
+        },
+        "score_kind": "model",
+        "why_not": [
+          {
+            "detail": null,
+            "kind": "other",
+            "text": "EEE reason"
+          }
+        ],
+        "word": "WAIT"
+      },
+      "symbol": "EEE"
+    }
+  ],
+  "missing_days": [],
+  "note": null,
+  "previous": {
+    "as_of": "2011-03-08T10:20:00+00:00",
+    "banner_mode": "NORMAL",
+    "day": "2011-03-08",
+    "run_id": "c1-d1"
+  },
+  "to_day": "2011-03-10"
+}

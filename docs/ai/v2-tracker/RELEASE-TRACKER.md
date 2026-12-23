@@ -11,13 +11,140 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 5 |
-| Dependency-blocked candidates | 30 |
-| Of those, dependencies met, waiting for owner approval | 7 (V2-M00-T05, V2-M01-T03, V2-M01-T07, V2-M04-T05, V2-M05-T03, V2-M08-T07, V2-M08-T09) |
+| Ready (approved, dependencies met) | 0 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
+| Dependency-blocked candidates | 19 |
+| Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 21 (adds the ten audits the owner accepted on 21 Dec 2026) |
-| Overall percentage | 41.9% (21 Dec 2026 evening; confirmed gates only, folded tasks excluded, no deploy credit since 63d0eae2; per milestone in tracker.json summary) |
+| Accepted, held until deploy | 0 (V2-M01-T06 deployed 23 Dec 2026 20:50 IST, now accepted) |
+| Confirmed completed V2 tasks | 23 (adds V2-M01-T06: all gates confirmed after the 9bab1049 deploy) |
+| Overall percentage | 54.8% (23 Dec 2026 ~21:00 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 9bab1049) |
+
+### 23 Dec 2026 ~21:00 IST: production now 9bab1049 (deploy run 51363551572); deploy gates reconciled
+
+- Evidence: [deploy run 51363551572](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572) ("Deploy to production",
+  started by the owner) deployed main commit `9bab1049` on 23 Dec 2026, 20:33-20:50 IST. Audit (frontend, backend), validate (all 6
+  backend shards, frontend, e2e, ci-gate), deploy and smoke all succeeded. The previous production commit was `96dfca22`. The run
+  record is the evidence; production itself was not queried.
+- Deploy gate now confirmed (merge commit is in 9bab1049 and not in 96dfca22): **V2-M01-T06** (#1143, #1148), **V2-M02-T02**
+  slice E1 (#1155, #1156) and **V2-M02-T03** slice C1 (#1151). No other gate changed.
+- **V2-M01-T06: held -> accepted** (accepted by the owner 23 Dec 19:43 IST; it waited only for the deploy). V2-M02-T02 stays
+  in progress (E1 accepted, task not; E2 and follow-ups m1-m3 open). V2-M02-T03 stays in progress (ledger score point open).
+- Not changed: V2-M00-T05 (DevCenter goes to Cloudflare Pages, not the production droplet; its deploy gate stays pending).
+  Tasks on audit or verification profiles have no deploy gate.
+- Progress 54.8% (was 54.0%): M01 83 (was 82), M02 33 (was 28); other milestones unchanged. Counts: in progress 14, blocked 19,
+  held 0 (was 1), accepted 23 (was 22), folded 2. Production now 9bab1049.
+
+### 23 Dec 2026 ~20:35 IST: owner accepted V2-M02-T02 slice E1 (main 9bab1049)
+
+- Owner accepted E1 (TM-050-E1) on its passing independent review, tests and merged #1155 + #1156. V2-M02-T02 (TM-050) stays in
+  progress: its acceptance (role and cross-account isolation tests) belongs to E2. Remaining work (m1-m3 follow-ups, E2) is
+  proposed for approval; TM-050 finishes before TM-052. Progress unchanged at 54.0% (the task's acceptance gate stays pending).
+
+### 23 Dec 2026 ~20:30 IST: V2-M02-T02 E1 merged and reviewed, waiting for owner acceptance (main 50bfcb7c)
+
+- #1155 (E1 written-at cutoffs, e6111d9b) merged 19:52 IST at a red CI head (one inventory test); #1156 (50bfcb7c) fixed the
+  inventory, so main is green on the E1 test scope (767 passed, 1 skipped, run locally on 50bfcb7c).
+- Independent post-merge [data integrity] review: 0 Critical, 1 Major (CI only, fixed by #1156 and verified by the reviewer),
+  3 Minor follow-ups (m1 known_by uses the run start, not its finish; m2 book keeps only runs "done" now; m3 known_by without
+  book). **E1 is ready for owner acceptance.** Follow-ups m1-m3 not started (own PR, needs the owner's go-ahead in the DEV-02
+  session). E2 needs its own approval.
+- Open, not V2 progress: #1157 (pip-audit exceptions in dependency-audit.yml, production deploy unblock).
+- Progress 54.0% (was 52.9%): M02 28 (E1 artifact, tests, review and merge confirmed; deploy and acceptance pending).
+  Ready 1 -> 0, in progress 13 -> 14.
+
+### 23 Dec 2026 19:44 IST: owner acceptances (main 802a894e; production 96dfca22)
+
+- **V2-M01-T06 accepted** (owner, 19:43 IST) after the post-merge [data integrity] review PASS (0 Critical/Major; Minor m1-m6
+  stay as follow-ups, main one: on a rename day the owner's `in_universe` uses today's symbols). Status **held**: waits only for
+  a production deploy, which is blocked at pip-audit (lightgbm 4.7.0, pillow 13.0.0).
+- **V2-M02-T02 E1 ready** and re-issued to DEV-02 (19:43 IST). Not started.
+- **V2-M02-T03 slice C1 accepted** (owner, 19:44 IST) with the 92-day inclusive cap and owner-only access, as merged in #1151.
+  Review PASS, Minor n1-n4 follow-ups. The task stays in progress: the ledger-backed score point needs E1. Its gates stay
+  "reported" (slice evidence only), so it adds no credit yet.
+- Progress 52.9% (was 52.3%): M01 82 (was 78). Counts: in progress 13, blocked 19, held 1, ready 1, accepted 22, folded 2.
+
+### 23 Dec 2026 ~19:15 IST: audit notes (main b2a630ac)
+
+- The h05 lane missed the 21 and 22 Dec sessions (separate research register; not V2 progress); see docs/ROADMAP.md "Current state".
+- V2-M02-T03 C1 compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past day's snapshots.
+  Owner to choose: wait for D4, or detect overwritten days before comparing.
+- V2-M00-T05 copied the live DevCenter site into `devcenter/site/`; owner to confirm which copy is the master.
+- D1 below is outdated in practice (see the note there); restatement pending the owner.
+
+### 23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22)
+
+- Merged, **not reviewed, not deployed, not accepted**: #1143 + #1148 (V2-M01-T06 research context; #1143 merged with one red
+  guard test, fixed by #1148) and #1144 (V2-M00-T05 DevCenter V2 tab; owner deploys to Cloudflare Pages). #1142 recorded the
+  owner decisions. T06 needs the [data integrity] specialist review, then owner acceptance (which makes V2-M02-T02 E1 ready).
+- Production deploys of 22 Dec (d9ff065f) and 23 Dec 13:46 IST (a4340e66) stopped at the pip-audit gate (lightgbm 4.7.0,
+  pillow 13.0.0); production stays on 96dfca22.
+- Progress 52.3% (was 50.7%): M00 89, M01 78. Status counts unchanged (both tasks stay in progress until accepted).
+
+### 23 Dec 2026 ~17:45 IST: owner decisions
+
+- #1141 merged (operating model). Approved: V2-M02-T03 C1 as a limited dependency override (DEV-02); V2-M02-T04 D1 conditional on
+  V2-M02-T02 E1 being merged and accepted; V2-M00-T05 with D5 = reuse the existing DevCenter (trademind-devcenter.pages.dev) (DEV-03).
+  V2-M01-T09 S3 (#1140) deferred, not cancelled. V2-M01-T06 continues with DEV-01. Progress unchanged (50.7%).
+
+### 23 Dec 2026 ~12:30 IST (main a4340e66; production 96dfca22)
+
+- Merged 23 Dec, not deployed: #1130 (T05 reuse map), #1131 (M08-T09 sanitizer, security review), #1133 (M01-T03 S2, trading-path
+  review), #1134 (M04-T05 S1 limits + scrubbing, security review), #1135 (G11 notice), #1136 and #1138 (M01-T09 audit and S1;
+  tolerance D1 kept at 0.1%), #1137 (M01-T07 S1 minors), #1139 (M08-T07 G5 test).
+- Progress 50.7% (was 50.0%). Central Intelligence: V2-M01-T06 in development; M02-T02, T03 and T04 proposals ready.
+- Status words in this tracker: blocked = dependency blocked; dependency-ready = owner approval required; in_progress = in
+  development, PR open, merged or acceptance pending (the "next" text says which); accepted = accepted/completed; folded =
+  folded into other work. A merge or an audit is never counted as an accepted feature.
+
+### 23 Dec 2026 (main 4eff8294; production 96dfca22)
+
+- Owner accepted V2-M01-T05 (~11:00 IST, owner-only scope; follow-ups: member version, cross-source conflicts, O-m1). V2-M01-T06
+  is now in progress (DEV-01).
+- Merged 22 Dec, not deployed: #1112, #1113 (V2-M01-T07 S2), #1116 (V2-M01-T03 G11), #1118 (V2-M08-T09 audit, merged without a
+  review), #1119 (V2-M04-T05 audit), #1121 (V2-M01-T03 S1), #1128 (guard tests fixed); main e2e fixes #1115, #1117, #1124;
+  #1120, #1122 (temporary diagnostic, removed by #1124), #1123, #1125-#1127 (browser tests).
+- Progress 50.0% (was 45.2%): the T05 acceptance plus the map and review gates of independently reviewed audits
+  (V2-M01-T07, V2-M01-T03, V2-M04-T05) and the map gate of V2-M08-T09.
+- Frozen-file chain: re-baseline ready for the owner (worktree on main, exactly the 18 expected files drifted).
+
+### 22 Dec 2026, round 3 (main fdd17e00; production 96dfca22)
+
+- Merged ~16:11 IST, not deployed: #1108 (c35abb0f, V2-M03-T04 S-B card from a file beside the model), #1109 (896a0eef,
+  V2-M01-T07 S1 read-only universe coverage), #1110 (fdd17e00, V2-M01-T03 audit; G11 strategy-delete cascade found, Major).
+  Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (~16:20 IST): V2-M01-T07 S2 and V2-M04-T05 audit (DEV-01), V2-M01-T03 G11 and S1 (DEV-02),
+  main e2e regression after #1103 and V2-M08-T09 audit (DEV-03). V2-M04-T05 and V2-M08-T09 move to in progress.
+- Main e2e red since #1103 (Today visual screenshots ~25 px shorter); DEV-03 is diagnosing. V2-M00-T05: no DevCenter
+  source found; owner decision D5 needed.
+
+### 22 Dec 2026, round 2 update 2 (main d95e9de5; production 96dfca22)
+
+- Merged ~15:19-15:23 IST, not deployed: #1104 (4143715c, e2e fix for the Evidence index menu entry), #1017 (a0dacd39,
+  V2-M03-T04 S-A model role on the Model Registry page; review MERGEABLE), #1105 (1b56b4cd, V2-M01-T07 audit; owner acceptance
+  and decisions D1-D6 pending), #1106 (0dc65b55, tracker). Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (AskUserQuestion): V2-M01-T07 S1 read-only universe coverage service (DEV-01). Asked and not selected,
+  so still pending: V2-M01-T07 S2, V2-M04-T05 audit, V2-M08-T09 audit.
+
+### 22 Dec 2026, round 2 (main 7d8e2bce; production 96dfca22)
+
+- #1099 (54561627), #1100 (93f31a20), #1101 (144863ff) and #1102 (ac48fff0) merged ~15:03 IST, not deployed. The Evidence
+  index read-only mount (#1099) takes effect only at the next owner-approved deploy. Nothing newly accepted: 45.2% unchanged.
+- Owner approved by name (message "Resume Parallel Development"): V2-M01-T07 audit (DEV-01), V2-M01-T03 audit (DEV-02),
+  V2-M03-T04 S-A (reconcile G5 #1017) and S-B (sidecar `.card.json` cards) (DEV-03). The two audits move to in progress.
+
+### 22 Dec 2026 (main 0cbf615b; production 96dfca22)
+
+- Production deployed 96dfca22 on 21 Dec 2026 20:18-20:36 IST (run 50826173464, all run validate jobs, deploy and smoke passed): includes D7 (#1088), V2-M03-T04 S-C (#1066), V2-M08-T03 slices (#1031, #1050, #1053), V2-M01-T05
+  slices 1-2 (#1076, #1087) and the s4 date-independent test (#1089).
+- Merged 22 Dec 13:07-13:08 IST, not deployed: V2-M08-T07 audit (#1091), shared test clock helper (#1092), V2-M01-T02 N2
+  (#1093) and N1 (#1097), V2-M05-T01 Evidence index (#1094), V2-M05-T03 scale-test design (#1095), V2-M01-T08 calendar status
+  (#1096).
+- #1090 (another session: e2e flow 8 Forward Journal, c9e65655, 22 Dec 12:44 IST) merged, not deployed; not a V2 task.
+- Owner decisions 22 Dec (given in the FM session): VIX freshness fix approved, relaxing a NO NEW TRADES trigger (floor 8, max 100, fall 40% vs 5-day
+  median; ~13:02 IST); V2-M08-T07 G1 label, V2-M03-T02 live record (20 days), Evidence index prod mount (option A) and #464
+  step 3 approved (~13:20 IST). Frozen-file chain waits for the owner's re-baseline script.
+- Gate-weighted progress (confirmed gates only): 45.2%.
 
 ### 21 Dec 2026 evening (main 407a59c5)
 
@@ -61,7 +188,7 @@ V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it
 
 The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions are recorded in `scope_approval` in [tracker.json](tracker.json):
 
-- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call.
+- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call. *(23 Dec 2026: outdated in practice; the owner's 12 Dec rule lets development merge while release acceptance runs separately, and V2 code has merged since mid-December. Restatement pending the owner.)*
 - **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
 - **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
 - **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.

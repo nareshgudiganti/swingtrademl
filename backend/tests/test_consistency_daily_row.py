@@ -4,13 +4,30 @@ Fictional FICTO4* stocks only."""
 
 from __future__ import annotations
 
-import pytest
+from datetime import timedelta
 
-from swing_trade_ml.db.models.brain import BrainHorizonDecision
+import pytest
+from sqlalchemy import update
+
+from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainRun
+from swing_trade_ml.db.models.horizon import HorizonRecordRow
+from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.services import brain_daily_check as daily
 from swing_trade_ml.services import score_consistency as sc
 from test_s4_stock_intelligence import NOW, _models
-from test_score_consistency import _world
+from test_score_consistency import _world as _raw_world
+
+
+def _world(db, models):
+    """The world is built at today's wall clock but checked as of NOW (a past moment). Mark all of it written
+    before NOW, as it would have been, so the point-in-time headline (known_by=NOW, #1164) sees it."""
+    out = _raw_world(db, models)
+    before = NOW - timedelta(hours=1)
+    db.execute(update(ScoreLedger).values(scored_at=before))
+    db.execute(update(HorizonRecordRow).values(scored_at=before))
+    db.execute(update(BrainRun).where(BrainRun.finished_at.is_(None)).values(finished_at=before))
+    db.expire_all()
+    return out
 
 
 @pytest.fixture()
@@ -66,7 +83,9 @@ def test_a_mismatch_sends_one_alert_a_clean_run_none_and_a_repeat_none(db_sessio
         return True
 
     clean = daily.check_score_consistency(db_session, NOW)
-    assert clean["ok"] and alert.alert_for_result({"day": "2026-12-10", "checks": [clean]}, send=send) is False
+    assert (
+        clean["ok"] and alert.alert_for_result({"day": "2026-12-10", "checks": [clean]}, send=send) is False
+    )
     assert sent == []
 
     db_session.get(BrainHorizonDecision, hd.id).score = 0.31

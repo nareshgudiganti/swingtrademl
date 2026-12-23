@@ -63,7 +63,9 @@ logs/
 
 # --- Browser tests (Playwright): build, results and reports stay local (public repo) ---
 frontend/dist-e2e/
+frontend/dist-e2e-*/
 frontend/test-results/
+frontend/test-results-*/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/playwright/.cache/

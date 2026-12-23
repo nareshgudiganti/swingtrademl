@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
+from swing_trade_ml.core import holidays as _calendar
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.holidays import NSE_HOLIDAYS
 
@@ -196,9 +197,15 @@ def expected_latest_trading_day(now_ist: datetime) -> date:
     return previous_trading_day(now_ist.date())
 
 
-def calendar_warning(today: date | None = None) -> str | None:
-    """A plain warning when the holiday list for this year — or, from
-    1 November, for next year — is missing; None when it is in place."""
+def _years_text(years: list[int]) -> str:
+    return " and ".join(str(y) for y in years)
+
+
+def calendar_warning(today: date | None = None, *, admin: bool = False) -> str | None:
+    """A plain warning when the holiday list for this year (or, from 1 November, for next year) is
+    missing, provisional (compiled ahead of NSE's circular) or not yet checked (see
+    `core.holidays.CALENDAR_YEARS`); None when it is in place. `today` defaults to the IST date.
+    The wording is for everyone; `admin=True` adds what to do about it (ops digest only)."""
     today = today or _ist(None).date()
     if today.year not in NSE_HOLIDAYS:
         return (
@@ -209,4 +216,19 @@ def calendar_warning(today: date | None = None) -> str | None:
         return (
             f"The {today.year + 1} NSE holiday list is not added yet. Add it before 1 Jan {today.year + 1}."
         )
-    return None
+    years = [today.year, *([today.year + 1] if (today.month, today.day) >= CALENDAR_WARN_FROM else [])]
+    provisional = [y for y in years if _calendar.year_status(y) == _calendar.PROVISIONAL]
+    unverified = [y for y in years if _calendar.year_status(y) == _calendar.UNVERIFIED]
+    if not (provisional or unverified):
+        return None
+    parts = []
+    if provisional:
+        parts.append(
+            f"The {_years_text(provisional)} market holiday list is provisional until NSE confirms it."
+        )
+    if unverified:
+        parts.append(f"The {_years_text(unverified)} market holiday list has not been confirmed yet.")
+    text = " ".join(parts) + " A holiday could be treated as a trading day."
+    if admin:
+        text += " Check the dates against NSE's official circular and update core/holidays.py."
+    return text

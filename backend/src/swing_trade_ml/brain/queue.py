@@ -80,7 +80,13 @@ def request_run(
     requested_by: str = "owner",
 ) -> tuple[BrainRun, bool]:
     """Queue a run, or return the one already waiting or running for the same
-    kind and book (True = it was already there; nothing new is queued)."""
+    kind and book (True = it was already there; nothing new is queued).
+
+    A past `as_of` must be the end of its India-time day (D7): an intraday past time raises
+    `IntradayPastAsOfError` before anything is queued."""
+    from swing_trade_ml.brain import asof_guard
+
+    as_of = asof_guard.check_past_as_of(as_of)
     existing = db.execute(
         select(BrainRun)
         .where(

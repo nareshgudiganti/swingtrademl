@@ -18,6 +18,7 @@ from swing_trade_ml.db.models.market import Candle, Instrument
 
 HEADERS = {"X-API-Key": "test-api-key"}
 AS_OF = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
+AS_OF_EOD = "2026-09-25T23:59:00+05:30"  # a past replay time must be the end of its India-time day (D7)
 
 
 @pytest.fixture()
@@ -44,7 +45,7 @@ def stock(db_session):
 
 
 def _post(client, **body):
-    payload = {"kind": "nightly", "symbols": ["QUEUEABC"], "as_of": AS_OF.isoformat(), **body}
+    payload = {"kind": "nightly", "symbols": ["QUEUEABC"], "as_of": AS_OF_EOD, **body}
     return client.post("/api/v1/brain/runs", json=payload, headers=HEADERS)
 
 

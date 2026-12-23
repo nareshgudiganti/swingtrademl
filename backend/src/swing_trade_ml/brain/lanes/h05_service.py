@@ -100,7 +100,9 @@ def start_run(db: Session, run_no: int, start_day: date, end_day: date) -> H05Ru
     frozen = {g: m.identity() for g, m in models.items()}
     first = db.scalar(select(H05Run).where(H05Run.run_no == 1))
     if first is not None:
-        assert_same_models(first.models, models)
+        # Owner 24 Dec: amendment A1 applies to run 1 only. Starting run 2 or 3 uses the exact comparison
+        # (no amendment exception); frozen_run_no=run_no (> 1) never matches A1's applies_to_run=1.
+        assert_same_models(first.models, models, frozen_run_no=run_no)
         if first.universe_hash != universe_hash:
             raise P.ProtocolError(
                 "the stock universe changed since run 1; the draft protocol freezes it (U9)"
@@ -283,7 +285,7 @@ def score_day(db: Session, run: H05Run, signal_day: date, now: datetime | None =
         raise P.ProtocolError("this signal day is already recorded; a recorded day is never rewritten")
     try:
         models = verify_models(db)
-        assert_same_models(run.models, models)
+        assert_same_models(run.models, models, frozen_run_no=run.run_no)
     except P.ProtocolError as exc:
         # The whole lane stops for this day, whichever group failed. The reason is persisted (the caller
         # commits) and the day stays unrecorded; the report lists it. No other model is ever used.
@@ -403,9 +405,13 @@ def evaluate(db: Session, run: H05Run) -> dict:
                 done["label"] += 1
         if s.trade_status == "pending":
             t = R.simulate_trade(bars, sessions, s.signal_day, s.signal_close, s.group)
-            if t.status != "pending" and (s.recorded_at is None or s.recorded_at >= entry_open_time(s.signal_day)):
+            if t.status != "pending" and (
+                s.recorded_at is None or s.recorded_at >= entry_open_time(s.signal_day)
+            ):
                 t = R.TradeResult(
-                    "unresolved", "recorded at or after the entry open: never simulated", flags=("recorded_late",)
+                    "unresolved",
+                    "recorded at or after the entry open: never simulated",
+                    flags=("recorded_late",),
                 )
             if t.status != "pending":
                 s.trade_status, s.trade_note, s.entry_day, s.entry_open, s.entry_fill = (

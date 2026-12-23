@@ -49,7 +49,7 @@ Passing `db=None` to `resolve` uses a store that knows nothing, so every call re
 from swing_trade_ml.services.identity import ledger
 
 ledger.history(db, security_id, *, view="latest", horizon_days=None, source=None,
-               since=None, until=None) -> list[ScoreLedger]   # oldest session first
+               since=None, until=None, written_by=None) -> list[ScoreLedger]   # oldest session first
 ```
 
 | Rule | Meaning |
@@ -61,6 +61,7 @@ ledger.history(db, security_id, *, view="latest", horizon_days=None, source=None
 | Revisions | A re-run with a different value is revision 2, 3 and so on, `supersedes_id` pointing at the one it replaces. Nothing is updated or deleted (the database refuses it). The same value again is a no-op. |
 | Gaps | A stock that was meant to be scored and was not is a row with `status = "missing"` and `score = None`. A session with no row at all means the stock was not in that scan's universe. Never read a missing score as 0. |
 | `session_date` | The market session of the candle that was scored (IST), never the clock day of the call. |
+| `written_by` | Optional, timezone-aware (a naive time raises `ValueError`). Only rows written by then (`scored_at <= written_by`) count, filtered before the view is resolved: "latest" is the newest revision known at that time, "first" never shows a revision written later, and a row first written later (a re-run, a late scan, a backfill) is absent, never a 0. `None` (the default) is the unfiltered read. V2-M02-T02 E1. |
 
 `ScoreLedger` fields a reader may use: `security_id`, `session_date`, `horizon_days` (5, 10, 15 or `None` when
 the model is unknown), `source` (`v1_scan`, `prediction`, `brain`, `catch_up`, `backfill`, `tracker`: the Groww Tracker's scoring of
@@ -70,9 +71,11 @@ followed stocks, scan_key `tracker:<session>`, never part of a scan's universe),
 (brain run id or prediction id when known, else `None`), `note` (the reason for a gap).
 
 ```python
-ledger.session_state(db, security_ids, session_date, *, horizon_days, source=None, model_name=None)
-    -> dict[int, ScoreLedger | None]
+ledger.session_state(db, security_ids, session_date, *, horizon_days, source=None, model_name=None,
+                     written_by=None) -> dict[int, ScoreLedger | None]
 ```
+
+`written_by` follows the same rule as in `history`; with it, `None` also means "nothing recorded by that time".
 
 One call answers "what happened to each of these stocks in that session's scan, for ONE horizon". `horizon_days`
 is required (5, 10, 15, or `None` for rows whose horizon is not known), so a 15-day score can never hide a 5-day gap;
@@ -112,3 +115,22 @@ Writers (`ledger.append_score`, `append_missing`, `append_from_brain_run`, `back
 - No `security_id` column exists yet on `instruments` or `user_watchlist_items`. Resolve by symbol or token.
 - Account data (positions, tracking rows) is never part of an identity answer; join it per account in your own code.
 - Horizon 10 and 15 histories exist only when a writer records them. 5-day recommendations need only 5.
+
+## 4. As known at (V2-M02-T02 E2)
+
+`GET /ml/stock-intelligence/{security_id}?as_known_at=<ISO time with zone>[&book=paper|live]` (service
+`stock_intelligence.detail(now=T, known_by=T, book=...)`). No new route; without the parameter nothing changes. The time
+must carry a zone and not be in the future (422). `book` defaults to "paper"; "live" needs the Brain routes' right
+(`can_read_book`, else 403). Role rules are the route's own (owner; plan with "trademind" gets the 5-day member view).
+
+| Field | Under `as_known_at` |
+|---|---|
+| record history / latest, score history, Brain history and latest | rows written by T only; a Brain run counts once finished by T, paper nightly of the given book only |
+| session, window, freshness, `latest_close` / `latest_bar_date` | the session closed by T; no bar of a later session |
+| market mode and sector | the newest nightly run of the book finished by T |
+| data checks, corporate actions, flows, research context | already bounded by the session and by T (unchanged) |
+| `evidence_status`, model `role` | computed from today's registry: shown as `not_as_of` / null, never as historical |
+| `case_memory.count` | `null` (not stamped with a stored-at time) |
+| `as_known_at` block | added: the time, the book, the `not_as_of` field list |
+
+Daily bars and outcomes derived from them carry no stored-at stamp: they are cut at the session, not at the moment.

@@ -51,7 +51,9 @@ never deploys and never touches production.
 
 1. Claude implements on a branch from `main`, runs the targeted tests and opens a
    PR whose comment gives the head SHA, review verdict and exact test counts.
-2. ONE review per PR (Codex or the Claude code-reviewer). Label each finding:
+2. Reviews are risk-based (owner, 23 Dec 2026; see CLAUDE.md "Development operating model"): routine PRs get
+   self-review, CI and ONE consolidated review round before merge; trading, risk, scoring, data integrity and
+   point-in-time, auth, security and privacy, migrations and frozen files always get a specialist review. Label each finding:
    **Critical** (safety, security, data integrity, look-ahead, migration safety)
    or **Major** (wrong behaviour in the PR's scope, untested core path) block the
    merge; **Minor** (cosmetic, optional hardening, docs, out-of-scope edge cases)
@@ -60,7 +62,7 @@ never deploys and never touches production.
    `docs/ai/REVIEW.md`.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks) + no Critical/Major
    open.
-4. **Merge approval:** a PR merges only after required CI is green (`ci-gate`, gitleaks), one independent review has no Critical or Major finding open, and the owner explicitly approves merging that PR at a stated head SHA (in chat or on the PR). The approval names one session that executes the merge (by default the Integration Manager session); no other session merges it, and a push after the approval needs a new approval. There is no standing authorisation for routine PRs (owner, 14 Dec 2026). PRs that change a
+4. **Merge approval:** the owner merges every PR manually (23 Dec 2026), after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open. Agents never merge, auto-merge or deploy. PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are
    listed in `docs/ROADMAP.md` "Codex audit batch", and merge only after Codex

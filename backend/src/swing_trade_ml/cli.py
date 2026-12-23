@@ -711,7 +711,7 @@ def cmd_brain(args: argparse.Namespace) -> int:
 
         return phase_b.cli(args)
 
-    from datetime import UTC, date, datetime, time
+    from datetime import UTC, date, datetime
 
     from swing_trade_ml.brain import service
     from swing_trade_ml.db.session import session_scope
@@ -743,13 +743,15 @@ def cmd_brain(args: argparse.Namespace) -> int:
             print(f"✅ {args.module_id.upper()} is now {args.mode}")
             return 0
         if args.brain_command == "run":
-            as_of = None
-            if args.as_of:
-                # The end of that day in IST, so the day's own close counts.
-                from zoneinfo import ZoneInfo
+            from swing_trade_ml.brain import asof_guard
 
-                day = datetime.fromisoformat(args.as_of).date()
-                as_of = datetime.combine(day, time(23, 59), tzinfo=ZoneInfo("Asia/Kolkata")).astimezone(UTC)
+            try:
+                # A date alone is the end of that IST day; a time is used as given. An intraday past time is
+                # refused, not moved (D7).
+                as_of = asof_guard.parse_cli_as_of(args.as_of)
+            except asof_guard.IntradayPastAsOfError as exc:
+                print(f"❌ {exc}", file=sys.stderr)
+                return 1
             symbols = [s.strip().upper() for s in args.symbols.split(",")] if args.symbols else None
             from swing_trade_ml.brain import queue as brain_queue
 

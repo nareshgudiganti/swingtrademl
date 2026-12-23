@@ -1,8 +1,23 @@
 // The shared test setup: a page whose uncaught JavaScript errors fail the test (a blank or crashed screen must
-// never pass just because a heading happened to render first).
+// never pass just because a heading happened to render first), and that never reaches the internet for fonts.
 import { expect, test as base, type Page } from '@playwright/test'
 
-export const test = base.extend<{ pageErrors: string[] }>({
+/** index.html loads the Inter font from Google Fonts. Tests block it, so they never depend on the internet and every
+ *  run draws text with the same fallback font (the visual baselines were made this way). */
+export const GOOGLE_FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//
+
+export const test = base.extend<{ pageErrors: string[]; offlineFonts: string[] }>({
+  offlineFonts: [
+    async ({ page }, use) => {
+      const blocked: string[] = []
+      await page.route(GOOGLE_FONTS, (r) => {
+        blocked.push(r.request().url())
+        return r.abort()
+      })
+      await use(blocked)
+    },
+    { auto: true },
+  ],
   pageErrors: [
     async ({ page }, use) => {
       const errors: string[] = []

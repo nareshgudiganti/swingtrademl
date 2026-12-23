@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -31,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.core.market_session import IST, SESSION_FINAL
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.db.models.trading import PositionScore, StockScore
@@ -306,7 +306,22 @@ def append_to_ledger(
                 scored_securities.add(security_id)
                 # Record only: the number above is untouched. The scan and the tracker both score through the
                 # classic strategy (Path A), so both carry its recipe (#616 row 6).
-                recipe = ledger.path_a_recipe(model, name, version)
+                # The bar that was scored is the stock's own newest daily bar (its session); "final" means the
+                # exchange's 15:40 IST settling time of that day had passed when this was written (#616 row 6).
+                # The extras can never cost a score row: any failure while building them falls back to the plain
+                # recipe the ledger has always written.
+                try:
+                    bar_day = sessions[instrument_id]
+                    recipe = ledger.path_a_recipe(
+                        model,
+                        name,
+                        version,
+                        scored_bar_ts=datetime.combine(bar_day, time(0, 0), tzinfo=IST).isoformat(),
+                        bar_final=datetime.now(IST) >= datetime.combine(bar_day, SESSION_FINAL, tzinfo=IST),
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("score_history.recipe_extras_failed", error_kind=type(exc).__name__)
+                    recipe = ledger.path_a_recipe(model, name, version)
                 result = ledger.append_score(
                     db,
                     security_id=security_id,
@@ -434,14 +449,28 @@ def _legacy_trail_rows(db: Session, instrument_id: int, limit: int, model: str |
     return one_model_rows(rows)
 
 
-def bounded_ledger_history(db: Session, security_id: int, limit: int, **kwargs: Any) -> list[Any]:
+def bounded_ledger_history(
+    db: Session, security_id: int, limit: int, *, as_of: datetime | None = None, **kwargs: Any
+) -> list[Any]:
     """The ledger rows a score line of `limit` points needs, without reading a long history in full: first only
     the last `limit * 4` calendar days (about 3x headroom for weekends, holidays and gap days); if those hold
     fewer than `limit * 2` sessions (a stock scored rarely or not lately) the full history is read, so what
-    the line shows never depends on the cut-off."""
+    the line shows never depends on the cut-off.
+
+    `as_of` (V2-M02-T02 E1): the line as it was known then. The window ends at the IST date of `as_of` (not the
+    wall clock), only rows written by `as_of` count, and the full-history fallback keeps the same cutoff. It
+    replaces `until` and `written_by`, so passing either beside it is refused."""
     from swing_trade_ml.services.identity import ledger
 
-    since = datetime.now(IST).date() - timedelta(days=limit * 4)
+    ledger.aware_cutoff(as_of, "as_of")
+    if as_of is None:
+        end = datetime.now(IST).date()
+    else:
+        if "until" in kwargs or "written_by" in kwargs:
+            raise ValueError("`as_of` sets both the last session and the write cutoff; pass it alone")
+        end = as_of.astimezone(IST).date()
+        kwargs = {**kwargs, "until": end, "written_by": as_of}
+    since = end - timedelta(days=limit * 4)
     rows = ledger.history(db, security_id, since=since, **kwargs)
     if len({r.session_date for r in rows}) >= limit * 2:
         return rows

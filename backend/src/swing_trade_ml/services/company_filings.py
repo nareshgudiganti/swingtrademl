@@ -34,7 +34,9 @@ COMPANY_SYMBOLS = ("KEI",)
 
 HOME_URL = "https://www.nseindia.com/get-quotes/equity?symbol={symbol}"
 ANNOUNCEMENTS_URL = "https://www.nseindia.com/api/corporate-announcements?index=equities&symbol={symbol}"
-SHAREHOLDING_URL = "https://www.nseindia.com/api/corporate-share-holdings-master?index=equities&symbol={symbol}"
+SHAREHOLDING_URL = (
+    "https://www.nseindia.com/api/corporate-share-holdings-master?index=equities&symbol={symbol}"
+)
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
@@ -217,9 +219,39 @@ def _state(as_of: date | None, today: date, stale_days: int) -> str:
     return "out_of_date" if (today - as_of).days > stale_days else "ok"
 
 
-def build_view(db: Session, symbol: str, today: date) -> dict:
-    """Everything the tab shows for one stock, each block with its source, its date and its state."""
+def _end_of_day(day: date) -> datetime:
+    """The first instant after `day` ends, on the IST clock (exclusive upper bound)."""
+    return datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=IST)
+
+
+def known_on_day(
+    published: datetime | date | None, collected: datetime | None, day: date, now: datetime
+) -> bool:
+    """True when a record could have been seen by the end of `day` (IST): it was published by then AND we had
+    collected it by then (no later than `now`). A record with no published time is never shown as
+    history. A missing collected time is excused only on today's own view, which claims no history."""
+    end = _end_of_day(day)
+    if published is None:
+        return False
+    pub_end = (
+        published if isinstance(published, datetime) else _end_of_day(published) - timedelta(microseconds=1)
+    )
+    if pub_end >= end:
+        return False
+    if collected is None:
+        return day >= now.astimezone(IST).date()
+    return collected <= min(now, end)
+
+
+def build_view(db: Session, symbol: str, today: date, now: datetime | None = None) -> dict:
+    """Everything the tab shows for one stock, each block with its source, its date and its state.
+
+    `today` is the day being viewed. Nothing published, collected or priced after the end of that day
+    (IST) is used, so a past day never shows what we only learned later. `now` is for tests."""
     symbol = symbol.upper()
+    now = now or datetime.now(IST)
+    day_end = _end_of_day(today)
+    collected_by = min(now, day_end)
     facts: list[str] = []
 
     # Where is the price: our own stored daily candles over the last year (IST dates).
@@ -231,7 +263,12 @@ def build_view(db: Session, symbol: str, today: date) -> dict:
         since = datetime.combine(today - timedelta(days=366), datetime.min.time(), tzinfo=IST)
         bars = db.execute(
             select(Candle.ts, Candle.high, Candle.low, Candle.close)
-            .where(Candle.instrument_id == inst.id, Candle.interval == "day", Candle.ts >= since)
+            .where(
+                Candle.instrument_id == inst.id,
+                Candle.interval == "day",
+                Candle.ts >= since,
+                Candle.ts < day_end,
+            )
             .order_by(Candle.ts)
         ).all()
         if bars:
@@ -253,7 +290,11 @@ def build_view(db: Session, symbol: str, today: date) -> dict:
 
     sh = db.execute(
         select(CompanyShareholding)
-        .where(CompanyShareholding.symbol == symbol)
+        .where(
+            CompanyShareholding.symbol == symbol,
+            CompanyShareholding.filed_on <= today,
+            CompanyShareholding.created_at <= collected_by,
+        )
         .order_by(CompanyShareholding.as_of.desc())
         .limit(1)
     ).scalar_one_or_none()
@@ -279,7 +320,11 @@ def build_view(db: Session, symbol: str, today: date) -> dict:
     anns = (
         db.execute(
             select(CompanyAnnouncement)
-            .where(CompanyAnnouncement.symbol == symbol)
+            .where(
+                CompanyAnnouncement.symbol == symbol,
+                CompanyAnnouncement.announced_at < day_end,
+                CompanyAnnouncement.created_at <= collected_by,
+            )
             .order_by(CompanyAnnouncement.announced_at.desc())
             .limit(SHOWN_ANNOUNCEMENTS)
         )

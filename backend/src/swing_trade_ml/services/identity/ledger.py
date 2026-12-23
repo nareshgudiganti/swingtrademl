@@ -48,7 +48,14 @@ _PATH_C_BARS = 400
 _BRAIN_STAMP_MAX_AGE = timedelta(days=2)
 
 
-def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dict[str, Any]:
+def path_a_recipe(
+    model: Any | None,
+    model_name: str,
+    model_version: str,
+    *,
+    scored_bar_ts: str | None = None,
+    bar_final: bool | None = None,
+) -> dict[str, Any]:
     """The recipe record for a score made by the v1 scan (or the tracker, which scores through the same strategy)."""
     sha = ((getattr(model, "metrics", None) or {}).get("artifact_sha256")) if model is not None else None
     return InputRecipe(
@@ -65,6 +72,8 @@ def path_a_recipe(model: Any | None, model_name: str, model_version: str) -> dic
             "artifact_sha16": sha[:16] if isinstance(sha, str) and sha else None,
         },
         feature_code_sha=feature_code_sha(),
+        scored_bar_ts=scored_bar_ts,
+        bar_final=bar_final,
     ).to_dict()
 
 
@@ -265,6 +274,14 @@ def append_missing_for_universe(
     return written
 
 
+def aware_cutoff(value: datetime | None, name: str = "written_by") -> datetime | None:
+    """V2-M02-T02 E1: a point-in-time cutoff must carry its zone (a naive time would be read in the machine's own
+    zone). None stays None: no cutoff, today's behaviour."""
+    if value is not None and value.tzinfo is None:
+        raise ValueError(f"`{name}` must be timezone-aware")
+    return value
+
+
 def history(
     db: Session,
     security_id: int,
@@ -274,13 +291,20 @@ def history(
     source: str | None = None,
     since: date | None = None,
     until: date | None = None,
+    written_by: datetime | None = None,
 ) -> list[ScoreLedger]:
     """One stock's rows, oldest session first. `view`: "latest" (the newest revision of each key; what a screen
     shows), "first" (revision 1 of each key; the evidence) or "all" (every revision). Gaps come back as rows
-    with status 'missing'; a session with no row at all is simply absent."""
+    with status 'missing'; a session with no row at all is simply absent.
+
+    `written_by` (V2-M02-T02 E1): only rows written by then (`scored_at`), filtered BEFORE the view is resolved,
+    so "latest" is the newest revision known at that time and a row written later is simply absent."""
     if view not in ("latest", "first", "all"):
         raise ValueError("view must be latest, first or all")
+    aware_cutoff(written_by)
     query = select(ScoreLedger).where(ScoreLedger.security_id == security_id)
+    if written_by is not None:
+        query = query.where(ScoreLedger.scored_at <= written_by)
     if horizon_days is not None:
         query = query.where(ScoreLedger.horizon_days == horizon_days)
     if source is not None:
@@ -310,15 +334,19 @@ def latest_per_horizon(
     *,
     since: date | None = None,
     until: date | None = None,
+    written_by: datetime | None = None,
 ) -> dict[tuple[int, int, str], ScoreLedger]:
     """(security id, horizon, source) -> that source's newest row for that horizon: newest session, a scored row
     before a gap of the same session, then the newest revision. ONE statement however many stocks (#390 S4). Rows
-    with no horizon are not returned and sources are never merged."""
+    with no horizon are not returned and sources are never merged. `written_by`: as in `history`."""
+    aware_cutoff(written_by)
     if not security_ids or not horizons:
         return {}
     query = select(ScoreLedger).where(
         ScoreLedger.security_id.in_(security_ids), ScoreLedger.horizon_days.in_(horizons)
     )
+    if written_by is not None:
+        query = query.where(ScoreLedger.scored_at <= written_by)
     if since is not None:
         query = query.where(ScoreLedger.session_date >= since)
     if until is not None:
@@ -343,15 +371,20 @@ def session_state(
     horizon_days: int | None,
     source: str | None = None,
     model_name: str | None = None,
+    written_by: datetime | None = None,
 ) -> dict[int, ScoreLedger | None]:
     """For each security, the newest revision recorded for one session, or None when nothing was recorded.
 
     A row with status `missing` or `stale` is an explicit gap (the stock was in the scan and no fresh score came
-    out); None means the stock was not in any scan that session. Never read either as a score of 0."""
+    out); None means the stock was not in any scan that session. Never read either as a score of 0.
+    `written_by`: as in `history` (None then also means "not recorded by that time")."""
+    aware_cutoff(written_by)
     ids = sorted(set(security_ids))
     query = select(ScoreLedger).where(
         ScoreLedger.security_id.in_(ids), ScoreLedger.session_date == session_date
     )
+    if written_by is not None:
+        query = query.where(ScoreLedger.scored_at <= written_by)
     # The horizon is required: one row per stock would let a 15-day score hide a 5-day gap. `None` asks for the rows
     # whose horizon is not known; pass a model name to tell two models of one horizon apart.
     query = query.where(
@@ -371,6 +404,18 @@ def session_state(
         if kept is None or rank > (kept.status == LEDGER_SCORED, kept.revision, kept.id):
             best[row.security_id] = row
     return {i: best.get(i) for i in ids}
+
+
+def session_rows(db: Session, session_date: date, *, source: str) -> list[ScoreLedger]:
+    """Every row (every revision, gaps included) one source recorded for one session, ordered by stock then
+    revision. Read-only; used by the scan evidence view (V2-M01-T03 S1), which picks the first and latest itself."""
+    return list(
+        db.scalars(
+            select(ScoreLedger)
+            .where(ScoreLedger.session_date == session_date, ScoreLedger.source == source)
+            .order_by(ScoreLedger.security_id, ScoreLedger.revision, ScoreLedger.id)
+        )
+    )
 
 
 def gap_counts(db: Session, session_date: date, *, source: str) -> dict[str, int]:

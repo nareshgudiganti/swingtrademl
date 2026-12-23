@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import clientSource from '../api/client.ts?raw'
-import type { RegistryEvaluation, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
+import type { LiveRecordGroup, RegistryEvaluation, RegistryLiveRecord, RegistryModel, RegistrySlot, RegistrySlots } from '../api/types'
 import appSource from '../App.tsx?raw'
 import pageSource from './ModelRegistry.tsx?raw'
 import { forwardText, metricText, RegistryBoard } from './ModelRegistry'
@@ -46,6 +46,7 @@ const NONE = { value: null, note: 'Not measured' }
 function model(over: Partial<RegistryModel> = {}, auc: number | null = null): RegistryModel {
   return {
     slot: '5d-large',
+    role: { role: 'prod', recorded: true },
     provenance: {
       model_id: 2,
       name: 'swing_classifier',
@@ -162,6 +163,45 @@ describe('model registry page', () => {
     expect(render(s)).toContain('Unknown (strategies could not be read)')
   })
 
+  it('shows the model role the registry returns, and says when it is not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'final', recorded: true } }),
+      model({ role: { role: 'fold', recorded: true } }),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('Role: prod (marked as the production model)<')
+    expect(html).toContain('Role: final (frozen after a passed history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test)<')
+    expect(html).toContain('Role: fold (one slice of a history test; from the name, not recorded)<')
+    expect(html).toContain('Role: not recorded<')
+    expect(html).not.toContain('Role: unmarked')
+  })
+
+  it('gives every recorded role a neutral badge (never green), and flags roles that are not recorded', () => {
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model(),
+      model({ role: { role: 'final', recorded: true } }),
+      model({ role: { role: 'fold', recorded: true } }),
+      model({ role: { role: 'fold', recorded: false } }),
+      model({ role: { role: 'unmarked', recorded: false } }),
+    ]
+    const html = render(s)
+    expect(html).toContain('<span class="badge badge-off">Registry status: ACTIVE</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: prod (marked as the production model)</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: final (frozen after a passed history test)</span>')
+    expect(html).toContain('<span class="badge badge-off">Role: fold (one slice of a history test)</span>')
+    expect(html).not.toMatch(/<span class="badge badge-on">Role:/) // a recorded role is a fact, never a green "good" badge
+    expect(html).toContain(
+      '<span class="badge badge-watch">Role: fold (one slice of a history test; from the name, not recorded)</span>',
+    )
+    expect(html).toContain('<span class="badge badge-watch">Role: not recorded</span>')
+  })
+
   it('shows the model card kept with the model, and says Not recorded for anything it did not record', () => {
     const base = model()
     const carded = (card: RegistryModel['provenance']['card']) =>
@@ -194,6 +234,21 @@ describe('model registry page', () => {
     expect(html).toContain('<dt class="muted">Random seed</dt><dd style="margin:0">Not recorded</dd>')
     // the card section no longer says Unknown; other registry labels are unchanged
     expect(html).not.toMatch(/(Code version|Feature code fingerprint|Libraries|Random seed)<\/dt><dd style="margin:0">Unknown/)
+  })
+
+  it('says where a card was kept: the registry record, or a file beside the model', () => {
+    const base = model()
+    const card = { git_sha: 'abcdef0123456789', git_dirty: false, feature_code_sha256: null, libraries: null, seed: 7 }
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [
+      model({ provenance: { ...base.provenance, card, card_source: 'row' } }),
+      model({ provenance: { ...base.provenance, card, card_source: 'file' } }),
+      model({ provenance: { ...base.provenance, card } }), // an older backend sends no source
+    ]
+    const html = render(s)
+    expect(html).toContain('<dt class="muted">Model card kept in</dt><dd style="margin:0">The model&#x27;s registry record</dd>')
+    expect(html).toContain('<dd style="margin:0">A separate file kept beside the model file</dd>')
+    expect(html).toContain('<dt class="muted">Model card kept in</dt><dd style="margin:0">Not recorded</dd>')
   })
 
   it('lists what the model looks at, in plain English, from the stored input descriptions', () => {
@@ -252,7 +307,7 @@ describe('model registry page', () => {
   it('says plainly when a model has no card stored with it', () => {
     const html = render(data())
     expect(html).toContain('<dt class="muted">Model card</dt>')
-    expect(html).toContain('Not stored with this model. A card kept in a separate file is not shown here.')
+    expect(html).toContain('Not recorded: no card is stored with this model, in its record or in a file beside it.')
     expect(html).not.toContain('Code version')
   })
 
@@ -446,5 +501,89 @@ describe('history test: measured values vs stored fill-ins', () => {
     const block = html.slice(html.indexOf('data-testid="history-test"'))
     expect(block.toLowerCase()).not.toMatch(/recommend|should|\bgood\b|\bbad\b|\bpass|\bfail|verdict|approved|buy|safe/)
     expect(html).not.toMatch(/color:\s*(red|green)/)
+  })
+})
+
+describe('Live record (V2-M03-T02)', () => {
+  const share = (n: number, k: number, range: { low: number; high: number } | null = null) => ({ n, k, share: n ? k / n : null, range })
+  const group = (over: Partial<LiveRecordGroup> = {}): LiveRecordGroup => ({
+    label_kind: 'barrier', graded: 40, days: 12, matched: share(40, 30), yes_calls: { ...share(8, 2), days: 7 },
+    range_shown: false, waiting: 5, ended_not_graded: 2, ...over,
+  })
+  const live = (groups: LiveRecordGroup[]): RegistryLiveRecord => ({ min_days: 20, groups })
+  function liveHtml(rec: RegistryLiveRecord | null | undefined): string {
+    const base = model()
+    const s = data()
+    s.slots.find((x) => x.slot_key === '5d-large')!.models = [model({ provenance: { ...base.provenance, live_record: rec } })]
+    const html = render(s).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
+    return html.slice(html.indexOf('data-testid="live-record"'))
+  }
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+  it('says Not recorded when the model has no stored calls, and when an older backend sends nothing', () => {
+    for (const rec of [null, undefined, live([])]) expect(text(liveHtml(rec))).toContain('Not recorded: no stored calls for this model yet.')
+  })
+
+  it('shows both lines with their exact labels, the day count, and the two pending counts', () => {
+    const t = text(liveHtml(live([group()])))
+    for (const w of [
+      'Live record (the calls this model really made, once their time was up)',
+      'Asked: reach the target before the stop',
+      '40 on 12 separate prediction days',
+      'Calls that matched the outcome (yes and no calls together) 30 of 40 Range',
+      'Yes calls that reached the target 2 of 8 Range',
+      'Waiting for the horizon to end 5',
+      'Horizon ended but not graded yet 2 (a data note, not a model result)',
+    ]) expect(t).toContain(w)
+  })
+
+  it('shows "Not enough days yet (N of 20)" under the day minimum and no range', () => {
+    const t = text(liveHtml(live([group()])))
+    expect(t).toContain('Not enough days yet (12 of 20)')
+    expect(t).toContain('Not enough days yet (7 of 20)')
+    expect(t).not.toContain('at least this uncertain: ')
+  })
+
+  it('shows counts only, with no percentage, below the day minimum', () => {
+    const t = text(liveHtml(live([group()])))
+    expect(t).not.toMatch(/\d%/)
+  })
+
+  it('counts the yes line by its own days: 20 days overall shows the matched range, 3 yes-call days does not', () => {
+    const g = group({ days: 20, range_shown: true, matched: share(40, 30, { low: 0.6, high: 0.86 }), yes_calls: { ...share(3, 1), days: 3 } })
+    const t = text(liveHtml(live([g])))
+    expect(t).toContain('Range, at least this uncertain: 60.0% to 86.0%')
+    expect(t).toContain('Yes calls that reached the target 1 of 3 Range for that Not enough days yet (3 of 20)')
+    expect(t).not.toContain('33.3%')
+  })
+
+  it('shows the range, labelled "at least this uncertain", once the days are there', () => {
+    const r = { low: 0.6, high: 0.86 }
+    const g = group({ days: 20, range_shown: true, matched: share(40, 30, r), yes_calls: { ...share(8, 2, { low: 0.07, high: 0.59 }), days: 20 } })
+    const t = text(liveHtml(live([g])))
+    expect(t).toContain('Range, at least this uncertain: 60.0% to 86.0%')
+    expect(t).toContain('Range, at least this uncertain: 7.0% to 59.0%')
+    expect(t).not.toContain('Not enough days yet')
+  })
+
+  it('keeps barrier and endpoint answers in separate groups', () => {
+    const html = liveHtml(live([group(), group({ label_kind: 'endpoint' })]))
+    expect(html.match(/data-testid="live-group"/g)).toHaveLength(2)
+    expect(text(html)).toContain('Asked: be at or above the target when the time is up')
+  })
+
+  it('shows no share, never 0%, when nothing is graded yet', () => {
+    const t = text(liveHtml(live([group({ graded: 0, days: 0, matched: share(0, 0), yes_calls: { ...share(0, 0), days: 0 }, waiting: 3 })])))
+    expect(t).toContain('Calls graded Not recorded')
+    expect(t).not.toContain('0.0%')
+  })
+
+  it('is plain: no single "accuracy" word, no verdict words, no colour, no button', () => {
+    const html = liveHtml(live([group()]))
+    const block = html.slice(0, html.indexOf('Forward evidence') > 0 ? html.indexOf('Forward evidence') : undefined)
+    expect(text(block).toLowerCase()).not.toMatch(/accura|proven|proved|passed|failed|good|bad|recommend|buy|sell/)
+    expect(block).not.toMatch(/color|background|<button/)
+    expect(text(block)).toContain('the true range is wider; it is not a forecast')
+    expect(text(block)).toContain('not the confidence line used for trades')
   })
 })

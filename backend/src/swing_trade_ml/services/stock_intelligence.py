@@ -17,7 +17,7 @@ non-owner is not shown its decision word at all.
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -74,6 +74,16 @@ def _horizons(requested: list[int] | None, include_research: bool) -> list[int]:
     return sorted(set(requested))
 
 
+HISTORICAL_EVIDENCE_STATUS = "not_as_of"
+HISTORICAL_EVIDENCE_REASON = "The evidence status is computed from today's model registry and evidence file, so it is not shown for a past time."
+HISTORICAL_NOTE = (
+    "Shown as the system held it at the stated time. Anything computed from today's registry or files "
+    "(the evidence status, the model role, the case-memory count) is current, not as of that time, and is left out or "
+    "labelled. Daily bars and the outcomes derived from them are not stamped with a written-at time: they are bounded "
+    "to the session closed by then, not to the moment they were stored."
+)
+
+
 def _model(row: Any) -> dict[str, Any]:
     return {"id": row.model_id, "name": row.model_name or None, "version": row.model_version or None}
 
@@ -90,8 +100,10 @@ class _Evidence:
     """Evidence status per (model, horizon): computed on read from the registered model and the evidence file (the
     same rule as brain/score_evidence.py). Models are read once, in one statement."""
 
-    def __init__(self, db: Session, model_ids: set[int]) -> None:
-        ids = sorted(m for m in model_ids if m is not None)
+    def __init__(self, db: Session, model_ids: set[int], *, historical: bool = False) -> None:
+        # E2: today's registry and evidence file say nothing about a past time, so a historical view never reads them.
+        self._historical = historical
+        ids = sorted(m for m in model_ids if m is not None) if not historical else []
         self._models = (
             {m.id: m for m in db.scalars(select(MLModel).where(MLModel.id.in_(ids)))} if ids else {}
         )
@@ -100,10 +112,16 @@ class _Evidence:
     def role(self, model_id: int | None) -> str | None:
         """The registered model's role (final, prod, ...): which lane of the pipeline it belongs to."""
         model = self._models.get(model_id) if model_id is not None else None
-        return None if model is None else model.model_role
+        return None if model is None else model.model_role  # a historical view has no models loaded: None
 
     def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:
         key = (model_id, horizon)
+        if key not in self._cache and self._historical:
+            self._cache[key] = {
+                "status": HISTORICAL_EVIDENCE_STATUS,
+                "reason": HISTORICAL_EVIDENCE_REASON,
+                "trace": None,
+            }
         if key not in self._cache:
             model = self._models.get(model_id) if model_id is not None else None
             if model is None:
@@ -253,16 +271,24 @@ def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str,
     }
 
 
-def _freshness(db: Session, security_ids: list[int], as_of: date) -> dict[int, dict[str, Any]]:
+def _freshness(
+    db: Session, security_ids: list[int], as_of: date, *, bars_until: date | None = None
+) -> dict[int, dict[str, Any]]:
     """Newest daily bar per stock (latest close and date) and whether it is behind the last closed session.
     No indicator is computed: this is the stored candle. Two or three statements for all stocks."""
     inst = intelligence_reads.instrument_ids_for(db, security_ids)
     wanted = sorted({i for ids in inst.values() for i in ids})
     newest: dict[int, tuple[date, float]] = {}
+    # E2: a historical view never shows a bar of a session after the one closed by then (the newest bar is today's price)
+    later = (
+        []
+        if bars_until is None
+        else [Candle.ts < datetime.combine(bars_until + timedelta(days=1), time.min, tzinfo=IST)]
+    )
     if wanted:
         rows = db.execute(
             select(Candle.instrument_id, Candle.ts, Candle.close)
-            .where(Candle.instrument_id.in_(wanted), Candle.interval == "day")
+            .where(Candle.instrument_id.in_(wanted), Candle.interval == "day", *later)
             .distinct(Candle.instrument_id)
             .order_by(Candle.instrument_id, Candle.ts.desc())
         ).all()
@@ -345,7 +371,9 @@ def profile_states(out: dict[str, Any]) -> dict[str, str]:
     score: "available" (a stored 5-day score) | "unavailable". freshness: "fresh" | "stale" | "no_prices"."""
     eligibility = ((out.get("data_checks") or {}).get("eligibility")) or {}
     status = eligibility.get("status")
-    coverage = "unknown" if not status else "not_covered" if status in ("not_covered", "not_followed") else "covered"
+    coverage = (
+        "unknown" if not status else "not_covered" if status in ("not_covered", "not_followed") else "covered"
+    )
     five = (out.get("horizons") or {}).get("5") or {}
     latest = five.get("latest") or {}
     return {
@@ -368,8 +396,18 @@ def detail(
     until: date | None = None,
     days: int | None = None,
     limit: int = 60,
+    known_by: datetime | None = None,
+    book: str | None = None,
 ) -> dict[str, Any] | None:
-    """One stock, each horizon on its own line, a bounded history. None when the stock is not known."""
+    """One stock, each horizon on its own line, a bounded history. None when the stock is not known.
+
+    V2-M02-T02 E2: with `known_by` the caller also passes `now` = the same time, so the session, the window, the
+    freshness and every block below are those of that time; `book` ("paper" | "live", the Brain book the caller may
+    read, checked by the route) limits the Brain runs and the market-mode run. Without `known_by`, `book` is ignored.
+
+    `known_by` (data-integrity fix, optional, None = today's behaviour): the written-at cutoff for a HISTORICAL view. Only
+    records, ledger rows and Brain assessments written by then are read, so evidence written after a past `now` cannot
+    leak into it. Must carry a time zone."""
     if not 1 <= limit <= MAX_LIST_ITEMS:
         raise IntelligenceError(f"limit must be 1 to {MAX_LIST_ITEMS}")
     hs = _horizons(horizons, include_research)
@@ -384,33 +422,53 @@ def detail(
     if security_id not in refs:
         return None
     product_only = not include_research
+    historical = known_by is not None
+    book = book if historical else None
 
-    newest = horizon_records.latest_per_horizon(db, [security_id], hs, until=as_of, product_only=product_only)
+    newest = horizon_records.latest_per_horizon(
+        db, [security_id], hs, until=as_of, product_only=product_only, written_by=known_by
+    )
     window_rows = [
         r
         for r in horizon_records.records_for(
-            db, security_id, view="latest", since=start, until=end, product_only=product_only
+            db,
+            security_id,
+            view="latest",
+            since=start,
+            until=end,
+            product_only=product_only,
+            written_by=known_by,
         )
         if r.horizon_days in hs
     ]
     rows = {r.id: r for r in [*window_rows, *newest.values()]}.values()
     lives = research_lifecycle.lifecycles_for_rows(db, list(rows), as_of)
     brain = (
-        intelligence_reads.brain_assessments(db, [security_id], hs, since=start, until=end)
+        intelligence_reads.brain_assessments(
+            db, [security_id], hs, since=start, until=end, known_by=known_by, book=book
+        )
         if include_research
         else []
     )
     brain_latest = (
         intelligence_reads.brain_assessments(
-            db, [security_id], hs, since=as_of - timedelta(days=RECENT_DAYS), until=as_of
+            db,
+            [security_id],
+            hs,
+            since=as_of - timedelta(days=RECENT_DAYS),
+            until=as_of,
+            known_by=known_by,
+            book=book,
         )
         if include_research
         else []
     )
     memory = (
-        intelligence_reads.experience_counts(db, [security_id], hs, as_of=as_of) if include_research else {}
+        intelligence_reads.experience_counts(db, [security_id], hs, as_of=as_of)
+        if include_research and not historical
+        else {}
     )
-    evidence = _Evidence(db, {r.model_id for r in rows if r.model_id is not None})
+    evidence = _Evidence(db, {r.model_id for r in rows if r.model_id is not None}, historical=historical)
 
     out_h: dict[str, Any] = {}
     for h in hs:
@@ -423,7 +481,9 @@ def detail(
             ],
             limit,
         )
-        ledger_rows = ledger.history(db, security_id, view="latest", horizon_days=h, since=start, until=end)
+        ledger_rows = ledger.history(
+            db, security_id, view="latest", horizon_days=h, since=start, until=end, written_by=known_by
+        )
         scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
         brain_items, more_brain = _newest_first(
             [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit
@@ -456,14 +516,18 @@ def detail(
             block["brain_history"] = brain_items
             block["outcomes"]["brain"] = [i for i in brain_items if i["outcome"] is not None]
             block["case_memory"] = {
-                "count": memory.get((security_id, h), 0),
+                "count": None if historical else memory.get((security_id, h), 0),
                 "source": intelligence_reads.BRAIN_EXPERIENCE_TABLE,
-                "note": "a count of graded past stock-days, not the cases",
+                "note": "not as of that time: the count is not stamped with when each case was stored"
+                if historical
+                else "a count of graded past stock-days, not the cases",
             }
         out_h[str(h)] = block
     out: dict[str, Any] = {
         "identity": _identity(refs[security_id], refs[security_id]),
-        "context": _freshness(db, [security_id], as_of)[security_id],
+        "context": _freshness(db, [security_id], as_of, bars_until=as_of if historical else None)[
+            security_id
+        ],
         "window": {
             "since": start,
             "until": end,
@@ -479,9 +543,13 @@ def detail(
     from swing_trade_ml.services import stock_profile_context, stock_profile_corp_actions, stock_profile_flows
 
     out.update(
-        stock_profile_context.context_for(db, refs[security_id].symbol, now=now, owner=include_research)
+        stock_profile_context.context_for(
+            db, refs[security_id].symbol, now=now, owner=include_research, known_by=known_by, book=book
+        )
     )
-    out["corporate_actions"] = stock_profile_corp_actions.block_for(db, refs[security_id].symbol, now=now, as_of=as_of)
+    out["corporate_actions"] = stock_profile_corp_actions.block_for(
+        db, refs[security_id].symbol, now=now, as_of=as_of
+    )
     out["flows"] = stock_profile_flows.block_for(db, refs[security_id].symbol, now=now, as_of=as_of)
     if include_research or include_data_checks:
         # Display only (item 7): price-data quality by part and the brain's eligibility result, both as of the
@@ -495,15 +563,43 @@ def detail(
         # One fact, one source: the split note is the corporate-actions block above, not a second read of the detector.
         checks["split_note"] = split_note_from_block(out["corporate_actions"])
         if include_research:  # owner only (D1, 21 Dec 2026): the member version's field list is unchanged
-            from swing_trade_ml.services.stock_data_checks import score_gap_for
+            from swing_trade_ml.services.stock_data_checks import corrections_for, score_gap_for
 
+            checks["corrections"] = corrections_for(db, ref.symbol if ref is not None else None, as_of, now)
             horizon5 = (out.get("horizons") or {}).get("5")
             five = (horizon5 or {}).get("latest") or {}
             # Only when the 5-day line was asked for and has no score (a horizons=[10] request says nothing about it).
             if horizon5 is not None and five.get("score") is None:
                 checks["score_gap"] = score_gap_for(db, ref.symbol if ref is not None else None, as_of)
         out["data_checks"] = checks if include_research else member_view(checks)
+    # V2-M01-T06: the research context, composed from the reads above and the existing read paths (identity,
+    # known-at bars, coverage, the run's manifest). Everyone gets identity and provenance; history and quality follow
+    # the data-checks rule; the watchlist and the run's universe are the owner's. Never raises.
+    from swing_trade_ml.services import identity as _identity_api
+    from swing_trade_ml.services import stock_profile_provenance
+
+    ref_asof = _identity_api.get_ref(db, security_id, on_date=as_of)
+    out["research_context"] = stock_profile_provenance.block_for(
+        db,
+        security_id,
+        now=now,
+        as_of=as_of,
+        symbol_asof=ref_asof.symbol if ref_asof is not None else None,
+        symbol_now=refs[security_id].symbol,
+        status=refs[security_id].status,
+        owner=include_research,
+        detailed=include_research or include_data_checks,
+        market_run_id=(out.get("market_context") or {}).get("run_id"),
+        checks=out.get("data_checks"),
+    )
     out["states"] = profile_states(out)
+    if historical:
+        out["as_known_at"] = {
+            "known_at": known_by.astimezone(IST).isoformat(),
+            "book": book,
+            "not_as_of": ["evidence_status", "model.role", "case_memory.count"],
+            "note": HISTORICAL_NOTE,
+        }
     return out
 
 

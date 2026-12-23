@@ -32,12 +32,31 @@ NOT_RANKED_NOTE = (
 )
 
 
-def _latest_run(db: Session, now: datetime) -> BrainRun | None:
+def _latest_run(
+    db: Session, now: datetime, *, known_by: datetime | None = None, book: str | None = None
+) -> BrainRun | None:
+    """`known_by` / `book` (V2-M02-T02 E2, optional): a historical view reads only a nightly run of that book that had
+    FINISHED by then. None: today's behaviour."""
+    query = select(BrainRun).where(BrainRun.status == "done", BrainRun.live.is_(True), BrainRun.as_of <= now)
+    if known_by is not None:
+        query = query.where(BrainRun.finished_at.is_not(None), BrainRun.finished_at <= known_by)
+        if book is not None:
+            # A run now "superseded" was still current at `known_by` unless a newer full run had finished by then:
+            # the same rule E1/A2 use for brain_history, so both blocks name the same run.
+            from swing_trade_ml.services.identity.intelligence_reads import _not_yet_superseded
+
+            query = select(BrainRun).where(
+                BrainRun.status.in_(("done", "superseded")),
+                BrainRun.live.is_(True),
+                BrainRun.as_of <= now,
+                BrainRun.finished_at.is_not(None),
+                BrainRun.finished_at <= known_by,
+                _not_yet_superseded(known_by),
+            )
+    if book is not None:
+        query = query.where(BrainRun.book == book, BrainRun.kind == "nightly")
     return db.execute(
-        select(BrainRun)
-        .where(BrainRun.status == "done", BrainRun.live.is_(True), BrainRun.as_of <= now)
-        .order_by(BrainRun.as_of.desc(), BrainRun.started_at.desc())
-        .limit(1)
+        query.order_by(BrainRun.as_of.desc(), BrainRun.started_at.desc()).limit(1)
     ).scalar_one_or_none()
 
 
@@ -128,9 +147,18 @@ def sectors_for(db: Session, symbols: list[str | None], *, now: datetime) -> dic
     return out
 
 
-def context_for(db: Session, symbol: str | None, *, now: datetime, owner: bool) -> dict[str, Any]:
-    """{market_context, sector} as of the latest finished live run at or before `now`."""
-    run = _latest_run(db, now)
+def context_for(
+    db: Session,
+    symbol: str | None,
+    *,
+    now: datetime,
+    owner: bool,
+    known_by: datetime | None = None,
+    book: str | None = None,
+) -> dict[str, Any]:
+    """{market_context, sector} as of the latest finished live run at or before `now` (E2: and, with `known_by`, one
+    that had finished by then, of `book`)."""
+    run = _latest_run(db, now, known_by=known_by, book=book)
     if run is None:
         return {
             "market_context": {

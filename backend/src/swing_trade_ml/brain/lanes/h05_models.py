@@ -156,11 +156,40 @@ def verify_models(db: Session) -> dict[str, VerifiedModel]:
     return out
 
 
-def assert_same_models(frozen: dict, now: dict[str, VerifiedModel]) -> None:
-    """Every later day and every later run: identical identities to the ones frozen at run 1."""
+def _amended_feature_code(frozen_fc, run_no: int | None) -> dict | None:
+    """The frozen feature_code with every amendment re-pin applied, or None if no amendment applies.
+
+    An amendment applies only to the run it names, and only to a file whose frozen value is exactly its `from`
+    value; the caller then still demands equality with today's value (so only `from` -> `to` can pass)."""
+    if not isinstance(frozen_fc, dict):
+        return None
+    out = dict(frozen_fc)
+    changed = False
+    for a in P.PROTOCOL_AMENDMENTS:
+        if a.get("applies_to_run") != run_no:
+            continue
+        for rel, pin in a["feature_code_repins"].items():
+            if out.get(rel) == pin["from"]:
+                out[rel] = pin["to"]
+                changed = True
+    return out if changed else None
+
+
+def assert_same_models(frozen: dict, now: dict[str, VerifiedModel], frozen_run_no: int | None = None) -> None:
+    """Every later day and every later run: identical identities to the ones frozen at run 1.
+
+    `frozen_run_no` is the run whose stored identities `frozen` is. Only when it names a run an owner-approved
+    amendment applies to (A1: run 1) may a feature_code entry differ, and only by that amendment's exact
+    old -> new pin. Nothing is mutated; every other field still has to be equal."""
     for group, model in now.items():
-        if frozen.get(group) != model.identity():
-            raise P.ProtocolError(f"{group} model identity changed since the run was frozen")
+        ident = model.identity()
+        stored = frozen.get(group)
+        if stored == ident:
+            continue
+        amended = _amended_feature_code(stored.get("feature_code"), frozen_run_no) if stored else None
+        if amended is not None and {**stored, "feature_code": amended} == ident:
+            continue
+        raise P.ProtocolError(f"{group} model identity changed since the run was frozen")
 
 
 # ------------------------------------------------------------------ universe

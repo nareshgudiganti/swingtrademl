@@ -164,8 +164,8 @@ export function JournalTab({ runKey }: { runKey: string }) {
         <QueryNotice q={days} what="the days" />
         {days.data && days.data.days.length === 0 && <p className="tm-dim">No day has run yet.</p>}
         <div className="tm-toolbar">
-          <label>Day{' '}
-            <select className="tm-select" data-testid="paper-journal-day" value={chosen ?? ''} onChange={(e) => setPicked(e.target.value)}>
+          <label className="tm-pos-pick">Day{' '}
+            <select className="tm-select tm-pos-select" data-testid="paper-journal-day" value={chosen ?? ''} onChange={(e) => setPicked(e.target.value)}>
               {days.data?.days.map((d) => (
                 <option key={d.date} value={d.date}>
                   {d.date} · {STATUS_LABEL[d.status] ?? d.status}{d.inputs_complete === false ? ' · inputs missing' : ''} · {REVIEW_LABEL[d.review_status]}

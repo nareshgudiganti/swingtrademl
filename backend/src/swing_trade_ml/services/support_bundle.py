@@ -30,6 +30,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.services.brain_observatory.redact import redact_text
 from swing_trade_ml.workers import job_runs
 
 log = get_logger(__name__)
@@ -41,6 +42,35 @@ MAX_MODELS = 50
 BACKUP_STALE_DAYS = 3
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 _KIND = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")  # an error kind is a class name, never a message
+
+
+# V2-M08-T09 G1: every string copied from another module passes `sanitize`. It starts from the Observatory's `redact_text`
+# (the values of the 12 named secret settings, URL passwords, JWTs, key=value secrets, e-mail, long tokens) and adds what that
+# function leaves in on purpose: links, IP addresses, host names, phone-like numbers and file paths. One place, one cap.
+MAX_TEXT = 160
+MASK = "[removed]"
+_URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.\-]*://\S+")
+_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+_IPV6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b|(?<![\w:])(?:[0-9a-fA-F]{0,4}:){1,6}:[0-9a-fA-F]{0,4}(?![\w:])")
+_HOST = re.compile(r"\b(?:[a-zA-Z0-9\-]+\.)+[a-zA-Z]{2,}\b")
+_PHONE = re.compile(r"(?<![\w.])\+?\d(?:[\s\-]?\d){8,}(?![\w])")
+_WIN_PATH = re.compile(r"\b[A-Za-z]:\\\S*")
+_UNIX_PATH = re.compile(r"(?<![\w.])(?:/[A-Za-z0-9._\-]+){2,}/?")
+
+
+def sanitize(value: Any) -> str | None:
+    """Plain, short, single-line text that is safe to put in an export; None stays None. Never raises."""
+    if value is None:
+        return None
+    text = str(value)
+    try:
+        text = redact_text(text)
+    except Exception:  # noqa: BLE001 - a scrubber that fails must not let the raw text through
+        return "Not shown: text could not be checked."
+    for pattern in (_URL, _WIN_PATH, _IPV6, _IPV4, _PHONE, _HOST, _UNIX_PATH):
+        text = pattern.sub(MASK, text)
+    text = " ".join(text.split())
+    return text if len(text) <= MAX_TEXT else text[: MAX_TEXT - 1].rstrip() + "…"
 
 
 def _iso_ist(dt: datetime) -> str:
@@ -93,11 +123,11 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
         "run_records_available": jobs.get("run_records_available") if jobs_ok else None,
         "jobs_needing_a_look": [
             {
-                "id": j.get("id"),
-                "last_status": j.get("last_status"),
-                "last_error_kind": j.get("last_error_kind"),
-                "last_note": job_runs.safe_note(j.get("last_note")),
-                "on_time_state": j.get("on_time_state"),
+                "id": sanitize(j.get("id")),
+                "last_status": sanitize(j.get("last_status")),
+                "last_error_kind": sanitize(j.get("last_error_kind")),
+                "last_note": sanitize(job_runs.safe_note(j.get("last_note"))),
+                "on_time_state": sanitize(j.get("on_time_state")),
             }
             for j in (jobs.get("jobs_needing_a_look") or [])
         ]
@@ -110,7 +140,7 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
             "free_gb": disk.get("free_gb") if disk_state in ("ok", "warn") else None,
         },
         # The digest's own plain sentences: fixed wording built from counts and ids, no paths or secrets.
-        "needs_attention": [str(line) for line in (digest.get("needs_attention") or [])],
+        "needs_attention": [sanitize(line) for line in (digest.get("needs_attention") or [])],
     }
     unreadable_part = (
         not jobs_ok
@@ -135,9 +165,9 @@ def _models_section(db: Session) -> dict[str, Any]:
     active = [
         {
             "id": r.id,
-            "name": r.name,
-            "version": r.version,
-            "role": r.model_role,
+            "name": sanitize(r.name),
+            "version": sanitize(r.version),
+            "role": sanitize(r.model_role),
             "horizon_days": r.prediction_horizon_days,
         }
         for r in rows
@@ -181,7 +211,7 @@ def _errors_section(now: datetime) -> dict[str, Any]:
     by_kind: dict[str, int] = {}
     for per_day in counts.values():
         for kind, n in per_day.items():
-            if _KIND.match(kind):
+            if _KIND.match(kind) and sanitize(kind) == kind:  # a kind that carries a secret value is dropped, not shown
                 by_kind[kind] = by_kind.get(kind, 0) + int(n)
     total = sum(by_kind.values())
     return {"status": ATTENTION if total else OK, "total": total, "by_kind": dict(sorted(by_kind.items()))}

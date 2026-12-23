@@ -339,6 +339,8 @@ def test_nothing_else_in_the_app_imports_universe_coverage():
         for p in src.rglob("*.py")
         if p.resolve() != me and "universe_coverage" in p.read_text(encoding="utf-8", errors="ignore")
     ]
+    # V2-M01-T06: the stock profile's research context (services/stock_profile_provenance.py) is the one reader
+    users = [u for u in users if Path(u).as_posix() != "services/stock_profile_provenance.py"]
     assert users == []
 
 

@@ -504,6 +504,26 @@ def detail(
             if horizon5 is not None and five.get("score") is None:
                 checks["score_gap"] = score_gap_for(db, ref.symbol if ref is not None else None, as_of)
         out["data_checks"] = checks if include_research else member_view(checks)
+    # V2-M01-T06: the research context, composed from the reads above and the existing read paths (identity,
+    # known-at bars, coverage, the run's manifest). Everyone gets identity and provenance; history and quality follow
+    # the data-checks rule; the watchlist and the run's universe are the owner's. Never raises.
+    from swing_trade_ml.services import identity as _identity_api
+    from swing_trade_ml.services import stock_profile_provenance
+
+    ref_asof = _identity_api.get_ref(db, security_id, on_date=as_of)
+    out["research_context"] = stock_profile_provenance.block_for(
+        db,
+        security_id,
+        now=now,
+        as_of=as_of,
+        symbol_asof=ref_asof.symbol if ref_asof is not None else None,
+        symbol_now=refs[security_id].symbol,
+        status=refs[security_id].status,
+        owner=include_research,
+        detailed=include_research or include_data_checks,
+        market_run_id=(out.get("market_context") or {}).get("run_id"),
+        checks=out.get("data_checks"),
+    )
     out["states"] = profile_states(out)
     return out
 

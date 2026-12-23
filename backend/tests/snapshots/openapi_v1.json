@@ -3805,12 +3805,54 @@
        "type": "string"
       }
      },
+     "query:explain": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:from": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "query:run_id": {
       "required": false,
       "schema": {
        "anyOf": [
         {
          "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:to": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
          "type": "string"
         },
         {

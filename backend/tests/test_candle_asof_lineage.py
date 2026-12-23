@@ -298,8 +298,11 @@ def test_nothing_else_in_the_app_imports_candle_asof():
         for p in src.rglob("*.py")
         if p.resolve() != me and "candle_asof" in p.read_text(encoding="utf-8", errors="ignore")
     ]
-    # services/universe_coverage.py (V2-M01-T07 S1) is the one other read-only audit tool allowed to use it
-    users = [u for u in users if Path(u).name != "universe_coverage.py"]
+    # The other read-only audit tools allowed to use it, by FULL path (a same-named file elsewhere is not
+    # excused): services/universe_coverage.py (V2-M01-T07 S1) and services/scan_evidence.py (V2-M01-T03 S1,
+    # the owner-only scan evidence view: SELECT only, labels what it rebuilds, never writes or scores).
+    allowed = {"services/universe_coverage.py", "services/scan_evidence.py"}
+    users = [u for u in users if Path(u).as_posix() not in allowed]
     assert users == [], f"candle_asof must stay a read-only audit tool; used by {users}"
 
 

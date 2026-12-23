@@ -373,6 +373,18 @@ def session_state(
     return {i: best.get(i) for i in ids}
 
 
+def session_rows(db: Session, session_date: date, *, source: str) -> list[ScoreLedger]:
+    """Every row (every revision, gaps included) one source recorded for one session, ordered by stock then
+    revision. Read-only; used by the scan evidence view (V2-M01-T03 S1), which picks the first and latest itself."""
+    return list(
+        db.scalars(
+            select(ScoreLedger)
+            .where(ScoreLedger.session_date == session_date, ScoreLedger.source == source)
+            .order_by(ScoreLedger.security_id, ScoreLedger.revision, ScoreLedger.id)
+        )
+    )
+
+
 def gap_counts(db: Session, session_date: date, *, source: str) -> dict[str, int]:
     """Status -> number of gap rows (`missing` / `stale`, every revision) one source recorded for one session.
     Read-only; a count of 0 is not proof that nothing is missing (the scan does not write a row for every

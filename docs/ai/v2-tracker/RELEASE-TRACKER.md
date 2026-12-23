@@ -12,12 +12,22 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
 | In progress (work merged or under way, or waiting for owner acceptance) | 14 |
-| Dependency-blocked candidates | 20 |
+| Dependency-blocked candidates | 19 |
 | Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 0 |
+| Accepted, held until deploy | 1 (V2-M01-T06, accepted 23 Dec 2026) |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 52.3% (23 Dec 2026 ~18:45 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 52.9% (23 Dec 2026 ~20:30 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 ~20:30 IST: V2-M01-T06 accepted, V2-M02-T02 E1 in PR (main 802a894e)
+
+- V2-M01-T06 (#1143 + #1148): independent [data integrity] review PASS (0 Critical/Major, Minor m1-m6 kept as follow-ups);
+  **owner accepted 19:43 IST**. Held until deploy (not in production 96dfca22).
+- V2-M02-T03 C1 (#1151): review PASS (Minor n1-n4 follow-ups); owner accepted the C1 slice 19:44 IST with the 92-day cap and
+  owner-only access. The task stays in progress (task gates unconfirmed: C1 is one slice; the score point waits for E1).
+- V2-M02-T02 E1 (TM-050, DEV-02): PR #1155 open (optional written-at cutoffs on the existing reads). Awaiting CI, the
+  [data integrity] specialist review and the owner's merge. Gates reported, not confirmed.
+- Progress 52.9% (was 52.3%): M01 82 (T06 review + acceptance confirmed). Blocked 20 -> 19, held 0 -> 1, in progress 14.
 
 ### 23 Dec 2026 ~19:15 IST: audit notes (main b2a630ac)
 

@@ -208,6 +208,11 @@ test.describe('5. Admin', () => {
     ] as const) {
       await subnav.getByRole('link', { name, exact: true }).click()
       await expect(page).toHaveURL(url)
+      // The address changes at once, but the router switches screens only when the new (lazy) page is ready, and the
+      // old page stays on screen meanwhile. Wait until the menu marks this page as the open one, so each step really
+      // checks its own page and the account menu below is not opened while a switch is still landing (the switch
+      // closes it). Seen flaky on a slow machine: the menu still marked Risk/Jobs when the test clicked.
+      await expect(subnav.getByRole('link', { name, exact: true })).toHaveClass(/active/)
       await expect(page.locator('.tm-page')).toBeVisible()
     }
     // The account menu lists the same Admin pages.

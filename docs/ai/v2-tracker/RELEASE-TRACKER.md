@@ -11,13 +11,25 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
-| Dependency-blocked candidates | 20 |
+| Ready (approved, dependencies met) | 1 (V2-M02-T02 E1, DEV-02) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 13 |
+| Dependency-blocked candidates | 19 |
 | Of those, dependencies met, waiting for owner approval | 0 (none) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 0 |
+| Accepted, held until deploy | 1 (V2-M01-T06, accepted 23 Dec 2026) |
 | Confirmed completed V2 tasks | 22 (adds V2-M01-T05, accepted 23 Dec 2026) |
-| Overall percentage | 52.3% (23 Dec 2026 ~18:45 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+| Overall percentage | 52.9% (23 Dec 2026 19:44 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 96dfca22) |
+
+### 23 Dec 2026 19:44 IST: owner acceptances (main 802a894e; production 96dfca22)
+
+- **V2-M01-T06 accepted** (owner, 19:43 IST) after the post-merge [data integrity] review PASS (0 Critical/Major; Minor m1-m6
+  stay as follow-ups, main one: on a rename day the owner's `in_universe` uses today's symbols). Status **held**: waits only for
+  a production deploy, which is blocked at pip-audit (lightgbm 4.7.0, pillow 13.0.0).
+- **V2-M02-T02 E1 ready** and re-issued to DEV-02 (19:43 IST). Not started.
+- **V2-M02-T03 slice C1 accepted** (owner, 19:44 IST) with the 92-day inclusive cap and owner-only access, as merged in #1151.
+  Review PASS, Minor n1-n4 follow-ups. The task stays in progress: the ledger-backed score point needs E1. Its gates stay
+  "reported" (slice evidence only), so it adds no credit yet.
+- Progress 52.9% (was 52.3%): M01 82 (was 78). Counts: in progress 13, blocked 19, held 1, ready 1, accepted 22, folded 2.
 
 ### 23 Dec 2026 ~19:15 IST: audit notes (main b2a630ac)
 

@@ -5,6 +5,7 @@ plants all 12 secret names. Synthetic values only; nothing here reads a real cre
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -21,12 +22,14 @@ GB = 1024**3
 # G2: one synthetic canary for each of the 12 names the project treats as secret. They are built at run time, so no
 # key-looking literal sits in the file for the repository's secret scan to report.
 def _canary(name: str) -> str:
-    return "CANARY-" + name.lower().replace("_", "-") + "-synthetic"
+    # Short on purpose: under 32 characters, no dots, @, slashes or long digit runs, so redact.py's generic long-token rule
+    # (32+ characters) and its URL, e-mail and phone rules cannot mask it. Only the named-secret rule (the exact value of the
+    # setting) is left to do it, which is what these tests prove. Built at run time so no key-looking literal sits in the file.
+    return "CNRY-" + "".join(w[0] for w in name.lower().split("_")) + str(len(name)) + "x"
 
 
-_SCHEME = "postgresql" + "://"
 CANARIES = {name: _canary(name) for name in SECRET_SETTINGS}
-CANARIES["DATABASE_URL"] = _SCHEME + "canary_user:" + _canary("DB_PASSWORD") + "@db.canary.internal:5432/canarydb"
+_SCHEME = "postgresql" + "://"
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +65,20 @@ def _build(db, monkeypatch, digest):
 
 def test_the_canary_list_covers_every_secret_name_the_project_has():
     assert set(CANARIES) == set(SECRET_SETTINGS)  # a 13th secret name makes this fail until it gets a canary
+
+
+def test_every_canary_is_short_and_plain_so_only_the_named_secret_rule_can_mask_it():
+    assert len(set(CANARIES.values())) == len(CANARIES)
+    for name, value in CANARIES.items():
+        assert len(value) < 32 and not re.search(r"[./@:]|\d{9,}", value), (name, value)
+
+
+def test_positive_control_a_canary_is_visible_when_its_secret_is_not_configured(monkeypatch):
+    # Without this the masking tests below could pass for the wrong reason (another rule masking the text).
+    for name in CANARIES:
+        monkeypatch.delenv(name)
+    for name, value in CANARIES.items():
+        assert value in support_bundle.sanitize(f"x {value} y"), name
 
 
 # ----------------------------------------------------------------------- the one sanitizer (G1)

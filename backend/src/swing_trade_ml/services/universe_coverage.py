@@ -213,6 +213,7 @@ def _stock(
     on_window: set[date],
     late: set[date],
     sessions: tuple[date, ...],
+    known_at: datetime,
 ) -> StockCoverage:
     findings: list[Finding] = []
     details: list[str] = []
@@ -238,7 +239,8 @@ def _stock(
         else:
             first, last = span
             missing = tuple(s for s in sessions if first < s < last and s not in on_window and s not in late)
-            tail = [s for s in sessions if s > last and s not in late]
+            # a session that had not closed by `known_at` is not yet due, so its missing bar is not a stop
+            tail = [s for s in sessions if s > last and s not in late and end_of_day(s) <= known_at]
             if missing:
                 note(Finding.MISSING_SESSION, "Missing: " + ", ".join(d.isoformat() for d in missing) + ".")
             if tail:
@@ -312,6 +314,7 @@ def universe_coverage(
                 on_window=on_window.get(iid, set()) if iid is not None else set(),
                 late=late,
                 sessions=sessions,
+                known_at=known_at,
             )
         )
 
@@ -322,7 +325,8 @@ def universe_coverage(
         report.append(Finding.NO_UNIVERSE_RECORDED)
     elif age:
         report.append(Finding.SNAPSHOT_OLD)
-    if holiday_status.year_status(day.year) != holiday_status.CONFIRMED:
+    # every calendar year the window touches, not only the day's own (a window at a year-end reaches into the last one)
+    if any(holiday_status.year_status(y) != holiday_status.CONFIRMED for y in {day.year, *(s.year for s in sessions)}):
         report.append(Finding.CALENDAR_UNCONFIRMED)
     return DayCoverage(
         day=day,

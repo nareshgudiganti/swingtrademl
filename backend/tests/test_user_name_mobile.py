@@ -98,7 +98,8 @@ def test_invalid_names_are_refused(raw):
 def test_single_migration_head_and_parent():
     script = ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini")))
     heads = script.get_heads()
-    assert heads == ["stratsym01"]  # the dated strategy symbol record (V2-M01-T07 S3)
+    assert heads == ["featsnaphist01"]  # copies of corrected feature snapshots (V2-M01-T04 D2)
+    assert script.get_revision("featsnaphist01").down_revision == "stratsym01"  # dated symbols (V2-M01-T07 S3)
     assert script.get_revision("stratsym01").down_revision == "scanatt01"  # scan attempts (V2-M01-T03 S3)
     assert script.get_revision("scanatt01").down_revision == "capreg01"  # the capability registry (#335)
     assert script.get_revision("capreg01").down_revision == "forward01"  # the paper forward observation tables (#284)

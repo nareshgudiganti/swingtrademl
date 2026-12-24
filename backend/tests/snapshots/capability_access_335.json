@@ -615,7 +615,7 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
-   "GET /brain/observatory/evidence-report": {
+   "GET /brain/observatory/evidence-pack": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
@@ -627,7 +627,7 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
-   "GET /brain/observatory/evidence-pack": {
+   "GET /brain/observatory/evidence-report": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
@@ -724,6 +724,18 @@
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
    "GET /brain/observatory/score-bands": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:This part of the app isn't included in your plan.",
+    "member_free_plans_off": "403:This part of the app isn't included in your plan.",
+    "member_pro": "403:This part of the app isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:This part of the app isn't included in your plan."
+   },
+   "GET /brain/observatory/timeline": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
@@ -4173,7 +4185,7 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
-   "GET /brain/observatory/evidence-report": {
+   "GET /brain/observatory/evidence-pack": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
@@ -4185,7 +4197,7 @@
     "tester_plans_off": "ok",
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
-   "GET /brain/observatory/evidence-pack": {
+   "GET /brain/observatory/evidence-report": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",
@@ -4282,6 +4294,18 @@
     "tester_plans_on": "403:This part of the app isn't included in your plan."
    },
    "GET /brain/observatory/score-bands": {
+    "api_key": "ok",
+    "key_read_all": "ok",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:This part of the app isn't included in your plan.",
+    "member_free_plans_off": "403:This part of the app isn't included in your plan.",
+    "member_pro": "403:This part of the app isn't included in your plan.",
+    "owner": "ok",
+    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "tester_plans_off": "ok",
+    "tester_plans_on": "403:This part of the app isn't included in your plan."
+   },
+   "GET /brain/observatory/timeline": {
     "api_key": "ok",
     "key_read_all": "ok",
     "key_read_status": "403:This key is not allowed to use this route.",

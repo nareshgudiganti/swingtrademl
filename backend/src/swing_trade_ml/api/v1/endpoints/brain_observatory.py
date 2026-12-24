@@ -17,7 +17,13 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.api.deps import Principal, get_principal, require_owner
 from swing_trade_ml.api.v1.endpoints.brain import require_book_access
 from swing_trade_ml.core.config import settings
-from swing_trade_ml.services import recommendation_status, score_consistency, trial_seal
+from swing_trade_ml.services import (
+    evidence_timeline,
+    recommendation_status,
+    score_consistency,
+    stock_intelligence,
+    trial_seal,
+)
 from swing_trade_ml.services.brain_observatory import (
     counts,
     evidence_index,
@@ -490,17 +496,60 @@ def evidence_report_route(
         raise HTTPException(422, "'horizon_days' must be 5, 10 or 15.")
     if not EVIDENCE_EARLIEST <= session <= datetime.now(IST).date() + timedelta(days=1):
         raise HTTPException(422, "'session' must be between 2000-01-01 and tomorrow.")
-    if as_known_at is not None:
-        if as_known_at.tzinfo is None:
-            raise HTTPException(422, "'as_known_at' must include a time zone.")
-        if as_known_at < datetime.combine(EVIDENCE_EARLIEST, datetime.min.time(), tzinfo=IST):
-            raise HTTPException(422, "'as_known_at' cannot be before 2000.")
-        if as_known_at > datetime.now(UTC):
-            raise HTTPException(422, "'as_known_at' cannot be in the future.")
+    _check_cutoff(as_known_at, datetime.now(UTC))
     report = score_consistency.evidence_report(
         db, security_id, session, horizon_days, as_known_at=as_known_at, book=book
     )
     return redact_response(_json_ready(asdict(report)))
+
+
+@router.get("/timeline")
+def timeline_route(
+    db: ReadOnlyDb,
+    now: Now,
+    principal: Annotated[Principal, Depends(get_principal)],
+    security_id: int = Query(..., ge=1, le=2**31 - 1),
+    as_known_at: datetime | None = Query(None),
+    since: date | None = Query(None),
+    until: date | None = Query(None),
+    book: str = Query("paper", pattern=r"^[a-z_]{1,20}$"),
+) -> dict:
+    """V2-M02-T05 F1: one stock's stored research records, scores, Brain assessments and renames in time
+    order, by what was known at `as_known_at` (default: now). Score corrections are listed only with a cutoff.
+    Read only and descriptive; the Brain lines are the finished nightly runs of `book`, which needs the same
+    access every other Observatory read of that book needs."""
+    require_book_access(principal, book)
+    latest = now.astimezone(IST).date() + timedelta(days=1)
+    if any(d is not None and not EVIDENCE_EARLIEST <= d <= latest for d in (since, until)):
+        raise HTTPException(422, "'since' and 'until' must be between 2000-01-01 and tomorrow.")
+    _check_cutoff(as_known_at, now)
+    try:
+        found = evidence_timeline.timeline(
+            db,
+            security_id,
+            now=now,
+            owner=True,
+            as_known_at=as_known_at,
+            book=book,
+            since=since,
+            until=until,
+        )
+    except stock_intelligence.IntelligenceError as exc:  # an empty or too wide window
+        raise HTTPException(422, str(exc)) from exc
+    if found is None:
+        raise HTTPException(404, "No such stock.")
+    return redact_response(_json_ready(found))
+
+
+def _check_cutoff(as_known_at: datetime | None, now: datetime) -> None:
+    if as_known_at is None:
+        return
+    if as_known_at.tzinfo is None:
+        raise HTTPException(422, "'as_known_at' must include a time zone.")
+    if as_known_at < datetime.combine(EVIDENCE_EARLIEST, datetime.min.time(), tzinfo=IST):
+        raise HTTPException(422, "'as_known_at' cannot be before 2000.")
+    if as_known_at > now:
+        raise HTTPException(422, "'as_known_at' cannot be in the future.")
 
 
 def _json_ready(value):

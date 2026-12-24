@@ -209,7 +209,9 @@ def block_for(
                 "in_universe": view.stock.in_universe,
                 "snapshot_date": _iso(view.snapshot_date),
                 "snapshot_age_sessions": view.snapshot_age_sessions,
-                "strategy_only": any(str(f) == "STRATEGY_ONLY" for f in view.stock.findings),
+                "strategy_only": any(
+                    str(f) in ("STRATEGY_ONLY", "STRATEGY_RECORDED") for f in view.stock.findings
+                ),
             }
         )
         out["run_universe"] = _run_universe(run, symbol_asof)

@@ -467,11 +467,14 @@ def evidence_pack(
     return out
 
 
+EVIDENCE_EARLIEST = date(2000, 1, 1)  # nothing is stored before this; far-off dates overflow date arithmetic
+
+
 @router.get("/evidence-report")
 def evidence_report_route(
     db: ReadOnlyDb,
     principal: Annotated[Principal, Depends(get_principal)],
-    security_id: int = Query(..., ge=1),
+    security_id: int = Query(..., ge=1, le=2**31 - 1),
     session: date = Query(...),
     horizon_days: int | None = Query(None, ge=1, le=60),
     as_known_at: datetime | None = Query(None),
@@ -485,9 +488,13 @@ def evidence_report_route(
     require_book_access(principal, book)
     if horizon_days is not None and horizon_days not in score_consistency.EVIDENCE_HORIZONS:
         raise HTTPException(422, "'horizon_days' must be 5, 10 or 15.")
+    if not EVIDENCE_EARLIEST <= session <= datetime.now(IST).date() + timedelta(days=1):
+        raise HTTPException(422, "'session' must be between 2000-01-01 and tomorrow.")
     if as_known_at is not None:
         if as_known_at.tzinfo is None:
             raise HTTPException(422, "'as_known_at' must include a time zone.")
+        if as_known_at < datetime.combine(EVIDENCE_EARLIEST, datetime.min.time(), tzinfo=IST):
+            raise HTTPException(422, "'as_known_at' cannot be before 2000.")
         if as_known_at > datetime.now(UTC):
             raise HTTPException(422, "'as_known_at' cannot be in the future.")
     report = score_consistency.evidence_report(

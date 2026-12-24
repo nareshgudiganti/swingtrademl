@@ -112,11 +112,24 @@ def test_the_shared_api_key_cannot_read_another_book(api, db_session, models):
         {"horizon_days": "0"},
         {"horizon_days": "7"},  # not one of the 5, 10 or 15 session lines
         {"book": "Paper;drop"},
+        {"session": "0001-01-01"},
+        {"session": "1999-12-31"},
+        {"session": "9999-12-31"},
+        {"as_known_at": "0001-01-01T00:00:00+05:30"},
+        {"security_id": str(10**30)},
+        {"security_id": str(2**31)},
     ],
 )
 def test_bad_input_is_422(api, db_session, models, bad):
     _, sid, _ = _world(db_session, models)
     assert api.get(URL, params={**_q(sid), **bad}, headers=OWNER).status_code == 422
+
+
+def test_the_largest_allowed_id_is_an_unknown_stock_not_an_error(api, db_session, models):
+    _world(db_session, models)
+    r = api.get(URL, params=_q(2**31 - 1), headers=OWNER)
+    assert r.status_code == 200
+    assert "present" not in {s["state"] for s in r.json()["sources"]}
 
 
 def test_it_only_reads(api, db_session, models):

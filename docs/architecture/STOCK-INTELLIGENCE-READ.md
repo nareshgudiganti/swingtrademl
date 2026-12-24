@@ -36,6 +36,9 @@ non-research record) and a plain-English `label`.
 - Horizon records, the score ledger and the Brain are three sources; none is merged into one number. Classic bot
   signals and strategies are not part of this read.
 - A Brain assessment is the row's own score; a missing score stays missing.
+- Score sources: the owner reads every ledger source. Anyone else reads only `v1_scan`, `tracker`, `catch_up`
+  and `backfill`, in the one-stock read and the collection alike (Brain scores stay owner-only).
+- Market mode, sector and the context run: anyone but the owner is answered from paper-book runs only.
 - Missing prices, a stale bar, an old record (`latest_is_latest_session` false) and a missing model are explicit.
 - All switches off still works: the endpoints answer with explicit missing states.
 

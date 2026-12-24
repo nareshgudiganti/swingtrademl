@@ -150,6 +150,7 @@ PINNED_MIGRATIONS = frozenset(
         "20261208_1200_capability_registry.py",  # #335 capability tables only: no ml_models write
         "20261224_1200_scan_attempts.py",  # V2-M01-T03 S3 scan_attempts table only: no ml_models write
         "20261224_1800_strategy_symbol_snapshots.py",  # V2-M01-T07 S3 new table only: no ml_models write
+        "20261224_2100_feature_snapshot_history.py",  # V2-M01-T04 D2 new table only: no ml_models write
         "20261205_1500_simulation_forward.py",  # #284 six new sim tables only: no ml_models write
         "20261205_1300_brain_horizon_outcomes.py",  # #697 L3 new table only: no ml_models write
         "20261205_1300_position_policies.py",  # #697 L5 new table only: no ml_models write

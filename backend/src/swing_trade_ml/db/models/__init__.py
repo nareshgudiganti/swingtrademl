@@ -31,6 +31,7 @@ from swing_trade_ml.db.models.experiments import (
     ExperimentProtocol,
     ExperimentSelection,
 )
+from swing_trade_ml.db.models.feature_snapshot_history import FeatureSnapshotHistory
 from swing_trade_ml.db.models.feeds import (
     BlockDeal,
     DailyDelivery,
@@ -163,6 +164,7 @@ __all__ = [
     "H05Run",
     "H05Signal",
     "FeatureSnapshot",
+    "FeatureSnapshotHistory",
     "FinanceCustomRule",
     "FinanceDailyCategory",
     "FinanceIngestedFile",

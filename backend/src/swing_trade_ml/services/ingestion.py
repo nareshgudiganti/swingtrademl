@@ -436,7 +436,13 @@ def _upsert_candles(db: Session, instrument_id: int, interval: str, bars: list[d
         ]
     )
     db.execute(arrivals.on_conflict_do_nothing(index_elements=["instrument_id", "interval", "ts"]))
-    invalidate_snapshots_for_candle_corrections(db, instrument_id, interval, correction_ts)
+    try:
+        invalidate_snapshots_for_candle_corrections(db, instrument_id, interval, correction_ts)
+    except Exception:
+        # The saved inputs could not be copied or removed. Store none of this stock's bars rather than a
+        # correction without it, and leave the session usable for the next stock of the batch.
+        db.rollback()
+        raise
     db.commit()
     return len(rows)
 

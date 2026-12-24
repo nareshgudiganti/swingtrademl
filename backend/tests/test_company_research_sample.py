@@ -1,13 +1,17 @@
 """V2-M06-T06: owner-only company research placeholders. Made-up company ZZDEMO only; no feed, no network."""
 
 import socket
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
 
+from swing_trade_ml.api import deps
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import company_research_sample as sample
+from swing_trade_ml.services import service_keys
+from swing_trade_ml.services.plans import set_plans_enabled
 from swing_trade_ml.services.source_citations import IST, SourceReaderError
 
 URL = "/api/v1/company/research-sample"
@@ -45,6 +49,24 @@ def test_states_cover_ok_out_of_date_and_not_recorded():
     assert s["news"]["state"] == "not_recorded"
     assert s["news"]["facts"] == []
     assert s["news"]["note"]
+
+
+def test_out_of_date_says_why_with_the_sources_own_date_and_limit():
+    s = _sections(_view())
+    assert s["ratios"]["note"] == (
+        "Last updated 20 May 2026. This is older than the source's 140-day limit, so it may not be current."
+    )
+    assert s["filings"]["note"] is None
+
+
+def test_the_out_of_date_reason_follows_the_record_and_is_not_fixed_text():
+    class Short(sample.SampleSourceReader):
+        def sources(self):
+            return tuple(replace(m, stale_after_days=7) for m in super().sources())
+
+    note = _sections(_view(Short()))["filings"]["note"]
+    assert note.startswith("Last updated 10 Dec 2026.")
+    assert "7-day limit" in note
 
 
 def test_a_past_day_shows_nothing_published_or_collected_later():
@@ -105,8 +127,38 @@ def test_owner_gets_the_sample(client, db_session, who):
     assert [s["id"] for s in body["sections"]] == ["filings", "results", "ratios", "news"]
 
 
+# capability_access_335.json records the gate-level check only: it shows "ok" for a read_all key and for a
+# tester with plans off. The refusal for those comes from the route's own require_owner, tested here.
+OWNER_ONLY = "Only the owner can do this."
+
+
+def _assert_owner_guard_refused(r) -> None:
+    assert r.status_code == 403
+    assert r.json()["detail"] == OWNER_ONLY
+    assert "ZZDEMO" not in r.text
+
+
+def test_a_tester_with_plans_off_passes_the_gate_and_is_refused_as_not_the_owner(client, db_session):
+    set_plans_enabled(db_session, False)
+    _assert_owner_guard_refused(client.get(URL, headers=_token(db_session, "tm076-tester", "tester")))
+
+
+def test_a_read_all_service_key_is_refused_as_not_the_owner(client, db_session):
+    _, raw = service_keys.create_key(db_session, name="tm076", scope="read_all", created_by="o")
+    _assert_owner_guard_refused(client.get(URL, headers={"X-API-Key": raw}))
+
+
+def test_a_member_the_plan_check_lets_through_is_still_refused(client, db_session, monkeypatch):
+    # No real plan opens this route to a member today. Force the plan check open, so that only require_owner
+    # is left between them and the sample.
+    open_plan = deps.PlanAccess(unrestricted=True, plan=None)
+    monkeypatch.setattr(deps, "plan_access_for", lambda *a, **k: open_plan)
+    _assert_owner_guard_refused(client.get(URL, headers=_token(db_session, "tm076-member", "member")))
+
+
 @pytest.mark.parametrize("role", ["member", "tester"])
-def test_non_owner_is_refused(client, db_session, role):
+def test_non_owner_is_refused_with_plans_on(client, db_session, role):
+    set_plans_enabled(db_session, True)
     r = client.get(URL, headers=_token(db_session, f"tm076-{role}", role))
     assert r.status_code == 403
     assert "ZZDEMO" not in r.text

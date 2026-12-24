@@ -6,7 +6,8 @@ reads (core/plans.py::brain_route_access), and hidden while the brain is switche
 
 V2-M02-T03 C1: `from` and `to` compare the stored nightly runs of any two past days instead (owner only,
 the safe default until the owner decides on member access); `explain=<symbol>` adds each day's stored
-"why" for one stock. Still read only, and nothing is recomputed.
+"why" for one stock and the score the ledger held for it at the end of that day. Still read only, and nothing
+is recomputed.
 """
 
 from __future__ import annotations
@@ -23,9 +24,18 @@ from swing_trade_ml.api.v1.endpoints.brain import (
     readable_run,
     require_book_access,
 )
-from swing_trade_ml.services import brain_changes
+from swing_trade_ml.services import brain_changes, brain_score_trail
 
 router = APIRouter(prefix="/brain", tags=["brain"], dependencies=[Depends(_brain_switched_on)])
+
+
+def _explain_day(db, symbol: str, day: date, book: str) -> dict:
+    """One compared day of one stock: its stored "why" and its ledger-backed score point."""
+    out = _why_stored(db, symbol, day, book, True)
+    # A day without a finished nightly run is not compared, so it shows no score either.
+    security_id = out["security_id"] if out["run_id"] is not None else None
+    point = brain_score_trail.ledger_point_on(db, security_id, day, book, out["run_id"])
+    return {**out, "score_point": point}
 
 
 @router.get("/changes")
@@ -63,7 +73,7 @@ def changes(
     if explain is not None:
         out["explain"] = {
             "symbol": explain.strip().upper(),
-            "previous": _why_stored(db, explain, day_from, book, True),
-            "current": _why_stored(db, explain, day_to, book, True),
+            "previous": _explain_day(db, explain, day_from, book),
+            "current": _explain_day(db, explain, day_to, book),
         }
     return out

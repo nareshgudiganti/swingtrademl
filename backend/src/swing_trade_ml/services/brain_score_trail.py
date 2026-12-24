@@ -13,7 +13,7 @@ changes a decision.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 
 IST = ZoneInfo("Asia/Kolkata")
 _MODEL_RE = re.compile(r"active model \(([^)]+)\)", re.IGNORECASE)
+_SOURCE_RE = re.compile(r"score_source=(\w+)")
 
 
 def model_from_reasons(reasons: list[Any] | None) -> str | None:
@@ -117,6 +118,53 @@ def _decision_points(
         if len(by_day) >= limit:
             break
     return by_day
+
+
+def ledger_point_on(
+    db: Session, security_id: int | None, day: date, book: str, run_id: str | None
+) -> dict[str, Any]:
+    """The score the ledger holds for one stock from `run_id`, the run shown for one past IST day
+    (V2-M02-T03). Read only.
+
+    Only that run's own row, written by 23:59:59.999999 IST on `day`, counts. The ledger's duplicate check
+    has no book or run in its key, so a run that scored what was already recorded wrote no row of its own, and
+    an older row is never passed off as its score. A run whose ledger write lands after 00:00 IST on the next
+    day reads "not recorded" for `day`. Nothing recorded, or a gap row, is never 0 and never another day.
+    `score_source` follows the decision's own rule (None = not a model score)."""
+    from swing_trade_ml.services.identity import ledger
+
+    point = {
+        "recorded": False,
+        "date": day.isoformat(),
+        "score": None,
+        "score_source": None,
+        "model_version": None,
+        "note": "not recorded",
+    }
+    if security_id is None or run_id is None:
+        return point
+    end_of_day = datetime.combine(day + timedelta(days=1), time(0), tzinfo=IST) - timedelta(microseconds=1)
+    # Every revision: "latest" could be another run's or another book's row and would hide this run's.
+    rows = ledger.history(
+        db, security_id, view="all", source="brain", since=day, until=day, written_by=end_of_day
+    )
+    row = max((r for r in rows if r.run_ref == run_id), key=lambda r: r.id, default=None)
+    if row is None:
+        # The ledger has no book column; append_from_brain_run puts the book in `scan_key`.
+        if any(r.scan_key == f"brain:nightly:{day.isoformat()}:{book}" for r in rows):
+            point["note"] = "the score for this run was not stored separately"
+        return point
+    if row.status != ledger.LEDGER_SCORED or row.score is None:
+        return point
+    source = _SOURCE_RE.search(row.note or "")
+    return {
+        "recorded": True,
+        "date": day.isoformat(),
+        "score": row.score,
+        "score_source": source.group(1) if source and source.group(1) != "unknown" else None,
+        "model_version": _run_models(db, {run_id}).get(run_id),
+        "note": None,
+    }
 
 
 def brain_trail(

@@ -5,14 +5,22 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from swing_trade_ml.api.deps import DbSession
-from swing_trade_ml.services import company_filings
+from swing_trade_ml.api.deps import DbSession, require_owner
+from swing_trade_ml.services import company_filings, company_research_sample
 
 IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/company", tags=["company"])
+
+
+# Declared before "/{symbol}", which would otherwise take this path.
+@router.get("/research-sample", dependencies=[Depends(require_owner)])
+def get_research_sample() -> dict:
+    """Owner only. Made-up company research sections (sample data): no live source, nothing stored."""
+    now = datetime.now(IST)
+    return company_research_sample.build_sample_view(now.date(), now)
 
 
 @router.get("/{symbol}")

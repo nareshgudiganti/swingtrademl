@@ -153,10 +153,14 @@ def citations_for(
 ) -> CitationResult:
     """Citations a viewer could have seen on `as_of` (IST), newest published first.
 
-    A record counts only if it was published by the end of `as_of` AND collected by the end of `as_of` (and no
-    later than `now`); this is `company_filings.known_on_day`. A record with no publish time, no collection
-    time, a time without a time zone, or an unregistered source is left out, never dated by guess. Any read
-    failure gives `not_recorded` (never raises, never a zero or a made-up record)."""
+    A record counts only if published <= the end of `as_of` AND collected <= min(`now`, the end of `as_of`),
+    where the end of the day is 23:59:59.999999 IST; this is `company_filings.known_on_day`. A record with no
+    publish time, no collection time, a time without a time zone, or an unregistered source is left out, never
+    dated by guess. Any read failure gives `not_recorded` (it never raises for a bad source, and never gives
+    a zero or a made-up record). The one exception is a caller error: a `now` without a time zone raises
+    ValueError."""
+    if now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
     symbol = symbol.upper()
     try:
         metas = {m.source_id: m for m in reader.sources()}

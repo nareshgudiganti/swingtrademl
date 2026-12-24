@@ -35,16 +35,16 @@ def _ts(day: date) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=IST).astimezone(UTC)
 
 
-def _run(db, run_id, day, *, hh=18, live=True, kind="nightly", status="done", context=None):
-    finished = _at(day, hh, 5)
+def _run(db, run_id, day, *, hh=18, mm=0, live=True, kind="nightly", status="done", context=None):
+    finished = _at(day, hh, mm + 5)
     db.add(
         BrainRun(
             id=run_id,
             kind=kind,
-            as_of=_at(day, hh),
+            as_of=_at(day, hh, mm),
             book="paper",
             live=live,
-            started_at=_at(day, hh),
+            started_at=_at(day, hh, mm),
             finished_at=finished,
             status=status,
             context=context,
@@ -62,12 +62,12 @@ def _decision(db, run_id, symbol, word="WATCH"):
     db.flush()
 
 
-def _snap(db, symbol, day, run_id, close=100.0, feats=None):
+def _snap(db, symbol, day, run_id, close=100.0, feats=None, version="fs1"):
     db.add(
         FeatureSnapshot(
             symbol=symbol,
             bar_date=day,
-            feature_set_version="fs1",
+            feature_set_version=version,
             run_id=run_id,
             close=close,
             atr_14=2.0,
@@ -321,6 +321,31 @@ def test_every_state_returned_is_one_of_the_five_and_superseded_kept_needs_an_ar
     assert "archive" in out["archive"]["message"].lower() and out["archive"]["recorded"] is False
 
 
+# ------------------------------------------------------------------------------------- day attribution, version
+
+
+@pytest.mark.parametrize(("hh", "mm", "covered"), [(10, 0, D1), (15, 39, D1), (15, 40, D2), (18, 0, D2)])
+def test_a_run_before_the_days_bar_is_final_covers_the_previous_trading_day(db_session, hh, mm, covered):
+    # the same rule the run uses for the newest bar it should have (m01_quality.expected_bar_day): 15:40 IST
+    inst = m18_instrument(db_session, "SEJ", next(_tokens))
+    _bar(db_session, inst, D1, 100.0, arrived=_at(D1, 17))
+    _run(db_session, "ev-d0", D1)
+    _run(db_session, "ev-d1", D2, hh=hh, mm=mm)
+    _snap(db_session, "SEJ", D1, "ev-d0")
+    out = _build(db_session, "ev-d1", "SEJ")
+    assert out["snapshot"]["bar_date"] == covered.isoformat()
+    assert out["rebuilt"]["bar_date"] == covered.isoformat()
+    assert out["run"]["as_of_day"] == D2.isoformat()
+
+
+@pytest.mark.parametrize(("other_version", "state"), [("fs-old", "not_observed"), ("fs1", "not_kept")])
+def test_only_a_row_of_the_runs_own_feature_set_version_replaces_it(db_session, other_version, state):
+    _run(db_session, "ev-v1", D2, hh=16, context={"data_manifest": {"feature_set_version": "fs1"}})
+    _run(db_session, "ev-v2", D2, hh=18)
+    _snap(db_session, "SEK", D2, "ev-v2", version=other_version)
+    assert _build(db_session, "ev-v1", "SEK")["snapshot"]["state"] == state
+
+
 # ------------------------------------------------------------------------------------- read only, and the route
 
 
@@ -369,6 +394,25 @@ def test_the_route_is_owner_only_and_validates_input(client, db_session):
 def test_the_route_accepts_get_only(client, method):
     r = getattr(client, method)(f"{API}/ops/snapshot-evidence", headers=OWNER)
     assert r.status_code == 405
+
+
+def test_the_route_normalises_the_symbol(client, db_session):
+    _run(db_session, "ev-up", D2)
+    _snap(db_session, "SEL", D2, "ev-up")
+    r = client.get(
+        f"{API}/ops/snapshot-evidence", params={"run_id": "ev-up", "symbol": "  sel "}, headers=OWNER
+    )
+    assert r.status_code == 200
+    assert r.json()["symbol"] == "SEL" and r.json()["snapshot"]["state"] == "stored"
+
+
+def test_the_route_refuses_a_tester(client, db_session):
+    _, tester = make_user(db_session, "se-tester", role="tester")
+    _run(db_session, "ev-te", D2)
+    r = client.get(
+        f"{API}/ops/snapshot-evidence", params={"run_id": "ev-te", "symbol": "SEI"}, headers=tester
+    )
+    assert r.status_code == 403
 
 
 def test_an_ops_service_key_cannot_read_it(client, db_session):

@@ -32,6 +32,9 @@ export interface PositionEvidenceLine {
   registry_role: string | null
   research_config_sha256: string | null
   from: 'horizon_record' | 'brain_assessment'
+  /** D2: the server's past-test sentence, only beside a status that quotes measured evidence. */
+  research_status?: string
+  research_note?: string
 }
 export interface PositionDay {
   date: string

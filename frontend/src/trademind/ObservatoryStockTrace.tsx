@@ -47,6 +47,7 @@ function RecordRow({ r }: { r: IntelRecord }) {
         {r.evidence_reason ? ` — ${r.evidence_reason}` : ''}
         {r.actionable && !r.stale && r.decision ? ` · ${r.decision}` : ''}
       </p>
+      {r.research_note && <p className="tm-dim">{r.research_note}</p>}
       {r.decision_hidden && <p className="tm-dim">The model's answer is not shown because it is not proven.</p>}
       {lc && (
         <p data-testid="trace-lifecycle">
@@ -75,6 +76,7 @@ export function BrainRow({ b }: { b: IntelBrainAssessment }) {
       {dash(b.session_date)} · <Provenance p={b.provenance} /> · {modelText(b.model)} · {EVIDENCE_TEXT[b.evidence_status]}
       {' · '}recorded: {dash(b.word ?? b.state)} · {b.label}
       {b.stale ? ` · ${recordBadge({ actionable: false, research_only: true, evidence_status: b.evidence_status, stale: true, session_date: b.session_date ?? undefined })}` : ''}
+      {b.research_note ? ` · ${b.research_note}` : ''}
     </p>
   )
 }

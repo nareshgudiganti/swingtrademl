@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
-import type { ObsByKey, ObsDay, ObsModuleRow, ObsRunsCursor, ObsScoreBand } from '../../api/types'
+import type { ObsByKey, ObsDay, ObsModuleRow, ObsRunsCursor, ObsScoreBand, ObsScoreBands } from '../../api/types'
 import { Card, Tabs } from '../ui'
 import { scoreBandText, withoutScorePercent } from '../scoreText'
 import { PageState, StaleNotice } from '../PageState'
@@ -509,22 +509,7 @@ function ObservatoryPage() {
           <Card title="Does a higher score really mean better results?" sub={`How often ${targetText()} came before -${plan().stopPct}%, by the score the idea had`}>
             <div data-testid="obs-score-bands">
               <QueryState q={bands} id="score-bands" />
-              {bands.data && (
-                <>
-                  <p className="tm-dim">If the bars are about the same height, the score is not telling good ideas from bad ones.</p>
-                  <h4>Tested on past data ({bands.data.development.period})</h4>
-                  <ScoreBars rows={bands.data.development.bands} />
-                  <p className="tm-dim">{bands.data.development.note}</p>
-                  {bands.data.live.map((part) => (
-                    <div key={part.period} data-testid="obs-score-bands-live" data-period={part.period}>
-                      <h4>{part.period === 'trial' ? 'The trial so far' : 'Before the trial'} ({part.from} to {part.to})</h4>
-                      <p className="tm-dim">{part.label}</p>
-                      <ScoreBars rows={part.bands} sealed={part.sealed} />
-                    </div>
-                  ))}
-                  <p className="tm-dim">Rule: {bands.data.rule}</p>
-                </>
-              )}
+              {bands.data && <ScoreBandsView data={bands.data} />}
             </div>
           </Card>
           <Card title="Is it proven?" sub="Only frozen, independent tests count">
@@ -563,6 +548,27 @@ function ObservatoryPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** The score-band card: the past-data table (with the server's past-test sentence) and the live results. */
+export function ScoreBandsView({ data }: { data: ObsScoreBands }) {
+  return (
+    <>
+      <p className="tm-dim">If the bars are about the same height, the score is not telling good ideas from bad ones.</p>
+      <h4>Tested on past data ({data.development.period})</h4>
+      {data.development.research_note && <p data-testid="obs-past-test-note">{data.development.research_note}</p>}
+      <ScoreBars rows={data.development.bands} />
+      <p className="tm-dim">{data.development.note}</p>
+      {data.live.map((part) => (
+        <div key={part.period} data-testid="obs-score-bands-live" data-period={part.period}>
+          <h4>{part.period === 'trial' ? 'The trial so far' : 'Before the trial'} ({part.from} to {part.to})</h4>
+          <p className="tm-dim">{part.label}</p>
+          <ScoreBars rows={part.bands} sealed={part.sealed} />
+        </div>
+      ))}
+      <p className="tm-dim">Rule: {data.rule}</p>
+    </>
   )
 }
 

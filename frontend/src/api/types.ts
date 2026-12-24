@@ -1590,6 +1590,9 @@ export interface BrainHonestScore {
   caveat?: string
   note?: string
   period?: { from: string; to: string }
+  /** D2: set by the server beside evidence from past runs; print it as sent. Absent when none is quoted. */
+  research_status?: string
+  research_note?: string
   track_record?: {
     enough_evidence: boolean
     hit_rate?: number
@@ -2273,7 +2276,8 @@ export interface ObsScoreBand {
 }
 export interface ObsScoreBands {
   question: string; rule: string; trial_start: string
-  development: { source: string; period: string; note: string; bands: ObsScoreBand[] }
+  /** research_note: D2 past-test sentence from the server, for this table only (never `live`). */
+  development: { source: string; period: string; note: string; bands: ObsScoreBand[]; research_status?: string; research_note?: string }
   live: { period: 'before_trial' | 'trial'; from: string; to: string; label: string; sealed: boolean; bands: ObsScoreBand[] }[]
 }
 

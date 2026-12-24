@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.services.research_validity import past_test_label
 
 # (label, low, high) on the 0..1 score; the same bands as the development table so the two line up.
 BANDS: tuple[tuple[str, float, float], ...] = (
@@ -135,7 +136,7 @@ def build(db: Session, start: date, end: date, book: str) -> dict[str, Any]:
         "question": "Does a higher score really mean better results?",
         "rule": "+8% before -4% within 15 trading days "
         "(stored M09 grade: entry at the decision close, gross)",
-        "development": DEVELOPMENT,
+        "development": {**DEVELOPMENT, **past_test_label()},  # D2: the past-test table only, never `live`
         "live": parts,
         "trial_start": TRIAL_START.isoformat(),
     }

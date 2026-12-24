@@ -84,6 +84,11 @@ function RecordLines({ r }: { r: IntelRecord }) {
         {EVIDENCE_TEXT[r.evidence_status]}
         {state ? ` · ${LIFECYCLE_TEXT[state]}` : ''}
       </p>
+      {r.research_note && (
+        <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
+          {r.research_note}
+        </p>
+      )}
     </>
   )
 }
@@ -120,6 +125,7 @@ function HorizonSection({ h, d, owner }: { h: IntelHorizon; d: IntelHorizonDetai
       {d?.brain_latest && (
         <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-brain">
           Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status, stale: d.brain_latest.stale, session_date: d.brain_latest.session_date ?? undefined })}
+          {d.brain_latest.research_note ? ` ${d.brain_latest.research_note}` : ''}
         </p>
       )}
     </section>

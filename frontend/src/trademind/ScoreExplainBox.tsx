@@ -41,6 +41,7 @@ export function explainLines(r: IntelRecord): string[] {
       ? `Evidence missing: ${EVIDENCE_TEXT[r.evidence_status]}${r.evidence_reason ? ` (${r.evidence_reason})` : ''}.`
       : `Evidence: ${EVIDENCE_TEXT[r.evidence_status]}.`,
   )
+  if (r.research_note) lines.push(r.research_note)
   const c = savedContributions(r)
   lines.push(
     c

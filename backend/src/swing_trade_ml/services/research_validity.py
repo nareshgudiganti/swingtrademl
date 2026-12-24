@@ -37,6 +37,20 @@ RULE = (
 )
 
 
+# D2 on screen (TM-046): the sentence every surface shows beside evidence from past runs that have no
+# same-session record of the stock list (score_evidence_barrier.json, score_reliability.json). One wording,
+# set here; screens print it as sent. It labels only: no number, word or decision reads it.
+PAST_TEST_NOTE = (
+    "Past test only. The stock list was not recorded on those days, so this is not proof of how the "
+    "score performs."
+)
+
+
+def past_test_label() -> dict[str, str]:
+    """The two display fields added beside past-test evidence."""
+    return {"research_status": DIAGNOSTIC_ONLY, "research_note": PAST_TEST_NOTE}
+
+
 @dataclass(frozen=True)
 class ResearchValidity:
     day: date

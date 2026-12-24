@@ -153,6 +153,7 @@ import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../tra
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { EvidenceIndex } from '../trademind/evidenceIndex'
 import type { EvidenceReportData } from '../trademind/evidenceReport'
+import type { EvidenceTimelineData } from '../trademind/evidenceTimeline'
 import type { PaperFillTrace, PaperPortfolioDetail, PaperRunSummary, PaperRuns } from '../trademind/paperObservatory'
 import type { PaperReport } from '../trademind/paperReport'
 import type { ForwardCheck, ForwardDay, ForwardDays, ForwardReview, ForwardRuns, ForwardToday } from '../trademind/paperForward'
@@ -976,6 +977,10 @@ export const api = {
   obsEvidenceIndex: () => get<EvidenceIndex>('/brain/observatory/evidence-index'),
   obsEvidenceReport: (securityId: number, session: string) =>
     get<EvidenceReportData>(`/brain/observatory/evidence-report?security_id=${securityId}&session=${session}`),
+  obsTimeline: (securityId: number, asKnownAt: string | null) =>
+    get<EvidenceTimelineData>(
+      `/brain/observatory/timeline?security_id=${securityId}` + (asKnownAt ? `&as_known_at=${encodeURIComponent(asKnownAt)}` : ''),
+    ),
   obsScoreBands: (from: string, to: string) =>
     get<ObsScoreBands>(`/brain/observatory/score-bands?from=${from}&to=${to}`),
 

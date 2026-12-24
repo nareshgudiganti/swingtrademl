@@ -118,6 +118,14 @@
         "ml/predict.py",
         "services/engine.py"
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "commit": "e5eeec24",
+      "why": "Owner approved 24 Dec 2026: TM-043 D4 (#1187, e5eeec24): a replay never overwrites the live night's saved inputs; one line in brain/service.py _store (kind nightly AND live); moves toward caution; independent review no Critical/Major, CI green",
+      "files": [
+        "brain/service.py"
+      ]
     }
   ],
   "files": {
@@ -198,7 +206,7 @@
     "brain/opinions.py": "ab0a3fe0200d37aa",
     "brain/reader.py": "335f32e09e328ed5",
     "brain/runner.py": "413d3f86733f9716",
-    "brain/service.py": "fc7c83a8b5348cb2",
+    "brain/service.py": "904c71e7be1d7524",
     "brain/universe.py": "0887a0dccd0bdc12",
     "ml/calibrated_model.py": "0bd5fe25242caea2",
     "ml/features.py": "96250895817d90cd",

@@ -126,6 +126,14 @@
       "files": [
         "brain/service.py"
       ]
+    },
+    {
+      "date": "2026-12-24",
+      "commit": "83dd0031",
+      "why": "Owner approved 24 Dec 2026: TM-046 S3 (#1189, 83dd0031, merged by the owner 18:16 IST): replays use the dated strategy-symbol record when one exists, else today's lists; live universe unchanged; two lines in brain/universe.py; independent review no Critical/Major, CI green",
+      "files": [
+        "brain/universe.py"
+      ]
     }
   ],
   "files": {
@@ -207,7 +215,7 @@
     "brain/reader.py": "335f32e09e328ed5",
     "brain/runner.py": "413d3f86733f9716",
     "brain/service.py": "904c71e7be1d7524",
-    "brain/universe.py": "0887a0dccd0bdc12",
+    "brain/universe.py": "36e3c926f5ebf56b",
     "ml/calibrated_model.py": "0bd5fe25242caea2",
     "ml/features.py": "96250895817d90cd",
     "ml/market_context.py": "98c7e145636128fa",

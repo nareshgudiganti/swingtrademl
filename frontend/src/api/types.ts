@@ -551,6 +551,28 @@ export interface CompanyView {
   note: string
 }
 
+/** V2-M06-T06: owner-only company research placeholders. Made-up company and facts; nothing here is live. */
+export interface CompanyResearchSample {
+  sample: true
+  company: string
+  as_of: string
+  notice: string
+  sections: {
+    id: string
+    title: string
+    state: 'ok' | 'out_of_date' | 'not_recorded'
+    facts: {
+      id: string
+      text: string
+      source_name: string
+      published_at: string
+      collected_at: string
+      permission: string
+    }[]
+    note: string | null
+  }[]
+}
+
 /** One stock in Stock Compare: its price change per period, from stored daily candles. Display only. */
 export interface CompareStock {
   symbol: string

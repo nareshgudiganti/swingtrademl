@@ -52,6 +52,7 @@ import type {
   BrainTraceEvent,
   BrainWhy,
   Candle,
+  CompanyResearchSample,
   CompanyView,
   CompareView,
   ShadowTestView,
@@ -742,6 +743,7 @@ export const api = {
     get<Candle[]>(`/market-data/candles/${encodeURIComponent(symbol)}?interval=day&limit=${limit}`),
   shadowTest: () => get<ShadowTestView>('/brain/shadow-test'),
   company: (symbol: string) => get<CompanyView>(`/company/${encodeURIComponent(symbol)}`),
+  companyResearchSample: () => get<CompanyResearchSample>('/company/research-sample'),
   compare: (symbols: string[]) => get<CompareView>(`/compare?symbols=${encodeURIComponent(symbols.join(','))}`),
   priceSnapshot: (symbol: string) =>
     get<PriceSnapshot>(`/market-data/snapshot/${encodeURIComponent(symbol)}`),

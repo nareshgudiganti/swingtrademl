@@ -339,8 +339,10 @@ _L2 = "L2 (#697), owner approved: https://github.com/nareshgudiganti/swingtradem
 _R06T01 = "#948 (R06-T01), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/972#issuecomment-7688053736"
 _T5 = "#697 T5 display-only formatting, owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/735#issuecomment-7452641441"
 _M07C = "#758 option C (defensive floor), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7669473887"
-_D4 = ("D4 Option B, replay isolation (feature snapshots saved only by live nightly runs), owner approval 21 Dec 2026 "
-       "(written, relayed by the Feature Manager); the PR link goes here when the owner approves on the PR")
+_D4 = (
+    "D4 Option B, replay isolation (feature snapshots saved only by live nightly runs), owner approval 21 Dec 2026 "
+    "(written, relayed by the Feature Manager); the PR link goes here when the owner approves on the PR"
+)
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/constitution.py": ("4ad0610cafe26cd3", _L1),
     "brain/fallbacks.py": ("0c3d1f8787a4c322", _L1),

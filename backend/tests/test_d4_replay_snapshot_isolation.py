@@ -1,9 +1,10 @@
 """D4 Option B (owner approval 21 Dec 2026): only a LIVE nightly run saves feature snapshots.
 
-A replay (past as_of, live=False, kind nightly) used to reach the same upsert as the live night and replace its
-row for that bar date, re-pointing run_id and rewriting the features (V2-M01-T04 audit, S2). These tests pin the
-fix: a replay, through run_brain and through run_replay_week, never creates, changes or re-points a snapshot row,
-and a live nightly still saves. A live RERUN still overwrites (D18, an accepted limitation, unchanged here).
+A replay (past as_of, live=False, kind nightly) used to reach the same upsert as the live night and replace
+its row for that bar date, re-pointing run_id and rewriting the features (V2-M01-T04 audit, S2). These tests
+pin the fix: a replay, through run_brain and through run_replay_week, never creates, changes or re-points a
+snapshot row, and a live nightly still saves. A live RERUN still overwrites (D18, an accepted limitation,
+unchanged here).
 """
 
 from __future__ import annotations

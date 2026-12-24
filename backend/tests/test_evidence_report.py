@@ -267,3 +267,42 @@ def test_a_replay_or_why_run_alone_is_not_a_decision_and_a_paper_nightly_run_is(
     db_session.expire_all()
     assert _by(_report(db_session, sid, as_known_at=NOW))["brain_decision"].state == sc.MISSING
     assert _by(_report(db_session, sid, as_known_at=NOW, book="live"))["brain_decision"].state == sc.PRESENT
+
+
+@pytest.mark.parametrize("arrival", ["before", "after", "none"])
+@pytest.mark.parametrize("correction", ["none", "before", "after"])
+@pytest.mark.parametrize("stored", [True, False])
+def test_the_daily_bar_answer_matches_the_as_known_audit_tool(
+    db_session, models, arrival, correction, stored
+):
+    """The report may not import the audit tool, so its presence rule is held equal to it here, case by case."""
+    from swing_trade_ml.db.models.market import CandleArrival, CandleCorrection
+    from swing_trade_ml.services import candle_asof
+
+    inst, sid, _ = _world(db_session, models)
+    ts = candle_asof.daily_bar_ts(D3)
+    mine = (CandleArrival.instrument_id == inst.id) & (CandleArrival.ts == ts)
+    when = {"before": BEFORE, "after": NOW + timedelta(days=1)}
+    if arrival == "none":
+        db_session.execute(delete(CandleArrival).where(mine))
+    else:
+        db_session.execute(update(CandleArrival).where(mine).values(received_at=when[arrival]))
+    if correction != "none":
+        values = {
+            f"{side}_{f}": 1 for side in ("old", "new") for f in ("open", "high", "low", "close", "volume")
+        }
+        db_session.add(
+            CandleCorrection(
+                instrument_id=inst.id, interval="day", ts=ts, corrected_at=when[correction], **values
+            )
+        )
+    if not stored:
+        db_session.execute(delete(Candle).where(Candle.instrument_id == inst.id, Candle.ts == ts))
+    db_session.flush()
+    db_session.expire_all()
+    known = candle_asof.bar_as_known(db_session, inst.id, "day", ts, NOW)
+    held = known.state != candle_asof.NOT_YET_ARRIVED and known.values is not None
+    s = _by(_report(db_session, sid, as_known_at=NOW))["daily_bar"]
+    assert (s.state == sc.PRESENT) is held
+    if held:
+        assert s.as_of == candle_asof.bar_known_at(db_session, inst.id, "day", ts)

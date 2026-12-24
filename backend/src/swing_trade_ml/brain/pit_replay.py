@@ -71,6 +71,7 @@ from swing_trade_ml.brain.reader import DatedReader
 from swing_trade_ml.brain.replay_scoring import HORIZON_BARS
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.services.limits import limits_for
+from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
 log = get_logger(__name__)
 
@@ -739,6 +740,7 @@ def plain_report(result: dict) -> str:
         "",
         f"Protocol: `{result['protocol']}`. **Diagnostic on development data, not proof** "
         "(EXPOSURE-LEDGER.md).",
+        *(plain_lines(result["research"], whole=True) if result.get("research") else []),
         f"{len(days)} decision days, {days[0]} to {days[-1]}; the account runs {n} trading days "
         f"({first} to {last}) so the last buys can finish.",
         f"Start money {_inr(result['capital'])}. Model `{result['asof_model']}` (trained before these days). "
@@ -822,6 +824,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             draws=a.draws,
             seed=a.seed,
         )
+        result["research"] = research_summary(db, days)
     out.mkdir(parents=True, exist_ok=True)
     (out / "pit_replay.md").write_text(plain_report(result), encoding="utf-8")
     (out / "pit_replay.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")

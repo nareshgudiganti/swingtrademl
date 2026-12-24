@@ -753,6 +753,12 @@ def rules_only_inputs(db, start: date, end: date, *, replays: bool = False) -> d
             "a rules-only comparison would reveal the trial's results."
         )
     sessions = load_sessions(db, start, end, live=not replays)
+    research = None
+    if replays:  # D2: a replayed session counts only with same-session universe coverage
+        from swing_trade_ml.services.research_validity import research_summary
+
+        research = research_summary(db, [s.day for s in sessions])
+        sessions = [s for s in sessions if s.day.isoformat() in research["validated_days"]]
     picks: list[Pick] = []
     eligible: dict[date, list[str]] = {}
     per_day: dict[date, int] = {}
@@ -763,7 +769,10 @@ def rules_only_inputs(db, start: date, end: date, *, replays: bool = False) -> d
         eligible[s.day] = sorted({i.symbol for i in s.ideas if i.word not in EXCLUDED_WORDS})
         per_day[s.day] = len(trade)
         banners[s.day] = s.banner
-    return {"picks": picks, "eligible": eligible, "per_day": per_day, "banners": banners}
+    out = {"picks": picks, "eligible": eligible, "per_day": per_day, "banners": banners}
+    if research is not None:
+        out["research"] = research
+    return out
 
 
 def run_rules_only_comparison(
@@ -792,6 +801,20 @@ def run_rules_only_comparison(
 
     inp = rules_only_inputs(db, start, end, replays=replays)
     decision_days = sorted(inp["eligible"])
+    research = inp.get("research")
+    if research is not None and not decision_days:
+        return {
+            "from": start.isoformat(),
+            "to": end.isoformat(),
+            "source": "replay",
+            "decision_days": 0,
+            "brain_picks": 0,
+            "stocks": 0,
+            "mode_days": {"recorded": 0, "derived": 0, "missing": 0},
+            "accounts": [],
+            "limits": ["No validated session in this window, so there is nothing to compare."],
+            "research": research,
+        }
     symbols = sorted(
         {s for syms in inp["eligible"].values() for s in syms} | {p.symbol for p in inp["picks"]}
     )
@@ -813,6 +836,7 @@ def run_rules_only_comparison(
     limits.append(LIMITS[0])
     limits.append(LIMITS[4])
     return {
+        **({} if research is None else {"research": research}),
         "from": start.isoformat(),
         "to": end.isoformat(),
         "source": "replay" if replays else "live",
@@ -848,6 +872,10 @@ def rules_only_report(result: dict) -> str:
             f"| ₹{a['capital']:,.0f} | {pct(v['brain_avg_trade_return'])} | {v['brain_trades']} "
             f"| {pct(r['median'])} ({pct(r['p5'])} to {pct(r['p95'])}) | {share} | {answer} |"
         )
+    if result.get("research"):
+        from swing_trade_ml.services.research_validity import plain_lines
+
+        lines += ["", *plain_lines(result["research"])]
     lines += ["", "Limits:"] + [f"- {t}" for t in result["limits"]]
     return "\n".join(lines)
 

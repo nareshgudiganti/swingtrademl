@@ -30,6 +30,7 @@ from swing_trade_ml.brain import walk_forward as wf
 from swing_trade_ml.brain.replay_score import load_bars
 from swing_trade_ml.brain.replay_scoring import NORMAL, CostStress, after_day, strict_score
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
 log = get_logger(__name__)
 
@@ -215,6 +216,16 @@ def plain_report(result: dict) -> str:
             f"{ideas['ideas']} ideas; {ideas['reproduced']} reproduced exactly at normal costs, "
             f"{ideas['mismatched']} did not, {ideas['no_price_data']} had no prices.",
             "",
+            *(
+                [
+                    *plain_lines(result["research"]),
+                    "Ideas on diagnostic only sessions, not scored here: "
+                    f"{result['research']['diagnostic_ideas']}.",
+                    "",
+                ]
+                if result.get("research")
+                else []
+            ),
             "| Costs | Finished ideas | Hit +8% first | Avg / trade |",
             "|---|---|---|---|",
         ]
@@ -266,7 +277,11 @@ def run(
     if replay_path:
         stored = json.loads(replay_path.read_text(encoding="utf-8"))
         result["ideas_source"] = replay_path.name
-        result["ideas"] = stress_ideas(db, stored["ideas"], stresses)
+        research = research_summary(db, [date.fromisoformat(str(i["day"])) for i in stored["ideas"]])
+        good = set(research["validated_days"])
+        counted = [i for i in stored["ideas"] if str(i["day"]) in good]
+        result["ideas"] = stress_ideas(db, counted, stresses)
+        result["research"] = {**research, "diagnostic_ideas": len(stored["ideas"]) - len(counted)}
     return result
 
 

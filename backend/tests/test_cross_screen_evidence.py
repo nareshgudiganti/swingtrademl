@@ -7,7 +7,10 @@ report. Two lines are stored and never merged: the 5-day research record line (s
 and the Brain line (`brain_latest` and the score line). The evidence report carries no score, so its trace keys are
 resolved to the stored rows and compared with what the other screens show.
 
-The evidence timeline route (V2-M02-T05 F1) is not checked here yet: its checks are added after F1 merges.
+The evidence timeline (V2-M02-T05 F1) is compared with them by stored row ids, and by the score each of its event
+texts states. It carries no model name, so the model is compared on the other screens only. Its own golden order,
+input refusals and rename event are in test_evidence_timeline.py and test_identity_cross_module.py.
+
 The assistant half of the task waits for V2-M04-T01 (no assistant exists).
 """
 
@@ -53,6 +56,7 @@ LATER = NOW + timedelta(days=1)
 STOCK = "/api/v1/ml/stock-intelligence"
 TRAIL = "/api/v1/brain/score-trail"
 REPORT = "/api/v1/brain/observatory/evidence-report"
+TIMELINE = "/api/v1/brain/observatory/timeline"
 
 
 @pytest.fixture()
@@ -62,8 +66,8 @@ def models(db_session):
 
 @pytest.fixture()
 def api(client, db_session, pin_now, monkeypatch):
-    """Brain routes on (as in production); the stock read and collection see the fixtures' clock; the Observatory
-    reads the test transaction."""
+    """Brain routes on (as in production); the stock read, collection and timeline see the fixtures' clock; the
+    Observatory reads the test transaction."""
     from swing_trade_ml.core.config import settings
     from swing_trade_ml.main import app
 
@@ -71,10 +75,12 @@ def api(client, db_session, pin_now, monkeypatch):
 
     pin_now(si, NOW, "detail", "collection")
     app.dependency_overrides[get_readonly_db] = lambda: db_session
+    app.dependency_overrides[brain_observatory.get_now] = lambda: NOW
     try:
         yield client
     finally:
         app.dependency_overrides.pop(get_readonly_db, None)
+        app.dependency_overrides.pop(brain_observatory.get_now, None)
 
 
 @pytest.fixture()
@@ -116,6 +122,24 @@ def _world(db, models):
     return inst, sid, hd
 
 
+def _grade(db, hd):
+    """A graded Brain result with figures that cannot turn up by chance."""
+    db.add(
+        BrainHorizonOutcome(
+            horizon_decision_id=hd.id,
+            rule_version="x1",
+            status="complete",
+            input_session=D3,
+            exit_reason="target",
+            label=1,
+            net_return=0.0731913,
+            gross_return=0.0752917,
+            graded_at=BEFORE,
+        )
+    )
+    db.flush()
+
+
 def _get(api, url, headers, **params):
     r = api.get(url, headers=headers, params=params)
     assert r.status_code == 200, (url, r.status_code, r.text)
@@ -155,6 +179,22 @@ def _model(item) -> tuple:
 
 def _trail_point(trail, day):
     return next((p for p in trail["score_trail"] if p["date"] == day.isoformat()), None)
+
+
+def _timeline(api, headers, sid, *, known_at: datetime | None = None):
+    cut = {} if known_at is None else {"as_known_at": known_at.isoformat()}
+    return _get(api, TIMELINE, headers, security_id=sid, **cut)
+
+
+def _events(timeline, source, *, day=None, horizon=5) -> dict:
+    """{stored row id: event text} of one source's events for one horizon (and day)."""
+    return {
+        e["trace"]["id"]: e["text"]
+        for e in timeline["events"]
+        if e["source"] == source
+        and e["horizon_days"] == horizon
+        and (day is None or e["session_date"] == day.isoformat())
+    }
 
 
 # ------------------------------------------------------------------------------------------------------- golden
@@ -201,6 +241,18 @@ def test_every_screen_shows_the_same_stock_score_and_model(api, db_session, mode
     }
     assert report["contradictions"] == []
 
+    # the timeline: the same stock, the same stored rows, the same scores
+    timeline = _timeline(api, owner, sid)
+    assert (timeline["security_id"], timeline["symbol"]) == (sid, inst.tradingsymbol)
+    assert set(_events(timeline, "horizon_record", day=D3)) == _keys(src["horizon_record"])
+    scores = _events(timeline, "score_ledger", day=D3)
+    assert set(scores) == set(on_d3)
+    for key, item in on_d3.items():
+        assert f"score {item['score']:.4f} ({item['ledger_source']}," in scores[key]
+    brain = _events(timeline, "brain_horizon_decision", day=D3)
+    assert set(brain) == _keys(src["brain_decision"])
+    assert all(text.endswith(f"score {BRAIN_SCORE:.4f} (time written: not in this read)") for text in brain.values())
+
 
 def test_a_missing_5d_row_is_missing_on_every_screen_and_never_borrowed(api, db_session, models, owner):
     inst, sid = _ficto(db_session, models, horizons=(10, 15))  # other horizons exist; 5 days has nothing
@@ -217,6 +269,8 @@ def test_a_missing_5d_row_is_missing_on_every_screen_and_never_borrowed(api, db_
         assert src[name]["state"] == "missing" and src[name]["trace"] == [] and src[name]["as_of"] is None
         assert "Not recorded" in src[name]["detail"]
     assert report["contradictions"] == []
+    timeline = _timeline(api, owner, sid)
+    assert {e["horizon_days"] for e in timeline["events"]} == {10, 15}  # nothing for 5 days, not even borrowed
 
 
 def test_a_10_day_brain_row_is_never_shown_as_the_5_day_brain_line(api, db_session, models, owner):
@@ -253,6 +307,9 @@ def test_a_10_day_brain_row_is_never_shown_as_the_5_day_brain_line(api, db_sessi
     assert src["brain_decision"]["state"] == "missing" and src["brain_decision"]["trace"] == []
     assert {t["horizon_days"] for t in src["ledger"]["trace"]} == {5}
     assert {t["source"] for t in src["ledger"]["trace"]} == {"v1_scan"}
+    timeline = _timeline(api, owner, sid)
+    assert _events(timeline, "brain_horizon_decision") == {} and _events(timeline, "brain_horizon_decision", horizon=10)
+    assert set(_events(timeline, "score_ledger", day=D3)) == _keys(src["ledger"])
 
 
 # ------------------------------------------------------------------------------------------------------- cutoff
@@ -333,7 +390,7 @@ def _write_later_rows(db, models, inst, sid):
     return run_id, new_records, new_ledger
 
 
-def test_at_one_cutoff_the_stock_read_and_the_report_agree_and_later_rows_are_in_neither(
+def test_at_one_cutoff_the_stock_read_report_and_timeline_agree_and_later_rows_are_in_none(
     api, db_session, models, owner
 ):
     inst, sid, hd = _world(db_session, models)
@@ -367,6 +424,19 @@ def test_at_one_cutoff_the_stock_read_and_the_report_agree_and_later_rows_are_in
     assert {t["run_id"] for t in src["brain_decision"]["trace"]} == {hd.run_id}
     assert five["brain_latest"]["provenance"]["run_id"] == hd.run_id
     assert report["contradictions"] == []
+
+    api.app.dependency_overrides[brain_observatory.get_now] = lambda: LATER  # read after the later rows exist
+    now_view = _timeline(api, owner, sid)
+    assert new_records <= set(_events(now_view, "horizon_record", day=D3))  # the later rows really are there
+    assert later_run in {e["trace"].get("run_id") for e in now_view["events"]}
+
+    timeline = _timeline(api, owner, sid, known_at=NOW)
+    assert set(_events(timeline, "score_ledger", day=D3)) == d3_ids
+    assert set(_events(timeline, "horizon_record", day=D3)) == _keys(src["horizon_record"])
+    assert set(_events(timeline, "brain_horizon_decision", day=D3)) == _keys(src["brain_decision"])
+    assert not set(_events(timeline, "score_ledger")) & new_ledger
+    assert not set(_events(timeline, "horizon_record")) & new_records
+    assert later_run not in {e["trace"].get("run_id") for e in timeline["events"]}
 
 
 # ------------------------------------------------------------------------------------------------------- rename
@@ -428,6 +498,10 @@ def test_a_renamed_stock_keeps_one_id_and_its_history_on_every_screen(api, db_se
         (D3.isoformat(), BRAIN_SCORE),
     ]
     assert _sources(report)["horizon_record"]["state"] == "present" and report["contradictions"] == []
+    timeline = _timeline(api, owner, r.security_id)
+    assert (timeline["security_id"], timeline["symbol"]) == (r.security_id, r.new_symbol)
+    for source, history in (("horizon_record", "record_history"), ("score_ledger", "score_history")):
+        assert set(_events(timeline, source)) == {i["provenance"]["id"] for i in five[history]}, source
 
 
 # ------------------------------------------------------------------------------------------------------ privacy
@@ -456,9 +530,46 @@ def _observatory_paths() -> list[str]:
 
 def test_every_observatory_route_refuses_a_member(api, db_session, member):
     paths = _observatory_paths()
-    assert REPORT in paths
+    assert {REPORT, TIMELINE} <= set(paths)
     for path in paths:
         assert api.get(path, headers=member).status_code == 403, path
+
+
+def test_the_timeline_refuses_a_tester(api, db_session, models):
+    _, sid, _ = _world(db_session, models)
+    tester = _as(db_session, "x1-tester", "tester")
+    for params in ({}, {"as_known_at": NOW.isoformat()}):
+        r = api.get(TIMELINE, headers=tester, params={"security_id": sid, **params})
+        assert r.status_code == 403 and "events" not in r.json()
+
+
+def test_a_caller_limited_to_the_paper_book_gets_the_same_refusal_on_report_and_timeline(api, db_session, models):
+    """The API key reads as the owner but may not read the private live book."""
+    _, sid, _ = _world(db_session, models)
+    key = {"X-API-Key": "test-api-key"}
+    params = {"security_id": sid, "session": D3.isoformat(), "book": "live"}
+    refused = [api.get(url, headers=key, params=params) for url in (REPORT, TIMELINE)]
+    assert [r.status_code for r in refused] == [403, 403]
+    assert refused[0].json() == refused[1].json() and "private" in refused[1].json()["detail"]
+
+
+def test_the_timeline_shows_no_outcome_figure_even_to_the_owner(api, db_session, models, owner):
+    _, sid, hd = _world(db_session, models)
+    _grade(db_session, hd)
+    stock = api.get(f"{STOCK}/{sid}", headers=owner)
+    assert "0.0731913" in stock.text  # the outcome is stored and the owner's stock read carries it
+
+    plain = {"session_date", "known_at", "kind", "horizon_days", "source", "trace", "text"}
+    trace = {"table", "id", "recipe_id", "run_ref", "run_id", "research_config", "research_config_sha256"}
+    for params in ({}, {"as_known_at": NOW.isoformat()}):
+        r = api.get(TIMELINE, headers=owner, params={"security_id": sid, **params})
+        assert r.status_code == 200
+        events = r.json()["events"]
+        assert any(e["source"] == "brain_horizon_decision" for e in events)  # the graded decision is listed
+        for e in events:
+            assert set(e) == plain and set(e["trace"]) <= trace, e
+        for figure in ("0.0731913", "0.0752917", "0.0732", "0.0753", "7.3%", "net_return", "exit_reason", "sealed"):
+            assert figure not in r.text, figure
 
 
 def test_the_brain_score_line_and_the_collection_refuse_a_member(api, db_session, models, member):
@@ -471,19 +582,7 @@ def test_a_member_stock_read_has_no_research_row_brain_block_outcome_or_other_ac
     api, db_session, models, member
 ):
     inst, sid, hd = _world(db_session, models)
-    db_session.add(
-        BrainHorizonOutcome(  # a graded Brain result with figures that cannot turn up by chance
-            horizon_decision_id=hd.id,
-            rule_version="x1",
-            status="complete",
-            input_session=D3,
-            exit_reason="target",
-            label=1,
-            net_return=0.0731913,
-            gross_return=0.0752917,
-            graded_at=BEFORE,
-        )
-    )
+    _grade(db_session, hd)
     _plan_member(db_session, "x1-other", "pro")
     other_id = db_session.scalar(select(User.id).where(User.username == "x1-other"))
     db_session.add(

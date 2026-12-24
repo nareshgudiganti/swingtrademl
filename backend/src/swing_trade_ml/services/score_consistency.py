@@ -92,7 +92,12 @@ def _symbol_on(db: Session, security_id: int, day: date) -> str | None:
 
 
 def _brain_row(
-    db: Session, security_id: int, session_date: date, horizon_days: int | None, symbol: str | None
+    db: Session,
+    security_id: int,
+    session_date: date,
+    horizon_days: int | None,
+    symbol: str | None,
+    known_by: datetime | None,
 ):
     """The newest brain ledger row for the session and horizon, kept only when it is the idea's own score
     (the horizon its run's decision recorded), because the score line holds that one score per day."""
@@ -104,6 +109,7 @@ def _brain_row(
         source="brain",
         since=session_date,
         until=session_date,
+        written_by=known_by,
     )
     rows = [r for r in rows if r.horizon_days == horizon_days]
     if not rows or symbol is None:
@@ -126,15 +132,18 @@ def check_stock_session(
     horizon_days: int | None,
     *,
     now: datetime,
+    known_by: datetime | None = None,
 ) -> ScoreConsistency:
-    """Compare ledger row, trail point and headline for one stock, session and horizon. Read only."""
+    """Compare ledger row, trail point and headline for one stock, session and horizon. Read only.
+    `known_by`: the ledger rows and the score line are read as they stood then (None: everything stored now).
+    The headline is always as of `now`."""
     checked: list[str] = []
     skipped: list[str] = []
     found: list[Mismatch] = []
     symbol = _symbol_on(db, security_id, session_date)
 
     # --- Brain line: ledger row = trail point = Brain headline
-    brain_row = _brain_row(db, security_id, session_date, horizon_days, symbol)
+    brain_row = _brain_row(db, security_id, session_date, horizon_days, symbol, known_by)
     if brain_row is None:
         skipped.append("brain: no brain ledger row for this session and horizon")
     else:
@@ -145,7 +154,7 @@ def check_stock_session(
             point = next(
                 (
                     p
-                    for p in brain_trail(db, symbol, limit=TRAIL_DAYS)
+                    for p in brain_trail(db, symbol, limit=TRAIL_DAYS, as_known_at=known_by)
                     if p["date"] == session_date.isoformat()
                 ),
                 None,
@@ -213,6 +222,7 @@ def check_stock_session(
                     horizon_days=horizon_days,
                     since=session_date,
                     until=session_date,
+                    written_by=known_by,
                 )
                 if r.source != "brain"
                 and (r.model_name, r.model_version) == (model.get("name"), model.get("version"))
@@ -512,7 +522,9 @@ def evidence_report(
         if at is not None
         else "today's view of that session: rows written later are included"
     )
-    check = check_stock_session(db, security_id, session_date, horizon_days, now=at or datetime.now(UTC))
+    check = check_stock_session(
+        db, security_id, session_date, horizon_days, now=at or datetime.now(UTC), known_by=at
+    )
     conflicts = (*check.mismatches, *_revision_conflicts(db, security_id, session_date, horizon_days, at))
     return EvidenceReport(
         security_id, session_date, horizon_days, at, basis, sources, tuple(conflicts), check.skipped

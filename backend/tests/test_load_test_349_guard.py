@@ -40,7 +40,7 @@ def test_local_dev_urls_are_accepted(url):
 
 def test_the_database_is_the_scratch_test_database():
     assert tool.DB_URL.endswith("/swing_trade_ml_dev349_test")
-    assert "localhost" in tool.DB_URL
+    assert "@127.0.0.1:" in tool.DB_URL
 
 
 def test_the_percentile_helper():
@@ -63,3 +63,25 @@ def test_the_http_client_ignores_proxy_settings_so_the_test_token_stays_on_local
     client = tool.make_client("http://127.0.0.1:8013", users=5)
     assert client._mounts == {}, "a proxy mount was picked up from the environment"
     assert client._trust_env is False
+
+
+@pytest.mark.parametrize(
+    "name", ["swing_trade_ml", "swing_trade_ml_test_x", "postgres", "swing_trade_ml_a_test?host=x", "x_test"]
+)
+def test_only_a_scratch_database_name_is_accepted(name):
+    with pytest.raises(SystemExit):
+        tool.scratch_db_name(name)
+
+
+def test_a_fresh_scratch_database_can_be_named():
+    assert tool.scratch_db_name("swing_trade_ml_tm083load_test") == "swing_trade_ml_tm083load_test"
+    assert tool.scratch_db_name(None) == tool.scratch_db_name("") == "swing_trade_ml_dev349_test"
+
+
+def test_the_leak_check_flags_only_someone_elses_marker():
+    own, other = tool.marker_of(12), tool.marker_of(13)
+    stats = tool.Stats()
+    stats.check_isolation("a", own, "/me/watchlist", f'{{"buy_price": {own}.0, "volume": 17000012}}')
+    assert (stats.own_seen, stats.leaks) == (1, [])
+    stats.check_isolation("a", own, "/me/watchlist", f'{{"buy_price": {other}.0}}')
+    assert stats.own_seen == 1 and len(stats.leaks) == 1 and str(other) in stats.leaks[0]

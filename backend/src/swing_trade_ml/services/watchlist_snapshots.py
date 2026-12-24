@@ -44,6 +44,13 @@ def record_watchlist_snapshot(db: Session, on: date | None = None) -> int:
     return len(symbols)
 
 
+def snapshot_date_on(db: Session, day: date) -> date | None:
+    """The day of the latest snapshot taken on or before `day`, or None when there is none."""
+    return db.execute(
+        select(func.max(WatchlistSnapshot.snapshot_date)).where(WatchlistSnapshot.snapshot_date <= day)
+    ).scalar_one_or_none()
+
+
 def watchlist_as_of(db: Session, as_of: date) -> tuple[str, ...]:
     """Watchlist symbols on or before `as_of` (IST trading day).
 
@@ -51,9 +58,7 @@ def watchlist_as_of(db: Session, as_of: date) -> tuple[str, ...]:
     exists yet, returns an empty tuple — replay runs then rely only on version 1
     strategy scan symbols (conservative; avoids today's watchlist hindsight).
     """
-    snap_day = db.execute(
-        select(func.max(WatchlistSnapshot.snapshot_date)).where(WatchlistSnapshot.snapshot_date <= as_of)
-    ).scalar_one_or_none()
+    snap_day = snapshot_date_on(db, as_of)
     if snap_day is None:
         return ()
     rows = db.execute(

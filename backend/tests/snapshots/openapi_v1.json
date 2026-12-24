@@ -4797,6 +4797,103 @@
     }
    }
   },
+  "/api/v1/brain/observatory/evidence-report": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "query:as_known_at": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:book": {
+      "required": false,
+      "schema": {
+       "pattern": "^[a-z_]{1,20}$",
+       "type": "string"
+      }
+     },
+     "query:horizon_days": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 60,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "query:security_id": {
+      "required": true,
+      "schema": {
+       "maximum": 2147483647,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     "query:session": {
+      "required": true,
+      "schema": {
+       "format": "date",
+       "type": "string"
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/brain/observatory/forward-gate": {
    "get": {
     "parameters": {

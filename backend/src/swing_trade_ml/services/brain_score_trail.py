@@ -54,7 +54,9 @@ def _run_models(db: Session, run_ids: set[str]) -> dict[str, str]:
     return found
 
 
-def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple[str | None, float, str]]:
+def _ledger_points(
+    db: Session, security_id: int, limit: int, as_known_at: datetime | None = None
+) -> dict[str, tuple[str | None, float, str]]:
     """day -> (run id, score, model) from the append-only score ledger (source `brain`): the newest revision of
     each session, one point per session. When a session has several horizons the one the newest row has wins,
     so a line never zig-zags between two questions. A `missing` or scoreless row is a gap, never a point."""
@@ -62,7 +64,7 @@ def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple
     from swing_trade_ml.services.score_history import bounded_ledger_history
 
     rows = sorted(
-        bounded_ledger_history(db, security_id, limit, view="all", source="brain"),
+        bounded_ledger_history(db, security_id, limit, as_of=as_known_at, view="all", source="brain"),
         key=lambda r: (r.session_date, r.id),
         reverse=True,
     )
@@ -87,9 +89,14 @@ def _ledger_points(db: Session, security_id: int, limit: int) -> dict[str, tuple
     return points
 
 
-def _decision_points(db: Session, symbol: str, limit: int) -> dict[str, tuple[str, float, str | None]]:
+def _decision_points(
+    db: Session, symbol: str, limit: int, as_known_at: datetime | None = None
+) -> dict[str, tuple[str, float, str | None]]:
     """day -> (run id, score, model) from the brain's stored decisions: the newest finished live run of each IST
     day. Only the fallback for days the ledger has no row for yet."""
+    stood = [BrainRun.status == "done"]
+    if as_known_at is not None:  # only runs finished by then; one superseded later still stood then
+        stood = [BrainRun.status.in_(("done", "superseded")), BrainRun.finished_at <= as_known_at]
     rows = db.execute(
         select(BrainDecision.run_id, BrainDecision.confidence, BrainDecision.reasons, BrainRun.started_at)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
@@ -97,7 +104,7 @@ def _decision_points(db: Session, symbol: str, limit: int) -> dict[str, tuple[st
             BrainDecision.symbol == symbol,
             BrainDecision.kind == "idea",
             BrainDecision.confidence.is_not(None),
-            BrainRun.status == "done",
+            *stood,
             BrainRun.live.is_(True),
         )
         .order_by(BrainRun.started_at.desc())
@@ -160,19 +167,27 @@ def ledger_point_on(
     }
 
 
-def brain_trail(db: Session, symbol: str, limit: int = 30) -> list[dict[str, Any]]:
+def brain_trail(
+    db: Session, symbol: str, limit: int = 30, *, as_known_at: datetime | None = None
+) -> list[dict[str, Any]]:
     """Oldest-first {date, score, model_version}, one point per day, from ONE history for the stock.
 
     The score ledger (keyed by the stock's `security_id`, so a renamed stock keeps its days) is the source;
     the brain's stored decisions only fill days the ledger has no row for yet (the ledger backfill runs after a
-    deploy). A run the ledger already holds is never read twice from the decisions."""
+    deploy). A run the ledger already holds is never read twice from the decisions.
+
+    `as_known_at` (timezone-aware): the line as it stood then. Only ledger rows written and runs finished by then
+    count, and the last day is at most that IST date. None (the default) is today's line."""
     from swing_trade_ml.services import identity
 
-    security_id = identity.resolve(db, symbol=symbol, on_date=datetime.now(IST).date())
-    ledger = _ledger_points(db, security_id, limit) if security_id is not None else {}
+    today = (as_known_at or datetime.now(IST)).astimezone(IST).date()
+    security_id = identity.resolve(db, symbol=symbol, on_date=today)
+    ledger = _ledger_points(db, security_id, limit, as_known_at) if security_id is not None else {}
     covered = {run for run, _, _ in ledger.values() if run}
     fallback = {
-        day: point for day, point in _decision_points(db, symbol, limit).items() if point[0] not in covered
+        day: point
+        for day, point in _decision_points(db, symbol, limit, as_known_at).items()
+        if point[0] not in covered
     }
     merged: dict[str, tuple[str | None, float, str | None]] = {**fallback, **ledger}  # the ledger wins a day
     days = sorted(merged)[-limit:]

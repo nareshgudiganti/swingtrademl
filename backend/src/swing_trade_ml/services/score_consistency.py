@@ -18,21 +18,16 @@ otherwise the check is listed as skipped, never as a pass or a failure.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainDecision
-from swing_trade_ml.db.models.market import Candle, CandleArrival
-from swing_trade_ml.services import (
-    candle_asof,
-    horizon_records,
-    source_freshness,
-    stock_intelligence,
-    universe_coverage,
-)
+from swing_trade_ml.db.models.market import Candle, CandleArrival, CandleCorrection
+from swing_trade_ml.services import source_freshness, stock_intelligence
 from swing_trade_ml.services.brain_score_trail import brain_trail
 from swing_trade_ml.services.identity import intelligence_reads, ledger
 
@@ -92,7 +87,12 @@ def _symbol_on(db: Session, security_id: int, day: date) -> str | None:
 
 
 def _brain_row(
-    db: Session, security_id: int, session_date: date, horizon_days: int | None, symbol: str | None
+    db: Session,
+    security_id: int,
+    session_date: date,
+    horizon_days: int | None,
+    symbol: str | None,
+    known_by: datetime | None,
 ):
     """The newest brain ledger row for the session and horizon, kept only when it is the idea's own score
     (the horizon its run's decision recorded), because the score line holds that one score per day."""
@@ -104,6 +104,7 @@ def _brain_row(
         source="brain",
         since=session_date,
         until=session_date,
+        written_by=known_by,
     )
     rows = [r for r in rows if r.horizon_days == horizon_days]
     if not rows or symbol is None:
@@ -126,15 +127,18 @@ def check_stock_session(
     horizon_days: int | None,
     *,
     now: datetime,
+    known_by: datetime | None = None,
 ) -> ScoreConsistency:
-    """Compare ledger row, trail point and headline for one stock, session and horizon. Read only."""
+    """Compare ledger row, trail point and headline for one stock, session and horizon. Read only.
+    `known_by`: the ledger rows and the score line are read as they stood then (None: everything stored now).
+    The headline is always as of `now`."""
     checked: list[str] = []
     skipped: list[str] = []
     found: list[Mismatch] = []
     symbol = _symbol_on(db, security_id, session_date)
 
     # --- Brain line: ledger row = trail point = Brain headline
-    brain_row = _brain_row(db, security_id, session_date, horizon_days, symbol)
+    brain_row = _brain_row(db, security_id, session_date, horizon_days, symbol, known_by)
     if brain_row is None:
         skipped.append("brain: no brain ledger row for this session and horizon")
     else:
@@ -145,7 +149,7 @@ def check_stock_session(
             point = next(
                 (
                     p
-                    for p in brain_trail(db, symbol, limit=TRAIL_DAYS)
+                    for p in brain_trail(db, symbol, limit=TRAIL_DAYS, as_known_at=known_by)
                     if p["date"] == session_date.isoformat()
                 ),
                 None,
@@ -213,6 +217,7 @@ def check_stock_session(
                     horizon_days=horizon_days,
                     since=session_date,
                     until=session_date,
+                    written_by=known_by,
                 )
                 if r.source != "brain"
                 and (r.model_name, r.model_version) == (model.get("name"), model.get("version"))
@@ -325,7 +330,7 @@ def _decision_source(db: Session, security_id: int, day: date, horizon_days, at,
     )
     trace = tuple(
         {
-            "table": "brain_horizon_decisions",
+            "table": intelligence_reads.BRAIN_DECISION_TABLE,
             "key": r.decision_id,
             "time": r.run_as_of,
             "time_kind": "run_as_of",
@@ -345,8 +350,24 @@ def _decision_source(db: Session, security_id: int, day: date, horizon_days, at,
 
 
 def _record_source(db: Session, security_id: int, day: date, horizon_days, at) -> EvidenceSource:
-    rows = horizon_records.records_for(
-        db, security_id, view="latest", horizon_days=horizon_days, since=day, until=day, written_by=at
+    # Read through the one stock intelligence read: the research records have their own door, and this module
+    # is not one of its callers. `now` is the midnight after `day`, so the one-session window is that day
+    # whatever the clock says; `known_by` limits the rows to those written by the asked time.
+    detail = stock_intelligence.detail(
+        db,
+        security_id,
+        now=datetime.combine(day + timedelta(days=1), time(), tzinfo=IST),
+        include_research=True,
+        horizons=None if horizon_days is None else [horizon_days],
+        until=day,
+        days=1,
+        limit=stock_intelligence.MAX_LIST_ITEMS,
+        known_by=at,
+    )
+    blocks = () if detail is None else detail["horizons"].values()
+    rows = sorted(
+        (i for b in blocks for i in b["record_history"] if i["session_date"] == day),
+        key=lambda i: i["provenance"]["id"],
     )
     if not rows:
         return EvidenceSource(
@@ -354,18 +375,54 @@ def _record_source(db: Session, security_id: int, day: date, horizon_days, at) -
         )
     trace = tuple(
         {
-            "table": "horizon_records",
-            "key": r.id,
-            "time": r.scored_at,
+            "table": r["provenance"]["table"],
+            "key": r["provenance"]["id"],
+            "time": r["provenance"]["scored_at"],
             "time_kind": "written_at",
-            "horizon_days": r.horizon_days,
-            "revision": r.revision,
+            "horizon_days": r["horizon_days"],
+            "revision": r["revision"],
         }
         for r in rows
     )
     return EvidenceSource(
-        "horizon_record", PRESENT, _newest([r.scored_at for r in rows]), "A horizon record is stored.", trace
+        "horizon_record",
+        PRESENT,
+        _newest([t["time"] for t in trace]),
+        "A horizon record is stored.",
+        trace,
     )
+
+
+def _bar_held(
+    db: Session, instrument_id: int, ts: datetime, at: datetime | None
+) -> tuple[bool, datetime | None]:
+    """Was this daily bar held (at `at`), and when did it first reach us? Presence only, never a value. A bar
+    that arrived after `at` was not held. With no arrival row, only a logged correction proves it was held."""
+    key = (instrument_id, "day", ts)
+    received = db.scalar(
+        select(CandleArrival.received_at).where(
+            CandleArrival.instrument_id == instrument_id,
+            CandleArrival.interval == "day",
+            CandleArrival.ts == ts,
+        )
+    )
+    if at is None:
+        return db.get(Candle, key) is not None, received
+    if received is not None:
+        if received > at:
+            return False, received
+        if db.get(Candle, key) is not None:
+            return True, received
+    corrected = db.scalar(
+        select(CandleCorrection.id)
+        .where(
+            CandleCorrection.instrument_id == instrument_id,
+            CandleCorrection.interval == "day",
+            CandleCorrection.ts == ts,
+        )
+        .limit(1)
+    )
+    return corrected is not None, received
 
 
 def _bar_source(db: Session, security_id: int, day: date, at: datetime | None) -> EvidenceSource:
@@ -374,16 +431,12 @@ def _bar_source(db: Session, security_id: int, day: date, at: datetime | None) -
         return EvidenceSource(
             "daily_bar", UNAVAILABLE, None, "No price instrument is linked to this stock.", ()
         )
-    ts = candle_asof.daily_bar_ts(day)
+    ts = datetime.combine(day, time(), tzinfo=IST).astimezone(UTC)  # a daily bar is stamped IST midnight
     found: list[tuple[int, datetime | None]] = []
     for iid in ids:
-        if at is None:
-            if db.get(Candle, (iid, "day", ts)) is not None:
-                found.append((iid, candle_asof.bar_known_at(db, iid, "day", ts)))
-        else:
-            known = candle_asof.bar_as_known(db, iid, "day", ts, at)
-            if known.state != candle_asof.NOT_YET_ARRIVED and known.values is not None:
-                found.append((iid, candle_asof.bar_known_at(db, iid, "day", ts)))
+        held, received = _bar_held(db, iid, ts, at)
+        if held:
+            found.append((iid, received))
     if found:
         trace = tuple(
             {
@@ -406,7 +459,7 @@ def _bar_source(db: Session, security_id: int, day: date, at: datetime | None) -
             & (CandleArrival.ts == Candle.ts),
         ).where(CandleArrival.received_at <= at)
     newest = db.scalar(earlier.order_by(Candle.ts.desc()).limit(1))
-    latest_day = newest.astimezone(universe_coverage.IST).date() if newest else None
+    latest_day = newest.astimezone(IST).date() if newest else None
     if source_freshness.classify_dated(latest_day, day, day) == STALE:
         return EvidenceSource(
             "daily_bar",
@@ -424,7 +477,9 @@ def _snapshot_source(db: Session, security_id: int, day: date) -> EvidenceSource
         return EvidenceSource(
             "watchlist_snapshot", UNAVAILABLE, None, "The stock had no symbol on that session.", ()
         )
-    snap_day = universe_coverage.snapshot_date_on(db, day)
+    from swing_trade_ml.services.watchlist_snapshots import snapshot_date_on, watchlist_as_of
+
+    snap_day = snapshot_date_on(db, day)
     if snap_day is None:
         return EvidenceSource(
             "watchlist_snapshot",
@@ -433,8 +488,6 @@ def _snapshot_source(db: Session, security_id: int, day: date) -> EvidenceSource
             "Not recorded: no watchlist snapshot on or before the day.",
             (),
         )
-    from swing_trade_ml.services.watchlist_snapshots import watchlist_as_of
-
     held = symbol in watchlist_as_of(db, day)
     # The table keeps the snapshot's day, not a write time: say so rather than invent one.
     trace = (
@@ -512,7 +565,9 @@ def evidence_report(
         if at is not None
         else "today's view of that session: rows written later are included"
     )
-    check = check_stock_session(db, security_id, session_date, horizon_days, now=at or datetime.now(UTC))
+    check = check_stock_session(
+        db, security_id, session_date, horizon_days, now=at or datetime.now(UTC), known_by=at
+    )
     conflicts = (*check.mismatches, *_revision_conflicts(db, security_id, session_date, horizon_days, at))
     return EvidenceReport(
         security_id, session_date, horizon_days, at, basis, sources, tuple(conflicts), check.skipped

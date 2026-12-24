@@ -37,6 +37,7 @@ from swing_trade_ml.services import (
     ingest_report,
     ingestion,
     portfolio,
+    scan_attempts,
     scan_gaps,
     scan_readiness,
 )
@@ -1038,16 +1039,38 @@ def run_manual_strategy_scan(
 
 
 def _run_daily_scan(trigger: str, now: datetime | None) -> tuple[str, engine.ScanResult | None]:
+    now = (now or _now_ist()).astimezone(IST)
+    attempt: dict[str, Any] = {}  # what the attempt knows about itself, for the permanent record if it fails
     try:
-        outcome, result = _daily_scan_once(trigger, (now or _now_ist()).astimezone(IST))
+        outcome, result = _daily_scan_once(trigger, now, attempt)
     except Exception as exc:  # noqa: BLE001
         _report_error("signal_scan", exc)
+        _record_scan_error(trigger, now, attempt, exc)
         return "error", None
     # Also on `already_done`: after a restart that came between the scan finishing and its held jobs
     # running, the start-up recovery and the retries pick those jobs up (only `deferred` ones).
     if outcome in ("partial", "complete", "gave_up", "interrupted", "already_done"):
         _run_held_followups()
     return outcome, result
+
+
+def _record_scan_error(trigger: str, now: datetime, attempt: dict[str, Any], exc: Exception) -> None:
+    """Permanent record of a failed attempt (V2-M01-T03 S3). The class name only, never the message."""
+    try:
+        with session_scope() as db:
+            scan_attempts.record_safely(
+                db,
+                **{
+                    "target_session": scan_readiness.target_session(now),
+                    "triggered_by": trigger,
+                    "started_at": now,
+                    **attempt,
+                },
+                state="error",
+                error_kind=type(exc).__name__,
+            )
+    except Exception as failed:  # noqa: BLE001
+        log.warning("job.scan.attempt_record_failed", error_kind=type(failed).__name__)
 
 
 def _now_ist() -> datetime:
@@ -1081,7 +1104,9 @@ def _legacy_scan_done(previous: dict, opens: datetime) -> bool:
     return written >= opens
 
 
-def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResult | None]:
+def _daily_scan_once(
+    trigger: str, now: datetime, attempt: dict[str, Any]
+) -> tuple[str, engine.ScanResult | None]:
     """Returns the outcome, and the engine's result when the strategies ran."""
     target = scan_readiness.target_session(now)
     opens, deadline = _scan_window(target)
@@ -1108,6 +1133,15 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
             return status, None
         if status == "running":
             heartbeat.write_last_scan({**previous, "status": "interrupted", "ts": _now_ist().isoformat()})
+            # About the attempt that was cut off, so its trigger and number; the settings are today's copy.
+            scan_attempts.record_safely(
+                db,
+                target_session=target,
+                triggered_by=previous.get("trigger") or trigger,
+                attempt_no=previous.get("attempts"),
+                state="interrupted",
+                inputs=scan_attempts.snapshot_inputs_safely(db),
+            )
             log.error("job.scan.interrupted", target_session=target.isoformat())
             notifier.send_sync(
                 f"⚠️ The {when} daily scan stopped part-way (the worker restarted or the scan failed). "
@@ -1117,7 +1151,10 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
             )
             return "interrupted", None
 
+        # From here this call is an attempt: each state it reaches gets a permanent row (V2-M01-T03 S3).
+        attempt.update(target_session=target, triggered_by=trigger, attempt_no=attempts, started_at=now)
         readiness = scan_readiness.check(db, now)
+        attempt["prices_ready"] = readiness.ready
         base = {
             "ts": _now_ist().isoformat(),
             "trigger": trigger,
@@ -1131,6 +1168,13 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
         if now >= deadline:
             reason = readiness.reason or f"the scan did not run by {deadline:%H:%M} IST"
             heartbeat.write_last_scan({**base, "status": "gave_up", "waiting_reason": reason})
+            scan_attempts.record_safely(
+                db,
+                **attempt,
+                state="gave_up",
+                waiting_reason=reason,
+                inputs=scan_attempts.snapshot_inputs_safely(db),
+            )
             log.error("job.scan.gave_up", target_session=target.isoformat(), reason=reason)
             headline = (
                 f"⚠️ The {when} daily scan did not run"
@@ -1157,12 +1201,21 @@ def _daily_scan_once(trigger: str, now: datetime) -> tuple[str, engine.ScanResul
                 attempts=attempts,
             )
             heartbeat.write_last_scan(base)
+            scan_attempts.record_safely(
+                db,
+                **attempt,
+                state="waiting",
+                waiting_reason=readiness.reason,
+                inputs=scan_attempts.snapshot_inputs_safely(db),
+            )
             return "waiting", None
 
         # Marked before the strategies run: if this process dies mid-scan, the next run sees
         # `running` with no claim held and reports it instead of scanning a second time.
         heartbeat.write_last_scan({**base, "status": "running"})
-        return readiness.status, _scan_session(db, readiness, base)
+        attempt["inputs"] = scan_attempts.snapshot_inputs_safely(db)  # as they are before the strategies run
+        scan_attempts.record_safely(db, **attempt, state="running")
+        return readiness.status, _scan_session(db, readiness, base, attempt)
 
 
 # ---------------------------------------------------------------- jobs that follow the scan (#316) --
@@ -1266,7 +1319,10 @@ def _run_held_followups() -> None:
 
 
 def _scan_session(
-    db: Session, readiness: scan_readiness.Readiness, base: dict[str, Any]
+    db: Session,
+    readiness: scan_readiness.Readiness,
+    base: dict[str, Any],
+    attempt: dict[str, Any] | None = None,
 ) -> engine.ScanResult:
     started = datetime.now(IST)
     result = engine.run_all_active(db, interval="day")
@@ -1304,6 +1360,10 @@ def _scan_session(
             **({"prediction": base["prediction"]} if base.get("prediction") else {}),
         }
     )
+
+    # V2-M01-T03 S3: the attempt's permanent end row, beside the scan file. Never raises.
+    if attempt:
+        scan_attempts.record_safely(db, **attempt, state=readiness.status, result=result)
 
     # V2-M01-T03 S2: after ALL trading work and the scan record, write the "not scored, and why"
     # evidence for the session (add-only, forward-only, own savepoint). It never stops or changes the scan.

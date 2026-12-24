@@ -483,6 +483,8 @@ def evidence_report_route(
     source counts finished nightly runs of `book` (default paper); another book needs the same access every
     other Observatory read of that book needs."""
     require_book_access(principal, book)
+    if horizon_days is not None and horizon_days not in score_consistency.EVIDENCE_HORIZONS:
+        raise HTTPException(422, "'horizon_days' must be 5, 10 or 15.")
     if as_known_at is not None:
         if as_known_at.tzinfo is None:
             raise HTTPException(422, "'as_known_at' must include a time zone.")

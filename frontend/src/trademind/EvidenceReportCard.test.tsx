@@ -47,7 +47,7 @@ describe('Evidence report card', () => {
   it('a missing source says "Not recorded" with no time and no invented number', () => {
     const html = view({ data: { ...demo, sources: [src('watchlist_snapshot', 'missing')], contradictions: [], skipped_comparisons: [] } })
     expect(html).toContain("The day's watchlist: Not recorded")
-    expect(html).not.toContain('· written')
+    expect(html).not.toContain('latest time')
     expect(html).not.toMatch(/\d+\.\d+%/)
   })
 

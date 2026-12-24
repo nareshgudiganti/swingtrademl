@@ -110,6 +110,7 @@ def test_the_shared_api_key_cannot_read_another_book(api, db_session, models):
         {"session": "not-a-date"},
         {"security_id": "0"},
         {"horizon_days": "0"},
+        {"horizon_days": "7"},  # not one of the 5, 10 or 15 session lines
         {"book": "Paper;drop"},
     ],
 )

@@ -22,7 +22,7 @@ function SourceRow({ s }: { s: EvidenceReportSource }) {
   return (
     <li data-testid="evr-source" data-source={s.source} data-state={s.state}>
       <b>{sourceText(s.source)}</b>: {stateText(s.state)}
-      {s.state === 'present' || s.state === 'stale' ? <> · written {timeText(s.as_of)}</> : null}
+      {s.as_of ? <> · latest time {timeText(s.as_of)}</> : null}
       <div className="tm-dim">{orNotRecorded(s.detail)}</div>
       {s.trace.map((t, i) => (
         <div key={i} className="tm-dim" data-testid="evr-trace">

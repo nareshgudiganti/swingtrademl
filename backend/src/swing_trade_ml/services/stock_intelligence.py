@@ -35,7 +35,7 @@ from swing_trade_ml.db.models.market import Candle
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.services import horizon_records, research_lifecycle
 from swing_trade_ml.services.identity import intelligence_reads, ledger
-from swing_trade_ml.services.research_validity import past_test_label
+from swing_trade_ml.services.past_test_label import past_test_label
 
 HORIZONS = (5, 10, 15)
 PRODUCT_HORIZONS = (5,)

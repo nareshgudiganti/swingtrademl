@@ -35,7 +35,7 @@ import numpy as np
 from sklearn.isotonic import IsotonicRegression
 
 from swing_trade_ml.brain.modules.m06_reason.trainer import HonestyMap, fit_honesty
-from swing_trade_ml.services.research_validity import past_test_label
+from swing_trade_ml.services.past_test_label import past_test_label
 
 EVIDENCE_FILE = Path(__file__).parent / "score_evidence_barrier.json"
 BANDS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0001)

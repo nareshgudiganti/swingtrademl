@@ -240,7 +240,7 @@ def test_two_different_stocks_stay_two_episodes_and_a_row_with_no_id_groups_by_s
 
 
 def test_a_day_quoting_measured_evidence_carries_the_past_test_label(fwd, monkeypatch):
-    from swing_trade_ml.services import research_validity, stock_intelligence
+    from swing_trade_ml.services import past_test_label, stock_intelligence
 
     measured = {"status": "available", "reason": "r", "trace": None}
     monkeypatch.setattr(stock_intelligence._Evidence, "of", lambda self, model_id, horizon: measured)
@@ -261,4 +261,4 @@ def test_a_day_quoting_measured_evidence_carries_the_past_test_label(fwd, monkey
     line = fp.position_history(db, RUN, p["portfolio"], p["security_id"], date.fromisoformat(p["opened_on"]))["days"][0]
     assert line["evidence"]["status"] == "available"
     assert line["evidence"]["research_status"] == "diagnostic_only"
-    assert line["evidence"]["research_note"] == research_validity.PAST_TEST_NOTE
+    assert line["evidence"]["research_note"] == past_test_label.PAST_TEST_NOTE

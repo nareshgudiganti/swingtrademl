@@ -43,7 +43,18 @@ def _security(db, symbol: str) -> int:
     return writer.ensure_for_instrument(db, inst)
 
 
-def _run(db, rid, day, *, book="paper", live=True, kind="nightly", model="swing_classifier v2", hour=15):
+def _run(
+    db,
+    rid,
+    day,
+    *,
+    book="paper",
+    live=True,
+    kind="nightly",
+    model="swing_classifier v2",
+    hour=15,
+    symbol="SPAAA",
+):
     run = BrainRun(
         id=f"sp-{rid}",
         kind=kind,
@@ -59,7 +70,7 @@ def _run(db, rid, day, *, book="paper", live=True, kind="nightly", model="swing_
     db.add(
         BrainDecision(
             run_id=run.id,
-            symbol="SPAAA",
+            symbol=symbol,
             kind="idea",
             word="WATCH",
             reasons=[f"The active model ({model}) scored it."],
@@ -330,3 +341,17 @@ def test_the_stored_why_of_one_past_day_is_unchanged(client, db_session, sid):
     _run(db_session, "d1", D1)
     body = client.get(f"/api/v1/brain/why/SPAAA?on={D1}", headers=HEADERS).json()
     assert "score_point" not in body
+
+
+def test_a_stock_renamed_between_the_days_keeps_one_id_and_both_points(client, db_session):
+    """brain_changes keys the point by the permanent stock id of each day's stored answer: asked under the new
+    name, the day before the rename still finds the row written under the old one."""
+    from identity_fixtures import seed_renamed_stock
+
+    r = seed_renamed_stock(db_session, renamed_on=D2)
+    _row(db_session, r.security_id, _run(db_session, "ren1", D1, symbol=r.old_symbol), 0.61, _at(D1, 16))
+    _row(db_session, r.security_id, _run(db_session, "ren3", D3, symbol=r.new_symbol), 0.72, _at(D3, 16))
+    db_session.commit()
+    explain = client.get(_url(D1, D3, explain=r.new_symbol), headers=HEADERS).json()["explain"]
+    assert explain["previous"]["score_point"]["score"] == 0.61
+    assert explain["current"]["score_point"]["score"] == 0.72

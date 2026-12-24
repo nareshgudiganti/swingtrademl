@@ -253,15 +253,16 @@ def test_the_owners_stock_intelligence_carries_no_ones_personal_rows(client, db_
     _stock(db_session, "ISO390I", 939_006)
     _both_add(client, a, b, "ISO390I")
     for headers, body in (
-        (a, {"note": "alice-intel-note", "buy_price": 44.4}),
-        (b, {"note": "bob-intel-note", "buy_price": 55.5}),
+        # Five digits before the point: 44.4 once matched the clock in a response ("23:10:44.487").
+        (a, {"note": "alice-intel-note", "buy_price": 40044.4}),
+        (b, {"note": "bob-intel-note", "buy_price": 50055.5}),
     ):
         assert client.patch(f"{URL}/ISO390I", json=body, headers=headers).status_code == 200
     sid = security_for_symbol(db_session, "ISO390I")
 
     resp = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=owner)
     assert resp.status_code == 200
-    for secret in ("alice-intel-note", "bob-intel-note", "44.4", "55.5", "i390-alice", "i390-bob"):
+    for secret in ("alice-intel-note", "bob-intel-note", "40044.4", "50055.5", "i390-alice", "i390-bob"):
         assert secret not in resp.text, secret
     # D16: a plan with TradeMind may open the profile. The two accounts here are on the free plan, so they stay out
     # (403), and what a TradeMind member gets is the shared, 5D-only profile with no one's private rows in it.
@@ -273,7 +274,7 @@ def test_the_owners_stock_intelligence_carries_no_ones_personal_rows(client, db_
     for member in (a, b):
         shared = client.get(f"/api/v1/ml/stock-intelligence/{sid}", headers=member)
         assert shared.status_code == 200 and shared.json()["audience"] == "member"
-        for secret in ("alice-intel-note", "bob-intel-note", "44.4", "55.5", "i390-alice", "i390-bob"):
+        for secret in ("alice-intel-note", "bob-intel-note", "40044.4", "50055.5", "i390-alice", "i390-bob"):
             assert secret not in shared.text, secret
 
 

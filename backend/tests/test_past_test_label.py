@@ -14,6 +14,7 @@ from tests.test_brain_score_evidence import _rows
 from swing_trade_ml.api.v1.endpoints.brain import _honest_score
 from swing_trade_ml.brain import score_evidence
 from swing_trade_ml.db.models.brain import BrainDecision
+from swing_trade_ml.services import past_test_label as words
 from swing_trade_ml.services import research_validity as rv
 from swing_trade_ml.services import stock_intelligence as si
 from swing_trade_ml.services.brain_observatory import score_bands
@@ -34,7 +35,8 @@ def _without_label(out: dict) -> dict:
 
 
 def test_the_label_is_one_shared_sentence_and_status():
-    assert rv.past_test_label() == LABEL
+    assert words.past_test_label() == LABEL
+    assert LABEL["research_status"] == rv.DIAGNOSTIC_ONLY  # the same status word the research rule uses
 
 
 def test_a_measured_score_card_is_labelled_and_its_numbers_are_the_evidence_files():

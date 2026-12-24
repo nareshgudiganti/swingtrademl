@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
-from swing_trade_ml.services.research_validity import past_test_label
+from swing_trade_ml.services.past_test_label import past_test_label
 
 # (label, low, high) on the 0..1 score; the same bands as the development table so the two line up.
 BANDS: tuple[tuple[str, float, float], ...] = (

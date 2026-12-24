@@ -74,6 +74,7 @@ def test_an_owner_overrule_keeps_the_brains_own_word(db_session):
 PROTECTED = (
     "ScoreLedger",
     "HorizonRecordRow",
+    "ScanAttemptRow",
     "PredictionRevision",
     "BrainDecision",
     "BrainHorizonDecision",

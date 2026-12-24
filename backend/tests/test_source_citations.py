@@ -61,20 +61,24 @@ END = datetime(2026, 12, 12, 0, 0, tzinfo=IST)  # end of 11 Dec IST
 NOW_LATE = datetime(2026, 12, 24, 10, 0, tzinfo=IST)
 
 
+LAST = END - timedelta(microseconds=1)  # the last instant of 11 Dec IST
+US = timedelta(microseconds=1)
+
+
 def test_published_at_midnight_next_ist_day_is_excluded():
     r = _Fake([_rec(END, END - timedelta(hours=1))])
     assert citations_for(r, "ZZDEMO", DAY, NOW_LATE).state == sc.NOT_RECORDED
 
 
 def test_published_last_microsecond_of_day_is_included():
-    r = _Fake([_rec(END - timedelta(microseconds=1), END - timedelta(hours=1))])
+    r = _Fake([_rec(LAST, END - timedelta(hours=1))])
     assert citations_for(r, "ZZDEMO", DAY, NOW_LATE).state == sc.OK
 
 
-def test_fetched_exactly_at_end_of_day_is_included_one_microsecond_later_is_not():
+def test_fetched_at_the_last_microsecond_is_included_next_midnight_is_not():
     pub = END - timedelta(hours=5)
-    assert citations_for(_Fake([_rec(pub, END)]), "ZZDEMO", DAY, NOW_LATE).state == sc.OK
-    late = _rec(pub, END + timedelta(microseconds=1))
+    assert citations_for(_Fake([_rec(pub, LAST)]), "ZZDEMO", DAY, NOW_LATE).state == sc.OK
+    late = _rec(pub, LAST + US)
     assert citations_for(_Fake([late]), "ZZDEMO", DAY, NOW_LATE).state == sc.NOT_RECORDED
 
 
@@ -202,3 +206,26 @@ def test_no_network_no_wiring(monkeypatch, reader):
     for banned in ("httpx", "requests", "sqlalchemy", "http_client", "scheduler", "api"):
         assert not any(banned in ln for ln in imports), banned
     assert ".commit(" not in src and "execute(" not in src
+
+
+def test_stale_age_is_counted_on_the_ist_date_not_the_utc_date():
+    # 20:00 UTC on 30 Nov is 01:30 IST on 1 Dec: 10 days old on 11 Dec, not 11
+    pub = datetime(2026, 11, 30, 20, 0, tzinfo=UTC)
+    r = _Fake([_rec(pub, pub)], stale_after_days=10)
+    assert citations_for(r, "ZZDEMO", DAY, NOW_LATE).state == sc.OK
+
+
+def test_a_source_the_file_calls_active_is_never_active(tmp_path):
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    for source in data["sources"]:
+        source["active"] = True
+    p = tmp_path / "active.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    metas = FixtureSourceReader(p).sources()
+    assert metas and not any(m.active for m in metas)
+
+
+@pytest.mark.parametrize("records", [[], [_rec(END - timedelta(hours=5), END - timedelta(hours=4))]])
+def test_naive_now_is_refused_with_or_without_records(records):
+    with pytest.raises(ValueError, match="timezone-aware"):
+        citations_for(_Fake(records), "ZZDEMO", DAY, datetime(2026, 12, 24, 10, 0))

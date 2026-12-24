@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 
 from identity_fixtures import seed_renamed_stock
 from swing_trade_ml.api.v1.endpoints import brain_observatory
-from swing_trade_ml.db.models.brain import BrainDecision, BrainHorizonOutcome, BrainRun
+from swing_trade_ml.db.models.brain import BrainDecision, BrainHorizonDecision, BrainHorizonOutcome, BrainRun
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.db.models.session import User
@@ -219,6 +219,42 @@ def test_a_missing_5d_row_is_missing_on_every_screen_and_never_borrowed(api, db_
     assert report["contradictions"] == []
 
 
+def test_a_10_day_brain_row_is_never_shown_as_the_5_day_brain_line(api, db_session, models, owner):
+    inst, sid = _ficto(db_session, models)
+    hd = _brain(db_session, inst, 10, 0.44)  # this stock's only Brain row is a 10-day one
+    ledger.append_score(
+        db_session,
+        security_id=sid,
+        session_date=D3,
+        source="brain",
+        score=0.44,
+        horizon_days=10,
+        run_ref=hd.run_id,
+    )
+    _stamp(db_session)
+
+    stock = _get(api, f"{STOCK}/{sid}", owner)
+    [row] = _get(api, STOCK, owner, security_id=sid)["stocks"]
+    for horizons in (stock["horizons"], row["horizons"]):
+        assert horizons["10"]["brain_latest"]["score"] == 0.44  # the row is there, on its own line
+        assert horizons["5"]["brain_latest"] is None
+    assert all(i["ledger_source"] != "brain" for i in stock["horizons"]["5"]["score_history"])
+    assert all(i["ledger_source"] != "brain" for i in row["horizons"]["5"]["scores"])
+    report = _get(
+        api,
+        REPORT,
+        owner,
+        security_id=sid,
+        session=D3.isoformat(),
+        horizon_days=5,
+        as_known_at=NOW.isoformat(),
+    )
+    src = _sources(report)
+    assert src["brain_decision"]["state"] == "missing" and src["brain_decision"]["trace"] == []
+    assert {t["horizon_days"] for t in src["ledger"]["trace"]} == {5}
+    assert {t["source"] for t in src["ledger"]["trace"]} == {"v1_scan"}
+
+
 # ------------------------------------------------------------------------------------------------------- cutoff
 
 
@@ -270,6 +306,21 @@ def _write_later_rows(db, models, inst, sid):
             prediction_horizon_days=5,
         )
     )
+    db.add(  # what `brain_latest` and the report's `brain_decision` source read
+        BrainHorizonDecision(
+            run_id=run_id,
+            symbol=inst.tradingsymbol,
+            horizon_days=5,
+            prediction_id=f"{run_id}:idea:{inst.tradingsymbol}:5d",
+            state="decided",
+            state_reason="x",
+            word="WATCH",
+            score=0.12,
+            policy_code="p",
+            target_pct=0.08,
+            stop_pct=0.04,
+        )
+    )
     db.flush()
     ledger.append_from_brain_run(db, run_id)
     new_records = set(db.scalars(select(HorizonRecordRow.id))) - old_records
@@ -279,17 +330,20 @@ def _write_later_rows(db, models, inst, sid):
     db.execute(update(ScoreLedger).where(ScoreLedger.id.in_(new_ledger)).values(scored_at=LATER))
     db.flush()
     db.expire_all()
-    return new_records, new_ledger
+    return run_id, new_records, new_ledger
 
 
 def test_at_one_cutoff_the_stock_read_and_the_report_agree_and_later_rows_are_in_neither(
     api, db_session, models, owner
 ):
     inst, sid, hd = _world(db_session, models)
-    new_records, new_ledger = _write_later_rows(db_session, models, inst, sid)
+    later_run, new_records, new_ledger = _write_later_rows(db_session, models, inst, sid)
 
     today = _get(api, f"{STOCK}/{sid}", owner)["horizons"]["5"]
     assert today["latest"]["score"] == 0.9  # the later rows really are there
+    assert (
+        today["brain_latest"]["provenance"]["run_id"] == later_run and today["brain_latest"]["score"] == 0.12
+    )
 
     stock = _get(api, f"{STOCK}/{sid}", owner, as_known_at=NOW.isoformat())
     report = _get(
@@ -380,6 +434,8 @@ def test_a_renamed_stock_keeps_one_id_and_its_history_on_every_screen(api, db_se
 
 
 def _observatory_paths() -> list[str]:
+    """Every route the Observatory router holds. The two asserts are deliberate: a new route that is not a GET, or
+    that takes a new path parameter, fails here until someone says how its refusal of a member is checked."""
     fill = {
         "run_id": "x1-no-run",
         "day": D3.isoformat(),

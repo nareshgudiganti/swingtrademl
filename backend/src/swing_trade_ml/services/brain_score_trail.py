@@ -13,7 +13,7 @@ changes a decision.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,7 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 
 IST = ZoneInfo("Asia/Kolkata")
 _MODEL_RE = re.compile(r"active model \(([^)]+)\)", re.IGNORECASE)
+_SOURCE_RE = re.compile(r"score_source=(\w+)")
 
 
 def model_from_reasons(reasons: list[Any] | None) -> str | None:
@@ -110,6 +111,56 @@ def _decision_points(db: Session, symbol: str, limit: int) -> dict[str, tuple[st
         if len(by_day) >= limit:
             break
     return by_day
+
+
+def ledger_point_on(db: Session, security_id: int | None, day: date, book: str) -> dict[str, Any]:
+    """The Brain's score for one stock on one past IST day, as the ledger held it at the end of that day
+    (V2-M02-T03). Read only.
+
+    Only `book`'s live nightly rows of that session written by 23:59:59.999999 IST count, so a later re-run or
+    backfill never changes a day's point. No such row, or a gap row, is "not recorded": never 0 and never
+    another day. `score_source` follows the decision's own rule (None = not a model score)."""
+    from swing_trade_ml.services.identity import ledger
+
+    point = {
+        "recorded": False,
+        "date": day.isoformat(),
+        "score": None,
+        "score_source": None,
+        "model_version": None,
+        "note": "not recorded",
+    }
+    if security_id is None:
+        return point
+    end_of_day = datetime.combine(day + timedelta(days=1), time(0), tzinfo=IST) - timedelta(microseconds=1)
+    # Every revision, then the book filter: taking "latest" first would let another book's row hide this one's.
+    # The ledger has no book column; append_from_brain_run puts the book in `scan_key`.
+    rows = [
+        r
+        for r in ledger.history(
+            db, security_id, view="all", source="brain", since=day, until=day, written_by=end_of_day
+        )
+        if r.scan_key == f"brain:nightly:{day.isoformat()}:{book}"
+    ]
+    if not rows:
+        return point
+    live = set(
+        db.scalars(
+            select(BrainRun.id).where(BrainRun.id.in_({r.run_ref for r in rows}), BrainRun.live.is_(True))
+        )
+    )
+    row = max((r for r in rows if r.run_ref in live), key=lambda r: (r.scored_at, r.id), default=None)
+    if row is None or row.status != ledger.LEDGER_SCORED or row.score is None:
+        return point
+    source = _SOURCE_RE.search(row.note or "")
+    return {
+        "recorded": True,
+        "date": day.isoformat(),
+        "score": row.score,
+        "score_source": source.group(1) if source and source.group(1) != "unknown" else None,
+        "model_version": _run_models(db, {row.run_ref}).get(row.run_ref),
+        "note": None,
+    }
 
 
 def brain_trail(db: Session, symbol: str, limit: int = 30) -> list[dict[str, Any]]:

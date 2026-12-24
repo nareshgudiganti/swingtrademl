@@ -1,0 +1,257 @@
+"""V2-M02-T03 (TM-051) last slice: the ledger-backed score point of one past day in the C1 comparison.
+
+The point for day D is the Brain's own ledger row for D as it was written by the end of D (IST), for the
+book being read. A later re-run or backfill never changes it; with no such row it is "not recorded", never
+a zero and never a nearby day. Read only. Fictional data."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from itertools import count
+
+import pytest
+from sqlalchemy import event, update
+
+from swing_trade_ml.core.market_session import IST
+from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.identity import ScoreLedger
+from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.services import brain_score_trail
+from swing_trade_ml.services.identity import ledger, writer
+
+HEADERS = {"X-API-Key": "test-api-key"}
+# Past trading days (Tue, Wed, Thu, 8-10 Mar 2011), far from any real run.
+D1, D2, D3 = date(2011, 3, 8), date(2011, 3, 9), date(2011, 3, 10)
+_tok = count(951_000)
+
+
+def _at(day: date, hour: int = 15, minute: int = 50) -> datetime:
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=IST)
+
+
+def _security(db, symbol: str) -> int:
+    inst = Instrument(
+        instrument_token=next(_tok),
+        tradingsymbol=symbol,
+        exchange="NSE",
+        instrument_type="EQ",
+        is_active=True,
+    )
+    db.add(inst)
+    db.flush()
+    return writer.ensure_for_instrument(db, inst)
+
+
+def _run(db, rid, day, *, book="paper", live=True, kind="nightly", model="swing_classifier v2"):
+    run = BrainRun(
+        id=f"sp-{rid}",
+        kind=kind,
+        as_of=_at(day),
+        book=book,
+        live=live,
+        status="done",
+        started_at=_at(day),
+        banner_mode="NORMAL",
+    )
+    db.add(run)
+    db.flush()
+    db.add(
+        BrainDecision(
+            run_id=run.id,
+            symbol="SPAAA",
+            kind="idea",
+            word="WATCH",
+            reasons=[f"The active model ({model}) scored it."],
+            confidence=0.5,
+            score_source="model",
+        )
+    )
+    db.flush()
+    return run
+
+
+def _row(db, sid, run, score, written, *, day=None, horizon=5):
+    """One ledger row as append_from_brain_run writes it, stamped as written at `written`."""
+    day = day or run.as_of.astimezone(IST).date()
+    common = {
+        "security_id": sid,
+        "session_date": day,
+        "source": "brain",
+        "horizon_days": horizon,
+        "scan_key": f"brain:{run.kind}:{day.isoformat()}:{run.book}",
+        "run_ref": run.id,
+        "note": "brain idea; score_source=model",
+    }
+    if score is None:
+        res = ledger.append_score(db, score=None, status=ledger.LEDGER_MISSING, **common)
+    else:
+        res = ledger.append_score(db, score=score, **common)
+    assert res.created
+    # Test schema only: production ledger rows are append-only.
+    db.execute(update(ScoreLedger).where(ScoreLedger.id == res.row_id).values(scored_at=written))
+    db.expire_all()
+
+
+def _point(db, sid, day, book="paper"):
+    return brain_score_trail.ledger_point_on(db, sid, day, book)
+
+
+def _not_recorded(point: dict, day: date) -> bool:
+    return point == {
+        "recorded": False,
+        "date": day.isoformat(),
+        "score": None,
+        "score_source": None,
+        "model_version": None,
+        "note": "not recorded",
+    }
+
+
+@pytest.fixture()
+def sid(db_session) -> int:
+    return _security(db_session, "SPAAA")
+
+
+def test_the_point_is_the_days_ledger_row(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    assert _point(db_session, sid, D1) == {
+        "recorded": True,
+        "date": "2011-03-08",
+        "score": 0.61,
+        "score_source": "model",
+        "model_version": "swing_classifier v2",
+        "note": None,
+    }
+
+
+# Look-ahead: what was written after the day never changes the day ----------------------------------
+
+
+def test_a_later_rerun_or_backfill_revision_does_not_change_the_days_point(db_session, sid):
+    first = _run(db_session, "d1", D1)
+    _row(db_session, sid, first, 0.61, _at(D1, 16))
+    before = _point(db_session, sid, D1)
+    rerun = _run(db_session, "d1-rerun", D1, model="swing_classifier v3")
+    _row(db_session, sid, rerun, 0.12, _at(D3, 10))  # revision 2 of D1, written two days later
+    assert ledger.history(db_session, sid, source="brain")[0].score == 0.12  # the ledger's latest moved
+    assert _point(db_session, sid, D1) == before
+
+
+def test_a_day_first_written_later_is_not_recorded(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D2, 9))
+    assert _not_recorded(_point(db_session, sid, D1), D1)
+
+
+def test_a_rerun_on_the_same_ist_day_is_what_the_day_showed(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    _row(db_session, sid, _run(db_session, "d1-again", D1), 0.44, _at(D1, 18))
+    assert _point(db_session, sid, D1)["score"] == 0.44
+
+
+# IST day boundaries ------------------------------------------------------------------------------
+
+
+def test_the_cutoff_is_the_last_instant_of_the_ist_day(db_session, sid):
+    run = _run(db_session, "d1", D1)
+    last = _at(D2, 0, 0) - timedelta(microseconds=1)  # 23:59:59.999999 IST on D1
+    _row(db_session, sid, run, 0.61, last)
+    _row(db_session, sid, _run(db_session, "d1-midnight", D1), 0.12, _at(D2, 0, 0))
+    assert _point(db_session, sid, D1)["score"] == 0.61
+
+
+# Missing data: never a zero, never the nearest day -----------------------------------------------
+
+
+def test_no_row_for_the_day_is_not_recorded_and_no_other_day_stands_in(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    _row(db_session, sid, _run(db_session, "d3", D3), 0.70, _at(D3, 16))
+    assert _not_recorded(_point(db_session, sid, D2), D2)
+
+
+def test_an_unknown_stock_is_not_recorded(db_session):
+    assert _not_recorded(_point(db_session, None, D1), D1)
+
+
+def test_a_gap_row_is_not_recorded_never_zero(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), None, _at(D1, 16))
+    assert _not_recorded(_point(db_session, sid, D1), D1)
+
+
+def test_other_sources_never_stand_in(db_session, sid):
+    res = ledger.append_score(
+        db_session, security_id=sid, session_date=D1, source="prediction", score=0.9, horizon_days=5
+    )
+    db_session.execute(update(ScoreLedger).where(ScoreLedger.id == res.row_id).values(scored_at=_at(D1, 16)))
+    assert _not_recorded(_point(db_session, sid, D1), D1)
+
+
+# Book isolation -----------------------------------------------------------------------------------
+
+
+def test_live_rows_never_reach_a_paper_read(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1-live", D1, book="live"), 0.88, _at(D1, 16))
+    assert _not_recorded(_point(db_session, sid, D1, "paper"), D1)
+    assert _point(db_session, sid, D1, "live")["score"] == 0.88
+
+
+def test_a_later_live_revision_does_not_hide_the_paper_row(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    _row(db_session, sid, _run(db_session, "d1-live", D1, book="live"), 0.88, _at(D1, 17))
+    assert _point(db_session, sid, D1, "paper")["score"] == 0.61
+    assert _point(db_session, sid, D1, "live")["score"] == 0.88
+
+
+def test_a_replay_run_recorded_by_hand_never_counts(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1-replay", D1, live=False), 0.99, _at(D1, 16))
+    assert _not_recorded(_point(db_session, sid, D1), D1)
+
+
+# Read only ----------------------------------------------------------------------------------------
+
+
+def test_reading_the_point_only_selects(db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    statements: list[str] = []
+
+    def spy(conn, cursor, statement, *args):
+        statements.append(statement.lstrip().split()[0].upper())
+
+    engine = db_session.get_bind().engine
+    event.listen(engine, "before_cursor_execute", spy)
+    try:
+        assert _point(db_session, sid, D1)["recorded"] is True
+    finally:
+        event.remove(engine, "before_cursor_execute", spy)
+    assert statements and set(statements) <= {"SELECT"}
+
+
+# The comparison -----------------------------------------------------------------------------------
+
+
+def _url(day_from, day_to, explain="SPAAA") -> str:
+    return f"/api/v1/brain/changes?from={day_from}&to={day_to}&explain={explain}"
+
+
+def test_explain_carries_each_days_score_point(client, db_session, sid):
+    _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
+    _run(db_session, "d3", D3)  # a stored run with no ledger row
+    explain = client.get(_url(D1, D3), headers=HEADERS).json()["explain"]
+    assert explain["previous"]["score_point"]["score"] == 0.61
+    assert _not_recorded(explain["current"]["score_point"], D3)
+
+
+def test_explain_on_a_day_without_a_stored_run_has_no_point(client, db_session, sid):
+    run = _run(db_session, "d1", D1)
+    _run(db_session, "d3", D3)
+    _row(db_session, sid, run, 0.61, _at(D1, 16))
+    run.status = "failed"
+    db_session.flush()
+    explain = client.get(_url(D1, D3), headers=HEADERS).json()["explain"]
+    assert _not_recorded(explain["previous"]["score_point"], D1)
+
+
+def test_the_stored_why_of_one_past_day_is_unchanged(client, db_session, sid):
+    """Only the two-day comparison carries the point: GET /brain/why answers as before."""
+    _run(db_session, "d1", D1)
+    body = client.get(f"/api/v1/brain/why/SPAAA?on={D1}", headers=HEADERS).json()
+    assert "score_point" not in body

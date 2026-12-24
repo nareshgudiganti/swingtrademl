@@ -16,6 +16,7 @@ import {
 import { plan, targetText } from '../tradingRules'
 import { ObservatoryBoundary } from './ObservatoryBoundary'
 import ObservatoryStockTrace from '../ObservatoryStockTrace'
+import EvidenceReportCard from '../EvidenceReportCard'
 
 const TABS = ['Decision flow', 'Module activity', 'Results & proof'] as const
 const FIGURES = [
@@ -556,6 +557,7 @@ function ObservatoryPage() {
             </div>
           </Card>
           <ObservatoryStockTrace />
+          <EvidenceReportCard />
         </div>
       )}
     </div>

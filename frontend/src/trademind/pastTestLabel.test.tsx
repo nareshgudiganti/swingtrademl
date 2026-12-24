@@ -18,6 +18,7 @@ import { WhatAISees } from './pages/StockAnalysis'
 import { PositionTrailView } from './PaperPositionTrail'
 import { ACTIONABLE } from './recommendationFixtures'
 import ResearchOutcomes from './ResearchOutcomes'
+import { IntelCollectionView } from './StockIntelPanel'
 import { explainLines } from './ScoreExplainBox'
 import { stepDetail } from './stepDetails'
 import Dashboard from './today/swingPicksTestPage'
@@ -92,6 +93,7 @@ const stock = (label: object) => ({
 const evidenceSurfaces: [string, (label: object) => string][] = [
   ['how this score was made', (l) => explainLines(record(l) as never).join(' ')],
   ['a held stock', (l) => draw(<HoldingIntelLine symbol="DEMO" intel={{ ready: true, bySymbol: new Map([['DEMO', stock(l)]]) as never, byId: new Map() }} />)],
+  ['the readings table on Discover', (l) => draw(<IntelCollectionView data={{ as_of: '2026-12-01', filters: { horizons: [15], session: null, state: null }, total: 2, audience: 'owner', limitations: [], stocks: [stock(l), { ...stock(l), identity: { security_id: 8, symbol: 'DEMOB' } }] } as never} />)],
   ['finished research results', (l) => draw(<ResearchOutcomes />, (c) => c.setQueryData(['stock-intel-finished'], { stocks: [stock(l)] }))],
   ["the Brain's assessment", (l) => draw(<BrainRow b={{ ...record(l), source: 'brain_horizon_decision' } as never} />)],
   ['one paper position', (l) => draw(<PositionTrailView h={{

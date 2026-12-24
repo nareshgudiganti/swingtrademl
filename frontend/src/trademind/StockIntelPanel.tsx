@@ -226,6 +226,10 @@ export function IntelCollectionView({
     if (state && !hs.some((h) => s.horizons[String(h) as '5']?.latest?.lifecycle?.state === state)) return false
     return true
   })
+  // D2: one sentence for the table, when a cell shown in it quotes measured evidence.
+  const pastTest = rows
+    .flatMap((s) => hs.filter((h) => !horizon || h === horizon).map((h) => s.horizons[String(h) as '5']?.latest?.research_note))
+    .find(Boolean)
   return (
     <div data-testid="intel-collection">
       {filters && (
@@ -283,6 +287,7 @@ export function IntelCollectionView({
           </table>
         </div>
       )}
+      {pastTest && <p className="tm-dim">Measured evidence: {pastTest}</p>}
       {data.universe_capped && <p className="tm-dim">Only part of the stock list was checked.</p>}
       <details>
         <summary>About this data</summary>

@@ -7,7 +7,8 @@ monthly evidence pack (evidence plan A5, services/brain_observatory/pack.py) is 
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from dataclasses import asdict
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.api.deps import Principal, get_principal, require_owner
 from swing_trade_ml.api.v1.endpoints.brain import require_book_access
 from swing_trade_ml.core.config import settings
-from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services import recommendation_status, score_consistency, trial_seal
 from swing_trade_ml.services.brain_observatory import (
     counts,
     evidence_index,
@@ -464,3 +465,40 @@ def evidence_pack(
     out = redact_response({"pack": pack.build_pack(db, month, today)})
     out["report"] = pack.plain_report(out["pack"])  # written from the redacted pack only
     return out
+
+
+@router.get("/evidence-report")
+def evidence_report_route(
+    db: ReadOnlyDb,
+    principal: Annotated[Principal, Depends(get_principal)],
+    security_id: int = Query(..., ge=1),
+    session: date = Query(...),
+    horizon_days: int | None = Query(None, ge=1, le=60),
+    as_known_at: datetime | None = Query(None),
+    book: str = Query("paper", pattern=r"^[a-z_]{1,20}$"),
+) -> dict:
+    """V2-M02-T04 D2: the stored evidence for one stock and session, exactly as the service reports it.
+    Read only and descriptive: which sources hold a row, where each came from and when, which stored records
+    disagree and which comparisons were skipped. Nothing is filled in, decided or repaired. The brain decision
+    source counts finished nightly runs of `book` (default paper); another book needs the same access every
+    other Observatory read of that book needs."""
+    require_book_access(principal, book)
+    if as_known_at is not None:
+        if as_known_at.tzinfo is None:
+            raise HTTPException(422, "'as_known_at' must include a time zone.")
+        if as_known_at > datetime.now(UTC):
+            raise HTTPException(422, "'as_known_at' cannot be in the future.")
+    report = score_consistency.evidence_report(
+        db, security_id, session, horizon_days, as_known_at=as_known_at, book=book
+    )
+    return redact_response(_json_ready(asdict(report)))
+
+
+def _json_ready(value):
+    if isinstance(value, dict):
+        return {k: _json_ready(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_ready(v) for v in value]
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return value

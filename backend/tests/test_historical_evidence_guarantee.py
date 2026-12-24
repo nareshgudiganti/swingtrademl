@@ -80,6 +80,7 @@ PROTECTED = (
     "BrainHorizonDecision",
     "BrainHorizonOutcome",
     "FeatureSnapshot",
+    "FeatureSnapshotHistory",
     "Prediction",
 )
 
@@ -87,7 +88,8 @@ PROTECTED = (
 KNOWN_OVERWRITES = {
     # Frozen file (brain/service.py): a same-day nightly rerun upserts the stock's snapshot for that bar.
     ("brain/service.py", "FeatureSnapshot"): "OPEN: same-day rerun overwrites the snapshot (frozen file)",
-    # Deliberate: a corrected candle makes the stored features wrong, so they are dropped.
+    # Deliberate: a corrected candle makes the stored features wrong, so they are dropped. A copy is kept
+    # first, in feature_snapshot_history (V2-M01-T04 D2).
     # Only the newest day is saved again by the next nightly; earlier days are not rebuilt.
     ("services/feature_snapshots.py", "FeatureSnapshot"): "candle correction invalidates stale snapshots",
     # Pinned by the h05 lane. Not used by the live watchlist job (it stores through prediction_store).

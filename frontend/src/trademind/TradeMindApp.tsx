@@ -48,6 +48,7 @@ const Market = lazyPage(() => import('./pages/Market'))
 const MarketNew = lazyPage(() => import('./pages/MarketNew'))
 const EvidenceNew = lazyPage(() => import('./pages/EvidenceNew'))
 const EvidenceIndex = lazyPage(() => import('./pages/EvidenceIndex'))
+const ResearchJournal = lazyPage(() => import('./pages/ResearchJournal'))
 const HistoryNew = lazyPage(() => import('./pages/HistoryNew'))
 const AdminHome = lazyPage(() => import('./pages/AdminHome'))
 const Opportunities = lazyPage(() => import('./pages/Opportunities'))
@@ -391,6 +392,7 @@ export function TradeMindRoutes({
         <Route path="observatory" element={ownerConsole ? <Observatory /> : <Navigate to="/trademind" replace />} />
         <Route path="paper-observatory" element={ownerConsole ? <PaperObservatory /> : <Navigate to="/trademind" replace />} />
         <Route path="evidence-index" element={ownerConsole ? <EvidenceIndex /> : <Navigate to="/trademind" replace />} />
+        <Route path="research-journal" element={ownerConsole ? <ResearchJournal /> : <Navigate to="/trademind" replace />} />
         <Route path="risk" element={ownerConsole ? <Risk /> : <Navigate to="/trademind" replace />} />
         <Route path="learn" element={look === 'new' ? <EvidenceNew owner={ownerConsole} /> : <Learn />} />
         <Route path="system" element={ownerConsole ? <System /> : <Navigate to="/trademind" replace />} />

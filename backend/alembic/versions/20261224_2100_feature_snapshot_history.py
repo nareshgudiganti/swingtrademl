@@ -5,7 +5,7 @@ One new table and two indexes; no existing table is touched and nothing is backf
 refuses UPDATE, DELETE and TRUNCATE (the same rule as `scan_attempts`). No foreign keys. Kept permanently.
 Downgrade drops the triggers, the table (and every kept copy in it) and the function.
 
-NEEDS THE OWNER'S APPROVAL BEFORE MERGE (schema change).
+Schema change approved by the owner for merge on 24 Dec 2026. A deploy is a separate approval.
 
 Revision ID: featsnaphist01
 Revises: stratsym01

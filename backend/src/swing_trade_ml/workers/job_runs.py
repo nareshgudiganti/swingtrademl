@@ -16,6 +16,8 @@ Rules:
 - A job that ran but did not do its work (e.g. the model backup with no folder set) calls note_detail() with
   a fixed sentence written in the code. It is stored as `last_note` on that run only; the next run without
   a note clears it. Never pass an error message or any other text that could hold a secret.
+- A job that did its work and has whole numbers to report (e.g. how many NSE rows differed from the stored
+  copy) calls note_counts(). Stored as `last_counts` on that run only, whether it succeeded or failed.
 """
 
 from __future__ import annotations
@@ -255,6 +257,8 @@ class JobRunRecorder:
         self._reported: dict[tuple, tuple[str, datetime]] = {}
         # Notes a job left on its run (note_detail), by run: (sentence, when).
         self._notes: dict[tuple, tuple[str, datetime]] = {}
+        # Numbers a job left on its run (note_counts), by run: (name -> number, when).
+        self._counts: dict[tuple, tuple[dict[str, int], datetime]] = {}
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._last_warning = 0.0
@@ -283,6 +287,17 @@ class JobRunRecorder:
                 now = _now()
                 self._drop_stale(self._notes, now)
                 self._notes[key] = (str(text)[:NOTE_MAX_CHARS], now)
+        except Exception:  # noqa: BLE001 - never disturb the job
+            pass
+
+    def note_counts(self, counts: dict[str, int]) -> None:
+        try:
+            key = _run_identity()
+            clean = {str(k)[:40]: int(v) for k, v in counts.items()}
+            with self._lock:
+                now = _now()
+                self._drop_stale(self._counts, now)
+                self._counts[key] = (clean, now)
         except Exception:  # noqa: BLE001 - never disturb the job
             pass
 
@@ -320,6 +335,9 @@ class JobRunRecorder:
                 note = self._notes.pop((job_id, run_key), None) or self._notes.pop(
                     (threading.get_ident(),), None
                 )
+                counts = self._counts.pop((job_id, run_key), None) or self._counts.pop(
+                    (threading.get_ident(),), None
+                )
                 if code == EVENT_JOB_ERROR:
                     status, kind = "failed", type(event.exception).__name__
                 elif reported and reported[1] >= run_key:
@@ -335,6 +353,7 @@ class JobRunRecorder:
                     last_error_kind=kind,
                     # Only a note left during this run; a run without one clears an old note.
                     last_note=note[0] if note and note[1] >= run_key and status == "ok" else None,
+                    last_counts=counts[0] if counts and counts[1] >= run_key else None,
                     running_since=None,
                 )
             elif code == EVENT_JOB_MISSED:
@@ -429,6 +448,11 @@ def safe_note(note: Any) -> str | None:
 def note_detail(text: str) -> None:
     """Leave a short fixed sentence on this run for Admin > Jobs (e.g. why it did nothing). Never raises."""
     recorder.note_detail(text)
+
+
+def note_counts(counts: dict[str, int]) -> None:
+    """Leave whole numbers on this run (names fixed in code, never text). Never raises."""
+    recorder.note_counts(counts)
 
 
 # --------------------------------------------------------------------------- reading (API) --

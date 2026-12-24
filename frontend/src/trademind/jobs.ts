@@ -43,6 +43,23 @@ export type IngestMissing = {
   next_step: string
 }
 
+/** GET /admin/jobs/feed-revisions: rows NSE sent a different value for, on each files job's latest run only.
+ *  `count: null` = that feed was not compared in that run; it is never the same as zero. */
+export type FeedRevisionRun = {
+  job_id: string
+  name: string
+  finished_at: string | null
+  recorded: boolean
+  total: number | null
+  summary: string | null
+  feeds: { key: string; label: string; count: number | null }[]
+}
+
+export type FeedRevisions = {
+  runs_available: boolean
+  runs: FeedRevisionRun[]
+}
+
 /** GET /admin/jobs/ingest: the last price-download report (#357). `available: false` = nothing recorded yet. */
 export type IngestStatus = {
   available: boolean

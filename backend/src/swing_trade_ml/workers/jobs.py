@@ -396,13 +396,11 @@ def job_daily_market_feeds(final: bool = False) -> None:
         with session_scope() as db:
             run = market_feeds.run_daily_feeds(db)
             log.info("job.market_feeds.done", added=run.added, errors=run.errors)
-            if run.revised:
-                # Detect only: NSE sent a different value for stored rows; the first stored value was kept.
+            # Detect only: NSE sent a different value for stored rows; the first stored value was kept.
+            # Counts go on the last-run record, not in a note: a note means "skipped its work".
+            job_runs.note_counts(run.revised)
+            if sum(run.revised.values()):
                 log.warning("job.market_feeds.revised", revised=run.revised)
-                job_runs.note_detail(
-                    f"NSE sent a different value for {sum(run.revised.values())} stored feed row(s); "
-                    "the first stored value was kept (nothing was changed)."
-                )
             if not final:
                 history = market_feeds.backfill_history_step(db)
                 log.info("job.market_feeds.history", **history)

@@ -126,7 +126,8 @@ OPEN_IN_OWNER_AREAS = {
 #: 80 since R03 added GET /admin/jobs/scan (owner-only, 14 Dec 2026).
 #: 81 since GET /brain/observatory/evidence-index (owner-only, same access as the other observatory reads, #1094).
 #: 82 since GET /brain/observatory/evidence-report (owner-only, same access, V2-M02-T04 D2).
-OWNER_AREA_READS_COUNT = 82
+#: 83 since V2-M01-T09 S3 added GET /admin/jobs/feed-revisions (owner-only, TM-048).
+OWNER_AREA_READS_COUNT = 83
 
 #: Owner-only reads outside those areas, pinned by name (today's behaviour, not a new rule): the real account
 #: is the named owner's only (15 Oct decision) and research, experiments and model registry are owner-only

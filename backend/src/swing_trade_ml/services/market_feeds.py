@@ -155,18 +155,20 @@ def count_revisions(
     """DETECT ONLY (V2-M01-T09 S3): how many incoming rows have a stored copy whose `fields` differ.
 
     Selects only; the stored value is never changed (the loaders keep the first value). Never raises: a
-    failure is logged and counts as 0, so it can never break a feed. The count is added to `sink[name]`."""
+    failure is logged and counts as 0, so it can never break a feed. The count is added to `sink[name]`
+    only when at least one stored row was actually compared, so a 0 there never means "not checked"."""
     if sink is None or not rows:
         return 0
     try:
         keys = list({tuple(r[c] for c in conflict) for r in rows})
         with db.begin_nested():  # a failed select rolls back only this savepoint, never the caller's work
             stored = _stored_rows(db, model, keys, conflict)
-        differing = 0
+        differing = compared = 0
         for r in rows:
             old = stored.get(tuple(r[c] for c in conflict))
             if old is None:
                 continue
+            compared += 1
             for f in fields:
                 new, was = r.get(f), getattr(old, f)
                 limit = getattr(model.__table__.c[f].type, "length", None)
@@ -175,7 +177,7 @@ def count_revisions(
                 if new != was:
                     differing += 1
                     break
-        if differing:
+        if compared:
             sink[name] = sink.get(name, 0) + differing
         return differing
     except Exception as exc:  # noqa: BLE001 - detection must never break a feed

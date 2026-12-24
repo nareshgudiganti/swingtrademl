@@ -18,6 +18,7 @@ from observatory_fixtures import (  # noqa: F401 — realistic_cohort is a pytes
     realistic_cohort,
     trading_days,
 )
+from research_validity_fixtures import cover
 from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_observatory import outcomes as o
 from swing_trade_ml.services.brain_observatory import queries
@@ -201,6 +202,7 @@ def test_live_book_and_approval_days_are_excluded_not_mixed(db_session, realisti
 
 def test_backtest_reads_replays_only(db_session):
     days = trading_days(date(2026, 8, 3), date(2026, 8, 14))
+    cover(db_session, *days)
     for k, d in enumerate(days):
         db_session.add(make_run(f"bt{k}", as_of=nightly_as_of(d), live=False))
     db_session.flush()
@@ -299,6 +301,7 @@ def test_no_trade_grades_is_unavailable_not_zero():
 def test_backtest_grades_count_each_replayed_day_once(db_session):
     """ob15: the same day replayed twice is one backtest day, not two; the latest finished replay counts."""
     days = trading_days(date(2026, 8, 3), date(2026, 8, 7))
+    cover(db_session, *days)
     for k, d in enumerate(days):
         for rep in range(2):
             db_session.add(

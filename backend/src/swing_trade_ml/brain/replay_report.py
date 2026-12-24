@@ -10,6 +10,7 @@ from datetime import date
 
 from swing_trade_ml.brain.modules.m09_learn.outcomes import Outcome
 from swing_trade_ml.brain.replay_scoring import StrictOutcome
+from swing_trade_ml.services.research_validity import plain_lines
 
 BREAK_EVEN = 0.04 / (0.04 + 0.08)  # hit rate needed before costs, if every trade ends at a level
 
@@ -187,6 +188,15 @@ def plain_summary(report: dict) -> str:
         )
     if w.get("failed_days"):
         lines.append("Days that failed and are missing from the numbers: " + ", ".join(w["failed_days"]))
+    research = report.get("research")
+    if research:
+        lines += plain_lines(research)
+        v1_left_out = research.get("v1_diagnostic_days")
+        if v1_left_out:
+            lines.append(
+                f"Version 1 buys on {len(v1_left_out)} diagnostic only day(s) are left out of its "
+                f"comparison: {', '.join(v1_left_out)}."
+            )
     lines += _track_lines("Every idea (before the risk check)", report["track_a"])
     lines += _track_lines("Only ideas the risk check allowed", report["track_b"])
     if report.get("track_gated"):
@@ -213,6 +223,12 @@ def plain_summary(report: dict) -> str:
             f"Version 1's buys on the same days: {_rate(v['hit_rate'])} reached the target,"
             f" average {_pct(v['avg_net_return'])}."
         )
+    diag = report.get("diagnostic_only")
+    if diag and diag["track_a"]["ideas"]:
+        lines.append("")
+        lines.append("DIAGNOSTIC ONLY (not validated research, not in the numbers above):")
+        lines += _track_lines("Every idea on diagnostic sessions", diag["track_a"])
+        lines += _track_lines("Allowed ideas on diagnostic sessions", diag["track_b"])
     lines.append("")
     lines.append("What this test cannot tell you (limits):")
     lines += [f"  - {text}" for text in report["limitations"]]

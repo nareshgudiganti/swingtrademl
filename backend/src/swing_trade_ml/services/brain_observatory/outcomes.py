@@ -17,6 +17,7 @@ from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_observatory import baselines, defs, queries
 from swing_trade_ml.services.brain_observatory.redact import redact_text
 from swing_trade_ml.services.brain_observatory.schedule import day_window, run_day
+from swing_trade_ml.services.research_validity import RULE, validity_of
 
 CATEGORIES = ("practice", "backtest", "paper")
 LABEL = defs.OBSERVED_NOT_PROOF
@@ -175,6 +176,10 @@ def _journal(
         with db.begin_nested():
             sessions = queries.nightly_sessions(db, start, end, live=live, book=book)
             ctx["excluded_days"] = 0
+            if not live:  # D2: replayed sessions count only with same-session universe coverage
+                good = validity_of(db, [s.day for s in sessions])
+                ctx["diagnostic"] = {s.day: good[s.day].reason for s in sessions if not good[s.day].validated}
+                sessions = [s for s in sessions if good[s.day].validated]
             if stage_filter is not None:
                 history = queries.stage_history(db)
                 kept = [s for s in sessions if stage_on_day(history, s.day) == stage_filter]
@@ -408,10 +413,17 @@ def _build_open(db, start: date, end: date, category: str) -> dict:
         for r in queries.stored_grade_rows(db, start, end, live)
         if r[3] == BOOK and (stage_filter is None or stage_on_day(history, run_day(r[2])) == stage_filter)
     ]
+    diagnostic_rows: list = []
+    diagnostic_days: dict = {}
+    if not live:  # D2: the same rule for the stored grades of replays
+        verdicts = validity_of(db, [run_day(r[2]) for r in rows])
+        diagnostic_rows = [r for r in rows if not verdicts[run_day(r[2])].validated]
+        rows = [r for r in rows if verdicts[run_day(r[2])].validated]
+        diagnostic_days = {d: v.reason for d, v in verdicts.items() if not v.validated}
     _, ctx, error = _journal(
         db, start, end, live=live, book=BOOK, stage_filter=stage_filter, with_journal=False
     )
-    return {
+    out = {
         "category": category,
         "available": True,
         "label": LABEL,
@@ -423,3 +435,11 @@ def _build_open(db, start: date, end: date, category: str) -> dict:
             "other_book_runs": queries.other_book_runs(db, start, end, live=live, book=BOOK),
         },
     }
+    if not live:
+        days = {**diagnostic_days, **ctx.get("diagnostic", {})}
+        out["diagnostic_only"] = {
+            "note": "Not validated research: shown apart and in no number above. " + RULE,
+            "days": {d.isoformat(): why for d, why in sorted(days.items())},
+            "stored_grades": stored_grades(diagnostic_rows),
+        }
+    return out

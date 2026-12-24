@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
+from research_validity_fixtures import cover
 from swing_trade_ml.brain.replay_score import collect_ideas, load_bars, run_replay_score, v1_buys
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
@@ -88,6 +89,7 @@ def world(db_session):
     _decision(db_session, "rs-run-1", "RSLOSE", "WATCH", downgraded_from="TRADE", reason=RISK_NO)
     _decision(db_session, "rs-run-1", "RSQUIET", "WAIT", confidence=0.4)
     _decision(db_session, "rs-run-1", "RSGONE", "TRADE")
+    cover(db_session, DAY1)  # same-session universe coverage: the day counts as validated research
     db_session.commit()
     return SimpleNamespace(day=DAY1, run_id="rs-run-1")
 

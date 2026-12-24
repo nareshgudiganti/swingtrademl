@@ -31,6 +31,7 @@ from swing_trade_ml.brain.replay_score import load_bars
 from swing_trade_ml.brain.replay_scoring import StrictOutcome, strict_score
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
 
 log = get_logger(__name__)
 
@@ -236,6 +237,7 @@ def plain_report(result: dict) -> str:
     lines = [
         f"# Horizon grid: {result['start']} to {result['end']}",
         "",
+        *([*plain_lines(result["research"], whole=True), ""] if result.get("research") else []),
         f"Models trained only on outcomes known by {result['cutoff']}. {result['stocks']} stocks, "
         f"{result['days']} trading days. Costs and slippage included; no half-out; entry at the next open.",
         f"'Model top' = the best {result['top_k']} stocks a day by the model's score for that setting.",
@@ -296,6 +298,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             settings=settings,
             top_k=a.top_k,
         )
+        result["research"] = research_summary(db, sessions_between(a.start, a.end))
     md, js = write_report(result, Path(a.out))
     print(plain_report(result))
     print(f"Written: {md} and {js}")

@@ -312,3 +312,42 @@ def test_the_route_is_get_only_and_owner_gated():
     paths = {r.path: r for r in ep.router.routes}
     assert paths["/brain/observatory/timeline"].methods == {"GET"}
     assert ep.require_owner in [d.dependency for d in ep.router.dependencies]
+
+
+def test_a_member_never_gets_a_brain_score_with_or_without_a_cutoff(db_session, models):
+    _, sid = _world(db_session, models, sessions=(D1,), horizons=(5,))
+    brain = ledger.append_score(db_session, security_id=sid, session_date=D1, source="brain", score=0.33, horizon_days=5)
+    db_session.execute(update(ScoreLedger).where(ScoreLedger.id == brain.row_id).values(scored_at=_at(D1, 16, 45)))
+    db_session.flush()
+
+    def ids(**kw):
+        return {e["trace"]["id"] for e in _tl(db_session, sid, **kw)["events"] if e["source"] == "score_ledger"}
+
+    for cutoff in (None, NOW):
+        assert brain.row_id in ids(as_known_at=cutoff)
+        assert brain.row_id not in ids(as_known_at=cutoff, owner=False)
+        assert ids(as_known_at=cutoff, owner=False)  # the member still sees the scan's score
+
+
+def test_with_a_cutoff_truncation_counts_only_the_rows_the_reader_may_see(db_session, models, monkeypatch):
+    _, sid = _world(db_session, models, sessions=(D1,), horizons=(5,))
+    first = ledger.history(db_session, sid)[0]
+    brain = ledger.append_score(db_session, security_id=sid, session_date=D1, source="brain", score=0.33, horizon_days=5)
+    db_session.execute(update(ScoreLedger).where(ScoreLedger.id == brain.row_id).values(scored_at=_at(D1, 16, 45)))
+    db_session.flush()
+    monkeypatch.setattr(si, "MAX_LIST_ITEMS", 1)
+
+    member = _tl(db_session, sid, as_known_at=NOW, owner=False)  # one row it may see: nothing was cut
+    assert member["truncated"] is False
+    assert [e["trace"]["id"] for e in member["events"] if e["source"] == "score_ledger"] == [first.id]
+
+    second = ledger.append_score(
+        db_session, security_id=sid, session_date=D1, source="v1_scan", score=0.91, horizon_days=5,
+        model_name=first.model_name, model_version=first.model_version,
+    )  # fmt: skip
+    db_session.execute(update(ScoreLedger).where(ScoreLedger.id == second.row_id).values(scored_at=_at(D2, 9)))
+    db_session.flush()
+
+    member = _tl(db_session, sid, as_known_at=NOW, owner=False)  # two revisions, room for one
+    assert member["truncated"] is True
+    assert [e["trace"]["id"] for e in member["events"] if e["source"] == "score_ledger"] == [second.row_id]

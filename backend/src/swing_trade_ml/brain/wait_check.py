@@ -22,6 +22,7 @@ from datetime import date
 from pathlib import Path
 
 from swing_trade_ml.brain.replay_scoring import StrictOutcome
+from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
 PROTOCOL_ID = "ps11-wait-check-v1"
 GROUPS = ("wanted", "WAIT", "AVOID", "every stock-day")
@@ -136,6 +137,7 @@ def plain_report(result: dict) -> str:
         "# Was WAIT / AVOID the right call? (ps11)",
         "",
         f"Protocol: `{result['protocol']}`. Diagnostic on development data, not proof (EXPOSURE-LEDGER.md).",
+        *(plain_lines(result["research"], whole=True) if result.get("research") else []),
         f"Whole-brain replay {result['from']} to {result['to']} (the ps1 'all modules' run). Every stock-day "
         "scored as if it had been bought: next-day open, +8% / -4%, half out at +5%, 15 days, after costs.",
         "",
@@ -189,10 +191,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     rows = load_judged(Path(a.judged))
     with SessionLocal() as db:
         bars = load_bars(db, sorted({r.symbol for r in rows}), date.fromisoformat(a.upto))
+        research = research_summary(db, [r.day for r in rows])
     outcomes: Outcomes = {
         (r.day, r.symbol): (strict_for(bars[r.symbol], r.day) if r.symbol in bars else None) for r in rows
     }
     result = run(rows, outcomes)
+    result["research"] = research
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "wait_check.md").write_text(plain_report(result), encoding="utf-8")

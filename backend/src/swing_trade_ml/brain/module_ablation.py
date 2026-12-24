@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.brain.module import REGISTRY, Mode, ModuleRegistry, resolve_mode
 from swing_trade_ml.brain.replay_scoring import StrictOutcome
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
 log = get_logger(__name__)
 
@@ -343,6 +344,7 @@ def plain_report(result: dict) -> str:
         "# Which modules really help? (ps1)",
         "",
         f"Protocol: `{result['protocol']}`. Diagnostic on development data, not proof (EXPOSURE-LEDGER.md).",
+        *(plain_lines(result["research"], whole=True) if result.get("research") else []),
         f"{len(days)} replayed days, {days[0] if days else '-'} to {days[-1] if days else '-'}, "
         f"model `{result['asof_model']}` (trained before these days).",
         f"With every module: {b['judged']} stock-days judged, {b['liked']} ideas liked, "
@@ -423,6 +425,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             only=a.only,
             pit=a.pit,
         )
+        result["research"] = research_summary(db, days)
     out.mkdir(parents=True, exist_ok=True)
     (out / "module_ablation.md").write_text(plain_report(result), encoding="utf-8")
     (out / "module_ablation.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")

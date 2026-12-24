@@ -39,6 +39,7 @@ from swing_trade_ml.brain.modules.m10_market.judge import MarketInputs, judge
 from swing_trade_ml.brain.portfolio_sim import MAX_DRAWDOWN, NORMAL_MAX_NEW, Pick, simulate
 from swing_trade_ml.brain.replay_scoring import HORIZON_BARS, STOP, TARGET, StrictOutcome
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
 
 log = get_logger(__name__)
 
@@ -313,6 +314,7 @@ def plain_report(result: dict) -> str:
     lines = [
         "# Bad-market test (ps2)",
         "",
+        *([*plain_lines(result["research"], whole=True), ""] if result.get("research") else []),
         f"Protocol: `{result['protocol']}`. Diagnostic on development data, not proof (EXPOSURE-LEDGER.md). "
         f"{result['stocks']} watchlist stocks, NIFTY data to {result['data_to']}.",
         f"Windows chosen by rule: the {WORST_N} worst {FALL_BARS}-day NIFTY falls (not overlapping) and the "
@@ -411,6 +413,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"{w.kind}: {w.peak} to {w.trough}, {w.bars} days, {w.fall:+.1%}")
             return 0
         result = run(db, upto=upto)
+        reports = (w["report"] for w in result["windows"])
+        result["research"] = research_summary(
+            db, [d for r in reports for d in sessions_between(r["from"], r["to"])]
+        )
     md, js = write_report(result, Path(a.out))
     sys.stdout.reconfigure(errors="replace")  # a Windows console cannot print the rupee sign
     print(plain_report(result))

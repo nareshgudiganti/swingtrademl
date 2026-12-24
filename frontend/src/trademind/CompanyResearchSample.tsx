@@ -48,7 +48,7 @@ export function CompanyResearchSample() {
   if (!canManage || isNotAvailable(q.error)) return null
   return (
     <div className="sp-stack" data-testid="company-research">
-      <h3 className="sp-h3">Company research (sample)</h3>
+      <h3 className="sp-h3">Preview with made-up data: how these sections will look</h3>
       {q.isError ? (
         <p className="sp-small" data-testid="research-error">The sample could not be loaded right now.</p>
       ) : !q.data ? (

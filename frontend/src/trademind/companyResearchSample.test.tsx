@@ -1,10 +1,11 @@
 // V2-M06-T06: the sample company research sections are labelled made-up, attribute every fact to a source with
 // dates, show "Out of date" and "Not recorded" plainly, and appear for the owner only.
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { api } from '../api/client'
 import type { CompanyResearchSample as Sample, CompanyView } from '../api/types'
 import { CompanyTab } from './CompanyTab'
 
@@ -62,8 +63,7 @@ const company: CompanyView = {
   note: 'Note.',
 }
 
-function render({ owner, data }: { owner: boolean; data?: Sample }) {
-  const client = new QueryClient()
+function render({ owner, data, client = new QueryClient() }: { owner: boolean; data?: Sample; client?: QueryClient }) {
   client.setQueryData(['company', 'KEI'], company)
   client.setQueryData(['plan'], { can_manage_plans: owner, unrestricted: true, features: [] })
   if (data) client.setQueryData(['company-research-sample'], data)
@@ -76,7 +76,40 @@ function render({ owner, data }: { owner: boolean; data?: Sample }) {
   ).replace(/<!-- -->/g, '')
 }
 
+/** Renders the tab, then mounts the sample query with the component's own options, as the browser would.
+ * (These tests run without a DOM, where rendering alone never starts a request.) */
+function requestsMadeFor(owner: boolean) {
+  const spy = vi.spyOn(api, 'companyResearchSample').mockResolvedValue(sample)
+  const client = new QueryClient()
+  render({ owner, client })
+  const query = client.getQueryCache().find({ queryKey: ['company-research-sample'] })
+  expect(query).toBeDefined()
+  const stop = new QueryObserver(client, query!.options as ConstructorParameters<typeof QueryObserver>[1]).subscribe(() => {})
+  stop()
+  return spy
+}
+
 describe('Company research sample', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('asks the server for the sample for the owner only', () => {
+    expect(requestsMadeFor(true)).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
+    expect(requestsMadeFor(false)).not.toHaveBeenCalled()
+  })
+
+  it('for the owner, the real Coming soon cards come before the made-up preview', () => {
+    const html = render({ owner: true, data: sample })
+    const real = html.indexOf('data-testid="company-soon"')
+    const preview = html.indexOf('data-testid="company-research"')
+    expect(real).toBeGreaterThan(-1)
+    expect(preview).toBeGreaterThan(real)
+    expect(html.slice(real, preview)).toContain('News about the company')
+    expect(html.slice(preview)).toContain('Preview with made-up data: how these sections will look')
+  })
+
   it('shows each fact with its source and dates, labelled made-up', () => {
     const html = render({ owner: true, data: sample })
     expect(html).toContain('data-testid="company-research"')
@@ -104,7 +137,7 @@ describe('Company research sample', () => {
 
   it('before the sample arrives it says loading, with no facts', () => {
     const html = render({ owner: true })
-    expect(html).toContain('Company research (sample)')
+    expect(html).toContain('Preview with made-up data: how these sections will look')
     expect(html).not.toContain('research-fact')
   })
 })

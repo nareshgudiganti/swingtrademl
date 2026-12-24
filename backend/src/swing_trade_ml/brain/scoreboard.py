@@ -345,6 +345,8 @@ def s2_report(ideas: Sequence[dict]) -> dict:
         "blocked": {"counts": Counter(), "rows": []},
     }
     sealed_counts = Counter()
+    diagnostic_counts = Counter()
+    diagnostic_days: dict[str, str] = {}
     reasons = Counter()
     for i in ideas:
         kind = classify_idea(i["word"], i.get("downgraded_from"))
@@ -353,6 +355,10 @@ def s2_report(ideas: Sequence[dict]) -> dict:
         reasons[(kind, reason_bucket(i.get("downgrade_reason")) if kind == "blocked" else "approved")] += 1
         if trial_seal.is_sealed_day(i["day"]):
             sealed_counts[kind] += 1  # a count and nothing else
+            continue
+        if i.get("diagnostic_reason"):  # D2: a replay without same-session universe coverage
+            diagnostic_counts[kind] += 1
+            diagnostic_days[i["day"].isoformat()] = i["diagnostic_reason"]
             continue
         groups[kind]["rows"].append(i)
     out = {"descriptive_only": True, "note": DESCRIPTIVE_NOTE, "groups": {}}
@@ -366,6 +372,10 @@ def s2_report(ideas: Sequence[dict]) -> dict:
         st["sources"] = dict(Counter(df["score_source"].fillna("none"))) if len(df) else {}
         out["groups"][kind] = st
     out["sealed_days_counts_only"] = {k: int(v) for k, v in sealed_counts.items()}
+    out["diagnostic_only"] = {
+        "counts": {k: int(v) for k, v in diagnostic_counts.items()},
+        "days": dict(sorted(diagnostic_days.items())),
+    }
     out["reasons"] = [
         {"kind": k, "reason": r, "ideas": n} for (k, r), n in sorted(reasons.items(), key=lambda kv: -kv[1])
     ]
@@ -380,7 +390,9 @@ DESCRIPTIVE_NOTE = (
 
 def collect_s2(db, first: date, last: date) -> list[dict]:
     """Stored brain ideas of the nightly runs whose IST day is in [first, last]: the newest finished run of each
-    day, whole. Outcomes use the same strict trade rule as S1 on the stored prices. Sealed days carry no outcome."""
+    day, whole. Outcomes use the same strict trade rule as S1 on the stored prices. Sealed days carry no outcome.
+    A replay of a day without same-session universe coverage is marked diagnostic (D2) and never replaces a
+    live or validated run of that day."""
     from zoneinfo import ZoneInfo
 
     from sqlalchemy import select
@@ -388,6 +400,7 @@ def collect_s2(db, first: date, last: date) -> list[dict]:
     from swing_trade_ml.brain.replay_score import load_bars
     from swing_trade_ml.brain.replay_scoring import after_day, strict_score
     from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+    from swing_trade_ml.services.research_validity import validity_of
 
     ist = ZoneInfo("Asia/Kolkata")
     runs = db.execute(
@@ -397,11 +410,16 @@ def collect_s2(db, first: date, last: date) -> list[dict]:
     ).all()
     # One whole run per day (the newest): a run is one coherent set of decisions. Mixing the newest row of
     # each stock across several runs of the same day would mix different models and gates.
+    in_window = [r for r in runs if first <= r.as_of.astimezone(ist).date() <= last]
+    verdicts = validity_of(db, [r.as_of.astimezone(ist).date() for r in in_window if not r.live])
     chosen: dict[date, tuple] = {}
-    for run_id, as_of, started, live in runs:
+    ranks: dict[date, tuple] = {}
+    for run_id, as_of, started, live in in_window:
         day = as_of.astimezone(ist).date()
-        if first <= day <= last and (day not in chosen or started > chosen[day][0]):
-            chosen[day] = (started, live, run_id)
+        rank = (live or verdicts[day].validated, started)
+        if day not in ranks or rank > ranks[day]:
+            ranks[day], chosen[day] = rank, (started, live, run_id)
+    diagnostic = {day: verdicts[day].reason for day, (countable, _) in ranks.items() if not countable}
     by_run = {rid: (day, live) for day, (_, live, rid) in chosen.items()}
     newest: dict[tuple[date, str], tuple] = {}
     if by_run:
@@ -434,6 +452,7 @@ def collect_s2(db, first: date, last: date) -> list[dict]:
                 "status": status,
                 "ret": ret,
                 "run_live": bool(live),
+                "diagnostic_reason": diagnostic.get(day),
             }
         )
     return ideas
@@ -447,9 +466,12 @@ def _pct(x: float | None, d: int = 2) -> str:
 
 
 def plain_report_s1(r: dict, meta: dict) -> str:
+    from swing_trade_ml.services.research_validity import plain_lines
+
     lines = [
         "# S1 - is the score good? (development data, 15-day rule, not a pass or fail)",
         "",
+        *([*plain_lines(meta["research"], whole=True), ""] if meta.get("research") else []),
         f"Test days {meta['first_start']} to {meta['last_end']}, {meta['folds']} folds. 15-day rule: enter at the next open, "
         "+8% / -4%, half out at +5%, 15 trading days, costs and slippage. Each idea is one equal amount; groups are "
         "compared on PERCENTAGE return after costs. Open ideas and same-day observations are counted but never averaged.",
@@ -507,9 +529,18 @@ def plain_report_s2(r: dict, window: tuple[date, date]) -> str:
         "",
         f"Sealed trial days (counts only): approved {s.get('approved', 0)}, blocked {s.get('blocked', 0)}.",
         "",
-        "## Why ideas were blocked (all days, counts only)",
+        "## Why ideas were blocked (validated days, counts only)",
     ]
     lines += [f"- {x['kind']}: {x['reason']} - {x['ideas']}" for x in r["reasons"]]
+    diag = r.get("diagnostic_only") or {}
+    if diag.get("days"):
+        c = diag["counts"]
+        lines += [
+            "",
+            "## Diagnostic only (not validated research, not in any number above)",
+            f"Ideas: approved {c.get('approved', 0)}, blocked {c.get('blocked', 0)}.",
+        ]
+        lines += [f"- {day}: {why}" for day, why in diag["days"].items()]
     return "\n".join(lines)
 
 
@@ -526,6 +557,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from swing_trade_ml.core.config import REPO_ROOT
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.services.research_validity import research_summary, sessions_between
 
     p = argparse.ArgumentParser(description="S1/S2 scoreboards (read-only, development data)")
     p.add_argument("report", choices=["s1", "s2"])
@@ -537,6 +569,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     with SessionLocal() as db:
         if a.report == "s1":
             df, meta = collect_s1(db, first, last)
+            meta["research"] = research_summary(db, sessions_between(first, last))
             res = scoreboard(df)
             md, _ = write(
                 {"meta": meta, "result": res}, f"s1_{first}_{last}", plain_report_s1(res, meta), out

@@ -28,9 +28,15 @@ from swing_trade_ml.brain import service
 from swing_trade_ml.brain.module import REGISTRY
 from swing_trade_ml.brain.replay_week import ReplayDayResult, format_counts
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services.research_validity import (
+    DIAGNOSTIC_ONLY,
+    RULE,
+    VALIDATED,
+    research_validity,
+)
 from swing_trade_ml.services.what_would_change import what_would_change
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _ALL_WORDS = {w.value for w in c.IdeaWord} | {w.value for w in c.HoldingWord}
 
@@ -82,6 +88,8 @@ class DayReport:
     fingerprint: str
     data_manifest: dict
     constitution: ConstitutionChecks
+    research_status: str = DIAGNOSTIC_ONLY  # D2: validated only with same-session universe coverage
+    research_reason: str = "Universe coverage was not checked."
 
 
 @dataclass
@@ -101,6 +109,14 @@ class ValidationReport:
         return [d.run_id for d in self.days]
 
     @property
+    def validated_days(self) -> list[str]:
+        return [d.day for d in self.days if d.research_status == VALIDATED]
+
+    @property
+    def diagnostic_days(self) -> dict[str, str]:
+        return {d.day: d.research_reason for d in self.days if d.research_status != VALIDATED}
+
+    @property
     def constitution_ok(self) -> bool:
         return all(d.constitution.ok for d in self.days)
 
@@ -108,6 +124,8 @@ class ValidationReport:
         out = asdict(self)
         out["run_ids"] = self.run_ids
         out["constitution_ok"] = self.constitution_ok
+        out["validated_days"] = self.validated_days
+        out["diagnostic_days"] = self.diagnostic_days
         return out
 
 
@@ -161,7 +179,10 @@ def build_day_report(db: Session, result: ReplayDayResult) -> DayReport:
     run = db.get(BrainRun, result.run_id)
     decisions = service.decisions_for(db, result.run_id)
     manifest = ((run.context or {}).get("data_manifest") or {}) if run else {}
+    validity = research_validity(db, result.day)
     return DayReport(
+        research_status=validity.status,
+        research_reason=validity.reason,
         day=result.day.isoformat(),
         run_id=result.run_id,
         banner=result.banner,
@@ -223,12 +244,25 @@ def plain_summary(report: ValidationReport) -> str:
     lines = [
         f"Validation: {len(report.days)} trading day(s), {report.start} to {report.end} ({report.book})."
     ]
-    total = Counter()
-    for d in report.days:
+    counted = [d for d in report.days if d.research_status == VALIDATED]
+    others = [d for d in report.days if d.research_status != VALIDATED]
+    total, other_total = Counter(), Counter()
+    for d in counted:
         total.update(d.counts)
+    for d in others:
+        other_total.update(d.counts)
     if report.days:
-        lines.append(f"Words given in total: {format_counts(dict(total))}.")
-        blocked = sum(1 for d in report.days if d.banner == c.MarketMode.NO_NEW_TRADES.value)
+        lines.append(
+            f"Validated research: {len(counted)} of {len(report.days)} day(s). "
+            f"Words given on validated days: {format_counts(dict(total))}."
+        )
+        if others:
+            lines.append(
+                f"DIAGNOSTIC ONLY, not counted: {len(others)} day(s), "
+                f"words {format_counts(dict(other_total))}. {RULE}"
+            )
+            lines += [f"  {d.day} diagnostic only: {d.research_reason}" for d in others]
+        blocked = sum(1 for d in counted if d.banner == c.MarketMode.NO_NEW_TRADES.value)
         if blocked:
             lines.append(
                 f"{blocked} day(s) said NO NEW TRADES. That is the brain being careful, not a fault."

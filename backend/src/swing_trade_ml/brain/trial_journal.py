@@ -39,6 +39,7 @@ from swing_trade_ml.brain.trial_constants import (  # noqa: F401
 )
 from swing_trade_ml.brain.walk_forward import daily_edge, outcomes_for
 from swing_trade_ml.services.recommendation_status import ELIGIBILITY_NOTE, classify_in_run
+from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
 IST = ZoneInfo("Asia/Kolkata")
 CLEARLY_WORSE = -0.01  # an average daily gap below every stock beyond this is called out first
@@ -344,7 +345,10 @@ def _pct(x: float | None, digits: int = 2) -> str:
 def plain_report(j: dict) -> str:
     r, s = j["rule"], j["summaries"]
     lines = ["# Trial journal", ""]
+    research = j.get("research")
     if j["sessions"] == 0:
+        if research and research["diagnostic_days"]:
+            return "\n".join(["# Trial journal", "", *_diagnostic_lines(j)]) + "\n"
         return "# Trial journal\n\nNo live nightly brain runs in this range, so there is nothing to record.\n"
     if j.get("sealed"):
         return _sealed_report(j)
@@ -359,6 +363,8 @@ def plain_report(j: dict) -> str:
         f"+{r['target']:.0%} / -{r['stop']:.0%}, half out at +5%, {r['horizon']} trading days, costs and slippage included.",
         "",
     ]
+    if research:
+        lines += [*_diagnostic_lines(j), ""]
     g = gate(j)
     lines.append(f"**Gate answer: {g['word']}.** {_gate_text(g)}")
     if g["clearly_worse"]:
@@ -425,6 +431,19 @@ def plain_report(j: dict) -> str:
         "- Nothing here changes a rule. Use it to see what the signals did, then decide.",
     ]
     return "\n".join(lines) + "\n"
+
+
+def _diagnostic_lines(j: dict) -> list[str]:
+    """A replay journal's validation block: what counted, and the diagnostic sessions shown apart (D2)."""
+    lines = plain_lines(j["research"])
+    d = j.get("diagnostic_only")
+    if d and d["sessions"]:
+        lines += ["", "## Diagnostic only sessions (not validated research, not in any number above)"]
+        for day in d["days"]:
+            words = ", ".join(f"{w} {n}" for w, n in sorted(day["words"].items())) or "no ideas"
+            top = ", ".join(_pick_text(p) for p in day["picks"]["brain_top5"]) or "none"
+            lines.append(f"- {day['day']}: {words}. Top 5 by score: {top}.")
+    return lines
 
 
 def _sealed_report(j: dict) -> str:
@@ -540,7 +559,8 @@ def _pick_text(p: dict) -> str:
 
 def write_journal(j: dict, directory: Path) -> tuple[Path, Path]:
     directory.mkdir(parents=True, exist_ok=True)
-    stem = f"trial_journal_{j['first_day']}_{j['last_day']}"
+    named = j if j["sessions"] else j["diagnostic_only"]  # a replay with no validated session
+    stem = f"trial_journal_{named['first_day']}_{named['last_day']}"
     md, js = directory / f"{stem}.md", directory / f"{stem}.json"
     md.write_text(plain_report(j), encoding="utf-8")
     js.write_text(json.dumps(j, indent=1, default=str), encoding="utf-8")
@@ -556,6 +576,11 @@ def journal_for(db, start: date, end: date, *, replays: bool = False) -> dict:
     sessions = load_sessions(db, start, end, live=not replays)
     v1 = v1_buys(db, start, end)
     symbols = sorted({i.symbol for s in sessions for i in s.ideas} | {x for v in v1.values() for x in v})
+    research, diagnostic = None, []
+    if replays:  # D2: a replayed session counts only with same-session universe coverage
+        research = research_summary(db, [s.day for s in sessions])
+        diagnostic = [s for s in sessions if s.day.isoformat() in research["diagnostic_days"]]
+        sessions = [s for s in sessions if s.day.isoformat() in research["validated_days"]]
     upto = end + timedelta(days=60)  # ideas from the last session need about 15 more sessions to finish
     bars = load_bars(db, symbols, upto)
     index = settings.BENCHMARK_INDEX_SYMBOL
@@ -563,6 +588,9 @@ def journal_for(db, start: date, end: date, *, replays: bool = False) -> dict:
     journal = build_journal(sessions, bars, v1, index_bars=index_bars)
     journal["source"] = "replay" if replays else "live"
     journal["gate"] = gate(journal)
+    if research is not None:
+        journal["research"] = research
+        journal["diagnostic_only"] = build_journal(diagnostic, bars, v1, index_bars=index_bars)
     return journal
 
 
@@ -591,7 +619,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif not a.replays:
         journal = trial_seal.seal_journal(journal)  # the blind trial: counts only (live runs)
     print(plain_report(journal))
-    if journal["sessions"]:
+    if journal["sessions"] or journal.get("diagnostic_only", {}).get("sessions"):
         md, js = write_journal(journal, Path(a.out))
         print(f"Written: {md} and {js}")
     return 0

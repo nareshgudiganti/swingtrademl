@@ -37,6 +37,7 @@ from swing_trade_ml.brain.walk_forward import (
     make_folds,
     outcomes_for,
 )
+from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
 
 QUINTILES = 5
 BANDS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0001)
@@ -336,6 +337,7 @@ def plain_report(r: dict) -> str:
     lines = [
         "# Score ranking diagnostics (development data, not a pass or fail)",
         "",
+        *([*plain_lines(r["research"], whole=True), ""] if r.get("research") else []),
         f"Test days {s['first_start']} to {s['last_end']}, {s['folds']} folds. Same rule and costs as "
         "wf-protocol-v1. Nothing was retrained or tuned. The confirmation sample is not used.",
         f"Every stock: {r['every_stock']['ideas']} finished stock-days, average {_pct(r['every_stock']['avg_net'])}, "
@@ -436,6 +438,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = run_diagnostics(
             db, first_start=date.fromisoformat(a.start), last_end=date.fromisoformat(a.end)
         )
+        result["research"] = research_summary(db, sessions_between(a.start, a.end))
     md, js = write_report(result, Path(a.out))
     print(plain_report(result))
     print(f"Written: {md} and {js}")

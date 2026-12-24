@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 
 from swing_trade_ml.services.brain_observatory.validation_verdicts import REGISTRY
+from swing_trade_ml.services.research_validity import DIAGNOSTIC_ONLY
 
 INVALID = "Verdict record invalid"
 NO_PROTOCOL = "No frozen protocol yet"
@@ -88,6 +89,13 @@ def _entry_problems(entry: dict, frozen: dict) -> list[str]:
     return problems
 
 
+# V2-M01-T07 D2: no registry sample records same-session universe coverage (the record did not exist in its
+# period), so a verdict is shown with this sentence. The verdict word and numbers are not changed.
+RESEARCH_NOTE = (
+    "Diagnostic only, not validated research: the tested days have no same-day record of the stock list."
+)
+
+
 def evaluate(registry: dict) -> list[dict]:
     found: dict[str, dict] = {}
     for entry in registry.get("entries", []):
@@ -106,7 +114,8 @@ def evaluate(registry: dict) -> list[dict]:
                 "word": display_word(numeric, sample.get("independence")),
                 "numeric": numeric,
                 "independence": sample.get("independence"),
-                "independence_note": sample.get("independence_note", ""),
+                "independence_note": f"{RESEARCH_NOTE} {sample.get('independence_note', '')}".strip(),
+                "research_status": DIAGNOSTIC_ONLY,
                 "protocol_id": entry["protocol_id"],
                 "tested_subject": entry.get("tested_subject"),
                 "numbers": None if part is None else {k: part.get(k) for k in NUMBER_KEYS},
@@ -119,6 +128,7 @@ def evaluate(registry: dict) -> list[dict]:
             "numeric": None,
             "independence": None,
             "independence_note": "",
+            "research_status": None,
             "protocol_id": None,
             "tested_subject": None,
             "numbers": None,

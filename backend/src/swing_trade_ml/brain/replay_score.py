@@ -238,8 +238,9 @@ def run_replay_score(
     every_scored, scored = scored, [i for i in scored if i.day in valid]
     pool = {d: syms for d, syms in pool.items() if d in valid}
     picks_per_day = {d: len(rows) for d, rows in per_day.items() if rows and d in valid}
-    v1_valid = research_summary(db, v1)["validated_days"]
-    v1 = {d: syms for d, syms in v1.items() if d.isoformat() in v1_valid}
+    v1_research = research_summary(db, v1)
+    research["v1_diagnostic_days"] = v1_research["diagnostic_days"]
+    v1 = {d: syms for d, syms in v1.items() if d.isoformat() in v1_research["validated_days"]}
     v1_bars = load_bars(db, sorted({s for syms in v1.values() for s in syms}), upto)
     v1_outcomes = {
         (s, d): (None if v1_bars.get(s) is None or v1_bars[s].empty else strict_for(v1_bars[s], d))

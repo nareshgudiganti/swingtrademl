@@ -19,7 +19,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
 
 VALIDATED = "validated"
 DIAGNOSTIC_ONLY = "diagnostic_only"
+MAX_LISTED_DAYS = 10  # a whole-run label over a longer history names the range, not every day
 RULE = (
     "Validated research needs the watchlist snapshot and the strategy list recorded on that same session. "
     "Days before the strategy record started can never be validated."
@@ -108,6 +109,13 @@ def research_validity(db: Session, session_day: date) -> ResearchValidity:
     return validity_of(db, [session_day])[session_day]
 
 
+def sessions_between(first: date | str, last: date | str) -> list[date]:
+    """The trading sessions in [first, last] (dates or ISO text): what a report over a whole window is asked."""
+    lo, hi = date.fromisoformat(str(first)), date.fromisoformat(str(last))
+    window = (lo + timedelta(days=n) for n in range((hi - lo).days + 1))
+    return [d for d in window if clock.is_trading_day(d)]
+
+
 def research_summary(db: Session, days: Iterable[date]) -> dict:
     """The JSON block a report carries. `status` is validated only when there is at least one day and every
     day passes: a result that cannot be split by day (an account run) is validated only as a whole."""
@@ -133,5 +141,9 @@ def plain_lines(research: dict, *, whole: bool = False) -> list[str]:
     else:
         head = "Only validated sessions are counted in the research numbers."
     lines = [f"{head} {len(good)} validated session(s), {len(bad)} diagnostic only. {research['rule']}"]
-    lines += [f"- {day} diagnostic only: {why}" for day, why in bad.items()]
+    if whole and len(bad) > MAX_LISTED_DAYS:
+        first, last = min(bad), max(bad)
+        lines.append(f"- {len(bad)} day(s) from {first} to {last} are diagnostic only. {first}: {bad[first]}")
+    else:
+        lines += [f"- {day} diagnostic only: {why}" for day, why in bad.items()]
     return lines

@@ -520,6 +520,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     from swing_trade_ml.core.config import settings
     from swing_trade_ml.db.session import session_scope
     from swing_trade_ml.services.backtest import run_backtest
+    from swing_trade_ml.services.research_validity import plain_lines, research_summary
 
     symbols = [s.strip().upper() for s in args.symbols.split(",")] if args.symbols else settings.watchlist
     start = date.fromisoformat(args.start)
@@ -538,6 +539,7 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         except ValueError as exc:
             print(f"❌ {exc}")
             return 1
+        research = research_summary(db, [date.fromisoformat(e["date"]) for e in result.equity_curve])
 
     stats = result.stats
     print(f"✅ Backtest complete — {args.strategy}, {len(symbols)} symbols, {start} to {end}")
@@ -550,6 +552,8 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     print(f"   max drawdown       {stats['max_drawdown_pct']:.2%}")
     print(f"   sharpe / sortino   {stats['sharpe_ratio']:.2f} / {stats['sortino_ratio']:.2f}")
     print(f"   total charges      ₹{stats['total_charges']:,.2f}")
+    for line in plain_lines(research, whole=True):
+        print(line)
     return 0
 
 

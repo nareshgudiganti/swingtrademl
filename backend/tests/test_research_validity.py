@@ -5,7 +5,7 @@ research; the rest is diagnostic only, visible and labelled. Fictional stocks on
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -16,10 +16,14 @@ from sqlalchemy import event
 from brain_m18_fixtures import decision, run
 from research_validity_fixtures import cover, strategy_record, watchlist_record
 from swing_trade_ml.brain import (
+    bad_market,
     cost_stress,
+    horizon_grid,
     module_ablation,
+    pause_check,
     pit_replay,
     portfolio_sim,
+    ranking_diagnostics,
     replay_score,
     scoreboard,
     trial_journal,
@@ -128,10 +132,14 @@ def test_live_code_never_asks():
         if "services.research_validity" in p.read_text(encoding="utf-8")
     )
     assert users == [
+        "brain/bad_market.py",
         "brain/cost_stress.py",
+        "brain/horizon_grid.py",
         "brain/module_ablation.py",
+        "brain/pause_check.py",
         "brain/pit_replay.py",
         "brain/portfolio_sim.py",
+        "brain/ranking_diagnostics.py",
         "brain/replay_report.py",  # plain words only
         "brain/replay_score.py",
         "brain/scoreboard.py",
@@ -140,6 +148,7 @@ def test_live_code_never_asks():
         "brain/wait_check.py",
         "cli.py",
         "services/brain_observatory/outcomes.py",
+        "services/brain_observatory/verdicts.py",  # the status word only; no database
     ]
 
 
@@ -390,3 +399,160 @@ def test_replay_week_command_labels_each_diagnostic_day(db_session, monkeypatch,
     assert cli.cmd_brain(args) == 0
     lines = {x.split()[0]: x for x in capsys.readouterr().out.splitlines() if x.startswith("  2020")}
     assert "diagnostic only" not in lines["2020-03-02"] and "diagnostic only" in lines["2020-03-03"]
+
+
+# --- every other report over past days ------------------------------------------------------------
+
+
+def test_a_whole_label_over_a_long_history_names_the_range_not_every_day(db_session):
+    days = rv.sessions_between("2020-03-02", "2020-03-31")
+    research = rv.research_summary(db_session, days)
+    lines = rv.plain_lines(research, whole=True)
+    assert len(research["diagnostic_days"]) == len(days) > rv.MAX_LISTED_DAYS
+    assert len(lines) == 2 and "DIAGNOSTIC ONLY" in lines[0]
+    assert f"{len(days)} day(s) from 2020-03-02 to 2020-03-31" in lines[1]
+    assert len(rv.plain_lines(research)) == 1 + len(days)  # a split report still lists each day
+
+
+def test_sessions_between_leaves_out_days_without_trading():
+    assert rv.sessions_between(date(2020, 3, 6), "2020-03-09") == [date(2020, 3, 6), date(2020, 3, 9)]
+
+
+def test_replay_score_counts_the_version_1_days_it_leaves_out(db_session, monkeypatch):
+    _replay_run(db_session, "rv-good", GOOD, "RVA")
+    _replay_run(db_session, "rv-bare", BARE, "RVB")
+    cover(db_session, GOOD)
+    monkeypatch.setattr(replay_score, "v1_buys", lambda db, start, end: {GOOD: ["RVA"], BARE: ["RVB"]})
+    report = _score(db_session)
+
+    assert list(report["research"]["v1_diagnostic_days"]) == ["2020-03-03"]
+    assert report["baselines"]["v1"]["ideas"] == 1
+    assert "Version 1 buys on 1 diagnostic only day(s) are left out" in plain_summary(report)
+
+
+@pytest.mark.parametrize(
+    ("module", "argv"),
+    [
+        (horizon_grid, ["--cutoff", "2020-02-28", "--from", "2020-03-02", "--to", "2020-03-03"]),
+        (ranking_diagnostics, ["--from", "2020-03-02", "--to", "2020-03-03"]),
+        (bad_market, []),
+        (pause_check, []),
+        (scoreboard, ["s1", "--from", "2020-03-02", "--to", "2020-03-03"]),
+    ],
+    ids=["horizon_grid", "ranking_diagnostics", "bad_market", "pause_check", "scoreboard_s1"],
+)
+def test_a_history_tool_asks_about_its_own_days(module, argv, db_session, monkeypatch, tmp_path):
+    """Each command hands the days it used to the rule and keeps the answer with its result."""
+    from swing_trade_ml.db import session
+
+    window = {"from": GOOD.isoformat(), "to": BARE.isoformat()}
+    written = {}
+    monkeypatch.setattr(session, "SessionLocal", lambda: _Scope(db_session))
+
+    def keep(result, *a, **kw):
+        written.update(result.get("meta", result))
+        report = tmp_path / "r.md"
+        report.write_text("x", encoding="utf-8")
+        return report, report
+
+    if module is scoreboard:
+        monkeypatch.setattr(module, "collect_s1", lambda db, first, last: (None, {}))
+        monkeypatch.setattr(module, "scoreboard", lambda df: {})
+        monkeypatch.setattr(module, "plain_report_s1", lambda r, meta: "")
+        monkeypatch.setattr(module, "write", keep)
+    else:
+        name = {horizon_grid: "run_grid", ranking_diagnostics: "run_diagnostics"}.get(module, "run")
+        fake = {"windows": [{"report": window}], "decision_days": [window["from"], window["to"], 2]}
+        monkeypatch.setattr(module, name, lambda db, **kw: dict(fake))
+        monkeypatch.setattr(module, "write_report", keep)
+        monkeypatch.setattr(module, "plain_report", lambda r: "")
+        if module is pause_check:
+            monkeypatch.setattr(module, "readings", lambda r: {})
+            argv = ["--out", str(tmp_path)]
+    assert module.main(argv) == 0
+    assert written["research"]["status"] == "diagnostic_only"
+    assert list(written["research"]["diagnostic_days"]) == ["2020-03-02", "2020-03-03"]
+
+
+def test_the_history_reports_print_the_label():
+    research = _research()
+    assert "DIAGNOSTIC ONLY" in "\n".join(rv.plain_lines(research, whole=True))
+    grid = {"start": "a", "end": "b", "cutoff": "c", "stocks": 0, "days": 0, "top_k": 5, "rows": []}
+    assert "DIAGNOSTIC ONLY" in horizon_grid.plain_report({**grid, "research": research})
+    bad = {"protocol": "p", "stocks": 0, "data_to": "d", "windows": []}
+    assert "DIAGNOSTIC ONLY" in bad_market.plain_report({**bad, "research": research})
+    stressed = {"protocol": "p", "harshest": "h", "top_k": 5, "walk_forward_research": research}
+    stressed["walk_forward_window"] = {"from": "a", "to": "b"}
+    row = {"model": {"ideas": 0, "avg_net": None}, "every_stock": {"avg_net": None}}
+    row |= {"model_edge_per_day": None, "model_edge_low": None, "economic": "n/a"}
+    stressed["walk_forward"] = {"h": row}
+    assert "DIAGNOSTIC ONLY" in cost_stress.plain_report(stressed)
+
+
+def test_cost_stress_labels_its_walk_forward_part(db_session, monkeypatch):
+    monkeypatch.setattr(cost_stress, "stress_walk_forward", lambda db, **kw: {})
+    result = cost_stress.run(db_session, wf_from=GOOD, wf_to=BARE, replay_path=None)
+    assert result["walk_forward_research"]["status"] == "diagnostic_only"
+    assert list(result["walk_forward_research"]["diagnostic_days"]) == ["2020-03-02", "2020-03-03"]
+
+
+def test_the_backtest_command_says_its_result_is_diagnostic(db_session, monkeypatch, capsys):
+    from contextlib import contextmanager
+
+    from swing_trade_ml import cli
+    from swing_trade_ml.services import backtest
+
+    names = ["total_return_pct", "total_trades", "win_rate", "profit_factor", "expectancy", "total_charges"]
+    stats = dict.fromkeys([*names, "max_drawdown_pct", "sharpe_ratio", "sortino_ratio"], 0)
+    result = SimpleNamespace(
+        stats=stats, starting_capital=1.0, ending_value=1.0, equity_curve=[{"date": BARE.isoformat()}]
+    )
+    monkeypatch.setattr(backtest, "run_backtest", lambda db, **kw: result)
+
+    @contextmanager
+    def fake_scope():
+        yield db_session
+
+    monkeypatch.setattr("swing_trade_ml.db.session.session_scope", fake_scope)
+    args = cli.build_parser().parse_args(
+        ["backtest", "--strategy", "sma_crossover", "--symbols", "RVA", "--start", "2020-03-02"]
+    )
+    assert cli.cmd_backtest(args) == 0
+    out = capsys.readouterr().out
+    assert "DIAGNOSTIC ONLY" in out and "2020-03-03 diagnostic only" in out
+
+
+def test_every_shown_test_verdict_says_it_is_diagnostic_only():
+    from swing_trade_ml.services.brain_observatory import verdicts
+
+    claims = verdicts.evaluate(verdicts.load_registry())
+    shown = [c for c in claims if c["protocol_id"]]
+    assert shown and all(c["research_status"] == "diagnostic_only" for c in shown)
+    assert all(c["independence_note"].startswith("Diagnostic only, not validated research") for c in shown)
+    assert all(c["research_status"] is None for c in claims if not c["protocol_id"])
+
+
+# --- live paths -----------------------------------------------------------------------------------
+
+
+def test_live_scan_and_nightly_run_never_ask_and_coverage_changes_nothing(db_session, monkeypatch):
+    """The nightly brain run and the strategy scan give the same answer with and without coverage, and
+    neither calls the rule."""
+    from swing_trade_ml.brain import service
+    from swing_trade_ml.services import engine
+
+    def refuse(*a, **kw):
+        raise AssertionError("a live path asked whether the day is validated research")
+
+    monkeypatch.setattr(rv, "validity_of", refuse)
+
+    def once():
+        _, run_id = service.run_brain(db_session, kind="nightly", symbols=["RVLIVE"])
+        words = [(d.symbol, d.word) for d in service.decisions_for(db_session, run_id)]
+        scan = engine.run_all_active(db_session)
+        return words, (scan.instruments_evaluated, scan.buys, scan.exits, scan.errors)
+
+    before = once()
+    cover(db_session, ms.expected_latest_trading_day(datetime.now(IST)))
+    assert once() == before
+    assert before[0]  # the run did decide something

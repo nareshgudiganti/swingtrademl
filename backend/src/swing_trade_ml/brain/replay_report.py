@@ -191,6 +191,12 @@ def plain_summary(report: dict) -> str:
     research = report.get("research")
     if research:
         lines += plain_lines(research)
+        v1_left_out = research.get("v1_diagnostic_days")
+        if v1_left_out:
+            lines.append(
+                f"Version 1 buys on {len(v1_left_out)} diagnostic only day(s) are left out of its "
+                f"comparison: {', '.join(v1_left_out)}."
+            )
     lines += _track_lines("Every idea (before the risk check)", report["track_a"])
     lines += _track_lines("Only ideas the risk check allowed", report["track_b"])
     if report.get("track_gated"):

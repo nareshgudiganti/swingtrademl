@@ -30,7 +30,7 @@ from swing_trade_ml.brain import walk_forward as wf
 from swing_trade_ml.brain.replay_score import load_bars
 from swing_trade_ml.brain.replay_scoring import NORMAL, CostStress, after_day, strict_score
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.services.research_validity import plain_lines, research_summary
+from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
 
 log = get_logger(__name__)
 
@@ -190,6 +190,11 @@ def plain_report(result: dict) -> str:
         lines += [
             f"## Walk-forward {w['from']} to {w['to']} (model's best {result['top_k']} a day)",
             "",
+            *(
+                [*plain_lines(result["walk_forward_research"], whole=True), ""]
+                if result.get("walk_forward_research")
+                else []
+            ),
             "| Costs | Model ideas | Model avg / trade | Every stock avg | Edge / day | Edge low (5%) "
             "| Profit part |",
             "|---|---|---|---|---|---|---|",
@@ -274,6 +279,7 @@ def run(
         result["walk_forward"] = stress_walk_forward(
             db, first_start=wf_from, last_end=wf_to, stresses=stresses, top_k=top_k
         )
+        result["walk_forward_research"] = research_summary(db, sessions_between(wf_from, wf_to))
     if replay_path:
         stored = json.loads(replay_path.read_text(encoding="utf-8"))
         result["ideas_source"] = replay_path.name

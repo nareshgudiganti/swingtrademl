@@ -466,9 +466,12 @@ def _pct(x: float | None, d: int = 2) -> str:
 
 
 def plain_report_s1(r: dict, meta: dict) -> str:
+    from swing_trade_ml.services.research_validity import plain_lines
+
     lines = [
         "# S1 - is the score good? (development data, 15-day rule, not a pass or fail)",
         "",
+        *([*plain_lines(meta["research"], whole=True), ""] if meta.get("research") else []),
         f"Test days {meta['first_start']} to {meta['last_end']}, {meta['folds']} folds. 15-day rule: enter at the next open, "
         "+8% / -4%, half out at +5%, 15 trading days, costs and slippage. Each idea is one equal amount; groups are "
         "compared on PERCENTAGE return after costs. Open ideas and same-day observations are counted but never averaged.",
@@ -554,6 +557,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from swing_trade_ml.core.config import REPO_ROOT
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.services.research_validity import research_summary, sessions_between
 
     p = argparse.ArgumentParser(description="S1/S2 scoreboards (read-only, development data)")
     p.add_argument("report", choices=["s1", "s2"])
@@ -565,6 +569,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     with SessionLocal() as db:
         if a.report == "s1":
             df, meta = collect_s1(db, first, last)
+            meta["research"] = research_summary(db, sessions_between(first, last))
             res = scoreboard(df)
             md, _ = write(
                 {"meta": meta, "result": res}, f"s1_{first}_{last}", plain_report_s1(res, meta), out

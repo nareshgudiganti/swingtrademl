@@ -343,6 +343,10 @@ _D4 = (
     "D4 Option B, replay isolation (feature snapshots saved only by live nightly runs), owner approval 21 Dec 2026 "
     "(written, relayed by the Feature Manager); the PR link goes here when the owner approves on the PR"
 )
+_S3 = (
+    "V2-M01-T07 S3 (TM-046), dated strategy symbols for replays; live universe unchanged. Owner decision 24 Dec 2026 "
+    "approved local implementation only: the freeze approval is given on the PR, and its link goes here before merge"
+)
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/constitution.py": ("4ad0610cafe26cd3", _L1),
     "brain/fallbacks.py": ("0c3d1f8787a4c322", _L1),
@@ -351,6 +355,7 @@ APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/contracts.py": ("789498954f8a6ec4", _L35),
     "brain/runner.py": ("413d3f86733f9716", _L35),
     "brain/service.py": ("904c71e7be1d7524", _D4),
+    "brain/universe.py": ("36e3c926f5ebf56b", _S3),
     "brain/modules/m05_memory/cases.py": ("11769ad9bc4be928", _L35),
     "brain/modules/m08_decide/module.py": ("e33abcebe7f4a44d", _L35),
     "brain/modules/m12_stock/profile.py": ("34bf9e3a4e48a3af", _L35),

@@ -14,6 +14,7 @@ from datetime import date, datetime
 
 from swing_trade_ml.services.source_citations import (
     IST,
+    OUT_OF_DATE,
     Citation,
     SourceMeta,
     SourceReader,
@@ -133,13 +134,21 @@ def build_sample_view(as_of: date, now: datetime, reader: SourceReader | None = 
             }
             for item in provenance_sources(result)
         ]
+        note = None if facts else missing
+        if result.state == OUT_OF_DATE:
+            # One source per section, so its newest record and its own limit explain the state.
+            last = result.citations[0].published_at.astimezone(IST).date()
+            note = (
+                f"Last updated {last.day} {last:%b %Y}. This is older than the source's "
+                f"{result.sources[0].stale_after_days}-day limit, so it may not be current."
+            )
         sections.append(
             {
                 "id": section_id,
                 "title": title,
                 "state": result.state,
                 "facts": facts,
-                "note": None if facts else missing,
+                "note": note,
             }
         )
     return {

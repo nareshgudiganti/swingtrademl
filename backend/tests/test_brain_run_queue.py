@@ -243,6 +243,8 @@ def test_the_scheduled_nightly_run_waits_for_a_run_in_progress_and_then_reports_
     ran = MagicMock()
     monkeypatch.setattr(service, "run_brain", ran)
     monkeypatch.setattr(jobs, "BRAIN_LOCK_WAIT_SECONDS", {"nightly": 0.2, "intraday": 0})
+    # it would commit a row for the real today into the shared test database
+    monkeypatch.setattr(jobs, "_record_strategy_symbols", lambda: None)
     reported = MagicMock()
     monkeypatch.setattr(jobs, "_report_error", reported)
     with queue.run_lock("nightly", "paper"):

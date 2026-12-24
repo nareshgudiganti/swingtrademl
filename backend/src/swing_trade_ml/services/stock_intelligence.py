@@ -9,13 +9,14 @@ horizon, a fixed number of SQL statements however many stocks). Both are pure re
 sources (horizon records, the score ledger, the Brain's per-horizon assessments) are never merged into one number, and
 one horizon is never answered with another horizon's row.
 
-Who sees what (`include_research`, true only for the owner): 10D and 15D, any `research_only` row and every Brain
-assessment are owner-only. Everything whose measured evidence is not `available` is labelled non-actionable, and a
+Who sees what (`include_research`, true only for the owner): 10D and 15D, any `research_only` row, every Brain
+assessment and every ledger score outside MEMBER_SCORE_SOURCES (Brain scores among them) are owner-only. Everything whose measured evidence is not `available` is labelled non-actionable, and a
 non-owner is not shown its decision word at all.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -39,6 +40,8 @@ HORIZONS = (5, 10, 15)
 PRODUCT_HORIZONS = (5,)
 MAX_HISTORY_SESSIONS = 120  # the widest history window, in market sessions
 DEFAULT_HISTORY_SESSIONS = 30
+# The score ledger sources anyone but the owner may read. An allow list: a source not named here is owner-only.
+MEMBER_SCORE_SOURCES = frozenset({"v1_scan", "tracker", "catch_up", "backfill"})
 MAX_LIST_ITEMS = 120  # items per list in a detail answer (newest first; `truncated` says when more exist)
 MAX_PAGE = 200  # stocks per page in a collection answer
 RECENT_DAYS = 30  # a collection with no session asked for looks at records of this many calendar days
@@ -214,6 +217,11 @@ def _life(life: Any) -> dict[str, Any]:
         d.pop(k)
     d["outcome_source"] = "derived on read from candles (no outcome is stored for research records)"
     return d
+
+
+def _visible_scores(rows: Iterable[Any], include_research: bool) -> list[Any]:
+    """The one place that decides which ledger rows a reader gets, before any limit or count."""
+    return [r for r in rows if include_research or r.source in MEMBER_SCORE_SOURCES]
 
 
 def _ledger_item(row: Any) -> dict[str, Any]:
@@ -484,7 +492,9 @@ def detail(
         ledger_rows = ledger.history(
             db, security_id, view="latest", horizon_days=h, since=start, until=end, written_by=known_by
         )
-        scores, more_ledger = _newest_first([_ledger_item(r) for r in ledger_rows], limit)
+        scores, more_ledger = _newest_first(
+            [_ledger_item(r) for r in _visible_scores(ledger_rows, include_research)], limit
+        )
         brain_items, more_brain = _newest_first(
             [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit
         )
@@ -684,9 +694,14 @@ def collection(
     from swing_trade_ml.services import stock_profile_context
 
     sectors = stock_profile_context.sectors_for(
-        db, [refs[s].symbol if refs.get(s) is not None else None for s in page], now=now
+        db,
+        [refs[s].symbol if refs.get(s) is not None else None for s in page],
+        now=now,
+        owner=include_research,
     )
-    scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
+    newest_scores = ledger.latest_per_horizon(db, page, hs, since=since, until=until)
+    scores = _visible_scores(newest_scores.values(), include_research)
+    scores.sort(key=lambda r: (r.security_id, r.horizon_days, r.source))
     brain = (
         intelligence_reads.brain_assessments(
             db, page, hs, since=as_of - timedelta(days=RECENT_DAYS), until=until
@@ -706,9 +721,7 @@ def collection(
                 "latest": None
                 if row is None
                 else _record_item(row, evidence, lives.get(row.id), include_research, as_of),
-                "scores": [
-                    _ledger_item(r) for (s, hh, _src), r in sorted(scores.items()) if s == sid and hh == h
-                ],
+                "scores": [_ledger_item(r) for r in scores if r.security_id == sid and r.horizon_days == h],
             }
             if include_research:
                 mine = [a for a in brain if a.security_id == sid and a.horizon_days == h]

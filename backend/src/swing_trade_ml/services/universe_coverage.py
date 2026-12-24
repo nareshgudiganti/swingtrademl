@@ -2,7 +2,8 @@
 """A read-only report of the brain's universe on a past day, and how well the bars cover it.
 
 V2-M01-T07 slice S1 (owner-approved 22 Dec 2026). For one day it answers: which stocks were in the universe, how old
-the watchlist snapshot behind it is, which stocks are there only because of TODAY's strategy list (hindsight), which
+the watchlist snapshot behind it is, which stocks are there only because of a strategy list (the dated record of
+that day, slice S3, or TODAY's list for days before the record starts, which is hindsight), which
 snapshot symbols no longer match a stock row (a rename or a removal), where each stock's bars start and stop, which
 sessions are missing, and which bars reached us only after the asked time.
 
@@ -32,6 +33,7 @@ from swing_trade_ml.core import market_session as clock
 from swing_trade_ml.db.models.market import Candle, CandleArrival, Instrument, WatchlistSnapshot
 from swing_trade_ml.services import identity
 from swing_trade_ml.services.candle_asof import daily_bar_ts
+from swing_trade_ml.services.strategy_symbol_snapshots import strategy_record_date, strategy_symbols_as_of
 from swing_trade_ml.services.watchlist_snapshots import watchlist_as_of
 
 IST = clock.IST
@@ -41,7 +43,10 @@ DEFAULT_WINDOW_SESSIONS = 10
 class Finding(StrEnum):
     NO_UNIVERSE_RECORDED = "NO_UNIVERSE_RECORDED"
     SNAPSHOT_OLD = "SNAPSHOT_OLD"
-    STRATEGY_ONLY = "STRATEGY_ONLY"
+    STRATEGY_ONLY = "STRATEGY_ONLY"  # from today's list: hindsight
+    STRATEGY_RECORDED = "STRATEGY_RECORDED"  # from the list recorded then
+    STRATEGY_SYMBOLS_AS_OF_TODAY = "STRATEGY_SYMBOLS_AS_OF_TODAY"
+    STRATEGY_RECORD_OLD = "STRATEGY_RECORD_OLD"
     SYMBOL_NOT_FOUND = "SYMBOL_NOT_FOUND"
     SYMBOL_RENAMED = "SYMBOL_RENAMED"
     LISTING_INACTIVE = "LISTING_INACTIVE"
@@ -58,6 +63,13 @@ FINDING_TEXT: dict[Finding, str] = {
     Finding.STRATEGY_ONLY: (
         "This stock is here only because a strategy lists it today, not because the watchlist held it then."
     ),
+    Finding.STRATEGY_RECORDED: (
+        "This stock is here because a strategy listed it then, not because the watchlist held it."
+    ),
+    Finding.STRATEGY_SYMBOLS_AS_OF_TODAY: (
+        "Strategy symbols as of today: no strategy list was recorded on or before this day (hindsight)."
+    ),
+    Finding.STRATEGY_RECORD_OLD: "The strategy lists used are from an earlier day: none were recorded on this one.",
     Finding.SYMBOL_NOT_FOUND: "The watchlist held this symbol, but no stock has it now, so the brain skips it.",
     Finding.SYMBOL_RENAMED: "The stock-identity history shows this stock now trades under another symbol.",
     Finding.LISTING_INACTIVE: "The watchlist held this symbol, but the stock is marked as no longer active.",
@@ -91,6 +103,7 @@ class DayCoverage:
     sessions: tuple[date, ...]  # the window, oldest first
     snapshot_date: date | None
     snapshot_age_sessions: int | None
+    strategy_record_date: date | None  # the dated strategy record used; None: today's lists (hindsight)
     universe: tuple[str, ...]  # exactly brain_universe(db, as_of=day)
     stocks: tuple[StockCoverage, ...]
     findings: tuple[Finding, ...]  # about the report as a whole
@@ -123,7 +136,7 @@ def snapshot_age_sessions(snapshot_date: date | None, day: date) -> int | None:
 def strategy_only_symbols(
     universe: tuple[str, ...], snapshot: tuple[str, ...], strategy: tuple[str, ...]
 ) -> set[str]:
-    """Universe members that come only from today's strategy lists (hindsight)."""
+    """Universe members that come only from the strategy lists, not from the watchlist snapshot."""
     return set(universe) & set(strategy) - set(snapshot)
 
 
@@ -207,7 +220,7 @@ def _stock(
     *,
     in_universe: bool,
     in_snapshot: bool,
-    strategy_only: bool,
+    strategy_only: Finding | None,
     renamed_to: str | None,
     span: tuple[date, date] | None,
     on_window: set[date],
@@ -226,7 +239,7 @@ def _stock(
     first = last = None
     missing: tuple[date, ...] = ()
     if strategy_only:
-        note(Finding.STRATEGY_ONLY)
+        note(strategy_only)
     if in_snapshot and not in_universe:
         if inst is None:
             note(Finding.SYMBOL_NOT_FOUND)
@@ -262,8 +275,16 @@ def _stock(
     )
 
 
+def _strategy_lists(db: Session, day: date) -> tuple[tuple[str, ...], Finding]:
+    """The strategy symbols `brain_universe(as_of=day)` uses, and what to say about a stock that only they bring."""
+    recorded = strategy_symbols_as_of(db, day)
+    if recorded is None:
+        return _strategy_scan_symbols(db), Finding.STRATEGY_ONLY
+    return recorded, Finding.STRATEGY_RECORDED
+
+
 def _report_findings(
-    db: Session, day: date, sessions: tuple[date, ...]
+    db: Session, day: date, sessions: tuple[date, ...], record_day: date | None
 ) -> tuple[date | None, int | None, list[Finding]]:
     snap_day = snapshot_date_on(db, day)
     age = snapshot_age_sessions(snap_day, day)
@@ -272,6 +293,10 @@ def _report_findings(
         report.append(Finding.NO_UNIVERSE_RECORDED)
     elif age:
         report.append(Finding.SNAPSHOT_OLD)
+    if record_day is None:
+        report.append(Finding.STRATEGY_SYMBOLS_AS_OF_TODAY)
+    elif clock.trading_days_between(record_day, day):
+        report.append(Finding.STRATEGY_RECORD_OLD)
     # every calendar year the window touches, not only the day's own (a window at a year-end reaches into the last one)
     if any(
         holiday_status.year_status(y) != holiday_status.CONFIRMED
@@ -291,8 +316,9 @@ class StockView:
     sessions: tuple[date, ...]
     snapshot_date: date | None
     snapshot_age_sessions: int | None
-    findings: tuple[Finding, ...]  # about the day: no universe recorded, old snapshot, unconfirmed calendar
+    findings: tuple[Finding, ...]  # about the day: no universe recorded, old records, unconfirmed calendar
     last_bar_received_at: datetime | None  # None: the newest known bar has no arrival row (arrival unknown)
+    strategy_record_date: date | None  # as in `DayCoverage`
 
 
 def stock_coverage(
@@ -312,7 +338,8 @@ def stock_coverage(
     symbol = symbol.upper()
     universe = tuple(brain_universe(db, as_of=day))
     snapshot = watchlist_as_of(db, day)
-    hindsight = strategy_only_symbols(universe, snapshot, _strategy_scan_symbols(db))
+    strategy, strategy_finding = _strategy_lists(db, day)
+    only_strategy = strategy_only_symbols(universe, snapshot, strategy)
     ids = list(instrument_ids)
     spans = list(_bar_span(db, ids, day, known_at).values())
     span = (min(lo for lo, _ in spans), max(hi for _, hi in spans)) if spans else None
@@ -342,7 +369,7 @@ def stock_coverage(
         inst,
         in_universe=symbol in universe,
         in_snapshot=symbol in snapshot,
-        strategy_only=symbol in hindsight,
+        strategy_only=strategy_finding if symbol in only_strategy else None,
         renamed_to=None,
         span=span,
         on_window=present,
@@ -351,8 +378,9 @@ def stock_coverage(
         known_at=known_at,
         with_bars=True,
     )
-    snap_day, age, report = _report_findings(db, day, sessions)
-    return StockView(stock, sessions, snap_day, age, tuple(report), newest)
+    record_day = strategy_record_date(db, day)
+    snap_day, age, report = _report_findings(db, day, sessions, record_day)
+    return StockView(stock, sessions, snap_day, age, tuple(report), newest, record_day)
 
 
 def universe_coverage(
@@ -368,8 +396,8 @@ def universe_coverage(
     sessions = session_window(day, window_sessions)
     universe = tuple(brain_universe(db, as_of=day))
     snapshot = watchlist_as_of(db, day)
-    strategy = _strategy_scan_symbols(db)
-    hindsight = strategy_only_symbols(universe, snapshot, strategy)
+    strategy, strategy_finding = _strategy_lists(db, day)
+    only_strategy = strategy_only_symbols(universe, snapshot, strategy)
     symbols = set(universe) | set(snapshot)
     instruments = _instruments(db, symbols)
     ids = [instruments[s].id for s in universe if s in instruments]
@@ -403,7 +431,7 @@ def universe_coverage(
                 inst,
                 in_universe=in_universe,
                 in_snapshot=symbol in snapshot,
-                strategy_only=symbol in hindsight,
+                strategy_only=strategy_finding if symbol in only_strategy else None,
                 renamed_to=renamed_to,
                 span=spans.get(iid) if iid is not None else None,
                 on_window=on_window.get(iid, set()) if iid is not None else set(),
@@ -413,13 +441,15 @@ def universe_coverage(
             )
         )
 
-    snap_day, age, report = _report_findings(db, day, sessions)
+    record_day = strategy_record_date(db, day)
+    snap_day, age, report = _report_findings(db, day, sessions, record_day)
     return DayCoverage(
         day=day,
         known_at=known_at,
         sessions=sessions,
         snapshot_date=snap_day,
         snapshot_age_sessions=age,
+        strategy_record_date=record_day,
         universe=universe,
         stocks=tuple(stocks),
         findings=tuple(report),

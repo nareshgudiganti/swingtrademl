@@ -90,8 +90,6 @@ export function CompanyTab({ symbol }: { symbol: string }) {
         )}
       </Card>
 
-      <CompanyResearchSample />
-
       <div className="sp-grid3" data-testid="company-soon">
         {c.coming_soon.map((t) => (
           <section key={t} className="sp-card sp-card-flat sp-stack" style={{ borderStyle: 'dashed' }}>
@@ -101,6 +99,9 @@ export function CompanyTab({ symbol }: { symbol: string }) {
           </section>
         ))}
       </div>
+
+      {/* After the real "Coming soon" status, so made-up content is never read as the answer. */}
+      <CompanyResearchSample />
     </div>
   )
 }

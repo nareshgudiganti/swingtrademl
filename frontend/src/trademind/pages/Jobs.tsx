@@ -16,6 +16,7 @@ import {
   nextSteps,
   scanFinalLine,
   scanScheduledLine,
+  type FeedRevisions,
   type IngestStatus,
   type ScanSummary,
 } from '../jobs'
@@ -134,10 +135,74 @@ export function ScanCard({ data }: { data: ScanSummary }) {
   )
 }
 
+/** NSE files: rows NSE later sent a different value for. Detect only; the first stored value is kept. */
+export function FeedRevisionsCard({ data }: { data: FeedRevisions }) {
+  return (
+    <Card title="NSE files: changed values" sub="The first value saved is always kept. Nothing is changed.">
+      {!data.runs_available ? (
+        <p className="tm-neg" style={{ margin: 0 }}>
+          Could not read the last-run records (Redis did not answer), so the counts are unknown.
+        </p>
+      ) : (
+        data.runs.map((r) => (
+          <div key={r.job_id} data-testid={`feed-revisions-${r.job_id}`}>
+            <p style={{ marginBottom: 4 }}>
+              <span className="tm-strong">{r.name}</span>
+              {r.finished_at && <span className="tm-dim"> (last run finished {formatIST(r.finished_at)})</span>}
+            </p>
+            {!r.recorded ? (
+              <p className="tm-dim" style={{ marginTop: 0 }}>
+                Not recorded: there is no count for this job's latest run.
+              </p>
+            ) : (
+              <>
+                <p style={{ marginTop: 0 }}>
+                  {r.summary ??
+                    (r.total === 0
+                      ? 'No different values in the rows compared.'
+                      : 'Nothing could be compared in this run.')}
+                </p>
+                <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Table, scroll sideways to see more">
+                  <table className="tm-table">
+                    <thead>
+                      <tr>
+                        <th>NSE information</th>
+                        <th>Rows with a different value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.feeds.map((f) => (
+                        <tr key={f.key} data-feed={f.key}>
+                          <td className="tm-wrap">{f.label}</td>
+                          <td>{f.count ?? 'Not checked'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        ))
+      )}
+      <p className="tm-dim" style={{ marginBottom: 0 }}>
+        Only the latest run of each job is shown. Older counts are not kept. "Not checked" means there was no saved
+        row to compare with, or the check did not work; it does not mean nothing changed. A daily delivery file is
+        usually downloaded only once, so a later change to it is not seen. Bulk and block deals cannot be checked.
+      </p>
+    </Card>
+  )
+}
+
 export default function Jobs() {
   const q = useQuery({ queryKey: ['admin-jobs'], queryFn: api.adminJobs, refetchInterval: 30_000 })
   const ingest = useQuery({ queryKey: ['admin-jobs-ingest'], queryFn: api.adminIngest, refetchInterval: 30_000 })
   const scan = useQuery({ queryKey: ['admin-jobs-scan'], queryFn: api.adminScanSummary, refetchInterval: 30_000 })
+  const revisions = useQuery({
+    queryKey: ['admin-jobs-feed-revisions'],
+    queryFn: api.adminFeedRevisions,
+    refetchInterval: 30_000,
+  })
   const data = q.data
   const now = data ? Date.parse(data.generated_at) : Date.now()
   const failed = data ? countFailed(data.jobs) : 0
@@ -157,6 +222,9 @@ export default function Jobs() {
 
       {scan.data && <ScanCard data={scan.data} />}
       {scan.isError && <p className="tm-neg">Could not load today's scan summary. Try again shortly.</p>}
+
+      {revisions.data && <FeedRevisionsCard data={revisions.data} />}
+      {revisions.isError && <p className="tm-neg">Could not load the NSE changed-value counts. Try again shortly.</p>}
 
       {data && (
         <>

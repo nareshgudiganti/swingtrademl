@@ -6,6 +6,7 @@ inputs through `services.market_context`, the one record every screen reads) and
 (`brain_runs.context["sectors"]`). Nothing is recomputed per stock. The run is the newest live finished run at or
 before the read time, so the answer is as of that run (no look-ahead). A thing the run does not have is an explicit
 status ("no_run", "no_sector", "not_ranked"), never a zero or an omitted block. No account figures.
+Anyone but the owner is answered from paper-book runs only, the book the Brain routes open to them.
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ NOT_RANKED_NOTE = (
 
 
 def _latest_run(
-    db: Session, now: datetime, *, known_by: datetime | None = None, book: str | None = None
+    db: Session, now: datetime, *, owner: bool, known_by: datetime | None = None, book: str | None = None
 ) -> BrainRun | None:
     """`known_by` / `book` (V2-M02-T02 E2, optional): a historical view reads only a nightly run of that book that had
     FINISHED by then. None: today's behaviour."""
@@ -55,6 +56,8 @@ def _latest_run(
             )
     if book is not None:
         query = query.where(BrainRun.book == book, BrainRun.kind == "nightly")
+    elif not owner:  # no book asked: the paper book, whichever kind of run is its newest
+        query = query.where(BrainRun.book == "paper")
     return db.execute(
         query.order_by(BrainRun.as_of.desc(), BrainRun.started_at.desc()).limit(1)
     ).scalar_one_or_none()
@@ -133,10 +136,12 @@ def _sector(run: BrainRun, symbol: str | None) -> dict[str, Any]:
     }
 
 
-def sectors_for(db: Session, symbols: list[str | None], *, now: datetime) -> dict[str, dict[str, Any]]:
+def sectors_for(
+    db: Session, symbols: list[str | None], *, now: datetime, owner: bool = False
+) -> dict[str, dict[str, Any]]:
     """The stored sector block of many stocks from ONE read of the latest finished run (a constant number of
     statements, however many stocks). Same words as `context_for(...)["sector"]`; keyed by the symbol as given."""
-    run = _latest_run(db, now)
+    run = _latest_run(db, now, owner=owner)
     out: dict[str, dict[str, Any]] = {}
     for sym in {x for x in symbols if x}:
         out[sym] = (
@@ -158,7 +163,7 @@ def context_for(
 ) -> dict[str, Any]:
     """{market_context, sector} as of the latest finished live run at or before `now` (E2: and, with `known_by`, one
     that had finished by then, of `book`)."""
-    run = _latest_run(db, now, known_by=known_by, book=book)
+    run = _latest_run(db, now, owner=owner, known_by=known_by, book=book)
     if run is None:
         return {
             "market_context": {

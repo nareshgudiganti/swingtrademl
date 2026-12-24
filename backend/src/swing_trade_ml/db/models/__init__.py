@@ -78,6 +78,7 @@ from swing_trade_ml.db.models.safety import RiskEvent, SystemState
 from swing_trade_ml.db.models.scan import HorizonRankRow, ScanRunRow
 from swing_trade_ml.db.models.scan_attempt import ScanAttemptRow
 from swing_trade_ml.db.models.service_keys import ServiceKey
+from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
 from swing_trade_ml.db.models.session import BrokerSession, PlanSettings, SubscriptionPlan, User
 from swing_trade_ml.db.models.simulation import (
     SimBlock,
@@ -228,6 +229,7 @@ __all__ = [
     "SimPortfolio",
     "SimRun",
     "Strategy",
+    "StrategySymbolSnapshot",
     "SubscriptionPlan",
     "SystemState",
     "Trade",

@@ -5,6 +5,9 @@ Redis, written by the worker's listener (workers/job_runs.py). Nothing here can 
 
 `/ingest` shows the last price-download report (#357): which stocks are missing the session's candle, why,
 and what to do. The ingest jobs write it (services/ingest_report.py); this only reads it.
+
+`/feed-revisions` shows, for each NSE files job's latest run, how many stored rows NSE sent a different value
+for (V2-M01-T09 S3, detect only). The numbers come from that job's last-run record; no history is stored.
 """
 
 from __future__ import annotations
@@ -182,6 +185,54 @@ def ingest_status() -> dict[str, Any]:
         "current_session": current_session,
         "is_current": record.get("target_session") == current_session,
         "stocks": _stock_rows(record.get("stocks")),
+    }
+
+
+_FEED_JOBS = ("daily_market_feeds_morning", "daily_market_feeds", "daily_market_feeds_final")
+#: The feeds that can be compared row by row. Bulk and block deals cannot: their key is a hash of the content.
+_COMPARED_FEEDS = (
+    ("delivery", "Closing price and delivery file"),
+    ("institutional_flows", "FII and DII money flows"),
+    ("upcoming_events", "Results dates and company actions"),
+    ("restrictions", "Exchange watch lists"),
+)
+
+
+def _revision_run(job_id: str, run: dict[str, Any]) -> dict[str, Any]:
+    stored = run.get("last_counts")
+    recorded = isinstance(stored, dict)
+    counts = stored if recorded else {}
+    # Only known feeds and whole numbers are passed on; a missing feed is None, never 0.
+    feeds = [
+        {"key": key, "label": label, "count": counts[key] if type(counts.get(key)) is int else None}
+        for key, label in _COMPARED_FEEDS
+    ]
+    checked = [f["count"] for f in feeds if f["count"] is not None]
+    total = sum(checked) if checked else None
+    summary = None
+    if total:
+        summary = (
+            f"NSE sent a different value for {total} stored feed row(s); "
+            "the first stored value was kept (nothing was changed)."
+        )
+    return {
+        "job_id": job_id,
+        "name": job_runs.label_for(job_id)[0],
+        "finished_at": run.get("last_finished_at"),
+        "recorded": recorded,
+        "total": total,
+        "summary": summary,
+        "feeds": feeds,
+    }
+
+
+@router.get("/feed-revisions")
+def feed_revisions() -> dict[str, Any]:
+    """The latest run of each NSE files job: rows NSE sent a different value for. Older runs are not kept."""
+    runs, runs_available = job_runs.read_runs()
+    return {
+        "runs_available": runs_available,
+        "runs": [_revision_run(job_id, runs.get(job_id, {})) for job_id in _FEED_JOBS],
     }
 
 

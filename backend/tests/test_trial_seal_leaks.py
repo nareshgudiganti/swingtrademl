@@ -269,7 +269,10 @@ def _call_everything(obs_client, ids: dict) -> dict[str, str]:
         r = obs_client.get(url, headers=API_KEY, follow_redirects=False)
         assert r.status_code < 500, (url, r.status_code, r.text[:300])
         bodies[url] = r.text
-    for url in EXTRA:
+    # the timeline's default window ends today: ask for the sealed days of the seeded stock (V2-M02-T05 F1)
+    window = f"security_id={ids['security_id']}&since=2026-10-01&until=2026-10-31"
+    timeline = f"/api/v1/brain/observatory/timeline?{window}"
+    for url in (*EXTRA, timeline):
         r = obs_client.get(url, headers=API_KEY)
         assert r.status_code < 500, (url, r.status_code, r.text[:300])
         bodies[url] = r.text

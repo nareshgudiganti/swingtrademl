@@ -39,7 +39,7 @@ KEYED_MODULES = {
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "api/v1/endpoints/portfolio.py",  # paper report filter, trades and positions carry the permanent security id (features 6+7, INT-02); test_paper_reporting.py, test_int02_trades_security_id.py, test_positions_security_id_batch.py
     "api/v1/endpoints/paper_observatory.py",  # forward Journal position route takes the security id (E-c); test_ec_position_history.py
-    "api/v1/endpoints/brain_observatory.py",  # owner-only evidence report takes the security id (V2-M02-T04 D2); check below (rename keeps one id, symbol as of the day)
+    "api/v1/endpoints/brain_observatory.py",  # owner-only evidence report and timeline take the security id (V2-M02-T04 D2, T05 F1); checks below (rename keeps one id, symbol as of the day)
     "api/v1/endpoints/brain_changes.py",  # two-day comparison score point by the stock id of each day's stored answer (V2-M02-T03); test_brain_score_point.py (rename keeps one id and both points)
     "api/v1/endpoints/brain.py",  # past-day WHY answer names the stock's id on that day, read only (R04-T01 follow-up); test_brain_why_past_date.py (rename keeps one id, unlisted/unknown -> null)
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
@@ -49,6 +49,7 @@ KEYED_MODULES = {
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
     "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
     "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
+    "services/evidence_timeline.py",  # one stock's dated evidence by security id (V2-M02-T05 F1); check below (rename keeps one id and says when it was renamed)
     "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "schemas/__init__.py",  # SignalOut carries the permanent stock id (INT-02); test_int02_strategy_signals_security_id.py (rename keeps one id)
     "services/idea_report.py",  # Reports rows carry the stock id and today's symbol, read as of the entry day (M2); test_m2_entry_evidence.py (rename keeps one id)
@@ -408,4 +409,42 @@ def test_the_evidence_report_route_keeps_one_id_across_a_rename_and_names_the_da
             assert snap["trace"][0]["symbol"] == symbol and snap["trace"][0]["stock_in_snapshot"] is True
     finally:
         app.dependency_overrides.pop(get_readonly_db, None)
+    assert _securities(db_session) == before
+
+
+def test_the_evidence_timeline_keeps_one_id_across_a_rename_and_keeps_the_old_days(client, db_session, monkeypatch):
+    from datetime import datetime
+
+    from sqlalchemy import update
+
+    from swing_trade_ml.api.v1.endpoints import brain_observatory
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.core.market_session import IST
+    from swing_trade_ml.main import app
+    from swing_trade_ml.services.brain_observatory.db import get_readonly_db
+    from swing_trade_ml.services.identity import ledger
+
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    renamed = seed_renamed_stock(db_session, renamed_on=date(2026, 11, 17))  # a Tuesday: both days are sessions
+    before = _securities(db_session)
+    days = [renamed.last_old_day, renamed.renamed_on]
+    for day in days:
+        ledger.append_score(db_session, security_id=renamed.security_id, session_date=day, source="v1_scan", score=0.6, horizon_days=5)
+    for day in days:  # the writer stamps the real clock: put each row at its own session's close
+        written = datetime.combine(day, datetime.min.time(), tzinfo=IST).replace(hour=16)
+        db_session.execute(update(ScoreLedger).where(ScoreLedger.security_id == renamed.security_id, ScoreLedger.session_date == day).values(scored_at=written))
+    db_session.flush()
+    app.dependency_overrides[get_readonly_db] = lambda: db_session
+    app.dependency_overrides[brain_observatory.get_now] = lambda: datetime.combine(renamed.renamed_on, datetime.min.time(), tzinfo=IST).replace(hour=17)
+    try:
+        r = client.get("/api/v1/brain/observatory/timeline", params={"security_id": renamed.security_id}, headers={"X-API-Key": "test-api-key"})
+    finally:
+        app.dependency_overrides.pop(get_readonly_db, None)
+        app.dependency_overrides.pop(brain_observatory.get_now, None)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["security_id"] == renamed.security_id and body["symbol"] == renamed.new_symbol
+    rename = next(e for e in body["events"] if e["kind"] == "renamed")
+    assert (rename["session_date"], rename["trace"]["from"], rename["trace"]["to"]) == (renamed.renamed_on.isoformat(), renamed.old_symbol, renamed.new_symbol)
+    assert [e["session_date"] for e in body["events"] if e["kind"] == "score"] == [d.isoformat() for d in days]
     assert _securities(db_session) == before

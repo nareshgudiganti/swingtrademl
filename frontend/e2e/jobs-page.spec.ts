@@ -1,6 +1,6 @@
 // Admin > Jobs (/trademind/jobs, owner only), in a real browser on the New look: every scheduled job with its last
 // run, how long it took, its result and its next run; today's price download; today's 15:45 scan. Every word comes
-// from the three owner-only reads (GET /admin/jobs, /admin/jobs/ingest, /admin/jobs/scan); the page judges nothing
+// from the four owner-only reads (GET /admin/jobs, /admin/jobs/ingest, /admin/jobs/scan, /admin/jobs/feed-revisions); the page judges nothing
 // itself and writes nothing. Times are India time (IST). Fake backend only: nothing here starts or changes a job.
 import type { Page } from '@playwright/test'
 
@@ -102,9 +102,28 @@ const SCAN_DONE: ScanSummary = {
   signals_generated: 3,
 }
 
+// The latest evening run, with one feed that was not compared.
+const REVISIONS = {
+  runs_available: true,
+  runs: [
+    {
+      job_id: 'daily_market_feeds',
+      name: 'NSE evening files',
+      finished_at: '2026-12-22T13:50:00Z',
+      recorded: true,
+      total: 2,
+      summary: 'NSE sent a different value for 2 stored feed row(s); the first stored value was kept (nothing was changed).',
+      feeds: [
+        { key: 'delivery', label: 'Closing price and delivery file', count: null },
+        { key: 'upcoming_events', label: 'Results dates and company actions', count: 2 },
+      ],
+    },
+  ],
+}
+
 type Answers = { jobs?: AdminJobs | 'error'; ingest?: IngestStatus | 'error'; scan?: ScanSummary | 'error' }
 
-/** The three Jobs reads, plus a log of every /admin request (reads and any write). */
+/** The four Jobs reads, plus a log of every /admin request (reads and any write). */
 async function setup(page: Page, role: Role = 'owner', a: Answers = {}) {
   await mockApi(page, { role })
   const seen: string[] = []
@@ -118,6 +137,7 @@ async function setup(page: Page, role: Role = 'owner', a: Answers = {}) {
       if (path === '/api/v1/admin/jobs') return r.fulfill(answer(a.jobs ?? JOBS))
       if (path === '/api/v1/admin/jobs/ingest') return r.fulfill(answer(a.ingest ?? INGEST_MISSING))
       if (path === '/api/v1/admin/jobs/scan') return r.fulfill(answer(a.scan ?? SCAN_DONE))
+      if (path === '/api/v1/admin/jobs/feed-revisions') return r.fulfill(json(REVISIONS))
       return r.fulfill(json({ detail: 'Not Found' }, 404))
     },
   )
@@ -167,8 +187,16 @@ test.describe('Admin > Jobs', () => {
     await expect(cells(page, 'old_cleanup').nth(1)).toHaveText('No longer scheduled')
     await expect(cells(page, 'old_cleanup').nth(5)).toHaveText('—')
 
-    // Read only: three reads, no write, and no button that could start or change a job.
-    expect(new Set(seen)).toEqual(new Set(['GET /api/v1/admin/jobs', 'GET /api/v1/admin/jobs/ingest', 'GET /api/v1/admin/jobs/scan']))
+    const revisions = page.getByTestId('feed-revisions-daily_market_feeds')
+    await expect(revisions).toContainText('last run finished 22 Dec, 19:20')
+    await expect(revisions).toContainText('NSE sent a different value for 2 stored feed row(s)')
+    await expect(revisions.locator('tbody tr')).toHaveText([
+      'Closing price and delivery fileNot checked',
+      'Results dates and company actions2',
+    ])
+
+    // Read only: four reads, no write, and no button that could start or change a job.
+    expect(new Set(seen)).toEqual(new Set(['GET /api/v1/admin/jobs', 'GET /api/v1/admin/jobs/ingest', 'GET /api/v1/admin/jobs/scan', 'GET /api/v1/admin/jobs/feed-revisions']))
     await expect(page.locator('main, .tm-page').getByRole('button', { name: /run|start|retry|stop/i })).toHaveCount(0)
   })
 

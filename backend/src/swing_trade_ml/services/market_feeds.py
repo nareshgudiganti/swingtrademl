@@ -18,10 +18,11 @@ import io
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -132,12 +133,70 @@ def _insert_ignoring_duplicates(db: Session, model, rows: list[dict], conflict: 
     return added
 
 
-def load_bhavcopy(db: Session, day: date) -> int | None:
-    """Rows added for `day`, or None when NSE has no file for it."""
+def _stored_rows(db: Session, model, keys: list[tuple], conflict: list[str]) -> dict[tuple, Any]:
+    cols = [getattr(model, c) for c in conflict]
+    found: dict[tuple, Any] = {}
+    for start in range(0, len(keys), 2000):
+        chunk = keys[start : start + 2000]
+        for row in db.execute(select(model).where(tuple_(*cols).in_(chunk))).scalars():
+            found[tuple(getattr(row, c) for c in conflict)] = row
+    return found
+
+
+def count_revisions(
+    db: Session,
+    name: str,
+    model,
+    rows: list[dict],
+    conflict: list[str],
+    fields: tuple[str, ...],
+    sink: dict | None,
+) -> int:
+    """DETECT ONLY (V2-M01-T09 S3): how many incoming rows have a stored copy whose `fields` differ.
+
+    Selects only; the stored value is never changed (the loaders keep the first value). Never raises: a
+    failure is logged and counts as 0, so it can never break a feed. The count is added to `sink[name]`
+    only when at least one stored row was actually compared, so a 0 there never means "not checked"."""
+    if sink is None or not rows:
+        return 0
+    try:
+        keys = list({tuple(r[c] for c in conflict) for r in rows})
+        with db.begin_nested():  # a failed select rolls back only this savepoint, never the caller's work
+            stored = _stored_rows(db, model, keys, conflict)
+        differing = compared = 0
+        for r in rows:
+            old = stored.get(tuple(r[c] for c in conflict))
+            if old is None:
+                continue
+            compared += 1
+            for f in fields:
+                new, was = r.get(f), getattr(old, f)
+                limit = getattr(model.__table__.c[f].type, "length", None)
+                if limit and isinstance(new, str):
+                    new = new[:limit]
+                if new != was:
+                    differing += 1
+                    break
+        if compared:
+            sink[name] = sink.get(name, 0) + differing
+        return differing
+    except Exception as exc:  # noqa: BLE001 - detection must never break a feed
+        log.warning("feeds.revision_check_failed", feed=name, error_kind=type(exc).__name__)
+        return 0
+
+
+def load_bhavcopy(db: Session, day: date, revisions: dict[str, int] | None = None) -> int | None:
+    """Rows added for `day`, or None when NSE has no file for it.
+
+    `revisions` (optional) collects how many incoming rows differ from the stored copy; detect only."""
     content = fetch(BHAVCOPY_URL.format(day=day.strftime("%d%m%Y")))
     if content is None:
         return None
     rows = [r for r in parse_bhavcopy(content) if r["trade_date"] == day]
+    count_revisions(
+        db, "delivery", DailyDelivery, rows, ["symbol", "series", "trade_date"],
+        ("close_price", "traded_qty", "turnover_lacs", "trades", "delivery_qty", "delivery_pct"), revisions,
+    )  # fmt: skip
     return _insert_ignoring_duplicates(db, DailyDelivery, rows, ["symbol", "series", "trade_date"])
 
 
@@ -209,15 +268,18 @@ def parse_fii_dii(payload: list[dict]) -> list[dict]:
     return rows
 
 
-def load_fii_dii(db: Session) -> int:
+def load_fii_dii(db: Session, revisions: dict[str, int] | None = None) -> int:
     import json
 
     content = fetch(FII_DII_URL)
     if not content:
         return 0
-    return _insert_ignoring_duplicates(
-        db, InstitutionalFlow, parse_fii_dii(json.loads(content)), ["trade_date", "category"]
-    )
+    rows = parse_fii_dii(json.loads(content))
+    count_revisions(
+        db, "institutional_flows", InstitutionalFlow, rows, ["trade_date", "category"],
+        ("buy_value", "sell_value", "net_value"), revisions,
+    )  # fmt: skip
+    return _insert_ignoring_duplicates(db, InstitutionalFlow, rows, ["trade_date", "category"])
 
 
 # ------------------------------------------- upcoming events, restrictions --
@@ -264,7 +326,7 @@ def parse_actions(payload: list[dict]) -> list[dict]:
     return rows
 
 
-def load_upcoming_events(db: Session, today: date) -> int:
+def load_upcoming_events(db: Session, today: date, revisions: dict[str, int] | None = None) -> int:
     import json
 
     window = {
@@ -278,6 +340,8 @@ def load_upcoming_events(db: Session, today: date) -> int:
             rows += parser(json.loads(content))
     # A company can appear twice for one date (two purposes); keep one.
     unique = {(r["symbol"], r["kind"], r["event_date"]): r for r in rows}
+    key = ["symbol", "kind", "event_date"]
+    count_revisions(db, "upcoming_events", UpcomingEvent, list(unique.values()), key, ("detail",), revisions)
     return _insert_ignoring_duplicates(
         db, UpcomingEvent, list(unique.values()), ["symbol", "kind", "event_date"]
     )
@@ -303,7 +367,7 @@ def parse_restrictions(asm: dict | None, gsm: list[dict] | None, as_of: date) ->
     return list(rows.values())
 
 
-def load_restrictions(db: Session, today: date) -> int:
+def load_restrictions(db: Session, today: date, revisions: dict[str, int] | None = None) -> int:
     import json
 
     asm_raw, gsm_raw = fetch(ASM_URL), fetch(GSM_URL)
@@ -312,6 +376,8 @@ def load_restrictions(db: Session, today: date) -> int:
         json.loads(gsm_raw) if gsm_raw else None,
         today,
     )
+    key = ["symbol", "kind", "as_of"]
+    count_revisions(db, "restrictions", TradingRestriction, rows, key, ("stage",), revisions)
     return _insert_ignoring_duplicates(db, TradingRestriction, rows, ["symbol", "kind", "as_of"])
 
 
@@ -322,6 +388,8 @@ def load_restrictions(db: Session, today: date) -> int:
 class FeedRun:
     added: dict[str, int] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    # Detect only (V2-M01-T09 S3): per feed, how many incoming rows differ from the stored copy that was kept.
+    revised: dict[str, int] = field(default_factory=dict)
 
 
 def _weekdays_back(today: date, days: int) -> list[date]:
@@ -353,7 +421,7 @@ def run_daily_feeds(db: Session, today: date | None = None) -> FeedRun:
         for day in wanted:
             if day in have:
                 continue
-            result = load_bhavcopy(db, day)
+            result = load_bhavcopy(db, day, revisions=run.revised)
             added += result or 0
         run.added["delivery"] = added
     except Exception as exc:  # noqa: BLE001
@@ -361,9 +429,9 @@ def run_daily_feeds(db: Session, today: date | None = None) -> FeedRun:
 
     for name, loader in (
         ("deals", lambda: load_deals(db)),
-        ("institutional_flows", lambda: load_fii_dii(db)),
-        ("upcoming_events", lambda: load_upcoming_events(db, today)),
-        ("restrictions", lambda: load_restrictions(db, today)),
+        ("institutional_flows", lambda: load_fii_dii(db, revisions=run.revised)),
+        ("upcoming_events", lambda: load_upcoming_events(db, today, revisions=run.revised)),
+        ("restrictions", lambda: load_restrictions(db, today, revisions=run.revised)),
     ):
         try:
             run.added[name] = loader()

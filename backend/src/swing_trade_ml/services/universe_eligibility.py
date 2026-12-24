@@ -34,6 +34,7 @@ from swing_trade_ml.brain.modules.m13_news.calendar import read_calendar
 from swing_trade_ml.brain.reader import IST, DatedReader
 from swing_trade_ml.brain.universe import _strategy_scan_symbols
 from swing_trade_ml.db.models.market import Instrument
+from swing_trade_ml.services.strategy_symbol_snapshots import strategy_symbols_as_of
 from swing_trade_ml.services.watchlist_snapshots import watchlist_as_of
 
 
@@ -88,7 +89,9 @@ class UniverseEligibility:
 
 def _followed(db: Session, reader: DatedReader) -> set[str]:
     """Every symbol the universe draws from that moment: the watchlist (the snapshot for a replay, which holds
-    only active stocks, so live reads the same) and the v1 scan lists."""
+    only active stocks, so live reads the same) and the v1 scan lists (a replay: the dated record, once it
+    starts)."""
+    scanned = None
     if reader.live:
         watch = db.scalars(
             select(Instrument.tradingsymbol).where(
@@ -96,8 +99,10 @@ def _followed(db: Session, reader: DatedReader) -> set[str]:
             )
         )
     else:
-        watch = watchlist_as_of(db, reader.as_of.astimezone(IST).date())
-    return {*watch, *_strategy_scan_symbols(db)}
+        day = reader.as_of.astimezone(IST).date()
+        watch = watchlist_as_of(db, day)
+        scanned = strategy_symbols_as_of(db, day)
+    return {*watch, *(_strategy_scan_symbols(db) if scanned is None else scanned)}
 
 
 def _listing_reason(db: Session, symbols: set[str]) -> dict[str, Reason]:

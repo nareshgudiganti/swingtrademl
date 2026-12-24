@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.core.strategy_policy import STAGED_TYPES
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Strategy
+from swing_trade_ml.services.strategy_symbol_snapshots import strategy_symbols_as_of
 from swing_trade_ml.services.watchlist_snapshots import watchlist_as_of
 
 
@@ -44,7 +45,9 @@ def brain_universe(db: Session, *, as_of: date | None = None) -> tuple[str, ...]
     """Live universe today, or point-in-time list for replays when `as_of` is set."""
     if as_of is None:
         return brain_universe_live(db)
-    scanned = _strategy_scan_symbols(db)
+    recorded = strategy_symbols_as_of(db, as_of)
+    # Before the dated record starts: today's strategy lists (hindsight).
+    scanned = _strategy_scan_symbols(db) if recorded is None else recorded
     snap = set(watchlist_as_of(db, as_of))
     if not snap and not scanned:
         return ()

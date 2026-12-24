@@ -1684,6 +1684,8 @@ def _run_brain_job(kind: str) -> None:
     from swing_trade_ml.brain import queue as brain_queue
     from swing_trade_ml.brain import service as brain_service
 
+    if kind == "nightly":
+        _record_strategy_symbols()
     try:
         with brain_queue.run_lock(kind, settings.TRADING_MODE, BRAIN_LOCK_WAIT_SECONDS.get(kind, 0)):
             _run_brain_now(brain_service, kind)
@@ -1705,6 +1707,18 @@ def _run_brain_job(kind: str) -> None:
         except Exception as exc:  # noqa: BLE001
             _report_error("brain nightly watchlist snapshot", exc)
         job_brain_strategy()
+
+
+def _record_strategy_symbols() -> None:
+    """The day's strategy symbol lists, kept so a later replay does not use newer ones (V2-M01-T07 S3).
+    A failure is reported and swallowed: it must never stop the nightly run."""
+    try:
+        from swing_trade_ml.services import strategy_symbol_snapshots
+
+        with session_scope() as db:
+            strategy_symbol_snapshots.record_strategy_symbols(db)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("brain nightly strategy symbol record", exc)
 
 
 class _BrainRunFailedError(Exception):

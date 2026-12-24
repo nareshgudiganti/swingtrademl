@@ -16,7 +16,7 @@ no secrets, addresses, credentials, backup locations or security details go here
 | # | Milestone | Exit criterion | State (9 Dec 2026; history, see "Current state" below) |
 |---|---|---|---|
 | M0 | Application foundation | nightly regression green, single alembic head, router-protection test | mostly done; the nightly fix merged (#803), first green run pending |
-| **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 23 Dec: 4 of 9 met (E2 for `9bab1049`, E4, E5, E8); see "M1 exit criteria" |
+| **M1** | **Baseline and stabilization (ACTIVE)** | exit criteria E1–E9 below | 24 Dec: 4 of 9 met (E2 for `c4086efd`, E4, E5, E8); see "M1 exit criteria" |
 | M2 | Unified stock intelligence | one `security_id` across Discover, Watchlist, Portfolio and Reports | engineering nearly complete (#390 S1–S6, #476, #798, #802, #815 stale flag and Reports link, #822 current symbol in lists, #818 provenance without a migration merged); not deployed |
 | M3 | Central Brain integration | each switch turned on with a dated owner approval and a first stored day | built, partly dark; one "why not" source (#805) and the WHY-integrity daily check (#814) merged; the WHY-check refinement (#821) and weekly drift for every live model (#817) merged |
 | M4 | Complete application experience | one implementation per screen; verification issues closed with evidence | screens live; "why no ideas" line (#804), banner reason (#807) and positions batch (#808) merged; blocked-idea wording (#820) merged; the authentication performance fix (#824) merged 10 Dec |
@@ -24,7 +24,16 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (23 Dec 2026, ~19:00 IST)
+## Current state (24 Dec 2026, ~23:15 IST)
+
+- **Production:** `c4086efd`, deployed by the owner on 24 Dec 2026 ([run 51595122162](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162), 19:00-19:16 IST); running version read back. The previous production was `9bab1049` (23 Dec).
+- **`main`:** `046b4047`. Merged and **not deployed**: #1195 to #1200, including migration featsnaphist01. The CI run of #1200 failed (backend-tests 2, e2e): main must be green before the next deploy.
+- **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
+- **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
+- **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E3, E6 and E7 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 69.2%, 33 of 58 tasks accepted and 1 accepted but waiting for a deploy ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+
+### History: state on 23 Dec 2026, ~19:00 IST
 
 - **Production:** `9bab1049`, deployed by the owner on 23 Dec 2026 ([deploy run 51363551572](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572), 20:33-20:50 IST; audit, full regression in validate, deploy and smoke passed; read from the run record, production not queried). The previous production was `96dfca22` (21 Dec, [run 50826173464](https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464)).
 - **`main`:** `61f00b9c`. Merged after production and not deployed: #1159 only (a tracker update). No open pull requests were recorded in this refresh.
@@ -117,15 +126,15 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open (23 Dec evening): production `9bab1049` (deployed 23 Dec 20:50 IST) is one tracker-only commit (#1159) behind `main`; the owner decides whether that counts as current main; no running-SHA read-back yet | owner |
-| E2 | One green full regression on the deployed commit | **met for `9bab1049`** (validate job of deploy run 51363551572: 6 backend shards, frontend and e2e passed; same basis as before for `96dfca22`); re-check after the next deploy | QA |
+| E1 | Production runs current main | open (24 Dec): production `c4086efd`, running version read back; `main` is six PRs ahead (#1195 to #1200) | owner: next deploy |
+| E2 | One green full regression on the deployed commit | **met for `c4086efd`** (validate job of deploy run 51595122162); re-check after the next deploy | QA |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
 | E5 | Market data fresh on a trading day (#246) | **met** | — |
 | E6 | Security closed with production evidence (#426, #414) | open | owner: production role check + access-log review |
-| E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | **accepted limitation**: owner sign-off 11 Dec 2026 with a dated plan in #464, valid only for release candidate a4536ef3 (a new candidate needs a fresh sign-off; recorded 14 Dec 2026); not a fix, #464 stays open. 23 Dec: no re-sign yet for `63d0eae2`, `96dfca22` or the running `9bab1049`, so open again | owner: each remaining #464 step (1 on 16 Dec, 2 on 18 Dec, 3 on 22 Dec with a risk review) needs its own freeze approval |
+| E7 | Split prices fixed, or the gap signed off with a dated plan (#464) | **accepted limitation**: owner sign-off 11 Dec 2026 with a dated plan in #464, valid only for release candidate a4536ef3 (a new candidate needs a fresh sign-off; recorded 14 Dec 2026); not a fix, #464 stays open. 23 Dec: no re-sign yet for `63d0eae2`, `96dfca22` or `9bab1049`; 24 Dec: none recorded for the running `c4086efd`, so open | owner: each remaining #464 step (1 on 16 Dec, 2 on 18 Dec, 3 on 22 Dec with a risk review) needs its own freeze approval |
 | E8 | Off-server backup proven, or the gap signed off (#256) | **met 14 Dec 2026** (owner-run, sanitized: Daily backup run 49287324238 `DAILY BACKUP OK (off-server: ok)`; restore drill from the Drive copy `RESTORE DRILL PASSED`, https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370); restore drill checks row totals (#801) | owner: check the first scheduled backup with the off-server alarm (P4b-morning) |
-| E9 | Board matches code; status names the deployed commit (#217) | partly (23 Dec): this file, the V1/V2 trackers and CURRENT-STATE name `9bab1049`; board 2 not reconciled (owner rulings pending on the Not now list, the Groww items and the items in Review) | Feature Manager, owner |
+| E9 | Board matches code; status names the deployed commit (#217) | partly (24 Dec): this file, the V1/V2 trackers and CURRENT-STATE name `c4086efd`; board 2 not reconciled (owner rulings pending on the Not now list, the Groww items and the items in Review) | Feature Manager, owner |
 
 ## Roles
 
@@ -181,7 +190,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of anything merged after `9bab1049` (so far #1159, tracker only) | the owner starts the deploy |
+| Deploy of anything merged after `c4086efd` (#1195 to #1200) | the owner starts the deploy |
 | D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
 | V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
 | V2 release boundary rule D1 | owner restatement (the 17 Dec text predates the practice of merging V2 work while V1 acceptance runs separately) |
@@ -190,6 +199,9 @@ forgotten; each item says what it waits for.
 
 | Date | Decision | Scope |
 |---|---|---|
+| 24 Dec 2026 | V2 acceptances | V2-M01-T03, M01-T09, M02-T02, M02-T03, M02-T04, M02-T05, M03-T02, M03-T04, M06-T06, M07-T02, M07-T03; first assistant stage approved without a provider |
+| 24 Dec 2026 | V1 verification rows accepted | TM-012, 013, 015, 016, 018, 020, 026, 029, 033; MS-01 stays open until TM-095 is closed |
+| 24 Dec 2026 | Deploy `c4086efd` | the owner ran the production deploy (run 51595122162); migrations scanatt01 and stratsym01 approved |
 | 23 Dec 2026 | Development operating model | independent DEV-01/02/03 sessions; risk-based reviews; the owner merges every PR manually; agents never merge or deploy (CLAUDE.md, #1141) |
 | 23 Dec 2026 | V2 task decisions | V2-M01-T05 accepted (owner-only scope); V2-M01-T06 continues; V2-M02-T03 C1 approved as a limited dependency override; V2-M02-T04 D1 conditional on V2-M02-T02 E1 merged and accepted; V2-M00-T05 reuses the existing DevCenter site; V2-M01-T09 S3 deferred; Kite vs NSE close tolerance stays 0.1% |
 | 22 Dec 2026 | VIX freshness fix approved | relaxes the NO NEW TRADES trigger for implausible VIX values (plausible range 8–100; a fall of more than 40% against the median of the previous 5 closes is treated as suspect); coding after the freeze re-baseline, with review-risk and the owner's freeze approval |

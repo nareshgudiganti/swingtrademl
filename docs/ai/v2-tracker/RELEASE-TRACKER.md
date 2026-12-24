@@ -11,14 +11,33 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| Ready (approved, dependencies met) | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 14 |
-| Dependency-blocked candidates | 19 |
-| Of those, dependencies met, waiting for owner approval | 0 (none) |
+| Ready (approved, dependencies met) | 1 (V2-M04-T02, first stage only) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 12 |
+| Dependency-blocked candidates | 9 |
+| Of those, dependencies met, not started | 1 (V2-M06-T02) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 0 (V2-M01-T06 deployed 23 Dec 2026 20:50 IST, now accepted) |
-| Confirmed completed V2 tasks | 23 (adds V2-M01-T06: all gates confirmed after the 9bab1049 deploy) |
-| Overall percentage | 54.8% (23 Dec 2026 ~21:00 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 9bab1049) |
+| Accepted, held until deploy | 1 (V2-M02-T05: #1195 is not deployed) |
+| Confirmed completed V2 tasks | 33 |
+| Overall percentage | 69.2% (24 Dec 2026 ~23:15 IST; confirmed gates only, folded tasks excluded, deploy credit only for production c4086efd) |
+
+### 24 Dec 2026 ~23:15 IST: ten tasks accepted, production c4086efd (main 046b4047)
+
+Merged, deployed and accepted are three separate facts:
+
+| State | Tasks |
+|---|---|
+| Accepted, and everything it needs is deployed | V2-M01-T03, V2-M01-T09, V2-M02-T02, V2-M02-T03, V2-M02-T04, V2-M03-T02, V2-M03-T04, V2-M06-T06, V2-M07-T02, V2-M07-T03 |
+| Accepted, **not deployed** (held) | V2-M02-T05 (card and cutoff fix #1195) |
+| Partly merged or deployed, **not accepted** | V2-M01-T04 (#1198, #1199 not deployed), V2-M01-T07 (#1196 not deployed), V2-M02-T06 (screen portion accepted; assistant portion not built), V2-M05-T02 (#1200 not deployed) |
+| In development, nothing merged | V2-M05-T05, V2-M08-T04 |
+
+- Production: [deploy run 51595122162](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162), started by the owner, 24 Dec 19:00-19:16 IST. The running version was read back as
+  c4086efd. Merged after it and **not deployed**: #1195 to #1200, including migration featsnaphist01 (#1198).
+- Before the next deploy: main must be green. #1200 was merged while its CI was running and the run then failed (backend-tests 2 and
+  e2e, run 51633670899). #1196 and #1198 were also merged with a red ci-gate (#1198 is fixed by #1199); #1196, #1197 and #1200 have
+  no review verdict.
+- Runtime follow-up: the first scan_attempts rows are expected on Mon 28 Dec (25 Dec is a market holiday).
+- Progress 69.2% (was 54.8%): M01 93, M02 81, M03 100, M04 34, M05 41, M06 50, M07 100, M08 68; M00 89 and M09 0 unchanged.
 
 ### 23 Dec 2026 ~21:00 IST: production now 9bab1049 (deploy run 51363551572); deploy gates reconciled
 

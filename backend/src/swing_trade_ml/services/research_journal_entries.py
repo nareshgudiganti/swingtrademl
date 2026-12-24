@@ -144,10 +144,8 @@ ENTRIES: list[dict] = [
         "synthetic",
         None,
         [
-            (
-                _SX5,
-                "Status: built and tested on SYNTHETIC data only (backend/tests/test_sx5_run.py). Never run on real data.",
-            )
+            (_SX5, "Status: built and tested on SYNTHETIC data only"),
+            (_SX5, "Never run on real data."),
         ],
     ),
 ]

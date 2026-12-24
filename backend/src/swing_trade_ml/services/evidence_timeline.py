@@ -153,7 +153,7 @@ def timeline(
                 until=end,
                 written_by=as_known_at,
             )
-            rows = si._visible_scores(rows, owner)  # `detail`'s member rule: a Brain score is the owner's only
+            rows = si._visible_scores(rows, owner)  # as in `detail`: Brain scores are owner-only
             truncated = truncated or len(rows) > si.MAX_LIST_ITEMS
             scores = [si._ledger_item(r) for r in rows[-si.MAX_LIST_ITEMS :]]
         for item in scores:

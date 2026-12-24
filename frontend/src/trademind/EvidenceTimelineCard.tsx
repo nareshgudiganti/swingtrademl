@@ -25,7 +25,7 @@ function EventRow({ e }: { e: TimelineEvent }) {
     <li data-testid="evt-event" data-kind={e.kind}>
       <b>{dayText(e.session_date)}</b> · {kindText(e.kind)}{e.horizon_days === null ? '' : ` · ${e.horizon_days}-day`}
       <div style={{ overflowWrap: 'anywhere' }}>{e.text}</div>
-      <div className="tm-dim">Recorded at: {e.known_at ? timeText(e.known_at) : 'not stored'}</div>
+      <div className="tm-dim">Recorded at: {e.known_at ? timeText(e.known_at) : 'not available in this list'}</div>
       <div className="tm-dim" style={{ overflowWrap: 'anywhere' }}>
         From: {timelineSourceText(e.source)}{e.trace.table ? ` (${e.trace.table} #${e.trace.id})` : ''}
       </div>
@@ -37,11 +37,11 @@ function EventRow({ e }: { e: TimelineEvent }) {
 export function EvidenceTimelineView({ q }: { q: TimelineQuery }) {
   if (q.error) {
     if (isNotAvailable(q.error)) return null
-    if (statusOf(q.error) === 404) return <p className="tm-dim" data-testid="evt-unknown-stock">No stock with that symbol was found.</p>
+    if (statusOf(q.error) === 404) return <p className="tm-dim" data-testid="evt-unknown-stock">No timeline was found for that symbol. Check the spelling, or try the stock's current symbol.</p>
     return (
       <p className="tm-neg" data-testid="evt-error">
         {statusOf(q.error) === 422
-          ? 'That date and time cannot be used. Pick a time that has already passed.'
+          ? 'That date and time cannot be used. Check the year, and pick a time that has already passed.'
           : 'Could not load the timeline. Nothing was changed. Try again.'}
       </p>
     )

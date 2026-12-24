@@ -57,11 +57,17 @@ describe('Evidence timeline card', () => {
 
   it('never invents a time or a time frame that was not stored', () => {
     const html = view({ data: { ...demo, events: [demo.events[2]!] } })
-    expect(html).toContain('Recorded at: not stored')
+    expect(html).toContain('Recorded at: not available in this list')
     expect(html).not.toContain('IST')
     expect(html).not.toContain('-day')
     expect(html).toContain('Name change')
     expect(html).toContain('From: Symbol history')
+  })
+
+  it('never says a missing time was not stored: a Brain row has a stored time this list does not carry', () => {
+    const html = view({ data: { ...demo, events: [demo.events[1]!] } })
+    expect(html).toContain('Recorded at: not available in this list')
+    expect(html).not.toContain('not stored')
   })
 
   it('an unknown kind or source is shown as its own word, not guessed', () => {
@@ -95,7 +101,7 @@ describe('Evidence timeline card', () => {
     expect(view({ data: { ...demo, events: [] } })).toContain('No dated records were found between 01 Oct 2026 and 18 Nov 2026')
     expect(view({ data: null })).toContain('Nothing to show yet')
     expect(view({ isLoading: true })).toContain('Loading')
-    expect(view({ error: { status: 404 } })).toContain('No stock with that symbol was found')
+    expect(view({ error: { status: 404 } })).toContain('No timeline was found for that symbol')
     expect(view({ error: { status: 422 } })).toContain('That date and time cannot be used')
     expect(view({ error: { status: 500 } })).toContain('Could not load the timeline')
     expect(view({ error: { status: 403 } })).toBe('')

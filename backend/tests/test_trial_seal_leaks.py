@@ -65,6 +65,7 @@ QUERY = {
     "category": "practice",
     "horizon_days": "15",
     "symbol": "SEALX",
+    "run_id": "sealx-run",
     "symbols": "SEALX",
     "q": "SEALX",
 }

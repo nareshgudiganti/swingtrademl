@@ -166,6 +166,34 @@ def test_a_member_cannot_reach_the_live_book_through_the_cutoff(client, db_sessi
     assert "e2-live" not in r.text
 
 
+def test_an_api_key_caller_cannot_read_the_live_book(client, db_session, models):
+    _, sid = _seed(db_session, models)
+    r = client.get(
+        URL.format(sid),
+        headers={"X-API-Key": "test-api-key"},
+        params={"as_known_at": CUT.isoformat(), "book": "live"},
+    )
+    assert r.status_code == 403
+    assert "e2-live" not in r.text
+
+
+def test_market_mode_names_the_run_current_then_even_if_a_same_day_rerun_superseded_it(
+    client, db_session, models
+):
+    """Review of #1167 (Major 2): e2-known finished 21:45, the rerun 23:00 superseded it after the 22:00 cutoff. Both
+    the market mode and the Brain history must still name e2-known."""
+    _, sid = _seed(db_session, models)
+    rerun = _run(db_session, "e2-rerun", datetime(2026, 11, 17, 23, 0, tzinfo=IST))
+    db_session.execute(update(BrainRun).where(BrainRun.id == "e2-known").values(status="superseded"))
+    db_session.expire_all()
+    ctx = {"data_manifest": {"universe_count": 50}}
+    db_session.execute(update(BrainRun).where(BrainRun.id.in_(("e2-known", rerun))).values(context=ctx))
+    body = _get(client, sid, _owner(db_session), as_known_at=CUT.isoformat()).json()
+    assert body["market_context"]["run_id"] == "e2-known"
+    runs = {i["provenance"]["run_id"] for i in body["horizons"]["5"]["brain_history"]}
+    assert runs == {"e2-known"}  # one run, named by both blocks
+
+
 def test_the_live_book_is_the_owners_real_account_right_only(client, db_session, models, monkeypatch):
     from swing_trade_ml.core.config import settings
 
@@ -183,9 +211,9 @@ def test_the_live_book_is_the_owners_real_account_right_only(client, db_session,
     assert "e2-live" not in str(paper)
 
 
-def test_one_accounts_book_rows_never_appear_for_another(client, db_session, models):
-    """Two stocks, each with a paper-book and a live-book decision: the paper view of either shows only paper rows of
-    that stock, whoever asks."""
+def test_another_stocks_runs_and_the_live_book_never_appear_in_a_paper_view(client, db_session, models):
+    """Two stocks (A seeded with paper and live decisions, B with none): the paper view of either shows only that
+    stock's own paper rows, and no live-book row."""
     _, sid_a = _seed(db_session, models)
     _, sid_b = _ficto(db_session, models)
     _stamp_written(db_session, sid_b)

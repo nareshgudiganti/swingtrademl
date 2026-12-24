@@ -1,0 +1,130 @@
+{
+  "_note": "FICTIONAL data for the V2-M07-T02 design (docs/ai/v2-tracker/audits/V2-M07-T02.md). Company 'ZZDEMO' does not exist. Times are IST. No real filing, price or link. Sorting: newest published_at first.",
+  "sources": [
+    {
+      "source_id": "demo_exchange_filings",
+      "name": "Demo exchange filings (fictional)",
+      "kind": "disclosure",
+      "access": "public_page",
+      "licence_status": "unverified",
+      "published_at_kind": "source_time",
+      "stale_after_days": 60,
+      "active": false
+    },
+    {
+      "source_id": "demo_news_wire",
+      "name": "Demo news wire (fictional)",
+      "kind": "news",
+      "access": "licensed_api",
+      "licence_status": "not_licensed",
+      "published_at_kind": "none",
+      "stale_after_days": 60,
+      "active": false
+    }
+  ],
+  "records": [
+    {
+      "citation_id": "demo_exchange_filings:A-1001",
+      "source_id": "demo_exchange_filings",
+      "symbol": "ZZDEMO",
+      "title": "Board meeting outcome (fictional)",
+      "published_at": "2026-12-01T16:10:00+05:30",
+      "fetched_at": "2026-12-01T19:40:00+05:30",
+      "url": null
+    },
+    {
+      "citation_id": "demo_exchange_filings:A-1002",
+      "source_id": "demo_exchange_filings",
+      "symbol": "ZZDEMO",
+      "title": "Shareholding pattern (fictional)",
+      "published_at": "2026-12-10T11:00:00+05:30",
+      "fetched_at": "2026-12-12T19:40:00+05:30",
+      "url": null
+    },
+    {
+      "citation_id": "demo_exchange_filings:A-1003",
+      "source_id": "demo_exchange_filings",
+      "symbol": "ZZDEMO",
+      "title": "Published but collected only after the question date (fictional)",
+      "published_at": "2026-12-05T10:00:00+05:30",
+      "fetched_at": "2026-12-20T19:40:00+05:30",
+      "url": null
+    },
+    {
+      "citation_id": "demo_news_wire:N-77",
+      "source_id": "demo_news_wire",
+      "symbol": "ZZDEMO",
+      "title": "No publish time known (fictional)",
+      "published_at": null,
+      "fetched_at": "2026-12-08T09:00:00+05:30",
+      "url": null
+    }
+  ],
+  "cases": [
+    {
+      "name": "normal",
+      "symbol": "ZZDEMO",
+      "as_of": "2026-12-11",
+      "now": "2026-12-11T23:00:00+05:30",
+      "expect_citations": [
+        "demo_exchange_filings:A-1001"
+      ],
+      "expect_state": "ok",
+      "why": "A-1002 was published 10 Dec but fetched 12 Dec: not known on 11 Dec 23:00, so it is left out"
+    },
+    {
+      "name": "published_before_but_fetched_after",
+      "symbol": "ZZDEMO",
+      "as_of": "2026-12-06",
+      "now": "2026-12-06T23:00:00+05:30",
+      "expect_citations": [
+        "demo_exchange_filings:A-1001"
+      ],
+      "expect_state": "ok",
+      "why": "A-1003 was published 5 Dec but we only collected it 20 Dec: it must not appear on 6 Dec"
+    },
+    {
+      "name": "late_fetch_viewed_later",
+      "symbol": "ZZDEMO",
+      "as_of": "2026-12-06",
+      "now": "2026-12-24T10:00:00+05:30",
+      "expect_citations": [
+        "demo_exchange_filings:A-1001"
+      ],
+      "expect_state": "ok",
+      "why": "Past as_of, later real now: A-1003 (published 5 Dec, fetched 20 Dec) is fetched after the end of 6 Dec, so it is excluded even though now is later"
+    },
+    {
+      "name": "no_publish_time",
+      "symbol": "ZZDEMO",
+      "as_of": "2026-12-09",
+      "now": "2026-12-09T23:00:00+05:30",
+      "source_id": "demo_news_wire",
+      "expect_citations": [],
+      "expect_state": "not_recorded",
+      "why": "No published_at: never placed on a date, shown as Not recorded"
+    },
+    {
+      "name": "unknown_symbol",
+      "symbol": "NOPE",
+      "as_of": "2026-12-11",
+      "now": "2026-12-11T23:00:00+05:30",
+      "expect_citations": [],
+      "expect_state": "not_recorded",
+      "why": "Nothing for this symbol"
+    },
+    {
+      "name": "stale_source",
+      "symbol": "ZZDEMO",
+      "as_of": "2027-03-01",
+      "now": "2027-03-01T23:00:00+05:30",
+      "expect_citations": [
+        "demo_exchange_filings:A-1002",
+        "demo_exchange_filings:A-1003",
+        "demo_exchange_filings:A-1001"
+      ],
+      "expect_state": "out_of_date",
+      "why": "Records returned newest published first, flagged out of date: newest published (10 Dec) is more than stale_after_days (60) before as_of"
+    }
+  ]
+}

@@ -305,6 +305,7 @@ def test_nothing_else_in_the_app_imports_candle_asof():
     allowed = {
         "services/universe_coverage.py",
         "services/scan_evidence.py",
+        "services/snapshot_evidence.py",  # V2-M01-T04 R0: owner-only snapshot evidence view, SELECT only
         "services/stock_profile_provenance.py",
     }
     users = [u for u in users if Path(u).as_posix() not in allowed]

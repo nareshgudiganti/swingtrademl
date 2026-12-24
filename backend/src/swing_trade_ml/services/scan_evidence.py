@@ -6,7 +6,7 @@ re-scores anything and never presents a rebuilt value as if it had been stored. 
 bars as the system held them at 15:45 (`services/candle_asof.py`), is labelled "rebuilt".
 
 Reads only: SELECT statements on `score_ledger` (source `v1_scan`), `signals`, `predictions`,
-`prediction_revisions`, the symbol history, the bar history and the latest scan file. It writes nothing and calls
+`prediction_revisions`, `scan_attempts`, the symbol history, the bar history and the latest scan file. It writes nothing and calls
 no scorer. Owner only (see `api/v1/endpoints/ops.py`). No migration, no frozen file.
 """
 
@@ -24,7 +24,7 @@ from swing_trade_ml.core.market_session import is_trading_day
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.ml import MLModel, Prediction, PredictionRevision
 from swing_trade_ml.db.models.trading import Signal, Strategy
-from swing_trade_ml.services import candle_asof, scan_readiness, scan_summary
+from swing_trade_ml.services import candle_asof, scan_attempts, scan_readiness, scan_summary
 from swing_trade_ml.services.identity import consumers, ledger
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -32,16 +32,21 @@ SCAN_TIME = time(15, 45)  # the scan's own time; the inputs are rebuilt as known
 MAX_SCORE_ROWS = 500
 MAX_DECISION_ROWS = 300
 MAX_INPUT_ROWS = 100
+MAX_ATTEMPT_ROWS = 200
 TEXT_CAP = 200
 
 NOT_RECORDED_PREFIX = "Not recorded"
+STOCK_LIST_GAP = "The stock list the scan used (no scan attempt record holds it for this session)"
+SETTINGS_GAP = "The strategy settings in force (thresholds, filters)"
+ATTEMPTS_GAP = "The outcome of each scan attempt (waiting, gave up, cut off, retried)"
+VERSION_GAP = "Which application version ran"
 NOT_RECORDED_LIST = [
     "The feature values the model saw for each stock",
-    "The stock list the scan used (a strategy's own list is not kept with the scan)",
-    "The strategy settings in force (thresholds, filters)",
-    "The outcome of each scan attempt on days before the latest one (waiting, gave up, cut off, retried)",
-    "Which bar was scored and whether it was final (the recipe leaves both empty)",
-    "Which application version ran",
+    STOCK_LIST_GAP,
+    SETTINGS_GAP,
+    ATTEMPTS_GAP,
+    "Which bar was scored and whether it was final (for scores stored before the recipe held it)",
+    VERSION_GAP,
     "Trade signals stored before session keys existed (they cannot be matched to a session)",
 ]
 
@@ -239,6 +244,45 @@ def _scan_record(day: date, now: datetime) -> dict[str, Any]:
     )
 
 
+def _attempts(db: Session, day: date) -> tuple[dict[str, Any], set[str]]:
+    """The permanent scan-attempt rows, and which "not recorded" lines they answer for this session."""
+    rows = scan_attempts.session_rows(db, day)
+    if not rows:
+        return _missing(
+            "no scan attempt is stored for this session",
+            "(attempts are recorded from the day this record started; earlier days are not filled in).",
+        ), set()
+    answered = {ATTEMPTS_GAP}
+    # Only a copy taken for a run that reached the strategies says what that run used.
+    if any(r.state in ("running", "partial", "complete") and r.strategies is not None for r in rows):
+        answered |= {STOCK_LIST_GAP, SETTINGS_GAP}
+    if any(r.app_commit for r in rows):
+        answered.add(VERSION_GAP)
+    keys = (
+        "state", "triggered_by", "attempt_no", "prices_ready", "waiting_reason", "error_kind",
+        "strategies_run", "instruments_evaluated", "signals_generated", "buys", "exits", "executed",
+        "error_count", "skipped", "universe_count", "settings_hash", "app_commit", "strategies",
+    )  # fmt: skip
+    return {
+        "recorded": True,
+        "total": len(rows),
+        "truncated": len(rows) > MAX_ATTEMPT_ROWS,
+        "rows": [
+            {
+                **{k: getattr(r, k) for k in keys},
+                "started_at": _iso(r.started_at),
+                "recorded_at": _iso(r.recorded_at),
+            }
+            for r in rows[-MAX_ATTEMPT_ROWS:]
+        ],
+        "message": (
+            "Permanent record of each scan attempt (add-only). A 'running' row with no later row is an "
+            "attempt that recorded no end. 'waiting', 'gave_up' and 'interrupted' rows carry the settings as "
+            "they were when the row was written."
+        ),
+    }, answered
+
+
 def _inputs_rebuilt(db: Session, day: date, scored: list[tuple[int, str | None]]) -> dict[str, Any]:
     if not scored:
         return _missing("there are no stored scores to rebuild inputs for", "")
@@ -289,16 +333,18 @@ def _inputs_rebuilt(db: Session, day: date, scored: list[tuple[int, str | None]]
 def build(db: Session, day: date, now: datetime) -> dict[str, Any]:
     """Everything stored about the 15:45 scan of session `day`, with "Not recorded" for the rest."""
     scores, recipes, _, scored = _scores_and_recipes(db, day)
+    attempts, answered = _attempts(db, day)
     return {
         "session": day.isoformat(),
         "is_trading_day": is_trading_day(day),
         "read_only": True,
         "generated_at": _iso(now),
         "scan_record": _scan_record(day, now),
+        "attempts": attempts,
         "scores": scores,
         "recipes": recipes,
         "decisions": _decisions(db, day),
         "predictions": _predictions(db, day),
         "inputs_rebuilt": _inputs_rebuilt(db, day, scored),
-        "not_recorded": NOT_RECORDED_LIST,
+        "not_recorded": [x for x in NOT_RECORDED_LIST if x not in answered],
     }

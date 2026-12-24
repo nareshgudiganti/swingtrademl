@@ -39,6 +39,8 @@ KEYED_MODULES = {
     "api/v1/endpoints/ml.py",  # owner recipe card reads score_ledger by security id; checked in test_ledger_recipe_616_r6.py
     "api/v1/endpoints/portfolio.py",  # paper report filter, trades and positions carry the permanent security id (features 6+7, INT-02); test_paper_reporting.py, test_int02_trades_security_id.py, test_positions_security_id_batch.py
     "api/v1/endpoints/paper_observatory.py",  # forward Journal position route takes the security id (E-c); test_ec_position_history.py
+    "api/v1/endpoints/brain_observatory.py",  # owner-only evidence report takes the security id (V2-M02-T04 D2); check below (rename keeps one id, symbol as of the day)
+    "api/v1/endpoints/brain_changes.py",  # two-day comparison score point by the stock id of each day's stored answer (V2-M02-T03); test_brain_score_point.py (rename keeps one id and both points)
     "api/v1/endpoints/brain.py",  # past-day WHY answer names the stock's id on that day, read only (R04-T01 follow-up); test_brain_why_past_date.py (rename keeps one id, unlisted/unknown -> null)
     "services/groww/apply.py",  # tracker rows and the owner-confirmed alias carry security_id (#715 G1); test_groww_security_id.py
     "services/groww/fills.py",  # new fills carry security_id (#715 G1); test_groww_security_id.py
@@ -374,3 +376,36 @@ def test_the_simulation_runner_resolves_through_the_identity_api_creates_no_stoc
     known = {row for row in db.scalars(select(Security.id))}
     assert seen["ids"] and set(seen["ids"]) <= known, "the runner asked for a stock the identity layer does not know"
     assert _securities(db) == before, "the runner created or changed a stock"
+
+
+def test_the_evidence_report_route_keeps_one_id_across_a_rename_and_names_the_day_s_symbol(
+    client, db_session, monkeypatch
+):
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.db.models.market import WatchlistSnapshot
+    from swing_trade_ml.main import app
+    from swing_trade_ml.services.brain_observatory.db import get_readonly_db
+
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    renamed = seed_renamed_stock(db_session)
+    before = _securities(db_session)
+    days = ((renamed.last_old_day, renamed.old_symbol), (renamed.renamed_on, renamed.new_symbol))
+    for day, symbol in days:
+        db_session.add(WatchlistSnapshot(snapshot_date=day, symbol=symbol))
+    db_session.flush()
+    app.dependency_overrides[get_readonly_db] = lambda: db_session
+    try:
+        for day, symbol in days:
+            r = client.get(
+                "/api/v1/brain/observatory/evidence-report",
+                params={"security_id": renamed.security_id, "session": day.isoformat()},
+                headers={"X-API-Key": "test-api-key"},
+            )
+            assert r.status_code == 200, r.text
+            body = r.json()
+            snap = next(s for s in body["sources"] if s["source"] == "watchlist_snapshot")
+            assert body["security_id"] == renamed.security_id
+            assert snap["trace"][0]["symbol"] == symbol and snap["trace"][0]["stock_in_snapshot"] is True
+    finally:
+        app.dependency_overrides.pop(get_readonly_db, None)
+    assert _securities(db_session) == before

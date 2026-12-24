@@ -1,6 +1,8 @@
 """The Company and news tab: parsing NSE filings and the plain-words rules. No database, no network."""
 
-from datetime import date
+from datetime import date, timedelta
+
+import pytest
 
 from swing_trade_ml.services import company_filings as cf
 
@@ -269,3 +271,92 @@ def test_todays_view_is_unchanged(db_session):
     assert view["announcements"]["state"] == "not_available"  # collected "now" (real clock) is after TODAY
     real = cf.build_view(db_session, "KEI", datetime.now(IST).date())
     assert len(real["announcements"]["items"]) == 1 and real["ownership"]["as_of"] == date(2026, 9, 30)
+
+
+# --------------------------------------- cutoff boundaries: the last microsecond of the IST day is inside --
+
+LAST = datetime(2026, 12, 6, 23, 59, 59, 999999, tzinfo=IST)  # end of 6 Dec IST
+US = timedelta(microseconds=1)
+
+
+@pytest.mark.parametrize(
+    ("published", "collected", "known"),
+    [
+        (LAST, LAST - US, True),
+        (LAST + US, LAST - US, False),  # next IST midnight: published bound
+        (LAST - US, LAST, True),
+        (LAST - US, LAST + US, False),  # next IST midnight: collected bound
+    ],
+)
+def test_end_of_day_boundary_is_exact(published, collected, known):
+    assert cf.known_on_day(published, collected, DAY, NOW) is known
+
+
+def test_now_before_end_of_day_caps_the_collected_time():
+    pub = datetime(2026, 12, 6, 9, 0, tzinfo=IST)
+    collected = datetime(2026, 12, 6, 15, 0, tzinfo=IST)
+    assert cf.known_on_day(pub, collected, DAY, collected)
+    assert not cf.known_on_day(pub, collected, DAY, collected - US)
+
+
+def test_naive_now_is_refused_clearly():
+    naive = datetime(2026, 12, 24, 10, 0)
+    pub = datetime(2026, 12, 5, 10, tzinfo=IST)
+    for collected in (pub, None):
+        with pytest.raises(ValueError, match="timezone-aware"):
+            cf.known_on_day(pub, collected, DAY, naive)
+
+
+def test_view_refuses_a_naive_now(db_session):
+    with pytest.raises(ValueError, match="timezone-aware"):
+        cf.build_view(db_session, "KEI", DAY, now=datetime(2026, 12, 24, 10, 0))
+
+
+def _announce(db, seq, published, collected):
+    from sqlalchemy import update
+
+    from swing_trade_ml.db.models.company import CompanyAnnouncement
+
+    cf.store(db, "KEI", [_ann(seq, "01-Dec-2026 10:00:00")], [])
+    db.execute(
+        update(CompanyAnnouncement)
+        .where(CompanyAnnouncement.seq_id == seq)
+        .values(announced_at=published, created_at=collected)
+    )
+    db.flush()
+
+
+def _summaries_at(view):
+    return [i["at"] for i in view["announcements"]["items"]]
+
+
+def test_view_boundaries_are_exact_for_published_and_collected(db_session):
+    _announce(db_session, "1", LAST, LAST)
+    _announce(db_session, "2", LAST + US, LAST - US)
+    _announce(db_session, "3", LAST - US, LAST + US)
+    assert _summaries_at(cf.build_view(db_session, "KEI", DAY, now=NOW)) == [LAST]
+
+
+def test_view_caps_collected_time_at_now_when_now_is_before_the_end_of_the_day(db_session):
+    now = datetime(2026, 12, 6, 12, 0, tzinfo=IST)
+    early, late = now - timedelta(hours=3), now - timedelta(hours=2)
+    _announce(db_session, "1", early, now)
+    _announce(db_session, "2", late, now + US)  # collected after `now`, still before the end of the day
+    assert _summaries_at(cf.build_view(db_session, "KEI", DAY, now=now)) == [early]
+
+
+def test_view_lists_the_newest_published_first(db_session):
+    times = [datetime(2026, 12, d, 10, 0, tzinfo=IST) for d in (3, 5, 1, 4, 2, 6)]
+    for n, at in enumerate(times):
+        _announce(db_session, str(n + 1), at, at)
+    view = cf.build_view(db_session, "KEI", DAY, now=NOW)
+    assert _summaries_at(view) == sorted(times, reverse=True)[: cf.SHOWN_ANNOUNCEMENTS]
+    assert view["announcements"]["as_of"] == date(2026, 12, 6)
+
+
+def test_view_shareholding_collected_bound_is_exact(db_session):
+    cf.store(db_session, "KEI", [], [SH])
+    _collected(db_session, LAST)
+    assert cf.build_view(db_session, "KEI", DAY, now=NOW)["ownership"]["state"] == "ok"
+    _collected(db_session, LAST + US)
+    assert cf.build_view(db_session, "KEI", DAY, now=NOW)["ownership"]["state"] == "not_available"

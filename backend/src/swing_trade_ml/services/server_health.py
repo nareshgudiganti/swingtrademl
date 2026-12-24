@@ -127,6 +127,15 @@ def check_database_size(db: Session) -> dict:
     return _check("Database size", True, f"The database uses {_gb(size)}.", "info")
 
 
+def check_scan_history(db: Session) -> dict:
+    """The scan-attempt record is kept permanently (V2-M01-T03 S3), so its size is watched."""
+    from swing_trade_ml.services import scan_attempts
+
+    rows, size = scan_attempts.storage(db)
+    detail = f"{rows} scan attempt record(s), {size / 1024**2:.1f} MB (kept permanently)."
+    return _check("Scan history", True, detail, "info")
+
+
 # --------------------------------------------------------------------------- new kinds of error --
 
 
@@ -192,6 +201,7 @@ def checks(db: Session, day: date) -> list[dict]:
         ("Server disk", lambda: check_disk()),
         ("Server memory", lambda: check_memory(read_meminfo())),
         ("Database size", lambda: check_database_size(db)),
+        ("Scan history", lambda: check_scan_history(db)),
     )
     for label, fn in parts:
         try:

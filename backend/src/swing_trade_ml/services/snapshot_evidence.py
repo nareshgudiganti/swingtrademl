@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from swing_trade_ml.core.market_session import is_trading_day, previous_trading_day
+from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun, FeatureSnapshot
 from swing_trade_ml.db.models.market import Candle, CandleCorrection, Instrument
 from swing_trade_ml.services import candle_asof
@@ -158,8 +158,14 @@ def _snapshot(state: str, **rest: Any) -> dict[str, Any]:
 
 
 def _covered_day(run: BrainRun) -> date:
-    day = run.as_of.astimezone(IST).date()
-    return day if is_trading_day(day) else previous_trading_day(day)
+    """The day of the newest daily bar the run should have had at its `as_of`: the same rule the run's own data
+    check uses (`m01_quality.expected_bar_day`). Before 15:40 IST that is the previous trading day."""
+    return last_closed_trading_day(run.as_of)
+
+
+def _run_feature_set_version(run: BrainRun) -> str | None:
+    """The feature-set version the run recorded in its manifest; None when it recorded none."""
+    return ((run.context or {}).get("data_manifest") or {}).get("feature_set_version")
 
 
 def _instrument_ids(db: Session, symbol: str) -> list[int]:
@@ -220,12 +226,15 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
             written_note="Saved by this run, no later than its finish time. The row's own time is the first write only.",
         )
     covered = _covered_day(run)
-    other = db.execute(
-        select(FeatureSnapshot)
-        .where(FeatureSnapshot.symbol == symbol, FeatureSnapshot.bar_date == covered)
-        .order_by(FeatureSnapshot.id)
-        .limit(1)
-    ).scalar_one_or_none()
+    # A row of another feature-set version is a different row: it never replaced this run's. A run that
+    # recorded no version is compared with a row of any version.
+    stmt = select(FeatureSnapshot).where(
+        FeatureSnapshot.symbol == symbol, FeatureSnapshot.bar_date == covered
+    )
+    version = _run_feature_set_version(run)
+    if version is not None:
+        stmt = stmt.where(FeatureSnapshot.feature_set_version == version)
+    other = db.execute(stmt.order_by(FeatureSnapshot.id).limit(1)).scalar_one_or_none()
     if other is not None:
         if other.run_id is None:
             return _snapshot(

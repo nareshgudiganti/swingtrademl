@@ -178,6 +178,10 @@ def test_every_migration_since_wlsales01_has_a_downgrade_that_does_something():
 # call, with the number of call sites in the source and why. Verified by reading each migration (7 Dec 2026). A stale entry
 # (the call is gone or its count changed) fails the test, so this list cannot drift from the migrations.
 ROLLBACK_SAFE = {
+    ("scanatt01", "op.execute"): (
+        1,
+        "SQL only creates the new scan_attempts table, its index and append-only triggers; nothing existing changes",
+    ),
     ("scanrank01", "op.execute"): (
         1,
         "SQL only creates the new scan_runs table, its indexes and append-only triggers; no existing table is touched",

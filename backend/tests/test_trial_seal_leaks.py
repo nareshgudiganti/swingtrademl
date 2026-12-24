@@ -25,6 +25,7 @@ from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.services import brain_daily_check as daily
 from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_golive import stage
+from swing_trade_ml.services.identity import PROVIDER_KITE_TOKEN, writer
 
 API_KEY = {"X-API-Key": "test-api-key"}
 IST = ZoneInfo("Asia/Kolkata")
@@ -68,6 +69,8 @@ QUERY = {
     "run_id": "sealx-run",
     "symbols": "SEALX",
     "q": "SEALX",
+    "security_id": "1",  # replaced by the seeded stock's own id, so its stored rows are really read
+    "session": SEALED_DAY.isoformat(),
 }
 EXTRA = (  # the same routes again with the parameters that reach the sealed rows
     "/api/v1/brain/compare?since=2026-10-01",
@@ -153,6 +156,9 @@ def _seed(db, day: date) -> dict:
             )
             price += 2  # whole rupees, so no price can look like a sealed result
         d += timedelta(days=1)
+    security_id = writer.create_security(db, name="Seal X")
+    writer.set_symbol(db, security_id, "SEALX", date(2000, 1, 1))
+    writer.add_alias(db, security_id, PROVIDER_KITE_TOKEN, str(inst.instrument_token))
     run_id = f"seal-run-{day.isoformat()}"
     db.add(
         BrainRun(
@@ -218,7 +224,8 @@ def _seed(db, day: date) -> dict:
         )
     )
     db.flush()
-    return {"run_id": run_id, "decision_id": dec.id, "strategy_id": strategy.id}
+    ids = {"run_id": run_id, "decision_id": dec.id, "strategy_id": strategy.id}
+    return {**ids, "security_id": security_id}
 
 
 def _get_routes(app) -> list[str]:
@@ -241,7 +248,8 @@ def _fill(path: str, ids: dict, spec: dict) -> str | None:
         if p["in"] == "query" and p.get("required"):
             if name not in QUERY:
                 return None
-            query.append(f"{name}={QUERY[name]}")
+            value = ids["security_id"] if name == "security_id" else QUERY[name]
+            query.append(f"{name}={value}")
     return out + ("?" + "&".join(query) if query else "")
 
 

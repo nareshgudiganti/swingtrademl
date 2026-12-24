@@ -224,19 +224,30 @@ def _end_of_day(day: date) -> datetime:
     return datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=IST)
 
 
+def _last_instant(day: date) -> datetime:
+    """The end of `day` on the IST clock (inclusive upper bound): 23:59:59.999999."""
+    return _end_of_day(day) - timedelta(microseconds=1)
+
+
+def _require_aware(now: datetime) -> None:
+    """A `now` without a time zone is a caller error: we never guess which clock it is on."""
+    if now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+
+
 def known_on_day(
     published: datetime | date | None, collected: datetime | None, day: date, now: datetime
 ) -> bool:
-    """True when a record could have been seen by the end of `day` (IST): it was published by then AND we had
-    collected it by then (no later than `now`). A record with no published time is never shown as
-    history. A missing collected time is excused only on today's own view, which claims no history."""
-    end = _end_of_day(day)
+    """True when a record could have been seen by the end of `day` (IST): published <= the end of `day` AND
+    collected <= min(`now`, the end of `day`), where the end of the day is 23:59:59.999999 IST. A record with
+    no published time is never shown as history. A missing collected time is excused only on today's own
+    view, which claims no history. `now` must be timezone-aware (ValueError otherwise)."""
+    _require_aware(now)
+    end = _last_instant(day)
     if published is None:
         return False
-    pub_end = (
-        published if isinstance(published, datetime) else _end_of_day(published) - timedelta(microseconds=1)
-    )
-    if pub_end >= end:
+    pub_end = published if isinstance(published, datetime) else _last_instant(published)
+    if pub_end > end:
         return False
     if collected is None:
         return day >= now.astimezone(IST).date()
@@ -247,11 +258,13 @@ def build_view(db: Session, symbol: str, today: date, now: datetime | None = Non
     """Everything the tab shows for one stock, each block with its source, its date and its state.
 
     `today` is the day being viewed. Nothing published, collected or priced after the end of that day
-    (IST) is used, so a past day never shows what we only learned later. `now` is for tests."""
+    (IST) is used, so a past day never shows what we only learned later. `now` is for tests; if given it
+    must be timezone-aware (ValueError otherwise)."""
     symbol = symbol.upper()
     now = now or datetime.now(IST)
+    _require_aware(now)
     day_end = _end_of_day(today)
-    collected_by = min(now, day_end)
+    collected_by = min(now, _last_instant(today))
     facts: list[str] = []
 
     # Where is the price: our own stored daily candles over the last year (IST dates).

@@ -46,6 +46,7 @@ export const NAV: NavItem[] = [
       { to: '/trademind/observatory', label: 'Observatory', ownerOnly: true },
       { to: '/trademind/paper-observatory', label: 'Paper Observatory', ownerOnly: true },
       { to: '/trademind/evidence-index', label: 'Evidence index', ownerOnly: true },
+      { to: '/trademind/research-journal', label: 'Research journal', ownerOnly: true },
     ],
   },
   { id: 'history', label: 'History', pages: [{ to: '/trademind/records', label: 'History' }] },

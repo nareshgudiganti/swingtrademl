@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 
 import { api } from '../api/client'
 import type { CompanyBlock, CompanyView } from '../api/types'
+import { CompanyResearchSample } from './CompanyResearchSample'
 
 function useCompany(symbol: string) {
   return useQuery({ queryKey: ['company', symbol], queryFn: () => api.company(symbol), retry: false })
@@ -88,6 +89,8 @@ export function CompanyTab({ symbol }: { symbol: string }) {
           </ul>
         )}
       </Card>
+
+      <CompanyResearchSample />
 
       <div className="sp-grid3" data-testid="company-soon">
         {c.coming_soon.map((t) => (

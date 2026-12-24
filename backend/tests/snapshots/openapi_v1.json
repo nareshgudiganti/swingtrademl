@@ -6745,6 +6745,52 @@
     }
    }
   },
+  "/api/v1/company/research-sample": {
+   "get": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": null,
+    "responses": {
+     "200": {
+      "application/json": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/company/{symbol}": {
    "get": {
     "parameters": {

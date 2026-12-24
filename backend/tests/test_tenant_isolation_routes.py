@@ -135,6 +135,7 @@ OWNER_AREA_READS_COUNT = 83
 PINNED_OWNER_READS = (
     "/brain/data-quality/{symbol}",  # #787: one stock's data quality components (owner-only)
     "/brain/idea-report",
+    "/company/research-sample",  # V2-M06-T06: sample company research (owner-only, TM-076)
     "/experiments/outcomes",
     "/experiments/protocol",
     "/experiments/report",

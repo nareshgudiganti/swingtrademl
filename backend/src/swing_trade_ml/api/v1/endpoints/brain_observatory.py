@@ -20,6 +20,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import (
     evidence_timeline,
     recommendation_status,
+    research_journal,
     score_consistency,
     stock_intelligence,
     trial_seal,
@@ -456,6 +457,13 @@ def evidence_index_route() -> dict:
     """The stored research evidence in one list (V2-M05-T01 C1): verdicts, the exposure ledger and the tools'
     evidence index. Read only: two text files and the in-code registry; nothing is run, written or decided."""
     return redact_response(evidence_index.build_evidence_index())
+
+
+@router.get("/research-journal")
+def research_journal_route() -> dict:
+    """Notes and data limitations from past research (V2-M05-T02), each with its sources. Read only: records
+    kept in code, checked against their documents; nothing is run, written or decided."""
+    return redact_response(research_journal.build_journal())
 
 
 @router.get("/evidence-pack")

@@ -6,10 +6,10 @@ For one run and one stock it says what is STORED about the model inputs the run 
 if it were the run's own. The five states (audit section 3):
 
 - stored: this run's saved row exists; its hash and the run's finish time are shown.
-- superseded_kept: the row was replaced but an archived copy exists. No archive exists yet (it needs an owner-approved
-  migration), so this state is never returned today; it is listed so the vocabulary is complete.
-- not_kept: the row was replaced (a later run of the same day, or a replay) or removed (a price correction) and no copy
-  exists. The reason is given in plain English. The newer row's values are never shown as this run's.
+- superseded_kept: a price correction removed this run's row and a copy of it was kept (`feature_snapshot_history`).
+  The copy, its content hash and when and why it was removed are shown. Only a copy of this run's own row counts.
+- not_kept: the row was replaced (a later run of the same day, or an old replay) or removed (a price correction) and no
+  copy exists. The reason is given in plain English. The newer row's values are never shown as this run's.
 - rebuilt: the day's price bar as the system held it at the run's own time, from `candle_arrivals` and
   `candle_corrections`. Always labelled "rebuilt now, not what the run saw"; never mixed into `stored`.
 - not_observed: the run did not save inputs for this stock (an intraday or "why" run, the price-only fallback, or a
@@ -18,12 +18,11 @@ if it were the run's own. The five states (audit section 3):
 Known-at rule: the bound is the run's own finish time (a live run) or the end of its own IST day (a replay). A bar,
 arrival or correction first known after the bound stays hidden from the rebuilt block.
 
-Reads only: SELECT statements. No migration, no table, no frozen file. Owner only (`api/v1/endpoints/ops.py`).
+Reads only: SELECT statements. No frozen file. Owner only (`api/v1/endpoints/ops.py`).
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -34,8 +33,10 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun, FeatureSnapshot
+from swing_trade_ml.db.models.feature_snapshot_history import FeatureSnapshotHistory
 from swing_trade_ml.db.models.market import Candle, CandleCorrection, Instrument
 from swing_trade_ml.services import candle_asof
+from swing_trade_ml.services.feature_snapshots import content_hash
 
 IST = ZoneInfo("Asia/Kolkata")
 NOT_RECORDED = "Not recorded"
@@ -47,11 +48,13 @@ STATE_LABELS = {
     "rebuilt": "Rebuilt now, not what the run saw",
     "not_observed": "This run did not save it",
 }
-SNAPSHOT_KINDS = {"nightly"}  # the only run kind that saves inputs (brain/service.py)
+# The run kind that saves inputs. Only a LIVE run of this kind writes them (brain/service.py); a replay has
+# written none since that rule was added, though an older replay may have.
+SNAPSHOT_KINDS = {"nightly"}
 MANIFEST_CAP_CHARS = 20_000
 TEXT_CAP = 400
 NOT_RECORDED_LIST = [
-    "The exact inputs of a run whose saved row was replaced or removed (no archive of the old row exists yet)",
+    "The exact inputs of a run whose saved row was replaced by a rerun or an old replay (no copy is made), or removed by a price correction before copies were kept",
     "When a saved row was last written (the table keeps only the first write time; a re-saved row keeps it)",
     "The index, sector, volatility and breadth values of that day (they have no change log, so they cannot be rebuilt)",
     "The model inputs (features) as the run saw them, unless the saved row is still there",
@@ -70,20 +73,6 @@ def _cap(text: str | None) -> str | None:
     if text is None:
         return None
     return text if len(text) <= TEXT_CAP else text[: TEXT_CAP - 1] + "…"
-
-
-def content_hash(row: FeatureSnapshot) -> str:
-    """Hash over (symbol, bar date, feature-set version, close, ATR, ADV, features); computed on read."""
-    payload = [
-        row.symbol,
-        row.bar_date.isoformat(),
-        row.feature_set_version,
-        row.close,
-        row.atr_14,
-        row.adv_inr_20,
-        row.features,
-    ]
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
 def _bound(run: BrainRun) -> tuple[datetime, str]:
@@ -197,6 +186,16 @@ def _removed_by_correction(
     ).scalar_one_or_none()
 
 
+def _kept_copy(db: Session, run_id: str, symbol: str) -> FeatureSnapshotHistory | None:
+    """The copy of this run's own saved row. Another run's copy is never used."""
+    return db.execute(
+        select(FeatureSnapshotHistory)
+        .where(FeatureSnapshotHistory.run_id == run_id, FeatureSnapshotHistory.symbol == symbol)
+        .order_by(FeatureSnapshotHistory.bar_date.desc(), FeatureSnapshotHistory.id)
+        .limit(1)
+    ).scalar_one_or_none()
+
+
 def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) -> dict[str, Any]:
     if run.kind not in SNAPSHOT_KINDS:
         return _snapshot(
@@ -225,6 +224,27 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
             first_created_at=_iso(mine.created_at),
             written_note="Saved by this run, no later than its finish time. The row's own time is the first write only.",
         )
+    kept = _kept_copy(db, run.id, symbol)
+    if kept is not None:
+        return _snapshot(
+            "superseded_kept",
+            reason_code="removed_by_correction",
+            reason=(
+                f"A price correction from {kept.corrected_from.isoformat()} removed this run's saved row "
+                f"(removed {_iso(kept.removed_at)}). A copy was kept first; it is what this run saved."
+            ),
+            bar_date=kept.bar_date.isoformat(),
+            feature_set_version=kept.feature_set_version,
+            close=kept.close,
+            atr_14=kept.atr_14,
+            adv_inr_20=kept.adv_inr_20,
+            features=kept.features,
+            content_hash=kept.content_hash,
+            removed_at=_iso(kept.removed_at),
+            corrected_from=kept.corrected_from.isoformat(),
+            written_by_run_finished_at=_iso(run.finished_at),
+            first_created_at=_iso(kept.original_created_at),
+        )
     covered = _covered_day(run)
     # A row of another feature-set version is a different row: it never replaced this run's. A run that
     # recorded no version is compared with a row of any version.
@@ -250,7 +270,7 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
                 why = f"A later run of the same day (run {later.id}) saved its own inputs over this run's. The earlier inputs were not kept."
             else:
                 code = "replaced_by_replay"
-                why = f"A replay of this day (run {later.id}, run later with data rebuilt then) saved its inputs over this run's. The earlier inputs were not kept."
+                why = f"A replay of this day (run {later.id}, run later with data rebuilt then) saved its inputs over this run's. Replays no longer save inputs, so this happened before that rule. The earlier inputs were not kept."
             return _snapshot(
                 "not_kept",
                 reason_code=code,
@@ -273,13 +293,15 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
             reason_code="removed_by_correction",
             reason=(
                 f"A price correction on {corrected_day} (logged {_iso(correction.corrected_at)}), made after this run, removes saved inputs "
-                "from that day onward, and the next night does not rebuild earlier days. No saved row remains for this run's day."
+                "from that day onward, and the next night does not rebuild earlier days. No saved row or copy of this run's inputs exists."
             ),
             bar_date=covered.isoformat(),
         )
+    replay = "" if run.live else " This run is a replay, and replays no longer save inputs."
     return _snapshot(
         "not_observed",
-        reason="No saved inputs exist for this stock on this run's day, and no later price correction explains it (the price-only fallback, or the stock was not in the run's list).",
+        reason="No saved inputs exist for this stock on this run's day, and no later price correction explains it (the price-only fallback, or the stock was not in the run's list)."
+        + replay,
         bar_date=covered.isoformat(),
     )
 
@@ -326,6 +348,17 @@ def build(db: Session, run_id: str, symbol: str) -> dict[str, Any] | None:
     if run is None:
         return None
     bound, rule = _bound(run)
+    snapshot = _snapshot_state(db, run, symbol, bound)
+    if snapshot["state"] == "superseded_kept":
+        archive: dict[str, Any] = {
+            "recorded": True,
+            "message": "A copy of this run's saved inputs was kept before a price correction removed them.",
+        }
+    else:
+        archive = _missing(
+            "an archived copy of this run's saved inputs",
+            "(a copy is kept only when a price correction removes a saved row; a row replaced by a rerun is not copied).",
+        )
     return {
         "read_only": True,
         "symbol": symbol,
@@ -333,11 +366,8 @@ def build(db: Session, run_id: str, symbol: str) -> dict[str, Any] | None:
         "state_labels": STATE_LABELS,
         "run": _run_block(run, bound, rule),
         "decision": _decision_block(db, run.id, symbol),
-        "snapshot": _snapshot_state(db, run, symbol, bound),
+        "snapshot": snapshot,
         "rebuilt": _rebuilt(db, run, symbol, bound),
-        "archive": _missing(
-            "an archive of replaced saved inputs",
-            "(none exists yet; it needs a separate owner-approved change), so a replaced or removed row cannot be shown.",
-        ),
+        "archive": archive,
         "not_recorded": NOT_RECORDED_LIST,
     }

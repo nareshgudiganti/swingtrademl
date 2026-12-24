@@ -417,7 +417,7 @@ def _store(
         db.add(row)
     if req.multi_horizon:
         _store_horizon_decisions(db, ctx)
-    if req.kind == "nightly":
+    if req.kind == "nightly" and req.live:  # a replay never overwrites the live night's saved inputs (D4)
         _store_snapshots(db, ctx)
     if req.live and req.kind in ("nightly", "intraday") and ctx.tracks:
         from swing_trade_ml.brain.modules.m15_tracker.store import save_points

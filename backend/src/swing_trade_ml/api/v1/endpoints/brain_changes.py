@@ -34,7 +34,8 @@ def _explain_day(db, symbol: str, day: date, book: str) -> dict:
     out = _why_stored(db, symbol, day, book, True)
     # A day without a finished nightly run is not compared, so it shows no score either.
     security_id = out["security_id"] if out["run_id"] is not None else None
-    return {**out, "score_point": brain_score_trail.ledger_point_on(db, security_id, day, book)}
+    point = brain_score_trail.ledger_point_on(db, security_id, day, book, out["run_id"])
+    return {**out, "score_point": point}
 
 
 @router.get("/changes")

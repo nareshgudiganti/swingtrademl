@@ -18,6 +18,7 @@ from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services import brain_score_trail
 from swing_trade_ml.services.identity import ledger, writer
+from swing_trade_ml.strategies import brain as brain_strategy
 
 HEADERS = {"X-API-Key": "test-api-key"}
 # Past trading days (Tue, Wed, Thu, 8-10 Mar 2011), far from any real run.
@@ -42,15 +43,15 @@ def _security(db, symbol: str) -> int:
     return writer.ensure_for_instrument(db, inst)
 
 
-def _run(db, rid, day, *, book="paper", live=True, kind="nightly", model="swing_classifier v2"):
+def _run(db, rid, day, *, book="paper", live=True, kind="nightly", model="swing_classifier v2", hour=15):
     run = BrainRun(
         id=f"sp-{rid}",
         kind=kind,
-        as_of=_at(day),
+        as_of=_at(day, hour),
         book=book,
         live=live,
         status="done",
-        started_at=_at(day),
+        started_at=_at(day, hour),
         banner_mode="NORMAL",
     )
     db.add(run)
@@ -93,18 +94,23 @@ def _row(db, sid, run, score, written, *, day=None, horizon=5):
 
 
 def _point(db, sid, day, book="paper"):
-    return brain_score_trail.ledger_point_on(db, sid, day, book)
+    """As the comparison reads it: for the run it shows for that day."""
+    run = brain_strategy.todays_run(db, day, book)
+    return brain_score_trail.ledger_point_on(db, sid, day, book, run.id if run else None)
 
 
-def _not_recorded(point: dict, day: date) -> bool:
+def _not_recorded(point: dict, day: date, note: str = "not recorded") -> bool:
     return point == {
         "recorded": False,
         "date": day.isoformat(),
         "score": None,
         "score_source": None,
         "model_version": None,
-        "note": "not recorded",
+        "note": note,
     }
+
+
+NOT_SEPARATE = "the score for this run was not stored separately"
 
 
 @pytest.fixture()
@@ -131,10 +137,13 @@ def test_a_later_rerun_or_backfill_revision_does_not_change_the_days_point(db_se
     first = _run(db_session, "d1", D1)
     _row(db_session, sid, first, 0.61, _at(D1, 16))
     before = _point(db_session, sid, D1)
-    rerun = _run(db_session, "d1-rerun", D1, model="swing_classifier v3")
+    assert before["score"] == 0.61
+    rerun = _run(db_session, "d1-rerun", D1, model="swing_classifier v3", hour=17)
     _row(db_session, sid, rerun, 0.12, _at(D3, 10))  # revision 2 of D1, written two days later
     assert ledger.history(db_session, sid, source="brain")[0].score == 0.12  # the ledger's latest moved
-    assert _point(db_session, sid, D1) == before
+    assert brain_score_trail.ledger_point_on(db_session, sid, D1, "paper", first.id) == before
+    # The comparison now shows the re-run, whose row came too late: its score is not passed off as D1's.
+    assert _not_recorded(_point(db_session, sid, D1), D1, NOT_SEPARATE)
 
 
 def test_a_day_first_written_later_is_not_recorded(db_session, sid):
@@ -144,8 +153,33 @@ def test_a_day_first_written_later_is_not_recorded(db_session, sid):
 
 def test_a_rerun_on_the_same_ist_day_is_what_the_day_showed(db_session, sid):
     _row(db_session, sid, _run(db_session, "d1", D1), 0.61, _at(D1, 16))
-    _row(db_session, sid, _run(db_session, "d1-again", D1), 0.44, _at(D1, 18))
+    _row(db_session, sid, _run(db_session, "d1-again", D1, hour=18), 0.44, _at(D1, 18))
     assert _point(db_session, sid, D1)["score"] == 0.44
+
+
+def test_the_point_is_never_another_runs_score(client, db_session, sid):
+    """Review of #1182: paper and live share one revision chain, so a paper re-run that scores what the live
+    book just recorded writes no row. The older paper row is not that re-run's score."""
+    _row(db_session, sid, _run(db_session, "d1-a", D1, hour=10), 0.61, _at(D1, 10))
+    _row(db_session, sid, _run(db_session, "d1-live", D1, book="live", hour=12), 0.88, _at(D1, 12))
+    again = _run(db_session, "d1-again", D1, hour=16)
+    res = ledger.append_score(
+        db_session,
+        security_id=sid,
+        session_date=D1,
+        source="brain",
+        score=0.88,
+        horizon_days=5,
+        scan_key=f"brain:nightly:{D1.isoformat()}:paper",
+        run_ref=again.id,
+    )
+    assert res.created is False
+    _run(db_session, "d3", D3)
+    explain = client.get(_url(D1, D3), headers=HEADERS).json()["explain"]
+    assert explain["previous"]["run_id"] == again.id
+    point = explain["previous"]["score_point"]
+    assert point["recorded"] is False and point["score"] is None
+    assert point["note"] == "the score for this run was not stored separately"
 
 
 # IST day boundaries ------------------------------------------------------------------------------
@@ -155,8 +189,10 @@ def test_the_cutoff_is_the_last_instant_of_the_ist_day(db_session, sid):
     run = _run(db_session, "d1", D1)
     last = _at(D2, 0, 0) - timedelta(microseconds=1)  # 23:59:59.999999 IST on D1
     _row(db_session, sid, run, 0.61, last)
-    _row(db_session, sid, _run(db_session, "d1-midnight", D1), 0.12, _at(D2, 0, 0))
-    assert _point(db_session, sid, D1)["score"] == 0.61
+    late = _run(db_session, "d1-midnight", D1, hour=17)
+    _row(db_session, sid, late, 0.12, _at(D2, 0, 0))
+    assert brain_score_trail.ledger_point_on(db_session, sid, D1, "paper", run.id)["score"] == 0.61
+    assert _not_recorded(_point(db_session, sid, D1), D1, NOT_SEPARATE)
 
 
 # Missing data: never a zero, never the nearest day -----------------------------------------------
@@ -204,6 +240,45 @@ def test_a_later_live_revision_does_not_hide_the_paper_row(db_session, sid):
 def test_a_replay_run_recorded_by_hand_never_counts(db_session, sid):
     _row(db_session, sid, _run(db_session, "d1-replay", D1, live=False), 0.99, _at(D1, 16))
     assert _not_recorded(_point(db_session, sid, D1), D1)
+
+
+# The real writer ----------------------------------------------------------------------------------
+
+
+def test_a_row_written_by_append_from_brain_run_is_read_back(db_session, sid):
+    """Not the hand-built row: if the writer's run_ref or scan_key changes, this fails."""
+    now = datetime.now(IST)
+    run = BrainRun(
+        id="sp-writer",
+        kind="nightly",
+        as_of=now,
+        book="paper",
+        live=True,
+        status="done",
+        started_at=now,
+        banner_mode="NORMAL",
+    )
+    db_session.add(run)
+    db_session.flush()
+    db_session.add(
+        BrainDecision(
+            run_id=run.id,
+            symbol="SPAAA",
+            kind="idea",
+            word="WATCH",
+            reasons=["The active model (swing_classifier v2) scored it."],
+            confidence=0.57,
+            score_source="model",
+            prediction_horizon_days=5,
+        )
+    )
+    db_session.flush()
+    assert ledger.append_from_brain_run(db_session, run.id) == 1
+    point = brain_score_trail.ledger_point_on(db_session, sid, now.date(), "paper", run.id)
+    assert (point["recorded"], point["score"], point["score_source"]) == (True, 0.57, "model")
+    # The writer's scan_key is what the "not stored separately" note reads.
+    other = brain_score_trail.ledger_point_on(db_session, sid, now.date(), "paper", "sp-other-run")
+    assert _not_recorded(other, now.date(), NOT_SEPARATE)
 
 
 # Read only ----------------------------------------------------------------------------------------

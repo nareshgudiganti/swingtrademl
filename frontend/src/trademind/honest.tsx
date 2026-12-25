@@ -33,8 +33,12 @@ export const chanceTitle = (d: BrainDecision): string => {
   const h = d.honest_score
   if (!h) return 'No score for this stock.'
   if (h.status === 'not_measured' || h.status === 'unverified') return h.note ?? 'No measured chance for this model.'
-  return `The Brain's ${planDays()}-day trial estimate: chance of ${targetText()} before ${stopText()} within ${planDays()} trading days, from how this score did on days the model had not seen. ${h.track_record?.text ?? ''}`.trim()
+  return `The Brain's ${planDays()}-day trial estimate: chance of ${targetText()} before ${stopText()} within ${planDays()} trading days, from how this score did on days the model had not seen. ${h.track_record?.text ?? ''} ${h.research_note ?? ''}`.trim()
 }
+
+/** The server's past-test sentence (D2) for the first of these ideas that shows a chance; '' when none does. */
+export const pastTestNote = (ds: BrainDecision[]): string =>
+  ds.find((d) => !isExperiment(d) && chancePercent(d) != null && d.honest_score?.research_note)?.honest_score?.research_note ?? ''
 
 /** Plain-English track record under an idea: how often similar ideas really worked. */
 export function TrackRecord({ decision }: { decision: BrainDecision }) {
@@ -44,6 +48,7 @@ export function TrackRecord({ decision }: { decision: BrainDecision }) {
   const tr = h.track_record
   return (
     <div className="tm-note" style={{ marginTop: '0.5rem' }}>
+      {h.research_note && <p style={{ margin: '0 0 0.25rem' }}>{h.research_note}</p>}
       {tr?.enough_evidence ? (
         <p style={{ margin: 0 }}>{tr.text}</p>
       ) : (

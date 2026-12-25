@@ -62,6 +62,7 @@ const dayRow = (d: PositionDay): (string | number)[] => [
 
 export function PositionTrailView({ h }: { h: PositionHistory }) {
   const head = ['Day', 'What happened', 'Price × shares', 'Model score', 'Brain score', 'Evidence', 'Brain’s day']
+  const pastTest = h.days.find((d) => d.evidence?.research_note)?.evidence?.research_note
   return (
     <Card
       title={`${h.symbol} in ${h.portfolio}`}
@@ -78,6 +79,7 @@ export function PositionTrailView({ h }: { h: PositionHistory }) {
           <tbody>{h.days.map((d) => <tr key={d.date}>{dayRow(d).map((c, j) => <td key={j} className={j === 0 ? 'tm-pos-day' : 'tm-pos-cell'}>{c}</td>)}</tr>)}</tbody>
         </table>
       </div>
+      {pastTest && <p className="tm-dim">Evidence column: {pastTest}</p>}
       <p className="tm-dim">{h.note} Scores are different questions and are never merged: the model’s is its own ranking, the Brain’s is its own assessment.</p>
     </Card>
   )

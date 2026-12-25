@@ -87,6 +87,9 @@ export default function ResearchOutcomes({ sealed = false }: { sealed?: boolean 
                     </tbody>
                   </table>
                 </div>
+                {list.slice(0, SHOW).some((f) => f.rec.research_note) && (
+                  <p className="tm-dim">Proof column: {list.find((f) => f.rec.research_note)?.rec.research_note}</p>
+                )}
               </>
             )}
           </section>

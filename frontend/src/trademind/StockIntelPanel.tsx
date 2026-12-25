@@ -84,6 +84,11 @@ function RecordLines({ r }: { r: IntelRecord }) {
         {EVIDENCE_TEXT[r.evidence_status]}
         {state ? ` · ${LIFECYCLE_TEXT[state]}` : ''}
       </p>
+      {r.research_note && (
+        <p className="tm-dim" style={{ margin: '0.2rem 0' }}>
+          {r.research_note}
+        </p>
+      )}
     </>
   )
 }
@@ -120,6 +125,7 @@ function HorizonSection({ h, d, owner }: { h: IntelHorizon; d: IntelHorizonDetai
       {d?.brain_latest && (
         <p className="tm-dim" style={{ margin: '0.2rem 0' }} data-testid="intel-brain">
           Brain’s own assessment: {sentence(d.brain_latest.label)} {recordBadge({ actionable: false, research_only: d.research_only, evidence_status: d.brain_latest.evidence_status, stale: d.brain_latest.stale, session_date: d.brain_latest.session_date ?? undefined })}
+          {d.brain_latest.research_note ? ` ${d.brain_latest.research_note}` : ''}
         </p>
       )}
     </section>
@@ -220,6 +226,10 @@ export function IntelCollectionView({
     if (state && !hs.some((h) => s.horizons[String(h) as '5']?.latest?.lifecycle?.state === state)) return false
     return true
   })
+  // D2: one sentence for the table, when a cell shown in it quotes measured evidence.
+  const pastTest = rows
+    .flatMap((s) => hs.filter((h) => !horizon || h === horizon).map((h) => s.horizons[String(h) as '5']?.latest?.research_note))
+    .find(Boolean)
   return (
     <div data-testid="intel-collection">
       {filters && (
@@ -277,6 +287,7 @@ export function IntelCollectionView({
           </table>
         </div>
       )}
+      {pastTest && <p className="tm-dim">Measured evidence: {pastTest}</p>}
       {data.universe_capped && <p className="tm-dim">Only part of the stock list was checked.</p>}
       <details>
         <summary>About this data</summary>

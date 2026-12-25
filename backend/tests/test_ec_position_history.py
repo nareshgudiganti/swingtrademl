@@ -153,6 +153,7 @@ def test_the_brains_assessment_and_the_evidence_show_beside_the_model(fwd):
     assert line["brain"] is not None  # the Brain's own score and word, kept apart from the model's
     assert line["brain"]["score"] == 0.77 and line["brain"]["word"] == "WATCH"
     assert line["evidence"] is not None and line["evidence"]["status"]
+    assert "research_note" not in line["evidence"]  # no measured evidence here, so no past-test label
 
 
 def test_the_brain_day_record_adds_the_banner_and_whether_it_approved_the_stock(fwd):
@@ -236,3 +237,28 @@ def test_two_different_stocks_stay_two_episodes_and_a_row_with_no_id_groups_by_s
         exits=[],
     )
     assert len(fp._episodes(stored)) == 3
+
+
+def test_a_day_quoting_measured_evidence_carries_the_past_test_label(fwd, monkeypatch):
+    from swing_trade_ml.services import research_validity, stock_intelligence
+
+    measured = {"status": "available", "reason": "r", "trace": None}
+    monkeypatch.setattr(stock_intelligence._Evidence, "of", lambda self, model_id, horizon: measured)
+    db = fwd["db"]
+    p, h = _first(db)
+    day = date.fromisoformat(h["days"][0]["date"])
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    as_of = datetime(day.year, day.month, day.day, 16, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    db.add(BrainRun(id="ec-run", kind="nightly", as_of=as_of, book="paper", live=True, started_at=as_of, finished_at=as_of, status="done"))
+    db.flush()
+    db.add(BrainHorizonDecision(run_id="ec-run", symbol=p["symbol"], horizon_days=h["horizon_days"],
+                                prediction_id=f"ec-run:idea:{p['symbol']}:{h['horizon_days']}d", state="decided",
+                                state_reason="x", word="WATCH", score=0.77, policy_code="p", target_pct=0.08, stop_pct=0.04,
+                                score_evidence={"status": "available"}))
+    db.flush()
+    line = fp.position_history(db, RUN, p["portfolio"], p["security_id"], date.fromisoformat(p["opened_on"]))["days"][0]
+    assert line["evidence"]["status"] == "available"
+    assert line["evidence"]["research_status"] == "diagnostic_only"
+    assert line["evidence"]["research_note"] == research_validity.PAST_TEST_NOTE

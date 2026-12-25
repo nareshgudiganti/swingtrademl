@@ -75,6 +75,7 @@ function Evidence({ d }: { d: BeginnerDecision }) {
     line = tr?.enough_evidence && tr.text
       ? `Past results: ${withoutScorePercent(tr.text)}${h.caveat ? ` ${h.caveat}` : ''}`
       : `Past results: ${NA} — too few comparable past ideas to quote a hit rate.`
+    if (h.research_note) line += ` ${h.research_note}`
   } else if (h?.status === 'not_measured' || h?.status === 'unverified') {
     line = `Past results: ${NA} — ${h.note ?? "this model's score has not been checked against real results"}`
   } else {

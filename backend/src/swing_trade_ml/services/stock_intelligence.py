@@ -35,6 +35,7 @@ from swing_trade_ml.db.models.market import Candle
 from swing_trade_ml.db.models.ml import MLModel
 from swing_trade_ml.services import horizon_records, research_lifecycle
 from swing_trade_ml.services.identity import intelligence_reads, ledger
+from swing_trade_ml.services.research_validity import past_test_label
 
 HORIZONS = (5, 10, 15)
 PRODUCT_HORIZONS = (5,)
@@ -89,6 +90,11 @@ HISTORICAL_NOTE = (
 
 def _model(row: Any) -> dict[str, Any]:
     return {"id": row.model_id, "name": row.model_name or None, "version": row.model_version or None}
+
+
+def _past_test(evidence_status: str) -> dict[str, str]:
+    """D2: "available" means a past-test evidence file is quoted, so it carries the past-test label."""
+    return past_test_label() if evidence_status == "available" else {}
 
 
 def _label(research_only: bool, evidence_status: str) -> str:
@@ -194,6 +200,7 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         "due_session": row.evaluation_due_session,
         "evidence_status": ev["status"],
         "evidence_reason": ev["reason"],
+        **_past_test(ev["status"]),
         "actionable": actionable,
         "label": _label(row.research_only, ev["status"]),
     }
@@ -272,6 +279,7 @@ def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str,
         "policy_code": a.policy_code,
         "plan": {"target_pct": a.target_pct, "stop_pct": a.stop_pct},
         "evidence_status": a.evidence_status or "missing",
+        **_past_test(a.evidence_status or "missing"),
         "outcome": a.outcome,
         "outcome_source": intelligence_reads.BRAIN_OUTCOME_TABLE if a.outcome else None,
         "actionable": False,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of_date": "2026-12-23",
+  "as_of_date": "2026-12-24",
   "scope_state": "owner_approved_2026_12_15",
   "scope_approval": {
     "date": "2026-12-15",
@@ -106,10 +106,10 @@
     "tracker": "presentation and candidate release sequencing only; does not supersede approved roadmap or rules"
   },
   "baseline": {
-    "last_reported_production": "9bab1049",
-    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572 (Deploy to production, workflow_dispatch from the owner's account, 23 Dec 2026 20:33-20:50 IST, RELEASE_SHA 9bab1049724490cc9010480f828f94e9f623f666; audit (frontend, backend), validate (all 6 backend shards, frontend, e2e, ci-gate), deploy and smoke all succeeded; read from the GitHub run record only, production was not queried). Previous reported production: 96dfca22 (run 50826173464, 21 Dec; later attempts 22 and 23 Dec 13:46 IST did not deploy), 63d0eae2 (run 50332910216, 18 Dec), a4536ef3 (run 48808988791, 11 Dec). No independent read-back of the running SHA linked; see E1.",
-    "last_observed_release_merge": "9bab1049724490cc9010480f828f94e9f623f666",
-    "main_head": "61f00b9c4f1d2ae66391e9d13318bcec8a32c738 (origin/main, 23 Dec 2026 evening; production 9bab1049; merged after it and not deployed: #1159, a tracker-only change)",
+    "last_reported_production": "c4086efd",
+    "production_evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (Deploy to production, 24 Dec 2026 19:00-19:16 IST, c4086efd69601627e98544f1034a805955049053; the running version was read back). Previous: https://github.com/nareshgudiganti/swingtrademl/actions/runs/51363551572 (Deploy to production, workflow_dispatch from the owner's account, 23 Dec 2026 20:33-20:50 IST, RELEASE_SHA 9bab1049724490cc9010480f828f94e9f623f666; audit (frontend, backend), validate (all 6 backend shards, frontend, e2e, ci-gate), deploy and smoke all succeeded; read from the GitHub run record only, production was not queried). Previous reported production: 96dfca22 (run 50826173464, 21 Dec; later attempts 22 and 23 Dec 13:46 IST did not deploy), 63d0eae2 (run 50332910216, 18 Dec), a4536ef3 (run 48808988791, 11 Dec). No independent read-back of the running SHA linked; see E1.",
+    "last_observed_release_merge": "c4086efd69601627e98544f1034a805955049053",
+    "main_head": "046b4047 (origin/main, 24 Dec 2026 ~23:00 IST); merged and not deployed: #1195-#1200",
     "pr_metadata": "11 Dec GitHub connector lookup, 11 current release PRs merged and 8 post-release PRs open; #758 design only. 12 Dec 2026 (owner process change: R01 acceptance no longer blocks development merges): 17 PRs squash-merged to main 13:03-16:50 IST, each owner-approved, none deployed; queue of record https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645552247",
     "registry_counts": {
       "application": 14,
@@ -396,8 +396,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/800 merge commit 1d354072"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -451,8 +451,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/789 merge commit 41499faa"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -504,8 +504,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/910 merge commit 9659b0b7"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -559,8 +559,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/845 merge commit 26189ce7"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -612,8 +612,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/917 merge commit 19ccd6ab"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -665,8 +665,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/885 merge commit ce103e43"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -719,8 +719,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/906 merge commit 417d440e"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -773,8 +773,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/911 merge commit a4536ef3"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -822,8 +822,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/875 merge commit 71fd8ccc"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -873,8 +873,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/930 merge commit 1301fbf2"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -924,8 +924,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/924 merge commit 079a2386"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -975,8 +975,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/927 squash-merged 12 Dec 2026 13:25 IST as 6794623e1f83ce74bcb5fb4b0f3fca11231077af (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1031,8 +1031,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/933 squash-merged 12 Dec 2026 14:24 IST as 8f74c335b48ca8153914bfd991535a1fa8002cbf (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1086,8 +1086,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/935 squash-merged 12 Dec 2026 13:56 IST as 8703352675d2e645fa3f2c46a79293b7410faed0 (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1136,8 +1136,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/928 squash-merged 12 Dec 2026 16:03 IST as b5defc174a5c96aa97793162344d187c410c8e6d (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1188,8 +1188,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/929 squash-merged 12 Dec 2026 16:42 IST as 7fa5827fb7cc7648dc0e5d01cc638e1d92c59850 (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1241,8 +1241,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/988 squash-merged 14 Dec 2026 20:54 IST as 771e70bcc10b583764fa1d5220842af9df4f355e from reviewed head 7a8133d7 (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1296,8 +1296,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/925 squash-merged 12 Dec 2026 13:03 IST as 988cf9b2b97b6f7cca954b374745a7f4b8fb0fbd (owner-approved)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1347,8 +1347,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/926 squash-merged 13 Dec 2026 11:22 IST as ec815cdbedca285c26745f7b8d7207970c4d4427 (owner approval recorded as the owner-approved label on #926, added 13 Dec 2026 11:21 IST before the merge: https://github.com/nareshgudiganti/swingtrademl/pull/926; it covers the production infra files docker-compose.prod.yml and infra/deploy/daily-backup.sh)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1401,8 +1401,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/934 squash-merged 13 Dec 2026 10:45 IST as a5b0ae58756845cdb387eb662c48bc8ed14d99a2 (owner-approved; budget 300 s, Sunday 11:00 IST)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1455,8 +1455,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/941 squash-merged 12 Dec 2026 17:36 IST as bef796d1f2ad586929acca31ef8fc640eedf8510 (owner-approved) https://github.com/nareshgudiganti/swingtrademl/pull/941#issuecomment-7651279157"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1510,8 +1510,8 @@
           "evidence": "#997 squash-merged by the owner 14 Dec 2026 21:53 IST as c3e5af2e (head dbc1331d, before the M1 fix); #1000 squash-merged 14 Dec 2026 23:05 IST as 9cfcd7abecf88ef499de6bf003429e584cb68a16 by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003); #1006 squash-merged 15 Dec 2026 00:05 IST as 86b734cc8aa536bba1f3228a89b72aba395484bb (head b7eb5a6c)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1563,8 +1563,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/998 squash-merged 14 Dec 2026 23:05 IST as 7a28861dc180c2f9eb2b7b4b35100a719c3c414b by the Integration Manager under the AGENTS.md routine authorization (the rule in force at the time; replaced 14 Dec by owner approval per PR, #1002/#1003) (owner approved the task 14 Dec; no per-PR owner approval)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1612,8 +1612,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/389#issuecomment-7688528399 (R02 session: 302 passed, 1 strict xfail); #983 tests-only squash-merged 14 Dec 2026 12:28 IST as b2f65d497db85d34e6c8a377a110a53a2b49a079 (review https://github.com/nareshgudiganti/swingtrademl/pull/983#issuecomment-7688617785). Re-run 14 Dec on main 3dad3cf6 with the R02-T02 set: 205 passed, 3 xfailed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-012 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. Runtime steps 2-6 of R02-rename-runtime have no recorded result."
         }
       },
       "source_paths": [
@@ -1663,8 +1663,8 @@
           "evidence": "10 files (test_source_freshness, test_post_release_split_note, test_390_profile_corp_actions, test_data_quality_breakdown, test_corporate_actions_inputs, test_split_adjustment, test_bar_freshness, test_stale_bar_skip_353, test_390_stale_flag, test_trial_freeze): 202 passed, 2 xfailed (documented #464 gaps, steps 2-3) per the R02 session; re-run 14 Dec on main 3dad3cf6 together with test_r02_t01_acceptance: 205 passed, 3 xfailed, 0 failed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-013 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. Authorized read 24 Dec: prices current, 302/302 stocks scored; 7/7 feeds ok on 23 Dec."
         }
       },
       "source_paths": [
@@ -1713,8 +1713,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/pull/971 squash-merged 13 Dec 2026 20:17 IST as e0b78c82 (owner-approved, pinned to head 1c6c6ad3; record https://github.com/nareshgudiganti/swingtrademl/issues/960#issuecomment-7687877195)"
         },
         "deploy": {
-          "state": "reported",
-          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50332910216 (owner-approved deploy of 63d0eae2, 18 Dec 2026; this task's merge commit is an ancestor of 63d0eae2, checked with git merge-base on 19 Dec). Reported, not confirmed: E1 has no independent read-back of the running SHA yet."
+          "state": "confirmed",
+          "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162 (owner deploy of c4086efd, 24 Dec 2026). This task's merge commits are ancestors of c4086efd (git merge-base), and the running version was read back as c4086efd after the deploy (authorized read-only check, 24 Dec ~19:20 IST)."
         },
         "accept": {
           "state": "unknown",
@@ -1763,8 +1763,8 @@
           "evidence": "#986 tests-only trace squash-merged 14 Dec 2026 17:54 IST as 3dad3cf6e634e1c912d6ba6d27c7a3c56803369d (owner-approved; review and re-check https://github.com/nareshgudiganti/swingtrademl/pull/986#issuecomment-7698416536). On main 3dad3cf6: new file + test_5d_flow_scenarios_356 18 passed, 2 xfailed (#354/#355 pins); related scan/ingest/run-health suites 221 passed, 2 xfailed, 0 failed on 20aec139"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-015 on 24 Dec 2026 (evening), given in chat and recorded in the local queue."
         }
       },
       "source_paths": [
@@ -1809,8 +1809,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/536#issuecomment-7698198526 (19 related test files on main 20aec139, clean local *_test DB: 419 passed, 2 xfailed (#272 obv_slope skew and unfinished-bar pins), 0 failed). Nothing trained, activated or read from production"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-016 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. Registry matches docs/model-audit; the file hashes are not shown by the API."
         }
       },
       "source_paths": [
@@ -1863,8 +1863,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/229#issuecomment-7690333559 (14 Dec end-to-end trace on b07ceb88: all 15 modules, permanent id through a rename, explicit 'not recorded' states); trace test #985 squash-merged 14 Dec 2026 13:17 IST as 000f611c15875b9a24b4e116ee10b7b86c8c5ec0 (owner-approved; review https://github.com/nareshgudiganti/swingtrademl/pull/985#issuecomment-7690907134): 7 passed, 1 strict xfail (past-day answer lacks security_id)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-018 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. Accepted with known warnings: obv_slope parity, horizon mismatch info."
         }
       },
       "source_paths": [
@@ -1919,8 +1919,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/227#issuecomment-7650922044 (742 passed, 9 xfailed, 0 failed on d4c85f88)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-020 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. The result of the member capability check is not recorded."
         }
       },
       "source_paths": [
@@ -1966,8 +1966,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7666999348 (backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed, 0 failed; on a5b0ae58. 19 of 20 criteria met: criterion 16 (real-data dry run, #677) not met and #948 open, both carried to accept); re-run 14 Dec on main b07ceb88: backend 493 passed, 1 xfailed (#948), 0 failed; frontend 12 passed; criteria 1-15 and 17-20 hold (https://github.com/nareshgudiganti/swingtrademl/issues/284#issuecomment-7688580509)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-026 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. Authorized read 23 Dec: no forward run, no verdict claimed."
         }
       },
       "source_paths": [
@@ -2017,8 +2017,8 @@
           "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7665833232 (1248 passed, 30 existing skips, 0 failed on 3d95014f; local, fictional data, stubs only for backup/restore/deploy scripts)"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-029 on 24 Dec 2026 (~20:45 IST), given in chat and recorded in the local queue. Restore drill run 51591317397 passed; model-backup record readable after #1180."
         }
       },
       "source_paths": [
@@ -2059,21 +2059,21 @@
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Rows R02-T01 to R07-T01 each have a dated evidence file (local docs/ai/evidence); the consolidated map with the deferred list is not published."
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "Full regression run 51589780168 green on 4f06035f; deploy run 51595122162 re-ran it on c4086efd. The ten-flow walk has not been repeated on c4086efd."
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Owner accepted TM-033 on 24 Dec 2026 (evening), given in chat and recorded in the local queue. See the open items in next_action: E3, E6 and E7 have no recorded evidence."
         }
       },
       "source_paths": [],
       "acceptance": "All mandatory approved deliverables accepted; reproduce end-to-end synthetic and authorized read-only runtime evidence; explicitly list deferred items and research verdicts.",
-      "next": "Scope approved 15 Dec 2026 (33 rows: 24 code, 9 verification incl. this one). Map last, after the other rows; list as known limitations: #464 (E7), #536 provenance columns, permanent scan history, obv_slope/finished-bar/#354/#355, D18, criterion 16 sample limits.",
+      "next": "Accepted by the owner 24 Dec 2026 (TM-033). Reconciliation: E3, E6 and E7 still have no recorded evidence, and no record says whether the acceptance covers the 24 code rows one by one. Scope approved 15 Dec 2026 (33 rows: 24 code, 9 verification incl. this one). Map last, after the other rows; list as known limitations: #464 (E7), #536 provenance columns, permanent scan history, obv_slope/finished-bar/#354/#355, D18, criterion 16 sample limits.",
       "note": ""
     }
   ],
@@ -2082,10 +2082,10 @@
       "id": "E1",
       "release": "R01",
       "title": "Exact RC deployed",
-      "state": "reported",
+      "state": "confirmed",
       "evidence_needed": "Owner-approved deployment workflow and matching running SHA",
-      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50826173464",
-      "evidence_note": "23 Dec 2026: deploy of 9bab1049724490cc9010480f828f94e9f623f666 from the owner's account, run 51363551572 (20:33-20:50 IST): audit, validate (all 6 backend shards, frontend, e2e, ci-gate), deploy and smoke passed; previous production 96dfca22. Not confirmed: no independent read-back of the running SHA. Earlier: 21 Dec 2026: deploy of 96dfca22310d8331e7e955492a012f2d80d5738d from the owner's account, run 50826173464 (20:18 IST): validate (full regression), deploy and smoke passed. Not confirmed: no independent read-back of the running SHA. Two later attempts did not deploy (22 Dec run 51115563416, 23 Dec run 51284530527). Earlier: 18 Dec 2026: owner-approved deploy of 63d0eae28f97b516093edf4c4507756584a6e756 (main after #1035; 97 commits after a4536ef3; no alembic migration). Run 50332910216: window, audit, validate (all backend shards, e2e, frontend, ci-gate), deploy and smoke passed. release.sh checks that the server checkout equals RELEASE_SHA, builds from it and runs verify.py; it logged 'Verified deployment 63d0eae28f97b516093edf4c4507756584a6e756' (API, migration, advisory policy, heartbeat and scheduler verified; database backup taken first). Smoke from outside: health, ready, paper mode, brain stage, risk limits, / and /trademind all 200. Not confirmed: still no independent read-back of the running SHA (no production route returns it). Confirm with a sanitized owner read of `git rev-parse HEAD` in the app folder on the droplet. Earlier (11 Dec, a4536ef3): Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version. 12 Dec 2026: no production route returns a commit SHA, so the read-back can only be indirect (for example GET /api/v1/admin/capabilities answers 200 only from R01, which added the route) or a server-side `git rev-parse HEAD` by the owner. The indirect read was not run on 12 Dec (a local permission rule blocks reading the API key)."
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162",
+      "evidence_note": "24 Dec 2026 (production c4086efd): the owner ran deploy run 51595122162 (19:00-19:16 IST; validate, deploy, smoke passed); the running version was read back as c4086efd (authorized read-only check). Earlier: 23 Dec 2026: deploy of 9bab1049724490cc9010480f828f94e9f623f666 from the owner's account, run 51363551572 (20:33-20:50 IST): audit, validate (all 6 backend shards, frontend, e2e, ci-gate), deploy and smoke passed; previous production 96dfca22. Not confirmed: no independent read-back of the running SHA. Earlier: 21 Dec 2026: deploy of 96dfca22310d8331e7e955492a012f2d80d5738d from the owner's account, run 50826173464 (20:18 IST): validate (full regression), deploy and smoke passed. Not confirmed: no independent read-back of the running SHA. Two later attempts did not deploy (22 Dec run 51115563416, 23 Dec run 51284530527). Earlier: 18 Dec 2026: owner-approved deploy of 63d0eae28f97b516093edf4c4507756584a6e756 (main after #1035; 97 commits after a4536ef3; no alembic migration). Run 50332910216: window, audit, validate (all backend shards, e2e, frontend, ci-gate), deploy and smoke passed. release.sh checks that the server checkout equals RELEASE_SHA, builds from it and runs verify.py; it logged 'Verified deployment 63d0eae28f97b516093edf4c4507756584a6e756' (API, migration, advisory policy, heartbeat and scheduler verified; database backup taken first). Smoke from outside: health, ready, paper mode, brain stage, risk limits, / and /trademind all 200. Not confirmed: still no independent read-back of the running SHA (no production route returns it). Confirm with a sanitized owner read of `git rev-parse HEAD` in the app folder on the droplet. Earlier (11 Dec, a4536ef3): Deploy workflow (workflow_dispatch, owner-approved) succeeded on 11 Dec 2026, 20:32-20:39 IST, for RELEASE_SHA a4536ef31d341499e3dd5147f919915821984692: window, audit, validate (ci-gate; test jobs skipped by scope because the same SHA passed run 48764122876), deploy and smoke all passed. release.sh stops unless the server checkout equals RELEASE_SHA before building. Not confirmed: no independent post-deploy read-back of the running SHA is linked (the smoke step does not report a SHA). Confirm by linking a sanitized read of the running version. 12 Dec 2026: no production route returns a commit SHA, so the read-back can only be indirect (for example GET /api/v1/admin/capabilities answers 200 only from R01, which added the route) or a server-side `git rev-parse HEAD` by the owner. The indirect read was not run on 12 Dec (a local permission rule blocks reading the API key)."
     },
     {
       "id": "E2",
@@ -2094,28 +2094,31 @@
       "state": "reported",
       "evidence_needed": "Exact RC/deployed SHA, passing results; recheck if SHA changes",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339488474",
-      "evidence_note": "23 Dec 2026 (deployed 9bab1049): deploy run 51363551572 ran the full regression in its validate job: all 6 backend shards, frontend and e2e passed. Ten-flow walk not done on 9bab1049. Earlier: 21 Dec 2026 (deployed 96dfca22): deploy run 50826173464 ran the full regression in its validate job: all 6 backend shards and e2e passed. Ten-flow walk not done on 96dfca22. Nightly on later main commits failed 20 Dec (41ed07fc) and 23 Dec (d9ff065f: identity guard, fixed by #1128; one Compare browser test, fixed by #1145); no full regression yet on current main. Earlier: 19 Dec 2026 (deployed 63d0eae2): full regression, nightly workflow started by hand on main c88b6be4 (= 63d0eae2 + docs-only #1036): attempt 1 had 1 failure, tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step (200 instead of 400): the test makes its second code after enrolment, and when a 30-second TOTP step boundary falls between the two calls the second code is a fresh step that the server rightly accepts; services/admin_mfa.py refuses any step at or before the last used one. Attempt 2 re-ran the failed jobs: green, ci-gate passed. Totals: backend 12,134 passed, 0 failed (shards 1, 3-6 from attempt 1, shard 2 from attempt 2); e2e 327 passed; frontend 2,089 passed. Follow-up: make that test clock-safe. Not done for 63d0eae2: the ten-flow walk (last on RC bb62bb55, 15 Dec); the V2 merges after bb62bb55 (#1015-#1035) had PR CI and one review each but no ten-flow walk. Earlier (a4536ef3): Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked. 12 Dec 2026: an Integration Manager restatement of this summary is posted at https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645771670; QA's own sanitized summary is still the item to link."
+      "evidence_note": "24 Dec 2026 (production c4086efd): full regression green in nightly run 51589780168 on 4f06035f and again in the validate job of deploy run 51595122162 on c4086efd. The ten-flow walk was not repeated on this build. Earlier: 23 Dec 2026 (deployed 9bab1049): deploy run 51363551572 ran the full regression in its validate job: all 6 backend shards, frontend and e2e passed. Ten-flow walk not done on 9bab1049. Earlier: 21 Dec 2026 (deployed 96dfca22): deploy run 50826173464 ran the full regression in its validate job: all 6 backend shards and e2e passed. Ten-flow walk not done on 96dfca22. Nightly on later main commits failed 20 Dec (41ed07fc) and 23 Dec (d9ff065f: identity guard, fixed by #1128; one Compare browser test, fixed by #1145); no full regression yet on current main. Earlier: 19 Dec 2026 (deployed 63d0eae2): full regression, nightly workflow started by hand on main c88b6be4 (= 63d0eae2 + docs-only #1036): attempt 1 had 1 failure, tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step (200 instead of 400): the test makes its second code after enrolment, and when a 30-second TOTP step boundary falls between the two calls the second code is a fresh step that the server rightly accepts; services/admin_mfa.py refuses any step at or before the last used one. Attempt 2 re-ran the failed jobs: green, ci-gate passed. Totals: backend 12,134 passed, 0 failed (shards 1, 3-6 from attempt 1, shard 2 from attempt 2); e2e 327 passed; frontend 2,089 passed. Follow-up: make that test clock-safe. Not done for 63d0eae2: the ten-flow walk (last on RC bb62bb55, 15 Dec); the V2 merges after bb62bb55 (#1015-#1035) had PR CI and one review each but no ten-flow walk. Earlier (a4536ef3): Regression part, linked: CI run 48764122876 on a4536ef31d341499e3dd5147f919915821984692 (backend=full, 6 shards) passed: 11,705 passed, 0 failed, 101 skipped, 18 xfailed. Reported from the local QA record, not yet on GitHub: local full backend regression 11,693 passed / 0 failed; frontend vitest 1,982 / 0, browser suite 292 / 0, typecheck and build clean; 10-flow walk on 11 Dec 2026 IST at a4536ef3, all 10 flows PASS at 375 and 1280 px, walked twice independently, screen-to-source check with no mismatch, no Critical or Major finding (Minor items and not-covered variants are recorded). Confirm once a sanitized 10-flow summary is posted to GitHub and linked. 12 Dec 2026: an Integration Manager restatement of this summary is posted at https://github.com/nareshgudiganti/swingtrademl/pull/936#issuecomment-7645771670; QA's own sanitized summary is still the item to link."
     },
     {
       "id": "E3",
       "release": "R01",
       "title": "Production fact sheet and switches",
       "state": "unknown",
-      "evidence_needed": "Dated #699 evidence and owner confirmation"
+      "evidence_needed": "Dated #699 evidence and owner confirmation",
+      "evidence_note": "24 Dec 2026 (production c4086efd): no dated fact sheet or owner confirmation of the switches is recorded. Seen by read-only check: paper mode, live trading off, no forward run. Earlier: none."
     },
     {
       "id": "E4",
       "release": "R01",
       "title": "Model registry matches artifacts",
-      "state": "reported",
-      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence"
+      "state": "confirmed",
+      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence",
+      "evidence_note": "24 Dec 2026 (production c4086efd): the active models (ids 2, 16, 17) matched docs/model-audit on name, version, inputs and training data (authorized read, 23 Dec); the h05 lane, which checks model files, recorded 24 Dec normally. Owner accepted TM-016. Earlier: none."
     },
     {
       "id": "E5",
       "release": "R01",
       "title": "Market data fresh",
-      "state": "reported",
-      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence"
+      "state": "confirmed",
+      "evidence_needed": "Roadmap and 11 Dec board reported met; attach dated authorized evidence",
+      "evidence_note": "24 Dec 2026 (production c4086efd): authorized read: prices current for 24 Dec, 302/302 stocks scored; 7/7 feeds ok on 23 Dec. Owner accepted TM-013. Earlier: none."
     },
     {
       "id": "E6",
@@ -2124,16 +2127,16 @@
       "state": "pending",
       "evidence_needed": "Owner-run sanitized result; no public access-log details",
       "evidence": null,
-      "evidence_note": "Pending (owner, 15 Dec 2026): stays pending until the exact result lines ('Summary: 88 pass, 0 fail' and 'RESULT: PASS.') and the build they were tested against (production SHA) are both linked on #426. No owner evidence on GitHub as of 15 Dec 07:37 IST (last #426 comment 8 Dec). Owner step: packet O1, run backend/scripts/e6_role_check.py with owner, tester and Free-member tokens kept local; post only those two lines and the SHA."
+      "evidence_note": "24 Dec 2026 (production c4086efd): still no result lines on #426; the access-log review is not recorded either. Earlier: Pending (owner, 15 Dec 2026): stays pending until the exact result lines ('Summary: 88 pass, 0 fail' and 'RESULT: PASS.') and the build they were tested against (production SHA) are both linked on #426. No owner evidence on GitHub as of 15 Dec 07:37 IST (last #426 comment 8 Dec). Owner step: packet O1, run backend/scripts/e6_role_check.py with owner, tester and Free-member tokens kept local; post only those two lines and the SHA."
     },
     {
       "id": "E7",
       "release": "R01",
       "title": "Corporate-action gap decision",
-      "state": "pending",
+      "state": "reported",
       "evidence_needed": "Board says limitation recorded; attach actual dated sign-off or fix evidence",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/464#issuecomment-7621349439",
-      "evidence_note": "23 Dec 2026 (evening): production now runs 9bab1049 (deploy run 51363551572); the owner's re-sign for the running build, on #464, is still pending (not recorded here). Earlier: 23 Dec 2026: production runs 96dfca22 (deployed 21 Dec); the owner re-signs for 96dfca22 on #464. #464 steps 1 and 3 wait for the freeze re-baseline. Earlier: 19 Dec 2026: production now runs 63d0eae2 (deployed 18 Dec). The 11 Dec sign-off below covers a4536ef3 only and does not carry to a new release; no owner re-sign for bb62bb55 or 63d0eae2 is on GitHub, so the gate is back to pending until the owner re-signs for 63d0eae2 on #464. Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes. Owner instruction 14 Dec 2026 (IST): record E7 as an accepted limitation (docs/ROADMAP.md E7 row updated in PR #994); the remaining #464 steps keep their individual freeze approvals. Scope: the 11 Dec sign-off applies only to RC a4536ef3; it does not carry to a new release candidate, which needs a fresh owner sign-off."
+      "evidence_note": "24 Dec 2026 (production c4086efd): the owner accepted TM-013, whose open item was this sign-off, but no dated sign-off naming c4086efd is on #464. Earlier: 23 Dec 2026 (evening): production now runs 9bab1049 (deploy run 51363551572); the owner's re-sign for the running build, on #464, is still pending (not recorded here). Earlier: 23 Dec 2026: production runs 96dfca22 (deployed 21 Dec); the owner re-signs for 96dfca22 on #464. #464 steps 1 and 3 wait for the freeze re-baseline. Earlier: 19 Dec 2026: production now runs 63d0eae2 (deployed 18 Dec). The 11 Dec sign-off below covers a4536ef3 only and does not carry to a new release; no owner re-sign for bb62bb55 or 63d0eae2 is on GitHub, so the gate is back to pending until the owner re-signs for 63d0eae2 on #464. Owner decision dated 11 Dec 2026 for RC a4536ef31d341499e3dd5147f919915821984692 only: accepts the unadjusted split/bonus price limitation with a dated fix plan (step 0 15 Dec, step 1 16 Dec, step 2 18 Dec, step 3 22 Dec, step 4 not before ~28 Jan 2027). Confirms the decision, not a fix: the fix remains pending and #464 stays open. Frozen-file approval gates still apply: steps 1-3 each need separate owner freeze approval, and step 3 also needs a risk review. Re-sign if the RC SHA changes. Owner instruction 14 Dec 2026 (IST): record E7 as an accepted limitation (docs/ROADMAP.md E7 row updated in PR #994); the remaining #464 steps keep their individual freeze approvals. Scope: the 11 Dec sign-off applies only to RC a4536ef3; it does not carry to a new release candidate, which needs a fresh owner sign-off."
     },
     {
       "id": "E8",
@@ -2142,7 +2145,7 @@
       "state": "confirmed",
       "evidence_needed": "Owner-run sanitized backup/recovery evidence; latest board keeps this release requirement",
       "evidence": "https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370",
-      "evidence_note": "Both parts evidenced, owner-run and sanitized, 14 Dec 2026 IST (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370). (a) Backup creation: manual Daily backup run 49287324238 (14 Dec 18:04 IST, head b36c9302, success; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49287324238); its log shows 'DAILY BACKUP OK (off-server: ok)' (read 15 Dec). Encrypted copy to Google Drive; passphrase kept off-server by the owner. (b) Restore: that Drive copy fetched to the droplet, decrypted and restored by restore-drill.sh into a throwaway container: 11/11 key tables equal to live, candles hypertable ok, 0 errors, 'RESTORE DRILL PASSED' (owner-reported). Alarm /root/.backup-offsite-required switched on. Scheduled verification, separate from this confirmation: the first scheduled nightly with the alarm (14 Dec 23:00 IST schedule, started 15 Dec 18:54 IST, run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769) logged 'DAILY BACKUP OK (off-server: ok)' (read 16 Dec). The server-side looks (daily-last.txt, Telegram, digest) stay pending under P4b-morning. Earlier: no owner evidence on GitHub as of 12 Dec; the 11 Dec run 48746363731 was before the deploy."
+      "evidence_note": "24 Dec 2026 (production c4086efd): restore drill run 51591317397 passed on 24 Dec (23 Dec backup restored, row counts ok, migrations applied). Earlier: Both parts evidenced, owner-run and sanitized, 14 Dec 2026 IST (https://github.com/nareshgudiganti/swingtrademl/issues/256#issuecomment-7699238370). (a) Backup creation: manual Daily backup run 49287324238 (14 Dec 18:04 IST, head b36c9302, success; https://github.com/nareshgudiganti/swingtrademl/actions/runs/49287324238); its log shows 'DAILY BACKUP OK (off-server: ok)' (read 15 Dec). Encrypted copy to Google Drive; passphrase kept off-server by the owner. (b) Restore: that Drive copy fetched to the droplet, decrypted and restored by restore-drill.sh into a throwaway container: 11/11 key tables equal to live, candles hypertable ok, 0 errors, 'RESTORE DRILL PASSED' (owner-reported). Alarm /root/.backup-offsite-required switched on. Scheduled verification, separate from this confirmation: the first scheduled nightly with the alarm (14 Dec 23:00 IST schedule, started 15 Dec 18:54 IST, run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769) logged 'DAILY BACKUP OK (off-server: ok)' (read 16 Dec). The server-side looks (daily-last.txt, Telegram, digest) stay pending under P4b-morning. Earlier: no owner evidence on GitHub as of 12 Dec; the 11 Dec run 48746363731 was before the deploy."
     },
     {
       "id": "E9",
@@ -2151,7 +2154,7 @@
       "state": "reported",
       "evidence_needed": "Update canonical roadmap/board after deployment",
       "evidence": "branch docs/audit-reconcile-dec23 (this tracker refresh)",
-      "evidence_note": "23 Dec 2026 (evening): production commit refreshed to 9bab1049 in tracker.json, RELEASE-TRACKER.md, docs/ROADMAP.md and docs/architecture/CURRENT-STATE.md. Project board 2 statuses still not reconciled. Earlier: 23 Dec 2026: tracker.json, RELEASE-TRACKER.md, docs/ROADMAP.md and docs/architecture/CURRENT-STATE.md refreshed for production 96dfca22. Not done: project board 2 item statuses (owner rulings pending on the Not now list, the Groww items and 29 items in Review). Earlier: 19 Dec 2026: tracker.json, RELEASE-TRACKER.md, progress-history.json and docs/ROADMAP.md updated for production 63d0eae2 (deploy gates of the 24 code tasks recorded as reported). Not done: project board 2 item statuses. Confirmed once this refresh is merged and the board is reconciled."
+      "evidence_note": "24 Dec 2026 (production c4086efd): production commit refreshed to c4086efd in the trackers, docs/ROADMAP.md and CURRENT-STATE.md. Board 2 is not reconciled: #616 and #322 wait for the owner. Earlier: 23 Dec 2026 (evening): production commit refreshed to 9bab1049 in tracker.json, RELEASE-TRACKER.md, docs/ROADMAP.md and docs/architecture/CURRENT-STATE.md. Project board 2 statuses still not reconciled. Earlier: 23 Dec 2026: tracker.json, RELEASE-TRACKER.md, docs/ROADMAP.md and docs/architecture/CURRENT-STATE.md refreshed for production 96dfca22. Not done: project board 2 item statuses (owner rulings pending on the Not now list, the Groww items and 29 items in Review). Earlier: 19 Dec 2026: tracker.json, RELEASE-TRACKER.md, progress-history.json and docs/ROADMAP.md updated for production 63d0eae2 (deploy gates of the 24 code tasks recorded as reported). Not done: project board 2 item statuses. Confirmed once this refresh is merged and the board is reconciled."
     }
   ],
   "post_deploy_checks": [
@@ -2162,7 +2165,7 @@
       "state": "pending",
       "due": "Monday 21 Dec 2026, after 17:20 IST (the 18 Dec evening jobs ran before the 21:30 IST deploy; 19-20 Dec are not trading days)",
       "evidence": null,
-      "evidence_note": "23 Dec 2026, deploy of 96dfca22 (21 Dec 20:18 IST, after that day's evening jobs): the first evening on the new build was 22 Dec; Daily check watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/51133245294: 'Daily check stored for 2026-12-22 (status check)', i.e. not ok, needs a look. N1-N3 still need authorized reads. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. Daily check watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339482029): 'Daily check stored for 2026-12-18 (status ok)'. That daily check ran before the deploy, so it is context, not evidence for the new build. N1-N4 due Mon 21 Dec. Earlier (a4536ef3): Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence. N1-N3 can be read after 16:30 IST on 14 Dec. N4: GitHub has started this 17:15 IST workflow 11 to 17 hours late (9-12 Dec runs began 04:06-10:13 IST the next day), so the 14 Dec run may only appear on the morning of Tue 15 Dec."
+      "evidence_note": "24 Dec 2026 (production c4086efd): the deploy came after the evening jobs; the first weekday evening on this build is Mon 28 Dec (25 Dec is a market holiday). The 20:30 IST h05 run on 24 Dec was on time. Earlier: 23 Dec 2026, deploy of 96dfca22 (21 Dec 20:18 IST, after that day's evening jobs): the first evening on the new build was 22 Dec; Daily check watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/51133245294: 'Daily check stored for 2026-12-22 (status check)', i.e. not ok, needs a look. N1-N3 still need authorized reads. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. Daily check watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339482029): 'Daily check stored for 2026-12-18 (status ok)'. That daily check ran before the deploy, so it is context, not evidence for the new build. N1-N4 due Mon 21 Dec. Earlier (a4536ef3): Read-only checks N1-N4 of packet P4b. Not run yet. The Daily check watch run on 12 Dec (48931020628) exited with 'Not a trading day' and is not evidence. N1-N3 can be read after 16:30 IST on 14 Dec. N4: GitHub has started this 17:15 IST workflow 11 to 17 hours late (9-12 Dec runs began 04:06-10:13 IST the next day), so the 14 Dec run may only appear on the morning of Tue 15 Dec."
     },
     {
       "id": "P4b-morning",
@@ -2170,24 +2173,24 @@
       "title": "Next morning: Daily backup, backup freshness, digest all-clear, alerts",
       "state": "pending",
       "evidence": null,
-      "evidence_note": "23 Dec 2026, deploy of 96dfca22: N5 Daily backup runs https://github.com/nareshgudiganti/swingtrademl/actions/runs/50927883972 and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51183936226: 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. N5: the scheduled 18 Dec 23:00 IST Daily backup ran 19 Dec 02:45 IST (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50389852914) and logged 'DAILY BACKUP OK (off-server: ok)': the first backup after the deploy. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) needs an authorized production read. State stays pending until N6-N8. Earlier (a4536ef3): Read-only checks N5-N8 of packet P4b. As of 12 Dec: no Daily backup run after the deploy was on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec. 16 Dec: N5 evidenced on GitHub: the scheduled 14 Dec 23:00 IST Daily backup ran 15 Dec 18:54 IST (about 20 hours late), run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769, 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending (owner looks / authorized read). State stays pending until N6-N8."
+      "evidence_note": "24 Dec 2026 (production c4086efd): due 25 Dec morning; not recorded yet. Earlier: 23 Dec 2026, deploy of 96dfca22: N5 Daily backup runs https://github.com/nareshgudiganti/swingtrademl/actions/runs/50927883972 and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51183936226: 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending. Earlier: Deploy of 63d0eae2 on 18 Dec 2026. N5: the scheduled 18 Dec 23:00 IST Daily backup ran 19 Dec 02:45 IST (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50389852914) and logged 'DAILY BACKUP OK (off-server: ok)': the first backup after the deploy. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) needs an authorized production read. State stays pending until N6-N8. Earlier (a4536ef3): Read-only checks N5-N8 of packet P4b. As of 12 Dec: no Daily backup run after the deploy was on GitHub yet (last run 48746363731, 11 Dec 14:06 IST, before the deploy). N6-N8 need an authorized production read; not run. Due Tue 15 Dec 2026, morning IST. N5: the 23:00 IST Daily backup schedule has started 9 to 15 hours late (8-11 Dec runs began 08:19-14:06 IST the next day), so the 14 Dec run may appear only by about 14:30 IST on 15 Dec. N6 (droplet daily-last.txt) and N8 (Telegram) are owner looks; N7 (digest) is a read-only production API read, owner-authorized on 12 Dec. 16 Dec: N5 evidenced on GitHub: the scheduled 14 Dec 23:00 IST Daily backup ran 15 Dec 18:54 IST (about 20 hours late), run https://github.com/nareshgudiganti/swingtrademl/actions/runs/49550352769, 'DAILY BACKUP OK (off-server: ok)'. N6-N8 still pending (owner looks / authorized read). State stays pending until N6-N8."
     },
     {
       "id": "P4b-kite-login",
       "release": "R01",
       "title": "Morning Kite auto-login after the deploy restart",
-      "state": "unknown",
+      "state": "pending",
       "evidence": null,
-      "evidence_note": "Deploy of 63d0eae2 restarted the worker on 18 Dec 2026 ~21:45 IST. Due: the first trading-day auto-login after it (Mon 21 Dec 2026, 06:15 IST). No evidence yet. Earlier (a4536ef3): Unverified. broker_authenticated was false right after the restart, as expected until the 06:15 IST auto-login. No evidence yet that a later auto-login succeeded."
+      "evidence_note": "24 Dec 2026 (production c4086efd): first trading-day auto-login on this build is Mon 28 Dec. Earlier: Deploy of 63d0eae2 restarted the worker on 18 Dec 2026 ~21:45 IST. Due: the first trading-day auto-login after it (Mon 21 Dec 2026, 06:15 IST). No evidence yet. Earlier (a4536ef3): Unverified. broker_authenticated was false right after the restart, as expected until the 06:15 IST auto-login. No evidence yet that a later auto-login succeeded."
     },
     {
       "id": "R02-rename-runtime",
       "release": "R02",
       "title": "Stock identity after a rename: link-rename (#971) and the leftover-row fix (#990), one runtime pass",
-      "state": "pending",
+      "state": "reported",
       "due": "After the next approved deployment whose SHA contains e0b78c82 (#971) and dc16124e (#990); step 5 BEFORE that deployment; steps 4 and 6 after its first weekday evening jobs.",
       "evidence": null,
-      "evidence_note": "19 Dec 2026: production runs 63d0eae2 (deployed 18 Dec). Step 1, git side: e0b78c82 (#971) and dc16124e (#990) are ancestors of 63d0eae2 (git merge-base --is-ancestor); the running-SHA read-back waits on E1. Step 5 was NOT run before the deploy: a true before-deploy baseline can no longer be taken. Run steps 4 and 6 after the Mon 21 Dec evening jobs, using the first post-deploy read as a forward baseline, and record the missed step 5. Earlier: Not run, and not part of PR #994 (no deployment or production check here): production is on a4536ef3, which contains neither commit. Steps 1-2 need no database access; steps 3-6 are production reads under the owner's authorization; step 7 writes and is the owner's own step, only if a real rename with a new Kite token has happened. Record the date, SHA and outcome of each step; never paste a database URL or credential. 16 Dec: read-only baseline SQL for steps 4-5 prepared in the local ops folder (docs/ai/ops/R02-PRE-DEPLOY-BASELINE.sql, main checkout, not pushed); not yet run anywhere.",
+      "evidence_note": "24 Dec 2026 (production c4086efd): the owner accepted TM-012; the results of steps 2-6 are not recorded. Earlier: 19 Dec 2026: production runs 63d0eae2 (deployed 18 Dec). Step 1, git side: e0b78c82 (#971) and dc16124e (#990) are ancestors of 63d0eae2 (git merge-base --is-ancestor); the running-SHA read-back waits on E1. Step 5 was NOT run before the deploy: a true before-deploy baseline can no longer be taken. Run steps 4 and 6 after the Mon 21 Dec evening jobs, using the first post-deploy read as a forward baseline, and record the missed step 5. Earlier: Not run, and not part of PR #994 (no deployment or production check here): production is on a4536ef3, which contains neither commit. Steps 1-2 need no database access; steps 3-6 are production reads under the owner's authorization; step 7 writes and is the owner's own step, only if a real rename with a new Kite token has happened. Record the date, SHA and outcome of each step; never paste a database URL or credential. 16 Dec: read-only baseline SQL for steps 4-5 prepared in the local ops folder (docs/ai/ops/R02-PRE-DEPLOY-BASELINE.sql, main checkout, not pushed); not yet run anywhere.",
       "checklist": [
         "1. Deployed SHA: read the running SHA (sanitized) and confirm git merge-base --is-ancestor holds for e0b78c82 and dc16124e. Stop if either is missing.",
         "2. Command present: python -m swing_trade_ml.services.identity.admin --help lists link-rename, and 'link-rename --help' shows --old, --new and --from.",
@@ -2202,10 +2205,10 @@
       "id": "PRIV-roles",
       "release": "R05",
       "title": "Brain privacy by role on the deployed build (#1010, #1011)",
-      "state": "pending",
+      "state": "reported",
       "due": "Now: production runs 63d0eae2 (deployed 18 Dec 2026), which contains 62689470 (#1010) and bb62bb55 (#1011)",
       "evidence": null,
-      "evidence_note": "19 Dec 2026: checklist item 1, git side: 62689470 and bb62bb55 are ancestors of 63d0eae2; the running-SHA read-back waits on E1. Items 2-5 need the owner's test logins. Owner-run or owner-authorized read-only check with test logins; record only pass/fail per role and the running SHA. Keep request details out of public comments.",
+      "evidence_note": "24 Dec 2026 (production c4086efd): the owner accepted TM-020; pass or fail per role is not recorded. Earlier: 19 Dec 2026: checklist item 1, git side: 62689470 and bb62bb55 are ancestors of 63d0eae2; the running-SHA read-back waits on E1. Items 2-5 need the owner's test logins. Owner-run or owner-authorized read-only check with test logins; record only pass/fail per role and the running SHA. Keep request details out of public comments.",
       "checklist": [
         "1. Running SHA (sanitized) contains 62689470 (#1010) and bb62bb55 (#1011).",
         "2. Pro test login: a stock page and the idea screens show no holding outside TradeMind's practice portfolio; a shared practice holding reads 'TradeMind's practice portfolio holds'.",
@@ -2218,10 +2221,10 @@
       "id": "h05-hash-accepted",
       "release": "R06",
       "title": "h05 lane accepts the #972 protocol hash on the deployed build",
-      "state": "pending",
+      "state": "confirmed",
       "due": "First h05 sessions after the deploys of 18 Dec (63d0eae2) and 21 Dec (96dfca22)",
-      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51160914513",
-      "evidence_note": "FAILING (23 Dec 2026): h05 watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/50909627093 reported 'no record for session 2026-12-21 (recorded 30 of 35)' and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51160914513 reported 'no record for session 2026-12-21 | 2026-12-22 (recorded 30 of 36)'. The 19 and 20 Dec watches were clean. No h05 file changed between 63d0eae2 and 96dfca22, so the cause is not known; it needs an authorized read of the production h05 report. Earlier: The owner-approved #972 re-pin changed the h05 protocol hash. Before the 18 Dec deploy the owner set LANE_H05_ACCEPTED_PROTOCOL_HASH on the droplet to aa3fa090983da41d76b7343ec28ea5938ba27ec592eb72a4ef1181e92eef0c3b (computed by this session from brain/lanes/h05_protocol.protocol_hash() on main 63d0eae2; matches the aa3fa090 recorded on 16 Dec). h05 watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339476567): 'h05 report fine for 2026-12-18', no refusal or missed session in the last 26 hours; but the lane has not run since the deploy, so acceptance is not yet shown. Confirmed when the first post-deploy session is recorded and the watch stays clean."
+      "evidence": "https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162",
+      "evidence_note": "24 Dec 2026 (production c4086efd): protocol 6f541008 accepted, h05_daily registered, 24 Dec recorded at 20:30 IST (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed. Owner accepted TM-093. Earlier: FAILING (23 Dec 2026): h05 watch https://github.com/nareshgudiganti/swingtrademl/actions/runs/50909627093 reported 'no record for session 2026-12-21 (recorded 30 of 35)' and https://github.com/nareshgudiganti/swingtrademl/actions/runs/51160914513 reported 'no record for session 2026-12-21 | 2026-12-22 (recorded 30 of 36)'. The 19 and 20 Dec watches were clean. No h05 file changed between 63d0eae2 and 96dfca22, so the cause is not known; it needs an authorized read of the production h05 report. Earlier: The owner-approved #972 re-pin changed the h05 protocol hash. Before the 18 Dec deploy the owner set LANE_H05_ACCEPTED_PROTOCOL_HASH on the droplet to aa3fa090983da41d76b7343ec28ea5938ba27ec592eb72a4ef1181e92eef0c3b (computed by this session from brain/lanes/h05_protocol.protocol_hash() on main 63d0eae2; matches the aa3fa090 recorded on 16 Dec). h05 watch started by hand after the deploy (https://github.com/nareshgudiganti/swingtrademl/actions/runs/50339476567): 'h05 report fine for 2026-12-18', no refusal or missed session in the last 26 hours; but the lane has not run since the deploy, so acceptance is not yet shown. Confirmed when the first post-deploy session is recorded and the watch stays clean."
     }
   ],
   "deferred": [
@@ -2276,32 +2279,28 @@
   ],
   "next_action": {
     "release": "R01",
-    "task": "Production runs 9bab1049 (deployed 23 Dec 2026, 20:50 IST; the previous production was 96dfca22). R01 acceptance pending; post-deploy checks open. Development and release verification continue on separate tracks.",
+    "task": "Production runs c4086efd (24 Dec 2026). The owner accepted all nine verification rows. R01 stays open for the items below. Development and release verification continue on separate tracks.",
     "type": "verification_only",
     "remaining": [
-      "Deploy blocker (owner decision): dependency audit fails on lightgbm 4.7.0 and pillow 13.0.0 (no fixed release listed, 23 Dec); options: a dated exception, or a dependency change (lightgbm is the model library, so a change needs its own review)",
-      "h05-hash-accepted: FAILING. h05 watch 21 and 22 Dec: no record for sessions 21 Dec and 22 Dec (30 of 36 recorded); cause not yet investigated (needs an authorized production read)",
-      "E1: sanitized owner read-back of the running SHA (expected 9bab1049)",
-      "E2: ten-flow walk on 9bab1049 (last walk on bb62bb55); the regression part passed in deploy run 51363551572",
-      "E6: owner role/security check on 9bab1049 (post the two result lines and the SHA on #426)",
-      "E7: owner re-sign of the corporate-action limitation for 9bab1049 on #464",
-      "PRIV-roles: owner test logins on 9bab1049",
-      "P4b-evening N1-N3 and P4b-morning N6-N8 for 9bab1049 (owner looks / authorized reads); P4b-kite-login evidence",
-      "R02-rename-runtime: steps 1-4 and 6 forward from the first post-deploy read; step 5 was missed before the 18 Dec deploy",
-      "E9: reconcile project board 2 statuses",
-      "Follow-up: make tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step clock-safe (TOTP step-boundary flake seen in nightly run 50339488474)"
+      "TM-095 (MS-01 gate): owner rulings on #616, #322, #426, #258",
+      "E3: owner confirms the production switches (dated fact sheet, #699)",
+      "E6: owner role check and access-log review, results on #426",
+      "E7: one dated sign-off of the split-price limitation for c4086efd on #464",
+      "Owner states whether the TM-033 acceptance covers the 24 code rows",
+      "E2: ten-flow walk on c4086efd",
+      "P4b checks for this build: 25 Dec morning, 28 Dec morning and evening",
+      "E9: board 2 statuses",
+      "main must be green before the next deploy: the CI run of #1200 failed (run 51633670899)",
+      "Follow-up: make tests/test_admin_console.py::test_totp_cannot_be_reused_in_the_same_step clock-safe"
     ],
     "blockers": [
-      "Deploys blocked by the dependency audit since 22 Dec 2026 (runs 51115563416, 51284530527); owner decision needed",
-      "h05 lane missed the 21 and 22 Dec sessions (h05 watch runs 50909627093, 51160914513; Telegram alert delivered); observation for the same investigation: the Daily check watch run 50891438520 (22 Dec 01:55 IST) reported 'Not a trading day (2026-12-22)', and the 22 Dec daily check stored status 'check' (run 51133245294)",
-      "E6, the P4b checks, PRIV-roles and R02-rename-runtime need owner-run or authorized production evidence",
-      "GitHub scheduled watches start hours late (h05 watch, Daily check watch, Daily backup): they are late alarms, not timely ones",
-      "R01 is not accepted; only the owner can accept it",
-      "Dependency order between releases is still a proposal; V1 scope approved 15 Dec 2026"
+      "E3, E6 and the P4b checks need the owner or authorized production evidence",
+      "GitHub scheduled watches start hours late: they are late alarms, not timely ones",
+      "R01 is not accepted; only the owner can accept it"
     ],
     "open_prs": [],
     "open_pr_needs": {},
-    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 23 Dec 2026 (CLAUDE.md 'Development operating model'): the owner merges every PR manually after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open; agents never merge and never deploy. Production runs 9bab1049 (deployed 23 Dec 2026, run 51363551572); the next deployment needs separate owner approval.",
+    "process": "Owner, 12 Dec 2026: R01 acceptance no longer blocks development merges. Owner, 23 Dec 2026 (CLAUDE.md 'Development operating model'): the owner merges every PR manually after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open; agents never merge and never deploy. Production runs c4086efd (deployed 24 Dec 2026, run 51595122162); the next deployment needs separate owner approval.",
     "not_authorized": [
       "any freeze change",
       "deploying",

@@ -196,6 +196,17 @@
       "known_pr_gate_credit_percent": 65.0,
       "fully_accepted_known_tasks": 0,
       "notes": "Owner-approved deploy of 63d0eae2 on 18 Dec 2026 (97 commits after a4536ef3, no migration; owner set the new h05 hash first). Deploy gates of the 24 code tasks now reported, not confirmed (no independent read-back of the running SHA), so gate credit is unchanged at 1,560 / 24 = 65.0%. E7 back to pending (sign-off covered a4536ef3 only). E9 reported. Full regression on c88b6be4: backend 12,134 passed, 0 failed after one re-run of a TOTP timing flake; e2e 327; frontend 2,089."
+    },
+    {
+      "date": "2026-12-24",
+      "source": "Deploy run 51595122162, nightly run 51589780168, restore drill 51591317397, owner acceptances of 24 Dec, git ancestry checks on c4086efd",
+      "scope_state": "owner_approved_2026_12_15",
+      "overall_v1_percent": null,
+      "production_reported": "c4086efd",
+      "main_head": "046b4047",
+      "known_pr_gate_credit_percent": 80.0,
+      "fully_accepted_known_tasks": 8,
+      "notes": "Deploy gates of the 24 code rows confirmed: the running version was read back. The owner accepted all nine verification rows; R08-T01 map and test stay reported. Code-row acceptance is still not credited: no record says TM-033 covers those rows one by one. E3, E6 and E7 have no recorded evidence."
     }
   ]
 }

@@ -1,6 +1,7 @@
 // V2-M05-T01 C1: the Evidence index page, drawn from cached (fictional) data, in the Observatory tests' style.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToString } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import type { EvidenceIndex as Data } from '../evidenceIndex'
@@ -16,7 +17,7 @@ const text = (html: string) =>
 function render(seed?: (c: QueryClient) => void): string {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   seed?.(client)
-  return text(renderToString(<QueryClientProvider client={client}><EvidenceIndex /></QueryClientProvider>))
+  return text(renderToString(<QueryClientProvider client={client}><MemoryRouter><EvidenceIndex /></MemoryRouter></QueryClientProvider>))
 }
 
 const demo: Data = {
@@ -64,7 +65,7 @@ describe('Evidence index page', () => {
   })
 
   it('has no run, add or approve button', () => {
-    const html = renderToString(<QueryClientProvider client={(() => { const c = new QueryClient(); c.setQueryData(['evidence-index'], demo); return c })()}><EvidenceIndex /></QueryClientProvider>)
+    const html = renderToString(<QueryClientProvider client={(() => { const c = new QueryClient(); c.setQueryData(['evidence-index'], demo); return c })()}><MemoryRouter><EvidenceIndex /></MemoryRouter></QueryClientProvider>)
     expect(html).not.toMatch(/<button/)
   })
 })

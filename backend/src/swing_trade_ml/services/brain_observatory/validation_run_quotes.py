@@ -1,0 +1,287 @@
+# ruff: noqa: E501 (quotes are kept whole so they can be found in their documents)
+"""Reviewed quotes for the past test runs view (V2-M05-T05): facts a report states in its prose.
+
+`validation_runs` reads some fields from a run's data file; the rest is written in sentences. Each entry here is
+(part, file, quote). `part` is a lineage id or "missing", "errors" or "limitations". The quote is copied from the file
+(bold and code marks and line breaks may be left out) and is checked every time it is read: one that is no longer in
+its file is shown as a problem. Changed only by a reviewed commit. Never quote a result or a verdict.
+"""
+
+_B = "docs/brain/"
+_E = _B + "evidence/"
+_LEDGER = _B + "EXPOSURE-LEDGER.md"
+_AUDIT = _B + "AUDIT-2026-10-13.md"
+_WF = _E + "wf_v1/walk_forward_2023-07-01_2025-01-31.md"
+_WF1 = _E + "walk_forward_2025-10-01_2026-08-15.md"
+_FD = _E + "fd_v1/five_day_2023-07-01_2025-01-31.md"
+_REPLAY = _E + "asof_replay_2026-07-13_2026-08-14.md"
+_RANK = _E + "ranking_diag/ranking_diagnostics_2025-02-01_2026-08-15.md"
+_S1 = _E + "scoreboard/s1_2025-02-01_2026-08-15.md"
+_S2 = _E + "scoreboard/s2_2026-07-13_2026-10-31.md"
+_RELY = _E + "score_reliability.py"
+_BASE = _E + "baselines_15d/baseline_15d.py"
+_PORT = _E + "portfolio_replay_2025-10-01_2026-09-17.md"
+_PIT = _E + "pit_replay/pit_replay.md"
+_PITP = _E + "pit_replay/PROTOCOL.md"
+_MOD = _E + "module_ablation/module_ablation.md"
+_MODP = _E + "module_ablation/PROTOCOL.md"
+_WAIT = _E + "wait_check/wait_check.md"
+_BAD = _E + "bad_market/bad_market.md"
+_PAUSE = _E + "pause_check/pause_check.md"
+_RETRAIN = _E + "retrain_real_question_20261008.md"
+_CAL = _E + "real_question_calibrated_models_20261009.md"
+_WEAK = _E + "weakness_experiment_2026-10-12.md"
+_INPUT = _E + "input_and_regime_spike_2026-10-12.md"
+
+_WF_COSTS = ("costs", "15 trading days, costs and slippage included.")
+_F13 = "Cost model and baselines are decent but miss size-dependent slippage, the live trailing stop, tax, and a NIFTY buy-and-hold baseline."
+
+
+def _grid(half: str) -> list[tuple[str, str, str]]:
+    path = f"{_E}horizon_grid_{half}.md"
+    return [
+        ("rule", path, "no half-out; entry at the next open."),
+        ("costs", path, "Costs and slippage included; no half-out; entry at the next open."),
+    ]
+
+
+QUOTES: dict[str, list[tuple[str, str, str]]] = {
+    "fifteen-day-confirm": [
+        (_WF_COSTS[0], _WF, _WF_COSTS[1]),
+        ("limitations", _WF, "This is not a drawdown: layer 1 has no account simulation."),
+        ("limitations", _AUDIT, _F13),
+    ],
+    "fifteen-day-first": [
+        (_WF_COSTS[0], _WF1, _WF_COSTS[1]),
+        ("limitations", _AUDIT, _F13),
+    ],
+    "five-day": [
+        ("costs", _FD, "costs and slippage. Target and stop on the same day count as the stop."),
+        (
+            "missing",
+            _FD,
+            "Rules only | missing: waits for tv7 to name the official 'rules only' yardstick (D5)",
+        ),
+    ],
+    "ten-day": [],
+    "replay": [
+        ("rule", _REPLAY, "It tests the model score at the 60% buy level, scored without any look-ahead"),
+        (
+            "missing",
+            _REPLAY,
+            'The risk gate in a replay reads today\'s portfolio, so all 561 ideas were "blocked by the risk check" and the portfolio track is empty.',
+        ),
+        (
+            "limitations",
+            _REPLAY,
+            "It does not test the whole brain. M05 memory, M06 combiner and M12 stock brain are in shadow and not part of this.",
+        ),
+    ],
+    "grid-2025-h1": _grid("2025-02-03_2025-06-30"),
+    "grid-2025-h2": _grid("2025-08-01_2025-12-31"),
+    "grid-2026": _grid("2026-05-01_2026-08-14"),
+    "ranking": [
+        ("rule", _RANK, "Same rule and costs as wf-protocol-v1."),
+        ("costs", _RANK, "Same rule and costs as wf-protocol-v1."),
+        ("limitations", _RANK, "Score ranking diagnostics (development data, not a pass or fail)"),
+        ("limitations", _RANK, "Nothing was retrained or tuned. The confirmation sample is not used."),
+    ],
+    "score-groups": [
+        (
+            "rule",
+            _S1,
+            "15-day rule: enter at the next open, +8% / -4%, half out at +5%, 15 trading days, costs and slippage.",
+        ),
+        ("costs", _S1, "half out at +5%, 15 trading days, costs and slippage."),
+        ("limitations", _S1, "#12 survivorship, today's sector map, no corporate-action table: known limits"),
+        (
+            "limitations",
+            _S1,
+            "Development-data diagnostics only. They change no threshold, pass rule or the Phase B schedule",
+        ),
+    ],
+    "brain-groups": [
+        (
+            "rule",
+            _S2,
+            "Same trade assumptions as S1 (next open, +8% / -4%, half out at +5%, 15 days, costs).",
+        ),
+        (
+            "costs",
+            _S2,
+            "Same trade assumptions as S1 (next open, +8% / -4%, half out at +5%, 15 days, costs).",
+        ),
+        ("missing", _S2, "blocked: risk check (replay used today's account - an artifact of replays)"),
+        ("limitations", _S2, "Days from 2026-10-14 on are sealed: counts only, never a result."),
+    ],
+    "score-reliability": [
+        ("period", _LEDGER, "| 2025-10-01 to 2026-08-15 | First walk-forward; score reliability |"),
+        (
+            "model",
+            _RELY,
+            "each fold trains a model that knows outcomes only up to its cutoff, scores the unseen days after it",
+        ),
+        ("rule", _RELY, "Claimed score vs how often the idea really hit +8% before -4%."),
+    ],
+    "baselines": [
+        ("period", _LEDGER, "| 2022-06-24 to 2023-06-30 (49 large + 14 mid stocks) |"),
+        ("data", _LEDGER, "| 2022-06-24 to 2023-06-30 (49 large + 14 mid stocks) |"),
+        ("costs", _BASE, "half out at +5% and Zerodha-checked costs"),
+        ("limitations", _BASE, "No model is trained or scored. The held-back 129 stocks are never loaded."),
+    ],
+    "portfolio-replay": [
+        ("rule", _PORT, "13 windows, 49 stocks, 1155 daily picks (top 5 a day)."),
+        (
+            "missing",
+            _PORT,
+            "No market-mode history exists for these days, so every day is NORMAL (top 5 a day, full size).",
+        ),
+        (
+            "errors",
+            _PORT,
+            "Correction (2026-10-12). An earlier version of this file (commit d7f2a7e) reported worst falls of 25-35%.",
+        ),
+        (
+            "errors",
+            _PORT,
+            "That was wrong, for two reasons: (1) cash from selling half a position was only credited when the whole position closed, so equity was understated while a trade was open;",
+        ),
+        (
+            "errors",
+            _PORT,
+            "(2) the local .env sets the drawdown halt to 20%, not the settled 15%, and the simulator read it. Both are fixed;",
+        ),
+    ],
+    "pit-replay": [
+        (
+            "rule",
+            _PIT,
+            "Every account has the same start money, days, next-open fills, exits (+8% / -4%, half at +5%, 15 days), costs and limits.",
+        ),
+        (
+            "errors",
+            _PIT,
+            "Run note: the rules-only runs dropped M02 on 1 day and M14 on 1 day (slow machine; their fallbacks answered). The brain runs dropped nothing.",
+        ),
+        (
+            "limitations",
+            _PITP,
+            "The local .env of the main checkout overrides some settings (for example the buy level); by the secrets rule it was not read, so this run uses the code defaults.",
+        ),
+    ],
+    "module-switch": [
+        ("rule", _MODP, "liked ideas' result after costs (strict rule)."),
+        (
+            "errors",
+            _MODP,
+            'The rule then read M08 as "adds nothing", which is wrong. The reading now also looks at the liked ideas (added / dropped).',
+        ),
+    ],
+    "wait-check": [
+        (
+            "rule",
+            _WAIT,
+            "Every stock-day scored as if it had been bought: next-day open, +8% / -4%, half out at +5%, 15 days, after costs.",
+        ),
+        ("costs", _WAIT, "half out at +5%, 15 days, after costs."),
+        ("data", _WAIT, "Whole-brain replay 2026-07-13 to 2026-08-14 (the ps1 'all modules' run)."),
+        ("missing", _WAIT, "AVOID: never said in this replay, nothing to judge."),
+    ],
+    "bad-market": [
+        ("period", _LEDGER, "| 2024-08 to 2026-05 (5 bad-market windows) |"),
+        (
+            "model",
+            _BAD,
+            "One model per window, trained before the report period starts, so it is older by the end.",
+        ),
+        ("rule", _BAD, "account, model's best 5 a day: with the banner vs always NORMAL"),
+        (
+            "missing",
+            _BAD,
+            "FII flows have no local history before 28 Sep 2026, so the FII rule (which only adds caution) is off",
+        ),
+    ],
+    "cost-stress": [
+        ("period", _LEDGER, "| 2023-07-01 to 2025-01-31; 2026-07-13 to 2026-08-14 |"),
+    ],
+    "pause-check": [
+        (
+            "rule",
+            _PAUSE,
+            "Every idea is scored with the settled rule (next-day open, +8% / -4%, half out at +5%, 15 trading days, real costs).",
+        ),
+        ("costs", _PAUSE, "half out at +5%, 15 trading days, real costs)."),
+        ("model", _PAUSE, "both windows reused the stored wf_h15_* models (21 and 12 folds, none trained)"),
+    ],
+    "retrain": [
+        ("period", _RETRAIN, "chronological 80/20 final split (test = roughly Oct 2025 to Aug 2026)."),
+        (
+            "model",
+            _RETRAIN,
+            "Saved as NEW names real15d_raw_20261008:v1 and real15d_cal_20261008:v1, status TRAINED.",
+        ),
+        ("data", _RETRAIN, "watchlisted symbols (49), 47,606 rows."),
+        ("rule", _RETRAIN, 'Question trained: "does the stock touch +8% before -4% within 15 trading days?"'),
+        ("missing", _RETRAIN, "tier models (mid/small cap) were not retrained here."),
+    ],
+    "calibrated": [
+        ("period", _CAL, "Test window for all tables: 2025-11-02 to 2026-08-16."),
+        (
+            "model",
+            _CAL,
+            "swing_classifier_barrier_cal, swing_classifier_midcap_barrier_cal, swing_classifier_smallcap_barrier_cal (local model ids 33, 34, 35).",
+        ),
+        ("data", _CAL, "Same stock lists as the earlier raw barrier models (51 / 150 / 104 stocks)."),
+        (
+            "rule",
+            _CAL,
+            "Label: +8% reached before -4%, within 15 trading days (same-day touch of both counts as the stop; no result by day 15 counts as a miss).",
+        ),
+        ("costs", _CAL, "costs, slippage and the half-out at +5% are not part of these hit rates."),
+        (
+            "missing",
+            _CAL,
+            "The old artifacts are not on the local disk, so this comparison uses the numbers stored in each model's record, not a fresh re-score.",
+        ),
+    ],
+    "weakness": [
+        ("period", _WEAK, "the same five test periods (Aug 2024 to Aug 2026, 438 trading days)."),
+        ("model", _WEAK, "Models trained only on outcomes known by each period's cutoff."),
+        ("rule", _WEAK, "15 trading days, +8% target, -4% stop, entry at the next open"),
+        ("data", _WEAK, "Same for every strategy: 49 watchlist stocks"),
+        ("costs", _WEAK, "real costs and slippage, no half-out"),
+        (
+            "limitations",
+            _WEAK,
+            "The 30% line came from the earlier look at the same data, so it is NOT out-of-sample.",
+        ),
+        (
+            "limitations",
+            _WEAK,
+            "Nothing is proven. B and B5 are above the baseline in most periods that had weak days, but every gap is smaller than its error, there are only 62 weak days, and the first period goes the other way.",
+        ),
+        ("limitations", _WEAK, "The limit is days, not stocks: weak-market days are the sample."),
+    ],
+    "extra-inputs": [
+        (
+            "period",
+            _LEDGER,
+            "| 2024-08 to 2026-08 (five periods) | Extra inputs (delivery %, ranks) and market-mood tests |",
+        ),
+        ("model", _INPUT, "Models trained only on outcomes known by each cutoff."),
+        ("rule", _INPUT, "15 trading days, +8% target, -4% stop, entry at the next open"),
+        ("data", _INPUT, "Throwaway scripts, local database, 49 watchlist stocks"),
+        ("costs", _INPUT, "real costs and slippage, no half-out."),
+        ("limitations", _INPUT, "Throwaway scripts, local database, 49 watchlist stocks"),
+        (
+            "limitations",
+            _INPUT,
+            "Treat as direction, not proof: five test periods, overlapping 15-day outcomes, one model per period.",
+        ),
+        (
+            "limitations",
+            _INPUT,
+            "Cautions: 69 days in the best bucket, overlapping outcomes, and one market cycle.",
+        ),
+    ],
+}

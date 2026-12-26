@@ -1,15 +1,18 @@
 # ruff: noqa: E501 (plain-English text and file paths)
 """The owner's read-only view of past validation runs (V2-M05-T05).
 
-For each run: its lineage, missing inputs, errors and limitations, each with where it was read from. Everything comes
-from the report files already under docs/brain (the folder production mounts read-only), plus the lineage fields of
-the reviewed verdict registry and the research journal's limitation records. `RUNS` only says which files make up a
-run and what to call it: it holds no result, verdict or claim. What a file does not say is "not recorded", never
-worked out from somewhere else.
+For each run: its lineage, missing inputs, errors and limitations, each with where it was read from. Sources are the
+report files under docs/brain (the folder production mounts read-only), the lineage fields of the reviewed verdict
+registry and the research journal's limitation records. Some facts are read from a data file's fields; the ones
+written in sentences are reviewed quotes (`validation_run_quotes`), each checked against its file when read. `RUNS`
+only says which files make up a run and what to call it.
 
-Read only: no database, nothing is run, scored or decided. No result figure is read out (verdicts stay in the reviewed
-registry, see the Evidence index). The 5-day lane's sealed evidence is never a source, and while the blind trial's
-seal is on (`trial_seal.SEALED`) a run whose period reaches a sealed day shows nothing.
+The screen picks facts out, so what it lacks is "not found by this screen", never "not recorded": the report may
+state it. No result or verdict field is read out, though a quoted limitation or run note can contain figures.
+
+Read only: no database, nothing is run, scored or decided. Verdicts stay in the reviewed registry (Evidence index).
+A file in the 5-day lane's sealed evidence is never read, and while the blind trial's seal is on
+(`trial_seal.SEALED`) a run whose period reaches a sealed day shows nothing.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from typing import Any
 from swing_trade_ml.ml.promotion import evidence_root
 from swing_trade_ml.services import research_journal, trial_seal
 from swing_trade_ml.services.brain_observatory import evidence_index, verdicts
+from swing_trade_ml.services.brain_observatory.validation_run_quotes import QUOTES
 
 _E = "docs/brain/evidence/"
 _REGISTRY = "Reviewed verdict registry (brain_observatory/validation_verdicts.py)"
@@ -69,7 +73,15 @@ RUNS: list[dict] = [
         "ranking_diag/ranking_diagnostics_2025-02-01_2026-08-15.json",
     ),
     _r("score-groups", "Results by score group", "scoreboard/s1_2025-02-01_2026-08-15.json"),
-    _r("brain-groups", "Brain ideas, apart from model quality", "scoreboard/s2_2026-07-13_2026-10-31.json"),
+    {
+        **_r(
+            "brain-groups",
+            "Brain ideas, apart from model quality",
+            "scoreboard/s2_2026-07-13_2026-10-31.json",
+        ),
+        "period_label": "Stored ideas",
+        "period_heading": "Dates of the stored ideas",
+    },
     _r("score-reliability", "How often a score came true", "score_reliability.json", doc=""),
     _r("baselines", "15-day rule with no model", "baselines_15d/baseline_15d.json", doc=""),
     _r(
@@ -106,8 +118,23 @@ NOT_RUNS = tuple(
     )
 )
 
+PARTS = (
+    "period",
+    "protocol",
+    "model",
+    "rule",
+    "data",
+    "costs",
+    "commit",
+    "written",
+    "missing",
+    "errors",
+    "limitations",
+)
+
 LIMITS = [
-    "This shows what each report itself records. Nothing is run again, and no fact is filled in from elsewhere.",
+    "This shows what the screen picked out of each report. It can miss facts: the report is the record.",
+    "Nothing is run again, and no fact is worked out from other facts.",
     "It does not judge a run. Verdicts are only in the reviewed registry, shown on the Evidence index.",
     "The list of runs is kept in code, so a new report appears after a reviewed code change.",
     "A source is named by its file in the project's documents. It cannot be opened from this screen.",
@@ -184,12 +211,12 @@ def _model(d: dict) -> Fact | None:
         items = d.get(key)
         if isinstance(items, list) and (cuts := _cutoffs(items)):
             named = sorted({str(_dict(i)["name"]) for i in items if _dict(i).get("name")})
-            names = f"named {named[0]} to {named[-1]}" if named else "model names not recorded"
+            names = f"named {named[0]} to {named[-1]}" if named else "model names not found by this screen"
             return f"{len(cuts)} training cut-off dates, {cuts[0]} to {cuts[-1]}; {names}", key
     if isinstance(d.get("mid_model_id"), int):
         return f"mid-size stock model number {d['mid_model_id']}", "mid_model_id"
     if _day(d.get("cutoff")):
-        return f"trained on data up to {d['cutoff']}; model name not recorded", "cutoff"
+        return f"trained on data up to {d['cutoff']}; model name not found by this screen", "cutoff"
     return None
 
 
@@ -250,6 +277,9 @@ def _data(d: dict) -> Fact | None:
 
 
 def _costs(d: dict) -> Fact | None:
+    settings = d.get("settings")
+    if isinstance(settings, list) and settings and all(isinstance(x, str) for x in settings):
+        return f"settings compared: {'; '.join(settings)}", "settings"
     if isinstance(d.get("costs"), str):
         return d["costs"], "costs"
     if isinstance(d.get("slippage_bps"), int | float):
@@ -292,49 +322,79 @@ def _number(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _missing(d: dict) -> list[Fact]:
+def _missing(d: dict, checks: list[Fact]) -> list[Fact]:
+    """Inputs the data file says were absent. A recorded zero goes to `checks`: it is not a problem."""
     out: list[Fact] = []
-    if (n := _number(_dict(d.get("model")).get("days_without_score"))) is not None:
-        out.append((f"Days with no model score: {n}.", "model.days_without_score"))
+
+    def count(n: int | None, words: str, field: str) -> None:
+        if n is not None:
+            (out if n else checks).append((f"{words}: {n}.", field))
+
+    count(
+        _number(_dict(d.get("model")).get("days_without_score")),
+        "Days with no model score",
+        "model.days_without_score",
+    )
     for key in ("track_a", "ideas"):
-        if (n := _number(_dict(d.get(key)).get("no_price_data"))) is not None:
-            out.append((f"Ideas with no price data: {n}.", f"{key}.no_price_data"))
+        count(
+            _number(_dict(d.get(key)).get("no_price_data")),
+            "Ideas with no price data",
+            f"{key}.no_price_data",
+        )
     coverage = _dict(d.get("coverage"))
     scored, finished = (
         _number(coverage.get("scored_stock_days")),
         _number(coverage.get("finished_stock_days")),
     )
     if scored is not None and finished is not None:
-        out.append(
-            (f"Stock-days scored: {scored}. Of these, with a finished result: {finished}.", "coverage")
-        )
-    if (n := _number(_dict(d.get("result")).get("days_dropped_too_few_stocks"))) is not None:
-        out.append(
-            (f"Days left out because too few stocks had a score: {n}.", "result.days_dropped_too_few_stocks")
-        )
+        words = f"Stock-days scored: {scored}. Of these, with a finished result: {finished}."
+        (out if finished < scored else checks).append((words, "coverage"))
+    count(
+        _number(_dict(d.get("result")).get("days_dropped_too_few_stocks")),
+        "Days left out because too few stocks had a score",
+        "result.days_dropped_too_few_stocks",
+    )
     for name, why in _dict(d.get("not_tested")).items():
         out.append((f"Module {name} could not be tested: {why}.", f"not_tested.{name}"))
+    for variant, days in _dict(d.get("brain_days")).items():
+        for day in days if isinstance(days, list) else []:
+            for name, why in _dict(_dict(day).get("modules_dropped")).items():
+                words = f"Module {name} did not answer on {_dict(day).get('day')} ({variant} run): {why}."
+                out.append((words, f"brain_days.{variant}.modules_dropped"))
     return out
 
 
-def _errors(d: dict) -> list[Fact]:
+def _errors(d: dict, checks: list[Fact]) -> list[Fact]:
     out: list[Fact] = []
+
+    def count(n: int | None, words: str, field: str) -> None:
+        if n is not None:
+            (out if n else checks).append((f"{words}: {n}.", field))
+
     failed = _dict(d.get("window")).get("failed_days")
     if isinstance(failed, list):
         days = f" ({', '.join(str(x) for x in failed)})" if failed else ""
-        out.append((f"Days that failed to replay: {len(failed)}{days}.", "window.failed_days"))
-    if (n := _number(_dict(d.get("ideas")).get("mismatched"))) is not None:
-        out.append((f"Stored ideas that could not be reproduced: {n}.", "ideas.mismatched"))
+        (out if failed else checks).append(
+            (f"Days that failed to replay: {len(failed)}{days}.", "window.failed_days")
+        )
+    count(
+        _number(_dict(d.get("ideas")).get("mismatched")),
+        "Stored ideas that could not be reproduced",
+        "ideas.mismatched",
+    )
     for field, integrity in (
         ("integrity", d.get("integrity")),
         ("meta.integrity", _dict(d.get("meta")).get("integrity")),
     ):
         integrity = _dict(integrity)
-        if (n := _number(integrity.get("duplicate_stock_days"))) is not None:
-            out.append((f"Stock-days counted twice: {n}.", f"{field}.duplicate_stock_days"))
+        count(
+            _number(integrity.get("duplicate_stock_days")),
+            "Stock-days counted twice",
+            f"{field}.duplicate_stock_days",
+        )
         late = integrity.get("folds_whose_model_cutoff_is_missing_or_not_before_the_fold")
         if isinstance(late, list):
-            out.append((f"Test windows whose model cut-off was missing or too late: {len(late)}.", field))
+            count(len(late), "Test windows whose model cut-off was missing or too late", field)
     if "uncommitted" in str(_dict(d.get("manifest")).get("Code commit", "")):
         out.append(
             (
@@ -380,10 +440,11 @@ def _bullets(text: str, under: re.Pattern | None = None) -> list[str]:
 
 
 def _read(root: Path, rel: str | None) -> str | None:
-    if not rel:
+    clean = research_journal.source_path(rel) if rel else None
+    if clean is None:
         return None
     try:
-        return (root / rel).read_text(encoding="utf-8")
+        return (root / clean).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -402,19 +463,45 @@ def _load(root: Path, rel: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def _item(text: str, source: str, problem: bool = False) -> dict:
+    return {"text": text, "source": source, "problem": problem}
+
+
 def _items(path: str, facts: list[Fact]) -> list[dict]:
-    return [{"text": text, "source": f"{path} (field {field})"} for text, field in facts]
+    return [_item(text, f"{path} (field {field})") for text, field in facts]
 
 
-def _field(fid: str, label: str, fact: tuple[str, str] | None) -> dict:
+def _field(fid: str, label: str, fact: tuple[str, str] | None, problem: bool = False) -> dict:
     value, source = fact if fact else (None, None)
-    return {"id": fid, "label": label, "value": value, "source": source}
+    return {"id": fid, "label": label, "value": value, "source": source, "problem": problem}
+
+
+def _quoted(root: Path, run: dict) -> list[tuple[str, str, str, bool]]:
+    """The run's reviewed quotes as (part, file, words to show, found). A lost quote's words are not shown."""
+    out = []
+    cache: dict[str, str] = {}
+    for part, path, quote in run["quotes"] if "quotes" in run else QUOTES.get(run["id"], []):
+        if path not in cache:
+            cache[path] = research_journal._plain(_read(root, path) or "")
+        words = research_journal._plain(quote)
+        if words in cache[path]:
+            out.append((part, path, words.strip("| "), True))
+        else:
+            out.append(
+                (
+                    part,
+                    path,
+                    f"A reviewed quote for this run is no longer in {path}. Check the report.",
+                    False,
+                )
+            )
+    return out
 
 
 def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
     path, doc, notes = run["data"], run.get("doc"), run.get("notes")
-    if doc == path or not path.endswith(".json"):
-        doc = path if not path.endswith(".json") else doc
+    if not path.endswith(".json"):
+        doc = path
     out: dict[str, Any] = {
         "id": run["id"],
         "title": run["title"],
@@ -423,12 +510,17 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
         "note": "",
         "period_from": None,
         "period_to": None,
+        "period_label": run.get("period_label", "Days tested"),
         "reviewed_verdict": False,
         "lineage": [],
         "missing": [],
         "errors": [],
         "limitations": [],
+        "checks": [],
     }
+    if research_journal.source_path(path) is None:
+        out.update(state="withheld", note="This file may not be used as a source.")
+        return out
     data = _load(root, path)
     if data is None:
         out.update(
@@ -437,6 +529,7 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
         )
     d = data or {}
     text = _read(root, doc)
+    quotes = _quoted(root, run) if data is not None else []
     period = None
     if found := _period(d):
         span, field = found
@@ -447,8 +540,14 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
         and (span := _span(*match.groups()))
     ):
         period = (span, f"{doc} (opening lines)")
-    if period:
-        out["period_from"], out["period_to"] = period[0]
+    spans = (
+        []
+        if period
+        else [(m, q[1]) for q in quotes if q[0] == "period" and q[3] for m in _SPAN.findall(q[2])]
+    )
+    quoted_span = _span(*spans[0][0]) if len(spans) == 1 else None
+    if period or quoted_span:
+        out["period_from"], out["period_to"] = period[0] if period else quoted_span
     start, end = (date.fromisoformat(out[k]) if out[k] else None for k in ("period_from", "period_to"))
     if trial_seal.touches_seal(start, end):
         out.update(state="withheld", note=trial_seal.SEALED_TEXT)
@@ -456,32 +555,41 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
     if data is None:
         return out
 
-    out["lineage"] = [
-        _field("period", "Days tested", (f"{period[0][0]} to {period[0][1]}", period[1]) if period else None)
-    ]
-    for fid, label, read in LINEAGE:
+    extracted = {"period": (f"{period[0][0]} to {period[0][1]}", period[1]) if period else None}
+    for fid, _, read in LINEAGE:
         fact = read(d)
-        out["lineage"].append(_field(fid, label, (fact[0], f"{path} (field {fact[1]})") if fact else None))
-    out["missing"] = _items(path, _missing(d))
-    out["errors"] = _items(path, _errors(d))
+        extracted[fid] = (fact[0], f"{path} (field {fact[1]})") if fact else None
+    heading = run.get("period_heading", "Days tested")
+    for fid, label in [("period", heading), *((i, name) for i, name, _ in LINEAGE)]:
+        rows = [_field(fid, label, extracted[fid])] if extracted[fid] else []
+        rows += [
+            _field(fid, label, (words, source), not ok) for part, source, words, ok in quotes if part == fid
+        ]
+        out["lineage"] += rows or [_field(fid, label, None)]
+
+    checks: list[Fact] = []
+    out["missing"] = _items(path, _missing(d, checks))
+    out["errors"] = _items(path, _errors(d, checks))
+    out["checks"] = _items(path, checks)
     out["limitations"] = _items(path, _limitations(d))
     if text:
         out["limitations"] += [
-            {"text": b, "source": f"{doc} (its limits section)"} for b in _bullets(text, _LIMIT_HEADING)
+            _item(b, f"{doc} (its limits section)") for b in _bullets(text, _LIMIT_HEADING)
         ]
+    for part, source, words, ok in quotes:
+        if part in ("missing", "errors", "limitations"):
+            out[part].append(_item(words, source, not ok))
     out["errors"] += [
-        {"text": b, "source": f"{notes} (run notes)"}
-        for b in _bullets(_read(root, notes) or "")
-        if _PROBLEM.search(b)
+        _item(b, f"{notes} (run notes)") for b in _bullets(_read(root, notes) or "") if _PROBLEM.search(b)
     ]
     _add_verdict_record(out, path)
     out["limitations"] += [
-        {"text": e["text"], "source": f"Research journal {e['id']}"}
+        _item(e["text"], f"Research journal {e['id']}")
         for e in journal
         if e["kind"] == "limitation"
         and e["valid"]
         and not e["withheld"]
-        and any(s["path"] in (path, doc) for s in e["sources"])
+        and any(research_journal.source_path(s["path"]) in (path, doc) for s in e["sources"])
     ]
     seen: set[str] = set()
     out["limitations"] = [i for i in out["limitations"] if not (i["text"] in seen or seen.add(i["text"]))]
@@ -504,7 +612,7 @@ def _add_verdict_record(out: dict, path: str) -> None:
                 _field("saved_in", "Report saved in", (f"commit {entry['evidence_commit']}{tag}", _REGISTRY))
             )
         if note := _dict(entry.get("sample")).get("independence_note"):
-            out["limitations"].append({"text": note, "source": _REGISTRY})
+            out["limitations"].append(_item(note, _REGISTRY))
 
 
 def build_runs(root: Path | None = None, runs: list[dict] | None = None) -> dict[str, Any]:
@@ -518,9 +626,15 @@ def build_runs(root: Path | None = None, runs: list[dict] | None = None) -> dict
         "runs": len(out),
         "unreadable": sum(1 for r in out if r["state"] == "not_recorded"),
         "withheld": sum(1 for r in out if r["state"] == "withheld"),
-        "without_commit": sum(
+        "commit_not_found": sum(
             1 for r in readable if not any(f["id"] == "commit" and f["value"] for f in r["lineage"])
         ),
-        "without_limits": sum(1 for r in readable if not r["limitations"]),
+        "limits_not_found": sum(1 for r in readable if not r["limitations"]),
+        "quote_problems": sum(
+            i["problem"]
+            for r in readable
+            for part in ("lineage", "missing", "errors", "limitations")
+            for i in r[part]
+        ),
     }
     return {"runs": out, "counts": counts, "limits": list(LIMITS)}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import copy
 import inspect
+import json
 from pathlib import Path
 
 import pytest
@@ -206,6 +207,42 @@ def test_the_journal_reads_no_database_and_no_result_store():
         "swing_trade_ml.services.research_journal_entries.ENTRIES",
     }
     assert not any(n.startswith("sqlalchemy") for n in seen)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/brain/evidence/h05/x.md",
+        "docs/brain/evidence//h05/x.md",
+        "docs/brain/./evidence/h05/x.md",
+        "docs/brain/evidence/H05/x.md",
+        "docs/brain/a/../evidence/h05/x.md",
+    ],
+)
+def test_a_record_with_a_barred_source_shows_no_words_or_quote(tmp_path, path):
+    target = tmp_path / "docs/brain/evidence/h05"
+    target.mkdir(parents=True)
+    quote = "Demo sealed lane words that must not show."
+    (target / "x.md").write_text(quote, encoding="utf-8")
+    (tmp_path / "docs/brain/a").mkdir()
+    entry = {
+        "id": "RJ-901",
+        "date": "2026-01-05",
+        "kind": "observation",
+        "text": "Demo sealed lane note.",
+        "data": "Demo sealed data",
+        "data_type": "historical",
+        "period_from": "2024-01-01",
+        "period_to": "2024-02-01",
+        "validity": "as_recorded",
+        "validity_note": "",
+        "sources": [{"path": path, "quote": quote}],
+    }
+    out = rj.build_journal(tmp_path, [entry])
+    shown = json.dumps(out)
+    assert "must not show" not in shown and "sealed lane note" not in shown and "sealed data" not in shown
+    (record,) = out["entries"]
+    assert record["valid"] is False and record["withheld"] is True and record["sources"] == []
 
 
 # ------------------------------------------------------------------------------- the real repository

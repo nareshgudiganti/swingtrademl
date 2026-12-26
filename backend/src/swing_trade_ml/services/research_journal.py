@@ -13,6 +13,7 @@ day shows no words, data or quotes.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections import Counter
 from datetime import date
@@ -29,6 +30,7 @@ KINDS = ("observation", "limitation")
 DATA_TYPES = ("historical", "synthetic")
 VALIDITY = ("as_recorded", "superseded", "withdrawn")
 MIN_QUOTE = 20
+BARRED_TEXT = "Hidden: this record names a source that may not be shown."
 
 LIMITS = [
     "These are notes about past research. They are not advice and they do not say what a price is going to do.",
@@ -57,6 +59,24 @@ def _day(value: Any) -> date | None:
         return None
 
 
+def _normal(path: str) -> str:
+    return posixpath.normpath(path.replace("\\", "/"))
+
+
+def barred_source(path: str) -> bool:
+    """A path into sealed evidence, however it is written (doubled slashes, dot parts, capitals, trailing dots)."""
+    parts = "/".join(p.rstrip(". ") or p for p in _normal(path).split("/")).lower()
+    return (parts + "/").startswith(tuple(b.lower() for b in BARRED_SOURCES))
+
+
+def source_path(path: str) -> str | None:
+    """The normalised path when it may be used as a source (in an approved folder, not sealed), else None."""
+    clean = _normal(path)
+    if ".." in path.replace("\\", "/").split("/") or not clean.startswith(SOURCE_ROOTS) or barred_source(clean):
+        return None
+    return clean
+
+
 def _source_problem(root: Path, source: Any, cache: dict[str, str | None]) -> str | None:
     if (
         not isinstance(source, dict)
@@ -65,11 +85,12 @@ def _source_problem(root: Path, source: Any, cache: dict[str, str | None]) -> st
     ):
         return f"A source needs a path and a quote of at least {MIN_QUOTE} characters."
     path, quote = source["path"], source["quote"]
-    if not path.startswith(SOURCE_ROOTS) or ".." in path.split("/") or path.startswith(BARRED_SOURCES):
+    clean = source_path(path)
+    if clean is None:
         return f"Source {path} is not in an approved document folder."
     if path not in cache:
         try:
-            cache[path] = _plain((root / path).read_text(encoding="utf-8"))
+            cache[path] = _plain((root / clean).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             cache[path] = None
     if cache[path] is None:
@@ -135,6 +156,8 @@ def _record(e: dict, problems: list[str]) -> dict[str, Any]:
         {"path": _text(s.get("path")), "quote": _text(s.get("quote"))} for s in sources if isinstance(s, dict)
     ]
     out.update(valid=not problems, problems=problems, withheld=False)
+    if any(barred_source(s["path"]) for s in out["sources"]):
+        out.update(text=BARRED_TEXT, data="", validity_note="", sources=[], withheld=True)
     start, end = _day(e.get("period_from")), _day(e.get("period_to"))
     # A record with no readable period cannot be shown to be outside the seal, unless it is made-up data.
     if trial_seal.active() and e.get("data_type") != "synthetic" and trial_seal.touches_seal(start, end):

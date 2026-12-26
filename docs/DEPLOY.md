@@ -192,6 +192,11 @@ unless the run is started with "force" ticked (emergency fixes only). Start the
 deploy as a NEW run after 16:30 IST, never by re-running an old run: a re-run
 redeploys that run's old commit, not the current `main`.
 
+**Stopping the worker can take a few minutes.** It starts no new job and lets the running ones finish: up to 8
+minutes, or 30 seconds in market hours (09:00-15:30), because the stop-loss check pauses while it stops. After it
+starts again, a model backup, company filings or fund price download that was missed runs once, two to six minutes
+later. The scan and the Brain are never repeated this way (`workers/restart.py`).
+
 ## When the push is blocked
 
 A push or merge to `main` no longer deploys, but Claude Code's auto mode still

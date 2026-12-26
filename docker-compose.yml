@@ -94,6 +94,8 @@ services:
         GIT_SHA: ${GIT_SHA:-}
     container_name: stml-worker
     restart: unless-stopped
+    # Running jobs may finish before a deploy or restart (backend workers/restart.py, at most 8 minutes).
+    stop_grace_period: 9m
     env_file:
       - .env
     environment:

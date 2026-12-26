@@ -9,8 +9,6 @@ from __future__ import annotations
 from datetime import date
 from types import SimpleNamespace
 
-from tests.test_brain_score_evidence import _rows
-
 from swing_trade_ml.api.v1.endpoints.brain import _honest_score
 from swing_trade_ml.brain import score_evidence
 from swing_trade_ml.db.models.brain import BrainDecision
@@ -18,6 +16,7 @@ from swing_trade_ml.services import past_test_label as words
 from swing_trade_ml.services import research_validity as rv
 from swing_trade_ml.services import stock_intelligence as si
 from swing_trade_ml.services.brain_observatory import score_bands
+from test_brain_score_evidence import _rows
 
 SENTENCE = (
     "Past test only. The stock list was not recorded on those days, so this is not proof of how the "

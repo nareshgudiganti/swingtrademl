@@ -15,7 +15,7 @@ export const EVIDENCE_TEXT: Record<EvidenceStatus, string> = {
   missing: 'No proof on record',
   insufficient: 'Too little history to judge',
   unvalidated: 'Tested, not proven',
-  available: 'Proven on past data',
+  available: 'Measured on past data',
 }
 
 export const LIFECYCLE_TEXT: Record<LifecycleState, string> = {

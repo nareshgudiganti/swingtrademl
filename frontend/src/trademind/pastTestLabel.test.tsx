@@ -18,6 +18,7 @@ import { WhatAISees } from './pages/StockAnalysis'
 import { PositionTrailView } from './PaperPositionTrail'
 import { ACTIONABLE } from './recommendationFixtures'
 import ResearchOutcomes from './ResearchOutcomes'
+import { EVIDENCE_TEXT } from './intelLabels'
 import { IntelCollectionView } from './StockIntelPanel'
 import { explainLines } from './ScoreExplainBox'
 import { stepDetail } from './stepDetails'
@@ -108,6 +109,15 @@ describe('a "measured evidence" status carries the past-test label', () => {
   it.each(evidenceSurfaces)('%s shows it when sent, and nothing when not', (_name, show) => {
     expect(count(show(LABEL))).toBe(1)
     expect(count(show({}))).toBe(0)
+  })
+})
+
+describe('the evidence badge', () => {
+  it('says measured, never proven, for evidence from past tests', () => {
+    expect(EVIDENCE_TEXT.available).toBe('Measured on past data')
+    // only the "no proof" wordings may use the word
+    expect(EVIDENCE_TEXT.missing).toBe('No proof on record')
+    expect(EVIDENCE_TEXT.unvalidated).toBe('Tested, not proven')
   })
 })
 

@@ -1,6 +1,6 @@
 # Load test: 100 concurrent synthetic users (#349)
 
-Local only. Nothing here touched production, a real broker or any real account. Run on 8 Dec 2026 (IST) on a
+Local only. Nothing here touched production, a real broker or any real account. First run on 8 Dec 2026 (IST) on a
 developer laptop: one API process (uvicorn, 1 worker, default pool 10 + 20 overflow) on port 8013, Postgres in
 the local Docker container, a scratch database `swing_trade_ml_dev349_test` seeded with fictional data. No
 code in the app was changed.
@@ -36,7 +36,61 @@ Guards (tested in `tests/test_load_test_349_guard.py`): the base URL must be htt
   scratch data (404), so it is left out.
 - Targets (recorded, not enforced): p95 under 1.0 s, p99 under 2.5 s, errors under 1 %, no 5xx, steady memory.
 
-## Results
+## Re-run of 26 Dec 2026 (V2-M08-T04): speed and data separation
+
+Same laptop and method, current code (main `5f0f0716`), fictional data in a fresh scratch database
+(`LT349_DB=swing_trade_ml_<name>_test`, then `seed`). One API process. The 8 Dec results further down are kept as
+the baseline; the cause found then (blocking reads on the event loop) was fixed in #824.
+
+| Users | Pool (kept + extra) | Requests | p50 | p95 | p99 | No answer in 30 s | Targets |
+|---|---|---|---|---|---|---|---|
+| 10 | 10 + 20 | 216 | 43 ms | 132 ms | 164 ms | 0 | met |
+| 25 | 10 + 20 | 514 | 44 ms | 462 ms | 967 ms | 0 | met |
+| 100, run 1 | 10 + 20 | 2107 | 649 ms | 1.62 s | 2.13 s | 0 | p95 missed |
+| 100, run 2 | 10 + 20 | 750 | 1.64 s | 30 s | 30 s | 81 (10.8 %) | missed |
+| 100, run 3 | 10 + 20 | 546 | 2.06 s | 30 s | 30 s | 100 (18.3 %) | missed |
+| 100, run 4 (with stall watcher) | 10 + 20 | 495 | 1.99 s | 30 s | 30 s | 98 (19.8 %) | missed |
+| 100 | 45 + 0 | 1847 | 841 ms | 2.11 s | 3.78 s | 0 | p95, p99 missed |
+| 100 | 10 + 35 | 2163 | 560 ms | 1.47 s | 2.16 s | 3 dropped connections, not explained | p95 missed |
+
+10 users ran for 30 s with a 5 s ramp, as did 25; 100 users ran for 40 to 45 s with an 8 to 10 s ramp. No run gave a
+5xx. API memory stayed between 313 and 338 MB.
+
+**Data separation: no answer in any run carried another account's data.** Each fictional user's watchlist holds a
+price unique to that user; the script checks every personal answer for other users' prices and exits with an error
+if it finds one. `tests/test_v2_m08_t04_cache_isolation.py` covers the caches every user shares.
+
+### Main finding: the app can lock itself up (reported, not fixed)
+
+At 100 users with the default pool, 3 of the 4 runs above froze, and so did one on 24 Dec (100 of 901 requests got no
+answer). Run 4 had a stall watcher, which recorded the same state in each of its six snapshots over 7 seconds: 40 of 40
+worker threads busy, 60 requests queued for a thread, 30 of 30 database connections checked out, and the threads
+waiting for a connection (38 of them in `api/deps.py` `_user_from_bearer`, the sign-in check). Runs 2 and 3 had no
+watcher; they show the same pattern of about one timeout per user.
+
+That is a deadlock. A request takes a connection during the sign-in check and keeps it until it has answered, but
+gives its thread back between steps. When 30 requests hold every connection and wait for a thread, and new requests
+hold every thread and wait for a connection, nothing can move until the 30 s pool timeout.
+
+- It needs enough requests at once; it was not seen at 10 or 25 users.
+- A larger pool did not freeze in 2 runs, but only makes the freeze less likely: the number of requests holding a
+  connection is not limited by anything.
+- The dependable fix is to admit no more requests at a time than there are connections, so extra ones wait before
+  taking anything. A short pool timeout would shorten any freeze that remains. Both change the app and need the
+  owner's approval.
+
+Without a freeze, 100 users keep the single API process at about 104 % of one core. That, not the pool, is then the
+limit, so meeting p95 under 1 s at 100 users would need more than one process or cheaper requests.
+
+### Limits of the re-run
+
+- One busy laptop runs the client, the API and the database; timings vary between runs. The deadlock does not
+  depend on speed, but how often it happens does.
+- New database connections through the name `localhost` sometimes hung for 30 s on Windows with Docker, also
+  without the app, so the script now uses `127.0.0.1`. The main database engine sets no `connect_timeout`.
+- Scratch data is small (40 stocks, no brain run). Production's own pool setting was not checked.
+
+## Results of 8 Dec 2026 (baseline)
 
 The rows were run for different lengths on purpose (the smaller ones only to find where it breaks), so compare
 latency and errors, not request counts: 1 user 25 s, 10 users 40 s with an 8 s ramp, 25 users 40 s with an 8 s

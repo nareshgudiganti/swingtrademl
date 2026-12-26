@@ -10,8 +10,9 @@
 
 SAFETY (each is checked, and the script refuses to run otherwise)
   * The base URL must be http on localhost / 127.0.0.1 / ::1, and never the owner's dev ports (8000, 5173).
-  * The database is the scratch `swing_trade_ml_dev349_test` (the test-database guard also demands a local
-    host, a name ending in _test and no URL options). Credentials are blanked; no .env value is used.
+  * The database is the scratch `swing_trade_ml_dev349_test`, or LT349_DB=swing_trade_ml_<name>_test (the
+    test-database guard also demands a local host, a name ending in _test and no URL options). Credentials
+    are blanked; no .env value is used.
   * TRADING_MODE is forced to paper. Before any load, GET /api/v1/status must say trading_mode == "paper"
     and live_trading_enabled == false. There is no order route in the mix.
   * Users, stocks and prices are fictional (lt349-*, LT349*).
@@ -24,6 +25,9 @@ TRAFFIC (defaults; flags change them)
   Mix (weights):  Today 25 | Discover 20 | Stock page 25 | Watchlist 15 (read 11, add/remove 4) |
                   Portfolio 10 | Reports 5.
   Writes:     only watchlist add and remove, each user on its own fictional list (paper-safe, no orders).
+
+ISOLATION (V2-M08-T04): every user's watchlist rows carry a buy price only they have. Any /me/ answer that
+  carries another user's number is printed as a LEAK and the run exits 1.
 
 TARGETS (what "good" means for 100 users on one dev laptop process; the numbers are recorded, not enforced)
   p95 latency  < 1.0 s      p99 latency < 2.5 s      errors (non-expected status or timeout) < 1 %
@@ -39,6 +43,7 @@ import asyncio
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import time
@@ -51,12 +56,37 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND / "src"))
 sys.path.insert(0, str(BACKEND / "tests"))
 
-DB_URL = "postgresql+psycopg://swingtrade:swingtrade_local_pw@localhost:5433/swing_trade_ml_dev349_test"
+DEFAULT_DB = "swing_trade_ml_dev349_test"
+
+
+def scratch_db_name(name: str | None) -> str:
+    """The scratch database: the default, or LT349_DB for a fresh one after the tables have changed."""
+    name = name or DEFAULT_DB
+    if not re.fullmatch(r"swing_trade_ml_[a-z0-9]+_test", name):
+        raise SystemExit(f"refusing: {name!r} is not a scratch database name (swing_trade_ml_<name>_test)")
+    return name
+
+
+SCRATCH_DB = scratch_db_name(os.environ.get("LT349_DB"))
+# 127.0.0.1, not "localhost": on Windows with Docker a new connection through that name sometimes hangs for
+# 30 s (seen without the app too), which would be counted as the app being slow.
+DB_URL = f"postgresql+psycopg://swingtrade:swingtrade_local_pw@127.0.0.1:5433/{SCRATCH_DB}"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 REFUSED_PORTS = {8000, 5173}  # the owner's everyday dev stack
 PREFIX = "lt349"
 N_STOCKS = 40
 N_OWNER, N_MEMBERS, N_TESTERS = 1, 79, 20
+# Each user's seeded watchlist rows carry a buy price no other user has. Seeing someone else's is a leak.
+MARKER_BASE = 7_000_000
+_MARKER = re.compile(r"(?<![\d.])7\d{6}(?!\d)")
+
+
+def marker_of(user_id: int) -> int:
+    return MARKER_BASE + user_id
+
+
+def markers_in(text: str) -> set[int]:
+    return {int(m) for m in _MARKER.findall(text)}
 
 
 def pin_environment() -> None:
@@ -90,6 +120,7 @@ def seed() -> None:
     from swing_trade_ml.db.models.trading import Signal, Strategy
     from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
     from swing_trade_ml.db.session import SessionLocal, engine
+    from swing_trade_ml.services.identity import writer
 
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
@@ -113,6 +144,8 @@ def seed() -> None:
             db.add(inst)
             insts.append(inst)
         db.flush()
+        for inst in insts:
+            writer.ensure_for_instrument(db, inst)  # every stock can be looked up from the start
         for inst in insts:
             px = rng.uniform(80, 2500)
             for d in range(260, 0, -1):
@@ -157,13 +190,15 @@ def seed() -> None:
             user = User(username=name, hashed_password="x", is_active=True, role=role, plan=plan)
             db.add(user)
             db.flush()
-            if role == "member":
-                for inst in rng.sample(insts, 5):
-                    db.add(
-                        UserWatchlistItem(
-                            user_id=user.id, symbol=inst.tradingsymbol, added_at=datetime.now(UTC)
-                        )
+            for inst in rng.sample(insts, 5):
+                db.add(
+                    UserWatchlistItem(
+                        user_id=user.id,
+                        symbol=inst.tradingsymbol,
+                        added_at=datetime.now(UTC),
+                        buy_price=marker_of(user.id),
                     )
+                )
         db.commit()
         print(f"seeded {len(specs)} users, {len(insts)} stocks, candles, 12 signals")
 
@@ -252,6 +287,14 @@ class Stats:
         self.errors: list[tuple[str, str]] = []
         self.count = 0
         self.bad = 0
+        self.own_seen = 0  # personal answers that carried the caller's own marker
+        self.leaks: list[str] = []  # personal answers that carried someone else's
+
+    def check_isolation(self, name: str, own: int, path: str, text: str) -> None:
+        seen = markers_in(text)
+        self.own_seen += own in seen
+        if seen - {own}:
+            self.leaks.append(f"{name} {path} showed {sorted(seen - {own})[:3]}")
 
     def record(self, group: str, path: str, ms: float, status: int, ok: bool, note: str = "") -> None:
         self.lat[group].append(ms)
@@ -274,6 +317,7 @@ async def one_user(
     stats: Stats,
     start_at: float,
     stop_at: float,
+    own: int,
 ):
     import httpx
 
@@ -303,6 +347,8 @@ async def one_user(
         try:
             r = await client.request(method, path, json=body, headers=headers)
             status = r.status_code
+            if path.startswith("/api/v1/me/"):
+                stats.check_isolation(name, own, path, r.text)
         except httpx.HTTPError as exc:
             note = type(exc).__name__
         ms = (time.perf_counter() - t0) * 1000
@@ -370,10 +416,10 @@ def db_connections() -> dict[str, int]:
                 "-U",
                 "swingtrade",
                 "-d",
-                "swing_trade_ml_dev349_test",
+                SCRATCH_DB,
                 "-Atc",
                 "select coalesce(state,'none'), count(*) from pg_stat_activity "
-                "where datname='swing_trade_ml_dev349_test' group by 1",
+                f"where datname='{SCRATCH_DB}' group by 1",
             ],
             capture_output=True,
             text=True,
@@ -481,6 +527,7 @@ async def run(base_url: str, users: int, duration: float, ramp: float, server_pi
                     stats,
                     t0 + ramp * i / users,
                     stop_at,
+                    marker_of(r.id),
                 )
             )
             for i, r in enumerate(rows)
@@ -490,7 +537,7 @@ async def run(base_url: str, users: int, duration: float, ramp: float, server_pi
         await asyncio.gather(*tasks)
         elapsed = time.monotonic() - t0
     report(stats, elapsed, proc, users, conns)
-    return 0
+    return 1 if stats.leaks else 0
 
 
 def report(stats: Stats, elapsed: float, proc: list, users: int, conns: list | None = None) -> None:
@@ -528,6 +575,12 @@ def report(stats: Stats, elapsed: float, proc: list, users: int, conns: list | N
             f"database connections (sampled ~3 s): peak {max(total)}, peak idle-in-transaction {max(stuck)}"
         )
     print("postgres container:", docker_stats())
+    print(
+        f"isolation: {stats.own_seen} personal answers carried the caller's own marker, "
+        f"{len(stats.leaks)} carried someone else's"
+    )
+    for leak in stats.leaks[:10]:
+        print("   LEAK", leak)
     p95, p99 = pct(stats.lat["ALL"], 0.95), pct(stats.lat["ALL"], 0.99)
     err = 100 * stats.bad / max(1, stats.count)
     print(

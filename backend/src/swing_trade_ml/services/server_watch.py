@@ -212,7 +212,10 @@ def _job_running() -> bool:
 def restart_self(reason: str) -> None:
     """A normal shutdown of this process (SIGTERM): uvicorn stops its scheduler cleanly, the container
     exits and Docker starts it again."""
+    from swing_trade_ml.workers import restart
+
     log.warning("server_watch.restarting", reason=reason)
+    restart.stop_without_waiting()
     os.kill(os.getpid(), signal.SIGTERM)
 
 

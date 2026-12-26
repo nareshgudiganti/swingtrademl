@@ -127,7 +127,7 @@ async def lifespan(app: FastAPI):
         watch_task.cancel()
         with suppress(asyncio.CancelledError):
             await watch_task
-    stop_scheduler()
+    await asyncio.to_thread(stop_scheduler)  # may wait for running jobs
     await notifier.send("🛑 <b>Swing Trade ML stopped</b>", "system", kind=APP_STATUS)
 
 

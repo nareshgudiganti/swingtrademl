@@ -18,6 +18,10 @@ from swing_trade_ml.core.logging import get_logger
 
 log = get_logger(__name__)
 
+#: Give up on the database after this long instead of standing still: waiting for a free connection
+#: (SQLAlchemy's default is 30 s) and opening a new one (the driver's default is no limit). TM-083.
+DB_WAIT_SECONDS = 10
+
 engine = create_engine(
     settings.DATABASE_URL,
     echo=settings.DB_ECHO,
@@ -27,6 +31,8 @@ engine = create_engine(
     # turns the resulting stale-connection error into a transparent reconnect.
     pool_pre_ping=True,
     pool_recycle=1800,
+    pool_timeout=DB_WAIT_SECONDS,
+    connect_args={"connect_timeout": DB_WAIT_SECONDS},
 )
 
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)

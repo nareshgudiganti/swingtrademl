@@ -1,7 +1,16 @@
 > The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
 > task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-12-23 (~19:00 IST)
+# Current state: 2026-12-24 (~23:15 IST)
+
+- **Production:** `c4086efd` ([run 51595122162](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162), 24 Dec, by the owner; running version read back). Paper mode, live trading off.
+- **Merged, not deployed:** #1195 to #1200 (`main` 046b4047), including one migration (featsnaphist01). The CI run of #1200 failed; main must be green before the next deploy.
+- **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. No recorded evidence yet for E3, E6 and E7.
+- **V2:** 69.2%; 33 of 58 tasks accepted, 1 accepted and waiting for a deploy, 12 in progress, 1 ready, 9 blocked, 2 folded.
+- **Fixed since 23 Dec:** the h05 trial records again (31 sessions; 21 to 23 Dec stay missed); a replay no longer overwrites live saved inputs (#1187, deployed); full regression and restore drill passed.
+- **Still open:** split and bonus prices are not adjusted (#464, needs a sign-off for this build); VIX freshness fix; obv_slope train/serve mismatch.
+
+# History: state on 2026-12-23 (~19:00 IST)
 
 ## Deployed and merged
 

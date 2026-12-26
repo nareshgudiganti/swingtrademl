@@ -215,9 +215,39 @@ def test_service_health_reuses_the_ops_digest(db_session, monkeypatch):
             "on_time_state": None,
         }
     ]
-    assert h["disk"] == {"status": "warn", "used_pct": 91.0, "free_gb": 9.0}
+    assert h["disk"] == {"status": "warn", "used": "85% full or more"}
     assert h["database"] == "ok"
     assert h["needs_attention"] == ["The background worker is not running."]
+
+
+@pytest.mark.parametrize(
+    ("pct", "words"),
+    [
+        (0, "under 70% full"),
+        (69.9, "under 70% full"),
+        (70, "70% to 85% full"),
+        (84.9, "70% to 85% full"),
+        (85, "85% full or more"),
+        (None, None),
+        ("91", None),
+    ],
+)
+def test_the_disk_is_a_range(pct, words):
+    from swing_trade_ml.services import support_bundle
+
+    assert support_bundle.disk_range(pct) == words
+
+
+def test_no_exact_disk_size_leaves_even_in_a_sentence(db_session, monkeypatch):
+    """The digest's own sentence names the exact figures; the shared file must not (owner, 26 Dec 2026)."""
+    from swing_trade_ml.services import ops_digest
+
+    disk = ops_digest._classify_disk((100 * GB, 91 * GB, 9 * GB), 85)
+    digest = {"all_clear": False, "needs_attention": [disk["plain"]], "server_disk": disk}
+    monkeypatch.setattr(ops_digest, "build_digest", lambda db, now=None: digest)
+    h = _build(db_session)["service_health"]
+    assert h["needs_attention"] == ["The server disk is above its warning level. Free space before the next deploy."]
+    assert "91" not in str(h) and "GB" not in str(h)
 
 
 def test_a_digest_section_that_could_not_be_read_is_unavailable_not_ok(db_session, monkeypatch):

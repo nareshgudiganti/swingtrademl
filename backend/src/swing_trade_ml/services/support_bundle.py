@@ -93,6 +93,18 @@ def _database_ok(db: Session) -> bool:
         return False
 
 
+DISK_ATTENTION = "The server disk is above its warning level. Free space before the next deploy."
+
+
+def disk_range(used_pct: Any) -> str | None:
+    """How full the disk is, as a range: the file may be shared, and exact sizes describe the server (owner, 26 Dec 2026)."""
+    if isinstance(used_pct, bool) or not isinstance(used_pct, int | float):
+        return None
+    if used_pct < 70:
+        return "under 70% full"
+    return "70% to 85% full" if used_pct < 85 else "85% full or more"
+
+
 def _health_section(db: Session, now: datetime) -> dict[str, Any]:
     from swing_trade_ml.services import ops_digest
 
@@ -103,7 +115,7 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
         "run_records_available": None,
         "jobs_needing_a_look": [],
         "data_stale": None,
-        "disk": {"status": UNAVAILABLE, "used_pct": None, "free_gb": None},
+        "disk": {"status": UNAVAILABLE, "used": None},
         "needs_attention": [],
     }
     try:
@@ -136,11 +148,13 @@ def _health_section(db: Session, now: datetime) -> dict[str, Any]:
         "data_stale": fresh.get("stale") if fresh_ok else None,
         "disk": {
             "status": disk_state if disk_state in ("ok", "warn") else UNAVAILABLE,
-            "used_pct": disk.get("used_pct") if disk_state in ("ok", "warn") else None,
-            "free_gb": disk.get("free_gb") if disk_state in ("ok", "warn") else None,
+            "used": disk_range(disk.get("used_pct")) if disk_state in ("ok", "warn") else None,
         },
         # The digest's own plain sentences: fixed wording built from counts and ids, no paths or secrets.
-        "needs_attention": [sanitize(line) for line in (digest.get("needs_attention") or [])],
+        "needs_attention": [
+            DISK_ATTENTION if line == disk.get("plain") else sanitize(line)
+            for line in (digest.get("needs_attention") or [])
+        ],
     }
     unreadable_part = (
         not jobs_ok

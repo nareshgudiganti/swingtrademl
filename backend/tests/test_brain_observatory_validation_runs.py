@@ -1,0 +1,336 @@
+# ruff: noqa: E501 (fixture text and sentences kept whole)
+"""V2-M05-T05 (TM-070): the owner's read-only list of past validation runs.
+
+For each run: lineage, missing inputs, errors and limitations, read from the recorded report itself and linked to it.
+Nothing is computed, run or judged. What a report does not say is "not recorded". Fictional fixtures, plus checks
+against the real repository.
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import inspect
+import json
+from datetime import date
+
+import pytest
+
+from swing_trade_ml.core.config import REPO_ROOT
+from swing_trade_ml.core.security import create_access_token
+from swing_trade_ml.db.models import PlanSettings, User
+from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services.brain_observatory import validation_runs as vr
+from swing_trade_ml.services.brain_observatory import validation_verdicts
+
+URL = "/api/v1/brain/observatory/validation-runs"
+OWNER = {"X-API-Key": "test-api-key"}
+JSON_REL = "docs/brain/evidence/demo/demo_run.json"
+MD_REL = "docs/brain/evidence/demo/demo_run.md"
+
+FULL = {
+    "protocol": "demo-protocol-v1",
+    "horizon": 7,
+    "rule": {"horizon": 7, "target": 0.06, "stop": 0.03},
+    "top_k": 3,
+    "stocks": 12,
+    "window": {"from": "2024-01-01", "to": "2024-03-31", "failed_days": ["2024-02-02"]},
+    "model": {"name": "demo_model", "version": "v3", "cutoff": "2023-12-29", "days_without_score": 4},
+    "track_a": {"ideas": 9, "no_price_data": 2, "avg_net_return": 0.123456},
+    "generated_at": "2026-01-05T10:00:00+00:00",
+    "manifest": {"Code commit": "a" * 40, "Universe": "12 demo stocks"},
+    "limitations": ["Demo limit from the report file."],
+}
+MD = "# Demo run\n\n## Verdict\n\nDemo words.\n\n## Limits\n\n- Demo limit from the **written** report,\n  on two lines.\n\n## Honest limits (weak spots)\n\n1. Demo numbered limit (demo_attempt_log.txt).\n\n## After\n\n- Not a limit.\n"
+
+
+@pytest.fixture(autouse=True)
+def _as_production(monkeypatch):
+    """The seal is off in production (conftest turns it on for every test); the seal has its own test below."""
+    monkeypatch.setattr(trial_seal, "SEALED", False)
+
+
+def _run(rid="demo", report=JSON_REL, md=MD_REL, notes=None):
+    return {"id": rid, "title": "Demo run", "data": report, "doc": md, "notes": notes}
+
+
+def _tree(tmp_path, data=FULL, md=MD):
+    folder = tmp_path / "docs/brain/evidence/demo"
+    folder.mkdir(parents=True, exist_ok=True)
+    if data is not None:
+        (folder / "demo_run.json").write_text(
+            data if isinstance(data, str) else json.dumps(data), encoding="utf-8"
+        )
+    if md is not None:
+        (folder / "demo_run.md").write_text(md, encoding="utf-8")
+    return tmp_path
+
+
+def _one(tmp_path, runs=None, **kw):
+    return vr.build_runs(_tree(tmp_path, **kw), runs=runs or [_run()])["runs"][0]
+
+
+def _lineage(run):
+    return {f["id"]: f for f in run["lineage"]}
+
+
+def _texts(run, part):
+    return [i["text"] for i in run[part]]
+
+
+# ------------------------------------------------------------------------------------------- what is shown
+
+
+def test_lineage_comes_from_the_report_and_names_where(tmp_path):
+    run = _one(tmp_path)
+    got = _lineage(run)
+    assert list(got) == ["period", "protocol", "model", "rule", "data", "costs", "commit", "written"]
+    assert got["period"]["value"] == "2024-01-01 to 2024-03-31"
+    assert (run["period_from"], run["period_to"]) == ("2024-01-01", "2024-03-31")
+    assert got["protocol"]["value"] == "demo-protocol-v1"
+    assert got["model"]["value"] == "demo_model, version v3, trained on data up to 2023-12-29"
+    assert got["rule"]["value"] == "hold up to 7 trading days; target +6%; stop -3%; best 3 a day"
+    assert got["data"]["value"] == "12 stocks. 12 demo stocks"
+    assert got["commit"]["value"] == "a" * 40
+    assert got["written"]["value"] == "2026-01-05"
+    for fact in got.values():
+        if fact["value"] is not None:
+            assert fact["source"].startswith(JSON_REL), fact
+        else:
+            assert fact["source"] is None, fact
+    assert got["costs"]["value"] is None
+
+
+def test_missing_inputs_errors_and_limits_are_each_linked(tmp_path):
+    run = _one(tmp_path)
+    assert _texts(run, "missing") == ["Days with no model score: 4.", "Ideas with no price data: 2."]
+    assert _texts(run, "errors") == ["Days that failed to replay: 1 (2024-02-02)."]
+    assert _texts(run, "limitations") == [
+        "Demo limit from the report file.",
+        "Demo limit from the written report, on two lines.",
+        "Demo numbered limit.",
+    ]
+    assert [i["source"].split(" ")[0] for i in run["limitations"]] == [JSON_REL, MD_REL, MD_REL]
+    for part in ("missing", "errors", "limitations"):
+        assert all(i["source"] for i in run[part])
+
+
+def test_no_result_figure_is_ever_shown(tmp_path):
+    assert "0.123456" not in json.dumps(vr.build_runs(_tree(tmp_path), runs=[_run()]))
+
+
+def test_what_the_report_does_not_say_is_not_recorded_never_guessed(tmp_path):
+    run = _one(tmp_path, data={"stocks_tested": 5}, md="# Demo\n")
+    assert run["state"] == "ok"
+    assert all(f["value"] is None and f["source"] is None for f in run["lineage"])
+    assert run["missing"] == run["errors"] == run["limitations"] == []
+    assert run["period_from"] is None
+
+
+def test_a_missing_or_broken_report_says_so_and_is_still_listed(tmp_path):
+    for data in (None, "{not json", "[1, 2]"):
+        run = _one(tmp_path / str(len(str(data))), data=data, md=None)
+        assert run["state"] == "not_recorded" and run["note"].startswith("Not recorded")
+        assert run["report"] == JSON_REL
+
+
+@pytest.mark.parametrize(
+    "data,period",
+    [
+        ({"window": ["2024-01-01", "2024-02-01"]}, "2024-01-01 to 2024-02-01"),
+        ({"from": "2024-01-01", "to": "2024-02-01"}, "2024-01-01 to 2024-02-01"),
+        ({"start": "2024-01-01", "end": "2024-02-01"}, "2024-01-01 to 2024-02-01"),
+        ({"sample": {"first_start": "2024-01-01", "last_end": "2024-02-01"}}, "2024-01-01 to 2024-02-01"),
+        ({"meta": {"first_start": "2024-01-01", "last_end": "2024-02-01"}}, "2024-01-01 to 2024-02-01"),
+        (
+            {
+                "folds": [
+                    {"start": "2024-01-01", "end": "2024-01-09"},
+                    {"start": "2024-01-10", "end": "2024-02-01"},
+                ]
+            },
+            "2024-01-01 to 2024-02-01",
+        ),
+        ({"days": ["2024-01-01", "2024-01-02", "2024-02-01"]}, "2024-01-01 to 2024-02-01"),
+        ({"sample": "confirmation"}, None),
+    ],
+)
+def test_the_period_is_read_from_the_shapes_the_reports_use(tmp_path, data, period):
+    assert _lineage(_one(tmp_path, data=data, md=None))["period"]["value"] == period
+
+
+def test_a_period_written_only_in_the_heading_of_the_written_report_is_used(tmp_path):
+    run = _one(tmp_path, data={"a": 1}, md="# Demo: 2024-01-01 to 2024-02-01\n")
+    assert _lineage(run)["period"] == {
+        "id": "period",
+        "label": "Days tested",
+        "value": "2024-01-01 to 2024-02-01",
+        "source": f"{MD_REL} (opening lines)",
+    }
+
+
+def test_run_notes_that_report_a_problem_are_listed_under_errors(tmp_path):
+    root = _tree(tmp_path)
+    notes = "docs/brain/evidence/demo/RUN-NOTES.md"
+    (root / notes).write_text(
+        "- Run once.\n- Attempt 0 failed before any row was written.\n- Result: both parts FAIL.\n",
+        encoding="utf-8",
+    )
+    run = vr.build_runs(root, runs=[_run(notes=notes)])["runs"][0]
+    assert "FAIL" not in json.dumps(run["errors"])
+    assert run["errors"][-1] == {
+        "text": "Attempt 0 failed before any row was written.",
+        "source": f"{notes} (run notes)",
+    }
+
+
+def test_a_research_journal_limit_that_cites_the_report_is_linked(tmp_path, monkeypatch):
+    record = {
+        "id": "RJ-901",
+        "date": "2026-01-05",
+        "kind": "limitation",
+        "text": "Demo: the written report has no price check.",
+        "data": "Demo prices",
+        "data_type": "historical",
+        "period_from": "2024-01-01",
+        "period_to": "2024-03-31",
+        "validity": "as_recorded",
+        "validity_note": "",
+        "sources": [{"path": MD_REL, "quote": "Demo limit from the written report,"}],
+    }
+    monkeypatch.setattr("swing_trade_ml.services.research_journal.ENTRIES", [record])
+    last = _one(tmp_path)["limitations"][-1]
+    assert last == {
+        "text": "Demo: the written report has no price check.",
+        "source": "Research journal RJ-901",
+    }
+
+
+def test_the_reviewed_verdict_record_adds_its_lineage_but_no_verdict_words(tmp_path):
+    before = copy.deepcopy(validation_verdicts.REGISTRY)
+    entry = validation_verdicts.REGISTRY["entries"][0]
+    real = next(r for r in vr.RUNS if r["data"] == entry["report_files"]["json"]["path"])
+    run = vr.build_runs(REPO_ROOT, runs=[real])["runs"][0]
+    assert run["reviewed_verdict"] is True
+    assert _lineage(run)["commit"]["value"] is None  # the report records no code commit: not guessed
+    saved = next(f for f in run["lineage"] if f["id"] == "saved_in")
+    assert entry["evidence_commit"] in saved["value"] and "validation_verdicts" in saved["source"]
+    assert entry["sample"]["independence_note"] in _texts(run, "limitations")
+    assert "Not proven" not in json.dumps(run)
+    assert before == validation_verdicts.REGISTRY
+
+
+def test_while_the_trial_is_sealed_a_run_reaching_a_sealed_day_shows_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(trial_seal, "SEALED", True)
+    monkeypatch.setattr(trial_seal, "SEALED_FROM", date(2024, 3, 1))
+    run = _one(tmp_path)
+    assert run["state"] == "withheld" and run["note"] == trial_seal.SEALED_TEXT
+    assert run["lineage"] == run["missing"] == run["errors"] == run["limitations"] == []
+    # A run with no readable period cannot be shown to be outside the seal.
+    assert _one(tmp_path / "b", data={"a": 1}, md=None)["state"] == "withheld"
+
+
+# ------------------------------------------------------------------------------- the real repository
+
+
+def test_every_catalogued_file_exists_and_none_is_sealed_lane_evidence():
+    assert len({r["id"] for r in vr.RUNS}) == len(vr.RUNS)
+    for run in vr.RUNS:
+        for key in ("data", "doc", "notes"):
+            path = run.get(key)
+            if path:
+                assert (REPO_ROOT / path).is_file(), path
+                assert path.startswith("docs/brain/") and not path.startswith("docs/brain/evidence/h05/"), (
+                    path
+                )
+
+
+def test_every_stored_report_is_listed_or_named_as_not_a_run():
+    """A new report under docs/brain/evidence needs a line in RUNS (or in NOT_RUNS), or the screen misses it."""
+    base = REPO_ROOT / "docs/brain/evidence"
+    listed = {r["data"] for r in vr.RUNS}
+    for path in base.rglob("*.json"):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        assert rel in listed or rel.startswith(vr.NOT_RUNS), (
+            f"{rel}: add it to validation_runs.RUNS or NOT_RUNS"
+        )
+
+
+def test_the_real_reports_are_all_readable():
+    out = vr.build_runs(REPO_ROOT)
+    assert out["counts"]["runs"] == len(vr.RUNS) == len(out["runs"]) >= 20
+    assert {r["id"]: r["note"] for r in out["runs"] if r["state"] != "ok"} == {}
+    by = {r["id"]: r for r in out["runs"]}
+    assert _lineage(by["ten-day"])["commit"]["value"] == "45880ac1922a3b073f2992af3b50a25f5a2144ce"
+    assert _lineage(by["five-day"])["commit"]["value"].startswith("271eb1c")
+    assert any("Attempt 0" in e["text"] for e in by["five-day"]["errors"])
+    ends = [r["period_to"] for r in out["runs"] if r["period_to"]]
+    assert ends == sorted(ends, reverse=True)
+    assert [r["period_to"] for r in out["runs"]][: len(ends)] == ends  # undated runs come last
+    assert out["counts"]["without_commit"] == sum(
+        1 for r in out["runs"] if not _lineage(r)["commit"]["value"]
+    )
+
+
+def test_it_reads_no_database_and_runs_nothing():
+    seen = set()
+    for node in ast.walk(ast.parse(inspect.getsource(vr))):
+        if isinstance(node, ast.ImportFrom):
+            seen |= {f"{node.module}.{a.name}" for a in node.names}
+        elif isinstance(node, ast.Import):
+            seen |= {a.name for a in node.names}
+    assert {n for n in seen if n.startswith("swing_trade_ml")} == {
+        "swing_trade_ml.ml.promotion.evidence_root",
+        "swing_trade_ml.services.research_journal",
+        "swing_trade_ml.services.trial_seal",
+        "swing_trade_ml.services.brain_observatory.evidence_index",
+        "swing_trade_ml.services.brain_observatory.verdicts",
+    }
+    assert not any(n.startswith("sqlalchemy") for n in seen)
+
+
+# ------------------------------------------------------------------------------------------ the route
+
+
+def test_the_owner_reads_the_runs_unchanged_by_redaction(client, monkeypatch):
+    monkeypatch.setenv("EVIDENCE_ROOT", str(REPO_ROOT))
+    r = client.get(URL, headers=OWNER)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["redacted_fields"] == [] and body["limits"]
+    assert len(body["runs"]) == len(vr.RUNS)
+
+
+def test_on_a_server_without_the_documents_every_run_says_not_recorded(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("EVIDENCE_ROOT", str(tmp_path))
+    body = client.get(URL, headers=OWNER).json()
+    assert {r["state"] for r in body["runs"]} == {"not_recorded"}
+
+
+def _user(db, name, plan, **kw):
+    user = User(username=name, hashed_password="x", is_active=True, plan=plan, **kw)
+    db.add(user)
+    db.flush()
+    return {"Authorization": f"Bearer {create_access_token(user.username, {'uid': user.id, 'tv': 0})}"}
+
+
+@pytest.mark.parametrize("plans_on", [False, True])
+def test_no_one_but_the_owner_may_open_it(client, db_session, plans_on):
+    row = db_session.get(PlanSettings, 1) or PlanSettings(id=1)
+    row.enabled = plans_on
+    db_session.add(row)
+    db_session.flush()
+    assert client.get(URL).status_code == 401
+    for name, plan, role in (
+        ("vr-free", "free", "member"),
+        ("vr-pro", "pro", "member"),
+        ("vr-test", "pro", "tester"),
+    ):
+        assert client.get(URL, headers=_user(db_session, name, plan, role=role)).status_code == 403, name
+    owner = _user(db_session, "vr-owner", "free", role="owner")
+    assert client.get(URL, headers=owner).status_code == 200
+
+
+def test_it_can_only_be_read(client):
+    for method in ("post", "put", "patch", "delete"):
+        assert getattr(client, method)(URL, headers=OWNER).status_code == 405, method

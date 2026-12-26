@@ -20,10 +20,11 @@ def strategy_record(db, day: date, *, written: date | None = None) -> None:
     db.add(StrategySymbolSnapshot(snapshot_date=day, strategies=[], recorded_at=at))
 
 
-def cover(db, *days: date) -> None:
-    """Both records for each day: same-session universe coverage."""
+def cover(db, *days: date, symbols: tuple[str, ...] = ("RVSTOCK",)) -> None:
+    """Both records for each day: same-session universe coverage. `symbols` is the watchlist of the day."""
     for day in days:
-        watchlist_record(db, day)
+        for symbol in symbols:
+            watchlist_record(db, day, symbol)
         strategy_record(db, day)
     db.flush()
 

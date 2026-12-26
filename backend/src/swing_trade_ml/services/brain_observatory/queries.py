@@ -241,9 +241,10 @@ def learning_summary(db: Session, start: date, end: date, book: str) -> dict:
 
 def stored_grade_rows(
     db: Session, start: date, end: date, live: bool
-) -> list[tuple[str, float | None, datetime, str, str]]:
+) -> list[tuple[str, float | None, datetime, str, str, str]]:
     """Graded ideas of finished nightly runs. A replay (live=False) of the same day and book can be run
-    many times; only the latest finished replay of each day counts, so a day is never counted twice."""
+    many times; only the latest finished replay of each day counts, so a day is never counted twice. The last
+    item is the run id."""
     lo, hi = _range(start, end)
     runs = (
         BrainRun.kind == "nightly",
@@ -259,6 +260,7 @@ def stored_grade_rows(
             BrainRun.as_of,
             BrainRun.book,
             func.coalesce(BrainDecision.overruled_word, BrainDecision.word),
+            BrainRun.id,
         )
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(BrainDecision.kind == "idea", BrainDecision.outcome.is_not(None), *runs)

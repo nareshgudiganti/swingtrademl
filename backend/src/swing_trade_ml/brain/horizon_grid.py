@@ -31,7 +31,12 @@ from swing_trade_ml.brain.replay_score import load_bars
 from swing_trade_ml.brain.replay_scoring import StrictOutcome, strict_score
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
+from swing_trade_ml.services.research_validity import (
+    TODAYS_WATCHLIST,
+    plain_lines,
+    research_summary,
+    sessions_between,
+)
 
 log = get_logger(__name__)
 
@@ -298,7 +303,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             settings=settings,
             top_k=a.top_k,
         )
-        result["research"] = research_summary(db, sessions_between(a.start, a.end))
+        result["research"] = research_summary(db, sessions_between(a.start, a.end), stocks=TODAYS_WATCHLIST)
     md, js = write_report(result, Path(a.out))
     print(plain_report(result))
     print(f"Written: {md} and {js}")

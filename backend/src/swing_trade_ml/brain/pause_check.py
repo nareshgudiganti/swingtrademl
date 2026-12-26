@@ -31,7 +31,12 @@ import pandas as pd
 
 from swing_trade_ml.brain.portfolio_sim import Book, Pick
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
+from swing_trade_ml.services.research_validity import (
+    TODAYS_WATCHLIST,
+    plain_lines,
+    research_summary,
+    sessions_between,
+)
 
 log = get_logger(__name__)
 
@@ -890,7 +895,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     with SessionLocal() as db:
         result = run(db)
-        result["research"] = research_summary(db, sessions_between(*result["decision_days"][:2]))
+        result["research"] = research_summary(
+            db, sessions_between(*result["decision_days"][:2]), stocks=TODAYS_WATCHLIST
+        )
     result["readings"] = readings(result)
     md, js = write_report(result, Path(a.out))
     print(f"Written: {md} and {js}")

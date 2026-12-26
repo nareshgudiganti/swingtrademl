@@ -89,7 +89,8 @@ def world(db_session):
     _decision(db_session, "rs-run-1", "RSLOSE", "WATCH", downgraded_from="TRADE", reason=RISK_NO)
     _decision(db_session, "rs-run-1", "RSQUIET", "WAIT", confidence=0.4)
     _decision(db_session, "rs-run-1", "RSGONE", "TRADE")
-    cover(db_session, DAY1)  # same-session universe coverage: the day counts as validated research
+    # same-session universe coverage of the stocks the run looked at: the day counts as validated research
+    cover(db_session, DAY1, symbols=("RSWIN", "RSLOSE", "RSQUIET", "RSGONE"))
     db_session.commit()
     return SimpleNamespace(day=DAY1, run_id="rs-run-1")
 

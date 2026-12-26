@@ -1,14 +1,14 @@
 > The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
 > task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-12-26 (~22:15 IST)
+# Current state: 2026-12-26 (~23:13 IST)
 
 - **Production:** `5f0f0716` ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 24 Dec 23:29 IST; running version not read back). Paper mode, live trading off as last read on 24 Dec.
-- **Merged, not deployed:** #1204 to #1207 (`main` 2e5ba54a). Full regression on that commit: passed (all six backend groups, frontend, e2e, ci-gate).
-- **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. No recorded evidence yet for E3, E6 and E7.
-- **V2:** 70.9%; 34 of 58 tasks accepted, 13 in progress, 1 ready, 8 blocked, 2 folded. Open Major review findings: V2-M05-T05 (1) and V2-M01-T07 (2).
+- **Merged, not deployed:** #1204 to #1213 (`main` ddad349b). Full regression on that commit: passed (all six backend groups, frontend, e2e, ci-gate).
+- **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. E7 signed off for `5f0f0716`; E3 (#699) and E6 (#426) wait for the owner's production checks.
+- **V2:** 74.5%; 38 of 58 tasks accepted, 1 accepted and waiting for a deploy, 10 in progress, 1 ready, 6 blocked, 2 folded. No Major review finding is open.
 - **Fixed since 23 Dec:** the h05 trial records again (31 sessions; 21 to 23 Dec stay missed); a replay no longer overwrites live saved inputs (#1187, deployed); full regression and restore drill passed.
-- **Still open:** split and bonus prices are not adjusted (#464, needs a sign-off for this build); VIX freshness fix; obv_slope train/serve mismatch.
+- **Still open:** split and bonus prices are not adjusted (#464, accepted limitation for this build); VIX freshness fix; obv_slope train/serve mismatch.
 
 # History: state on 2026-12-23 (~19:00 IST)
 

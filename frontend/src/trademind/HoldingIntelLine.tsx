@@ -85,6 +85,7 @@ function lineFor(h: IntelHorizon, row: StockIntelligenceRow) {
     r.actionable && !r.stale && r.decision && !r.decision_hidden ? r.decision : null,
     EVIDENCE_TEXT[r.evidence_status] ?? null,
     recordBadge(r),
+    r.research_note,
   ].filter(Boolean)
   return { h, text: parts.join(' · ') }
 }

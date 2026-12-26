@@ -241,7 +241,7 @@ export function ScoreChart({ trail, source = 'daily' }: { trail: TrailPoint[]; s
 
 // ----------------------------------------------------------- what AI sees
 
-function WhatAISees({ decision: d, run }: { decision: BrainDecision; run: BrainRun }) {
+export function WhatAISees({ decision: d, run }: { decision: BrainDecision; run: BrainRun }) {
   const sit = stockSituations(run, d.symbol).find((s) => s.label && s.label !== 'unlabelled')
   const pts = scorePoints(decisionScore(d))
   const level = buyLevel(d)
@@ -296,6 +296,7 @@ function WhatAISees({ decision: d, run }: { decision: BrainDecision; run: BrainR
           </div>
         </div>
       </div>
+      {hasRecord && d.honest_score?.research_note && <p className="sp-small">Past record: {d.honest_score.research_note}</p>}
       <p className="sp-small">{SCORE_HINT}</p>
     </section>
   )

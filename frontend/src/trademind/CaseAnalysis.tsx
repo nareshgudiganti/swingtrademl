@@ -174,6 +174,7 @@ export function CaseAnalysis({
                 {f.record.hits} of {f.record.n} similar past cases reached the target.
               </p>
               <p className="sp-small">Measured on past months. It is history, not a promise.</p>
+              {d.honest_score?.research_note && <p className="sp-small">{d.honest_score.research_note}</p>}
             </>
           ) : (
             <p className="sp-small">Not enough similar past cases to measure yet, so no record is shown.</p>
@@ -273,6 +274,7 @@ export function ModelEvidence({ decision: d }: { decision: BrainDecision }) {
             <span>0 in 100</span>
             <span>100 in 100</span>
           </div>
+          {d.honest_score?.research_note && <p className="sp-small">{d.honest_score.research_note}</p>}
           <ul className="sp-list">
             <li>The goal: {e.rule}.</li>
             {e.period && <li>Tested on {e.period}{e.windows != null ? `, across ${e.windows} market periods` : ''}.</li>}

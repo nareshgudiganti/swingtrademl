@@ -1,6 +1,7 @@
 // Evidence index (V2-M05-T01 C1): the stored research evidence in one list, in plain words. Owner only, read only.
 // Three lists, each shown as stored: what has been proved, which data has been looked at, which tools hold evidence.
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
 import { Card } from '../ui'
@@ -19,6 +20,9 @@ export function EvidenceIndexPage() {
       <Card title="Evidence index" sub="Owner only · Read only · Nothing here runs or changes anything">
         <h3>What the research has stored</h3>
         <p>This lists the stored evidence in one place: what it is, when, what it showed and where to find it.</p>
+        <p>
+          <Link className="tm-link" to="/trademind/evidence-index/runs" data-testid="evidence-runs-link">Past test runs: how each was run, what was missing and its limits</Link>
+        </p>
         <QueryState q={q} what="the evidence index" notFound="No evidence index is stored yet.">
           {(data) => (
             <>

@@ -131,7 +131,7 @@ export function brainSteps(d: BrainDecision, run: BrainRun, owner = true): Brain
     const tr = d.honest_score?.track_record
     if (tr?.enough_evidence && tr.n != null && tr.hit_rate != null) {
       const hits = Math.round(tr.hit_rate * tr.n)
-      push(4, `${tr.n} similar past cases: ${hits} reached the target, ${tr.n - hits} did not. Past results, not a promise.`, 'ok', 'MEASURED')
+      push(4, `${tr.n} similar past cases: ${hits} reached the target, ${tr.n - hits} did not. Past results, not a promise.${d.honest_score?.research_note ? ` ${d.honest_score.research_note}` : ''}`, 'ok', 'MEASURED')
     } else if (d.evidence_text) push(4, d.evidence_text, 'ok', 'NOTED')
     else push(4, after(4) ? NOT_RECORDED : 'Not enough similar past cases to measure.', 'none', 'Not recorded')
   }

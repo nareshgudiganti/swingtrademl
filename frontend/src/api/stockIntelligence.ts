@@ -62,6 +62,9 @@ export interface IntelRecord {
   due_session: string | null
   evidence_status: EvidenceStatus
   evidence_reason: string | null
+  /** D2: set by the server beside evidence from past runs; print it as sent. Absent when none is quoted. */
+  research_status?: string
+  research_note?: string
   actionable: boolean
   label: string
   /** Sessions between this record's session and the last closed session (0 = the newest session). Absent from an older server. */
@@ -97,6 +100,9 @@ export interface IntelBrainAssessment {
   score: number | null
   model: IntelModel
   evidence_status: EvidenceStatus
+  /** D2: set by the server beside evidence from past runs; print it as sent. Absent when none is quoted. */
+  research_status?: string
+  research_note?: string
   outcome: Record<string, unknown> | null
   actionable: false
   label: string

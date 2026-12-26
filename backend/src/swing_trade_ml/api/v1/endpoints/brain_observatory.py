@@ -34,6 +34,7 @@ from swing_trade_ml.services.brain_observatory import (
     queries,
     schedule,
     score_bands,
+    validation_runs,
     verdicts,
 )
 from swing_trade_ml.services.brain_observatory.db import get_readonly_db
@@ -568,3 +569,10 @@ def _json_ready(value):
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value
+
+
+@router.get("/validation-runs")
+def validation_runs_route() -> dict:
+    """Past validation runs with their lineage, missing inputs, errors and limitations, each with its source.
+    Read only: stored report files; nothing is run, written or decided."""
+    return redact_response(validation_runs.build_runs())

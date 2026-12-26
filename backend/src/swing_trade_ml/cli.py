@@ -520,7 +520,12 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     from swing_trade_ml.core.config import settings
     from swing_trade_ml.db.session import session_scope
     from swing_trade_ml.services.backtest import run_backtest
-    from swing_trade_ml.services.research_validity import plain_lines, research_summary
+    from swing_trade_ml.services.research_validity import (
+        HAND_PICKED,
+        TODAYS_WATCHLIST,
+        plain_lines,
+        research_summary,
+    )
 
     symbols = [s.strip().upper() for s in args.symbols.split(",")] if args.symbols else settings.watchlist
     start = date.fromisoformat(args.start)
@@ -539,7 +544,11 @@ def cmd_backtest(args: argparse.Namespace) -> int:
         except ValueError as exc:
             print(f"❌ {exc}")
             return 1
-        research = research_summary(db, [date.fromisoformat(e["date"]) for e in result.equity_curve])
+        research = research_summary(
+            db,
+            [date.fromisoformat(e["date"]) for e in result.equity_curve],
+            stocks=HAND_PICKED if args.symbols else TODAYS_WATCHLIST,
+        )
 
     stats = result.stats
     print(f"✅ Backtest complete — {args.strategy}, {len(symbols)} symbols, {start} to {end}")
@@ -881,11 +890,11 @@ def cmd_brain(args: argparse.Namespace) -> int:
             except brain_queue.RunBusyError as exc:
                 print(f"⏳ {exc} Try again when it has finished.")
                 return 1
-            from swing_trade_ml.services.research_validity import validity_of
+            from swing_trade_ml.services.research_validity import runs_validity
 
-            verdicts = validity_of(db, [row.day for row in results])
+            verdicts = runs_validity(db, {row.run_id: row.day for row in results})
             for row in results:
-                verdict = verdicts[row.day]
+                verdict = verdicts[row.run_id]
                 note = "" if verdict.validated else f"  [diagnostic only: {verdict.reason}]"
                 print(
                     f"  {row.day.isoformat()}  {row.run_id}  {row.banner}  "

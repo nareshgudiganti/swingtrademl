@@ -1,8 +1,10 @@
 # backend/tests/test_brain_module_ablation.py
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
+
+import pytest
 
 from swing_trade_ml.brain import module_ablation as ma
 from swing_trade_ml.brain.module import REGISTRY, Mode
@@ -107,6 +109,32 @@ def test_a_stopped_run_resumes_from_the_checkpoint(tmp_path, monkeypatch):
     assert first == again
     assert first["without"]["M07"]["reading"].startswith("UNSAFE")  # the fake says TRADE regardless
     assert "## Not tested" in ma.plain_report(first)
+
+
+def test_saved_results_of_other_days_are_refused_never_relabelled(tmp_path, monkeypatch):
+    """A second run into the same folder for other days used to report the first run's numbers as its own."""
+    import swing_trade_ml.brain.modules  # noqa: F401
+    from swing_trade_ml.brain import replay_score, service
+
+    monkeypatch.setattr(service, "load_modes", lambda db: {})
+    monkeypatch.setattr(service, "decisions_for", lambda db, run_id: [_d("A", "TRADE")])
+    monkeypatch.setattr(replay_score, "load_bars", lambda db, symbols, upto: {})
+    cp, other = tmp_path / "checkpoint.json", D + timedelta(days=1)
+    kw = {"asof_model": None, "checkpoint": cp, "upto": D, "only": ["M07"]}
+    kw["replay"] = lambda db, **k: [SimpleNamespace(run_id="r")]
+    first = ma.run(None, days=[D], **kw)
+    assert first["looked_at"] == {D: {"A"}}
+    saved = cp.read_text(encoding="utf-8")
+    for days in ([other], [D, other]):
+        with pytest.raises(ValueError, match="cover other days"):
+            ma.run(None, days=days, **kw)
+    assert cp.read_text(encoding="utf-8") == saved
+
+
+def test_a_day_on_which_the_variants_looked_at_different_stocks_is_not_vouched_for():
+    j, other = (lambda s, d: ma.Judged(s, d, "WAIT", False)), D + timedelta(days=1)
+    done = {ma.BASE: [j("A", D), j("B", D), j("A", other)], "M10": [j("A", D), j("A", other)]}
+    assert ma.stocks_looked_at(done, [ma.BASE, "M10"]) == {other: {"A"}}
 
 
 # --- one real replayed day (test database) ------------------------------------------------------

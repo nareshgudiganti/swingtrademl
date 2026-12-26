@@ -191,7 +191,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     rows = load_judged(Path(a.judged))
     with SessionLocal() as db:
         bars = load_bars(db, sorted({r.symbol for r in rows}), date.fromisoformat(a.upto))
-        research = research_summary(db, [r.day for r in rows])
+        looked_at: dict[date, set[str]] = {}
+        for r in rows:
+            looked_at.setdefault(r.day, set()).add(r.symbol)
+        research = research_summary(db, looked_at, stocks=looked_at)
     outcomes: Outcomes = {
         (r.day, r.symbol): (strict_for(bars[r.symbol], r.day) if r.symbol in bars else None) for r in rows
     }

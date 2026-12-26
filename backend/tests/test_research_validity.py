@@ -177,7 +177,7 @@ def _score(db):
 def test_replay_score_counts_validated_sessions_only_and_labels_the_rest(db_session):
     _replay_run(db_session, "rv-good", GOOD, "RVA")
     _replay_run(db_session, "rv-bare", BARE, "RVB")
-    cover(db_session, GOOD)
+    cover(db_session, GOOD, symbols=("RVA",))
     report = _score(db_session)
 
     assert report["track_a"]["ideas"] == 1 and report["track_b"]["ideas"] == 1
@@ -198,7 +198,7 @@ def test_validate_week_totals_only_validated_days(db_session):
     _replay_run(db_session, "rv-good", GOOD, "RVA")
     run(db_session, "rv-bare", BARE, live=False)
     decision(db_session, "rv-bare", "RVB", "WAIT")
-    cover(db_session, GOOD)
+    cover(db_session, GOOD, symbols=("RVA",))
     results = [
         ReplayDayResult(day=GOOD, run_id="rv-good", banner="NORMAL", counts={"TRADE": 1}, universe_size=1),
         ReplayDayResult(
@@ -223,7 +223,7 @@ def test_validate_week_totals_only_validated_days(db_session):
 def _two_replays(db):
     _replay_run(db, "rv-good", GOOD, "RVA", outcome="target", outcome_return=0.08)
     _replay_run(db, "rv-bare", BARE, "RVB", outcome="stop", outcome_return=-0.04)
-    cover(db, GOOD)
+    cover(db, GOOD, symbols=("RVA",))
 
 
 def test_a_replay_journal_counts_validated_sessions_only(db_session):
@@ -298,7 +298,12 @@ def test_cost_stress_scores_only_validated_stored_ideas(db_session, tmp_path):
     cover(db_session, GOOD)
     stored = tmp_path / "replay.json"
     stored.write_text(
-        json.dumps({"ideas": [{"day": d.isoformat(), "symbol": "RVA"} for d in (GOOD, BARE)]}),
+        json.dumps(
+            {
+                "ideas": [{"day": d.isoformat(), "symbol": "RVA"} for d in (GOOD, BARE)],
+                "research": {"stocks_checked": True, "validated_days": [GOOD.isoformat()]},
+            }
+        ),
         encoding="utf-8",
     )
     result = cost_stress.run(db_session, wf_from=None, wf_to=None, replay_path=stored)
@@ -382,9 +387,12 @@ def test_replay_week_command_labels_each_diagnostic_day(db_session, monkeypatch,
     from swing_trade_ml import cli
     from swing_trade_ml.brain import replay_week
 
-    cover(db_session, GOOD)
+    _replay_run(db_session, "rv-good", GOOD, "RVA")
+    _replay_run(db_session, "rv-bare", BARE, "RVB")
+    cover(db_session, GOOD, symbols=("RVA",))
     rows = [
-        ReplayDayResult(day=d, run_id="r", banner="NORMAL", counts={}, universe_size=1) for d in (GOOD, BARE)
+        ReplayDayResult(day=d, run_id=i, banner="NORMAL", counts={}, universe_size=1)
+        for d, i in ((GOOD, "rv-good"), (BARE, "rv-bare"))
     ]
     monkeypatch.setattr(replay_week, "run_replay_week", lambda db, **kw: rows)
 
@@ -421,7 +429,7 @@ def test_sessions_between_leaves_out_days_without_trading():
 def test_replay_score_counts_the_version_1_days_it_leaves_out(db_session, monkeypatch):
     _replay_run(db_session, "rv-good", GOOD, "RVA")
     _replay_run(db_session, "rv-bare", BARE, "RVB")
-    cover(db_session, GOOD)
+    cover(db_session, GOOD, symbols=("RVA",))
     monkeypatch.setattr(replay_score, "v1_buys", lambda db, start, end: {GOOD: ["RVA"], BARE: ["RVB"]})
     report = _score(db_session)
 
@@ -545,6 +553,7 @@ def test_live_scan_and_nightly_run_never_ask_and_coverage_changes_nothing(db_ses
         raise AssertionError("a live path asked whether the day is validated research")
 
     monkeypatch.setattr(rv, "validity_of", refuse)
+    monkeypatch.setattr(rv, "runs_validity", refuse)
 
     def once():
         _, run_id = service.run_brain(db_session, kind="nightly", symbols=["RVLIVE"])
@@ -556,3 +565,220 @@ def test_live_scan_and_nightly_run_never_ask_and_coverage_changes_nothing(db_ses
     cover(db_session, ms.expected_latest_trading_day(datetime.now(IST)))
     assert once() == before
     assert before[0]  # the run did decide something
+
+
+# --- which stocks a run looked at (review finding, 26 Dec 2026) -------------------------------------
+
+
+def _active(db, symbol, token):
+    from brain_m18_fixtures import instrument
+
+    return instrument(db, symbol, token)
+
+
+@pytest.mark.parametrize(
+    ("looked_at", "said"),
+    [
+        (["RVA", "RVB"], ""),
+        (["rva", "RVB"], ""),
+        (["RVA"], "1 stock(s) on that day's recorded list were not looked at."),
+        (["RVA", "RVB", "RVX"], "1 stock(s) looked at were not on that day's recorded list."),
+        ([], "2 stock(s) on that day's recorded list were not looked at."),
+    ],
+)
+def test_the_stocks_must_be_that_days_recorded_list(db_session, looked_at, said):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002)
+    cover(db_session, GOOD, symbols=("RVA", "RVB"))
+    verdict = rv.validity_of(db_session, [GOOD], stocks={GOOD: looked_at})[GOOD]
+    assert verdict.reason == said and verdict.validated is (said == "")
+
+
+def test_a_recorded_stock_that_is_no_longer_active_is_not_held_against_a_run(db_session):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002).is_active = False
+    cover(db_session, GOOD, symbols=("RVA", "RVB"))
+    assert rv.validity_of(db_session, [GOOD], stocks={GOOD: ["RVA"]})[GOOD].validated
+    assert rv.validity_of(db_session, [GOOD], stocks={GOOD: ["RVA", "RVB"]})[GOOD].validated
+
+
+def test_a_day_whose_stocks_were_not_given_is_diagnostic_only(db_session):
+    cover(db_session, GOOD)
+    verdict = rv.validity_of(db_session, [GOOD], stocks={})[GOOD]
+    assert not verdict.validated and rv.UNKNOWN_STOCKS in verdict.reason
+
+
+def test_a_run_that_looked_at_no_stock_is_diagnostic_only(db_session):
+    cover(db_session, GOOD)  # its one stock is not an active instrument, so nothing is "missing"
+    assert not rv.validity_of(db_session, [GOOD], stocks={GOOD: []})[GOOD].validated
+
+
+@pytest.mark.parametrize("why", [rv.HAND_PICKED, rv.TODAYS_WATCHLIST, rv.UNKNOWN_STOCKS])
+def test_a_tool_that_does_not_use_the_recorded_list_is_never_validated(db_session, why):
+    cover(db_session, GOOD, BARE)
+    research = rv.research_summary(db_session, [GOOD, BARE], stocks=why)
+    assert research["status"] == "diagnostic_only" and research["validated_days"] == []
+    assert research["diagnostic_days"] == {"2020-03-02": why, "2020-03-03": why}
+    assert "DIAGNOSTIC ONLY" in rv.plain_lines(research, whole=True)[0]
+
+
+def test_checking_the_stocks_of_many_days_takes_five_selects(db_session):
+    days = [GOOD, BARE]
+    cover(db_session, *days, symbols=("RVA",))
+    seen: list[str] = []
+
+    def spy(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement.lstrip().split(None, 1)[0].upper())
+
+    conn = db_session.get_bind()
+    event.listen(conn, "before_cursor_execute", spy)
+    try:
+        rv.validity_of(db_session, days, stocks={d: ["RVA"] for d in days})
+    finally:
+        event.remove(conn, "before_cursor_execute", spy)
+    assert seen == ["SELECT"] * 5
+
+
+@pytest.mark.parametrize(("extra", "said"), [(["--symbols", "RVA"], "HAND_PICKED"), ([], "TODAYS_WATCHLIST")])
+def test_the_backtest_command_is_never_validated_research(db_session, monkeypatch, capsys, extra, said):
+    """Every day is covered, yet the stocks are hand-picked or today's list."""
+    from contextlib import contextmanager
+
+    from swing_trade_ml import cli
+    from swing_trade_ml.services import backtest
+
+    cover(db_session, GOOD, BARE)
+    names = ["total_return_pct", "total_trades", "win_rate", "profit_factor", "expectancy", "total_charges"]
+    stats = dict.fromkeys([*names, "max_drawdown_pct", "sharpe_ratio", "sortino_ratio"], 0)
+    curve = [{"date": d.isoformat()} for d in (GOOD, BARE)]
+    result = SimpleNamespace(stats=stats, starting_capital=1.0, ending_value=1.0, equity_curve=curve)
+    monkeypatch.setattr(backtest, "run_backtest", lambda db, **kw: result)
+
+    @contextmanager
+    def fake_scope():
+        yield db_session
+
+    monkeypatch.setattr("swing_trade_ml.db.session.session_scope", fake_scope)
+    argv = ["backtest", "--strategy", "sma_crossover", "--start", "2020-03-02", *extra]
+    assert cli.cmd_backtest(cli.build_parser().parse_args(argv)) == 0
+    out = capsys.readouterr().out
+    assert "DIAGNOSTIC ONLY" in out and getattr(rv, said) in out and "0 validated session(s)" in out
+
+
+def _picked_replay(db, *, run_id="rv-picked", outcome=None):
+    """GOOD is covered by a list of two stocks; the replay looked at one of them."""
+    _active(db, "RVA", 996001)
+    _active(db, "RVB", 996002)
+    cover(db, GOOD, symbols=("RVA", "RVB"))
+    _replay_run(db, run_id, GOOD, "RVA", outcome=outcome, outcome_return=0.08 if outcome else None)
+
+
+def test_replay_score_on_hand_picked_stocks_counts_nothing(db_session):
+    _picked_replay(db_session)
+
+    def stub(db, **kw):
+        return [SimpleNamespace(day=GOOD, run_id="rv-picked", banner="NORMAL", counts={}, universe_size=1)]
+
+    report = replay_score.run_replay_score(
+        db_session, start=GOOD, end=GOOD, upto=date(2020, 4, 30), replay=stub, draws=3, symbols=["RVA"]
+    )
+    assert report["track_a"]["ideas"] == 0 and report["diagnostic_only"]["track_a"]["ideas"] == 1
+    assert report["research"]["status"] == "diagnostic_only" and report["research"]["stocks_checked"] is True
+    assert "were not looked at" in report["ideas"][0]["research_reason"]
+
+
+def test_a_stored_hand_picked_replay_is_diagnostic_wherever_it_is_read(db_session):
+    _picked_replay(db_session, outcome="target")
+    week = [
+        ReplayDayResult(day=GOOD, run_id="rv-picked", banner="NORMAL", counts={"TRADE": 1}, universe_size=1)
+    ]
+    report = validation.build_report(
+        db_session, week, book="paper", start=GOOD, end=GOOD, compare_snapshot=None
+    )
+    assert report.days[0].research_status == "diagnostic_only"
+    assert trial_journal.journal_for(db_session, GOOD, GOOD, replays=True)["sessions"] == 0
+    assert portfolio_sim.rules_only_inputs(db_session, GOOD, GOOD, replays=True)["picks"] == []
+    s2 = scoreboard.s2_report(scoreboard.collect_s2(db_session, GOOD, GOOD))
+    assert s2["groups"]["approved"]["signals"] == 0 and s2["diagnostic_only"]["counts"] == {"approved": 1}
+    back = observatory.build(db_session, GOOD, GOOD, "backtest")
+    assert back["stored_grades"]["count"] == 0
+    assert back["diagnostic_only"]["stored_grades"]["count"] == 1
+
+
+def test_s2_a_later_hand_picked_replay_never_hides_the_full_one(db_session):
+    _picked_replay(db_session)
+    run(db_session, "rv-full", GOOD, live=False, hh=12)
+    decision(db_session, "rv-full", "RVA", "TRADE")
+    decision(db_session, "rv-full", "RVB", "WAIT")
+    ideas = scoreboard.collect_s2(db_session, GOOD, GOOD)
+    assert sorted(i["symbol"] for i in ideas) == ["RVA", "RVB"]
+    assert all(i["diagnostic_reason"] is None for i in ideas)
+
+
+def test_cost_stress_needs_proof_of_the_stocks_in_a_stored_replay(db_session, tmp_path):
+    cover(db_session, GOOD)
+    stored = tmp_path / "replay.json"
+    ideas = [{"day": GOOD.isoformat(), "symbol": "RVA"}]
+
+    def counted(research):
+        stored.write_text(json.dumps({"ideas": ideas, **research}), encoding="utf-8")
+        return cost_stress.run(db_session, wf_from=None, wf_to=None, replay_path=stored)
+
+    old = counted({})
+    assert old["ideas"]["ideas"] == 0 and rv.UNKNOWN_STOCKS in str(old["research"]["diagnostic_days"])
+    picked = counted({"research": {"stocks_checked": True, "diagnostic_days": {"2020-03-02": "Demo why."}}})
+    assert picked["ideas"]["ideas"] == 0 and picked["research"]["status"] == "diagnostic_only"
+    assert picked["research"]["diagnostic_days"] == {"2020-03-02": "Demo why."}
+    silent = counted({"research": {"stocks_checked": True, "validated_days": [], "diagnostic_days": {}}})
+    assert silent["ideas"]["ideas"] == 0  # a day the file never vouched for
+
+
+def test_every_report_says_which_stocks_it_used():
+    """A new report cannot forget: only tools that read each day's recorded list themselves may leave it out."""
+    import ast
+
+    src = Path(rv.__file__).resolve().parents[1]
+    silent = set()
+    for path in [*sorted((src / "brain").glob("*.py")), src / "cli.py", *(src / "services").rglob("*.py")]:
+        if path.name == "research_validity.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            name = getattr(getattr(node, "func", None), "id", None)
+            asks = name in ("research_summary", "validity_of", "research_validity")
+            if asks and not any(k.arg == "stocks" for k in node.keywords):
+                silent.add(path.name)
+    assert silent == {
+        "pit_replay.py",  # brain_universe(db, as_of=day)
+        "cost_stress.py",  # keeps the check already stored in the replay file (_stored_ideas_research)
+        "replay_score.py",  # only version 1's live buys; the replay itself passes its stocks
+    }
+
+
+def test_s2_reasons_count_only_the_days_in_the_numbers():
+    idea = {"symbol": "RVA", "score": 0.7, "score_source": "m", "status": "target", "ret": 0.01}
+    blocked = {**idea, "word": "WATCH", "downgraded_from": "TRADE", "downgrade_reason": "risk check said no"}
+    r = scoreboard.s2_report(
+        [
+            {**blocked, "day": GOOD},
+            {**blocked, "day": BARE, "diagnostic_reason": "Demo why."},
+            {**blocked, "day": scoreboard.trial_seal.SEALED_FROM},
+        ]
+    )
+    assert r["reasons"] == [{"kind": "blocked", "reason": "risk check said no", "ideas": 1}]
+    assert r["diagnostic_only"]["counts"] == {"blocked": 1} and r["sealed_days_counts_only"] == {"blocked": 1}
+    text = scoreboard.plain_report_s2(r, (GOOD, BARE))
+    assert "## Why ideas were blocked (days in the table only, counts only)" in text
+    assert "- blocked: risk check said no - 1" in text
+
+
+def test_a_real_full_replay_is_validated_and_a_hand_picked_one_is_not(db_session):
+    from swing_trade_ml.brain.replay_week import run_replay_week
+
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002)
+    cover(db_session, GOOD, symbols=("RVA", "RVB", "RVGONE"))  # RVGONE is not a known instrument
+    (full,) = run_replay_week(db_session, start=GOOD, end=GOOD)
+    (picked,) = run_replay_week(db_session, start=GOOD, end=GOOD, symbols=["rva"])
+    verdicts = rv.runs_validity(db_session, {full.run_id: GOOD, picked.run_id: GOOD})
+    assert full.universe_size == 2 and verdicts[full.run_id].validated
+    assert verdicts[picked.run_id].reason == "1 stock(s) on that day's recorded list were not looked at."

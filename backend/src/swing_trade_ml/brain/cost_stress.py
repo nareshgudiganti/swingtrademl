@@ -30,7 +30,14 @@ from swing_trade_ml.brain import walk_forward as wf
 from swing_trade_ml.brain.replay_score import load_bars
 from swing_trade_ml.brain.replay_scoring import NORMAL, CostStress, after_day, strict_score
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
+from swing_trade_ml.services.research_validity import (
+    DIAGNOSTIC_ONLY,
+    TODAYS_WATCHLIST,
+    UNKNOWN_STOCKS,
+    plain_lines,
+    research_summary,
+    sessions_between,
+)
 
 log = get_logger(__name__)
 
@@ -279,16 +286,33 @@ def run(
         result["walk_forward"] = stress_walk_forward(
             db, first_start=wf_from, last_end=wf_to, stresses=stresses, top_k=top_k
         )
-        result["walk_forward_research"] = research_summary(db, sessions_between(wf_from, wf_to))
+        result["walk_forward_research"] = research_summary(
+            db, sessions_between(wf_from, wf_to), stocks=TODAYS_WATCHLIST
+        )
     if replay_path:
         stored = json.loads(replay_path.read_text(encoding="utf-8"))
         result["ideas_source"] = replay_path.name
-        research = research_summary(db, [date.fromisoformat(str(i["day"])) for i in stored["ideas"]])
+        research = _stored_ideas_research(db, stored)
         good = set(research["validated_days"])
         counted = [i for i in stored["ideas"] if str(i["day"]) in good]
         result["ideas"] = stress_ideas(db, counted, stresses)
         result["research"] = {**research, "diagnostic_ideas": len(stored["ideas"]) - len(counted)}
     return result
+
+
+def _stored_ideas_research(db: Session, stored: dict) -> dict:
+    """The label for a stored replay's ideas. The file lists ideas, not every stock looked at, so its own
+    check of the stocks is kept; a file without one (older, or another tool's) is diagnostic only."""
+    days = [date.fromisoformat(str(i["day"])) for i in stored["ideas"]]
+    own = stored.get("research") or {}
+    if not own.get("stocks_checked"):
+        return research_summary(db, days, stocks=UNKNOWN_STOCKS)
+    research = research_summary(db, days)
+    for day in [d for d in research["validated_days"] if d not in own.get("validated_days", [])]:
+        research["validated_days"].remove(day)
+        research["diagnostic_days"][day] = own.get("diagnostic_days", {}).get(day, UNKNOWN_STOCKS)
+        research["status"] = DIAGNOSTIC_ONLY
+    return research
 
 
 def write_report(result: dict, directory: Path) -> tuple[Path, Path]:

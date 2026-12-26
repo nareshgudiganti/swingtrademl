@@ -17,7 +17,7 @@ from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_observatory import baselines, defs, queries
 from swing_trade_ml.services.brain_observatory.redact import redact_text
 from swing_trade_ml.services.brain_observatory.schedule import day_window, run_day
-from swing_trade_ml.services.research_validity import RULE, validity_of
+from swing_trade_ml.services.research_validity import RULE, runs_validity, validity_of
 
 CATEGORIES = ("practice", "backtest", "paper")
 LABEL = defs.OBSERVED_NOT_PROOF
@@ -177,7 +177,11 @@ def _journal(
             sessions = queries.nightly_sessions(db, start, end, live=live, book=book)
             ctx["excluded_days"] = 0
             if not live:  # D2: replayed sessions count only with same-session universe coverage
-                good = validity_of(db, [s.day for s in sessions])
+                good = validity_of(
+                    db,
+                    [s.day for s in sessions],
+                    stocks={s.day: [i.symbol for i in s.ideas] for s in sessions},
+                )
                 ctx["diagnostic"] = {s.day: good[s.day].reason for s in sessions if not good[s.day].validated}
                 sessions = [s for s in sessions if good[s.day].validated]
             if stage_filter is not None:
@@ -416,10 +420,10 @@ def _build_open(db, start: date, end: date, category: str) -> dict:
     diagnostic_rows: list = []
     diagnostic_days: dict = {}
     if not live:  # D2: the same rule for the stored grades of replays
-        verdicts = validity_of(db, [run_day(r[2]) for r in rows])
-        diagnostic_rows = [r for r in rows if not verdicts[run_day(r[2])].validated]
-        rows = [r for r in rows if verdicts[run_day(r[2])].validated]
-        diagnostic_days = {d: v.reason for d, v in verdicts.items() if not v.validated}
+        verdicts = runs_validity(db, {r[5]: run_day(r[2]) for r in rows})
+        diagnostic_rows = [r for r in rows if not verdicts[r[5]].validated]
+        rows = [r for r in rows if verdicts[r[5]].validated]
+        diagnostic_days = {v.day: v.reason for v in verdicts.values() if not v.validated}
     _, ctx, error = _journal(
         db, start, end, live=live, book=BOOK, stage_filter=stage_filter, with_journal=False
     )

@@ -232,13 +232,13 @@ def run_replay_score(
 
     # D2: only sessions with same-session universe coverage enter the numbers; the rest are shown apart
     v1 = v1_buys(db, start, end)
-    research = research_summary(db, per_day)
+    research = research_summary(db, per_day, stocks=pool)
     valid = {d for d in per_day if d.isoformat() in research["validated_days"]}
     diagnostic = [i for i in scored if i.day not in valid]
     every_scored, scored = scored, [i for i in scored if i.day in valid]
     pool = {d: syms for d, syms in pool.items() if d in valid}
     picks_per_day = {d: len(rows) for d, rows in per_day.items() if rows and d in valid}
-    v1_research = research_summary(db, v1)
+    v1_research = research_summary(db, v1)  # what version 1 bought live, not a replay
     research["v1_diagnostic_days"] = v1_research["diagnostic_days"]
     v1 = {d: syms for d, syms in v1.items() if d.isoformat() in v1_research["validated_days"]}
     v1_bars = load_bars(db, sorted({s for syms in v1.values() for s in syms}), upto)

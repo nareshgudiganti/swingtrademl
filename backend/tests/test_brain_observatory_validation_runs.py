@@ -40,6 +40,7 @@ FULL = {
     "generated_at": "2026-01-05T10:00:00+00:00",
     "manifest": {"Code commit": "a" * 40, "Universe": "12 demo stocks"},
     "limitations": ["Demo limit from the report file."],
+    "verdict": {"word": "fail", "reading": "Demo verdict reading words."},
 }
 MD = "# Demo run\n\n## Verdict\n\nDemo words.\n\n## Limits\n\n- Demo limit from the **written** report,\n  on two lines.\n\n## Honest limits (weak spots)\n\n1. Demo numbered limit (demo_attempt_log.txt).\n\n## After\n\n- Not a limit.\n"
 
@@ -50,8 +51,8 @@ def _as_production(monkeypatch):
     monkeypatch.setattr(trial_seal, "SEALED", False)
 
 
-def _run(rid="demo", report=JSON_REL, md=MD_REL, notes=None):
-    return {"id": rid, "title": "Demo run", "data": report, "doc": md, "notes": notes}
+def _run(rid="demo", report=JSON_REL, md=MD_REL, notes=None, quotes=()):
+    return {"id": rid, "title": "Demo run", "data": report, "doc": md, "notes": notes, "quotes": list(quotes)}
 
 
 def _tree(tmp_path, data=FULL, md=MD):
@@ -98,7 +99,7 @@ def test_lineage_comes_from_the_report_and_names_where(tmp_path):
             assert fact["source"].startswith(JSON_REL), fact
         else:
             assert fact["source"] is None, fact
-    assert got["costs"]["value"] is None
+    assert got["costs"]["value"] is None and got["costs"]["source"] is None
 
 
 def test_missing_inputs_errors_and_limits_are_each_linked(tmp_path):
@@ -115,16 +116,37 @@ def test_missing_inputs_errors_and_limits_are_each_linked(tmp_path):
         assert all(i["source"] for i in run[part])
 
 
-def test_no_result_figure_is_ever_shown(tmp_path):
-    assert "0.123456" not in json.dumps(vr.build_runs(_tree(tmp_path), runs=[_run()]))
+def test_no_result_field_or_verdict_is_read_out(tmp_path):
+    out = json.dumps(vr.build_runs(_tree(tmp_path), runs=[_run()]))
+    assert "0.123456" not in out
+    assert "Demo verdict reading words" not in out and "Demo words" not in out
+
+
+def test_no_real_report_has_its_verdict_printed():
+    out = {r["id"]: json.dumps(r, ensure_ascii=False) for r in vr.build_runs(REPO_ROOT)["runs"]}
+    checked = 0
+    for run in vr.RUNS:
+        if not run["data"].endswith(".json"):
+            continue
+        data = json.loads((REPO_ROOT / run["data"]).read_text(encoding="utf-8"))
+        verdict = data.get("verdict") if isinstance(data, dict) else None
+        words = [verdict.get(k) for k in ("reading", "why")] if isinstance(verdict, dict) else []
+        if isinstance(data, dict) and isinstance(data.get("reading"), str):
+            words.append(data["reading"])
+        for sentence in (w for w in words if w):
+            checked += 1
+            assert sentence not in out[run["id"]], (run["id"], sentence)
+    assert checked >= 5
+    assert "both parts FAIL" not in out["five-day"]
 
 
 def test_what_the_report_does_not_say_is_not_recorded_never_guessed(tmp_path):
     run = _one(tmp_path, data={"stocks_tested": 5}, md="# Demo\n")
     assert run["state"] == "ok"
     assert all(f["value"] is None and f["source"] is None for f in run["lineage"])
-    assert run["missing"] == run["errors"] == run["limitations"] == []
+    assert run["missing"] == run["errors"] == run["limitations"] == run["checks"] == []
     assert run["period_from"] is None
+    assert "not recorded" not in json.dumps(run).lower()
 
 
 def test_a_missing_or_broken_report_says_so_and_is_still_listed(tmp_path):
@@ -166,6 +188,7 @@ def test_a_period_written_only_in_the_heading_of_the_written_report_is_used(tmp_
         "label": "Days tested",
         "value": "2024-01-01 to 2024-02-01",
         "source": f"{MD_REL} (opening lines)",
+        "problem": False,
     }
 
 
@@ -181,6 +204,7 @@ def test_run_notes_that_report_a_problem_are_listed_under_errors(tmp_path):
     assert run["errors"][-1] == {
         "text": "Attempt 0 failed before any row was written.",
         "source": f"{notes} (run notes)",
+        "problem": False,
     }
 
 
@@ -203,6 +227,7 @@ def test_a_research_journal_limit_that_cites_the_report_is_linked(tmp_path, monk
     assert last == {
         "text": "Demo: the written report has no price check.",
         "source": "Research journal RJ-901",
+        "problem": False,
     }
 
 
@@ -225,7 +250,7 @@ def test_while_the_trial_is_sealed_a_run_reaching_a_sealed_day_shows_nothing(tmp
     monkeypatch.setattr(trial_seal, "SEALED_FROM", date(2024, 3, 1))
     run = _one(tmp_path)
     assert run["state"] == "withheld" and run["note"] == trial_seal.SEALED_TEXT
-    assert run["lineage"] == run["missing"] == run["errors"] == run["limitations"] == []
+    assert run["lineage"] == run["missing"] == run["errors"] == run["limitations"] == run["checks"] == []
     # A run with no readable period cannot be shown to be outside the seal.
     assert _one(tmp_path / "b", data={"a": 1}, md=None)["state"] == "withheld"
 
@@ -267,9 +292,10 @@ def test_the_real_reports_are_all_readable():
     ends = [r["period_to"] for r in out["runs"] if r["period_to"]]
     assert ends == sorted(ends, reverse=True)
     assert [r["period_to"] for r in out["runs"]][: len(ends)] == ends  # undated runs come last
-    assert out["counts"]["without_commit"] == sum(
+    assert out["counts"]["commit_not_found"] == sum(
         1 for r in out["runs"] if not _lineage(r)["commit"]["value"]
     )
+    assert out["counts"]["quote_problems"] == 0
 
 
 def test_it_reads_no_database_and_runs_nothing():
@@ -285,8 +311,176 @@ def test_it_reads_no_database_and_runs_nothing():
         "swing_trade_ml.services.trial_seal",
         "swing_trade_ml.services.brain_observatory.evidence_index",
         "swing_trade_ml.services.brain_observatory.verdicts",
+        "swing_trade_ml.services.brain_observatory.validation_run_quotes.QUOTES",
     }
     assert not any(n.startswith("sqlalchemy") for n in seen)
+
+
+# ------------------------------------------------------------------- reviewed quotes and recorded zeros
+
+
+def test_a_reviewed_quote_is_shown_with_its_file_and_checked_against_it(tmp_path):
+    quotes = [
+        ("costs", MD_REL, "Demo limit from the **written** report,"),
+        ("errors", MD_REL, "Demo limit from the written report, on two lines."),
+    ]
+    run = _one(tmp_path, runs=[_run(quotes=quotes)])
+    assert _lineage(run)["costs"] == {
+        "id": "costs",
+        "label": "Trading costs assumed",
+        "value": "Demo limit from the written report,",
+        "source": MD_REL,
+        "problem": False,
+    }
+    assert run["errors"][-1]["text"] == "Demo limit from the written report, on two lines."
+
+
+@pytest.mark.parametrize("part", ["costs", "missing", "errors", "limitations"])
+def test_a_quote_no_longer_in_its_file_shows_as_a_problem(tmp_path, part):
+    gone = "Demo words that are no longer in the file."
+    out = vr.build_runs(_tree(tmp_path), runs=[_run(quotes=[(part, MD_REL, gone)])])
+    run = out["runs"][0]
+    items = [f for f in run["lineage"] if f["id"] == part] if part == "costs" else run[part]
+    bad = [i for i in items if i["problem"]]
+    assert len(bad) == 1 and MD_REL in (bad[0].get("value") or bad[0].get("text"))
+    assert gone not in json.dumps(run) and out["counts"]["quote_problems"] == 1
+
+
+def test_a_period_quote_with_one_span_gives_the_dates(tmp_path):
+    md = "# Demo\n\nTested on the days 2024-02-01 to 2024-03-01 only.\n\n\n\n\n"
+    quote = ("period", MD_REL, "Tested on the days 2024-02-01 to 2024-03-01 only.")
+    run = _one(tmp_path, data={"a": 1}, md="\n\n\n\n\n" + md, runs=[_run(quotes=[quote])])
+    assert (run["period_from"], run["period_to"]) == ("2024-02-01", "2024-03-01")
+
+
+def test_a_recorded_zero_is_a_check_that_found_nothing_not_a_problem(tmp_path):
+    data = {
+        "window": {"from": "2024-01-01", "to": "2024-02-01", "failed_days": []},
+        "integrity": {
+            "duplicate_stock_days": 0,
+            "folds_whose_model_cutoff_is_missing_or_not_before_the_fold": [],
+        },
+        "ideas": {"mismatched": 0, "no_price_data": 0},
+        "model": {"name": "demo", "days_without_score": 0},
+    }
+    run = _one(tmp_path, data=data, md=None)
+    assert run["errors"] == run["missing"] == []
+    assert len(run["checks"]) == 6
+
+
+def test_dropped_modules_and_cost_settings_are_read_from_the_data(tmp_path):
+    data = {
+        "window": ["2024-01-01", "2024-02-01"],
+        "settings": ["normal costs", "2x charges"],
+        "brain_days": {"rules_only": [{"day": "2024-01-02", "modules_dropped": {"M99": "too slow"}}]},
+    }
+    run = _one(tmp_path, data=data, md=None)
+    assert _lineage(run)["costs"]["value"] == "settings compared: normal costs; 2x charges"
+    assert _texts(run, "missing") == ["Module M99 did not answer on 2024-01-02 (rules_only run): too slow."]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/brain/evidence/h05/x.md",
+        "docs/brain/evidence//h05/x.md",
+        "docs/brain/./evidence/h05/x.md",
+        "docs/brain/evidence/H05/x.md",
+        "docs/brain/a/../evidence/h05/x.md",
+    ],
+)
+def test_a_sealed_lane_file_is_never_read_however_its_path_is_written(tmp_path, path):
+    target = tmp_path / "docs/brain/evidence/h05"
+    target.mkdir(parents=True)
+    (target / "x.md").write_text("- Demo sealed lane words that must not show.\n", encoding="utf-8")
+    (tmp_path / "docs/brain/a").mkdir()
+    out = vr.build_runs(
+        _tree(tmp_path),
+        runs=[
+            _run(report=path, md=path),
+            _run("b", notes=path, quotes=[("errors", path, "Demo sealed lane words that must not show.")]),
+        ],
+    )
+    assert "must not show" not in json.dumps(out)
+    assert next(r for r in out["runs"] if r["id"] == "demo")["state"] == "withheld"
+
+
+#: Facts the reports state, which the screen must show (part is a lineage id or a list of items).
+STATED = [
+    (
+        "portfolio-replay",
+        "errors",
+        "An earlier version of this file (commit d7f2a7e) reported worst falls of 25-35%",
+    ),
+    ("portfolio-replay", "errors", "the local .env sets the drawdown halt to 20%"),
+    ("portfolio-replay", "missing", "No market-mode history exists"),
+    ("pit-replay", "missing", "Module M14 did not answer on 2026-08-04"),
+    ("pit-replay", "missing", "Module M02 did not answer on 2026-08-05"),
+    ("pit-replay", "errors", "the rules-only runs dropped M02 on 1 day and M14 on 1 day"),
+    ("cost-stress", "costs", "2x charges, fills 0.30% worse"),
+    ("cost-stress", "period", "2023-07-01 to 2025-01-31; 2026-07-13 to 2026-08-14"),
+    ("module-switch", "errors", "which is wrong"),
+    ("weakness", "data", "49 watchlist stocks"),
+    ("weakness", "rule", "+8% target"),
+    ("weakness", "costs", "real costs and slippage"),
+    ("weakness", "limitations", "NOT out-of-sample"),
+    ("weakness", "limitations", "Nothing is proven"),
+    ("extra-inputs", "data", "49 watchlist stocks"),
+    ("extra-inputs", "rule", "+8% target"),
+    ("extra-inputs", "costs", "real costs and slippage"),
+    ("extra-inputs", "limitations", "Treat as direction, not proof"),
+    ("extra-inputs", "limitations", "Cautions: 69 days"),
+    ("retrain", "model", "real15d_cal_20261008:v1"),
+    ("retrain", "data", "(49), 47,606 rows"),
+    ("retrain", "rule", "+8% before -4%"),
+    ("calibrated", "model", "swing_classifier_smallcap_barrier_cal"),
+    ("calibrated", "data", "51 / 150 / 104 stocks"),
+    ("calibrated", "rule", "+8% reached before -4%"),
+    ("calibrated", "period", "2025-11-02 to 2026-08-16"),
+    ("fifteen-day-confirm", "costs", "costs and slippage included"),
+    ("fifteen-day-first", "costs", "costs and slippage included"),
+    ("grid-2025-h1", "costs", "Costs and slippage included"),
+    ("grid-2025-h2", "costs", "Costs and slippage included"),
+    ("grid-2026", "costs", "Costs and slippage included"),
+    ("score-groups", "rule", "+8% / -4%, half out at +5%"),
+    ("brain-groups", "rule", "+8% / -4%, half out at +5%"),
+]
+
+
+@pytest.mark.parametrize("rid,part,words", STATED)
+def test_a_fact_the_report_states_is_shown(rid, part, words):
+    real = next(r for r in vr.RUNS if r["id"] == rid)
+    run = vr.build_runs(REPO_ROOT, runs=[real])["runs"][0]
+    if part in ("missing", "errors", "limitations"):
+        texts = _texts(run, part)
+    else:
+        texts = [f["value"] for f in run["lineage"] if f["id"] == part and f["value"]]
+    assert any(words in t for t in texts), texts
+
+
+def test_every_reviewed_quote_is_still_in_its_file():
+    out = vr.build_runs(REPO_ROOT)
+    assert out["counts"]["quote_problems"] == 0
+    ids = {r["id"] for r in vr.RUNS}
+    assert set(vr.QUOTES) <= ids
+    for quotes in vr.QUOTES.values():
+        for part, path, quote in quotes:
+            assert part in vr.PARTS and len(quote) >= 20 and path.startswith("docs/brain/"), (
+                part,
+                path,
+                quote,
+            )
+
+
+def test_nothing_readable_claims_a_fact_is_not_recorded():
+    for run in vr.build_runs(REPO_ROOT)["runs"]:
+        assert "not recorded" not in json.dumps(run).lower(), run["id"]
+
+
+def test_the_stored_ideas_dates_are_not_called_days_tested():
+    out = {r["id"]: r for r in vr.build_runs(REPO_ROOT)["runs"]}
+    assert _lineage(out["brain-groups"])["period"]["label"] == "Dates of the stored ideas"
+    assert out["brain-groups"]["period_label"] == "Stored ideas"
 
 
 # ------------------------------------------------------------------------------------------ the route

@@ -19,7 +19,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from swing_trade_ml.core import modules
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.workers import job_runs, jobs
+from swing_trade_ml.workers import job_runs, jobs, restart
 
 log = get_logger(__name__)
 
@@ -335,6 +335,8 @@ def start_scheduler() -> None:
     # Observe only: records each job's last run for Admin > Jobs (workers/job_runs.py). Never raises.
     job_runs.attach(scheduler)
     scheduler.start()
+    # Model backup, company filings and fund prices only: run once if missed while the worker was down.
+    restart.queue_missed_jobs(scheduler)
     log.info(
         "scheduler.started",
         jobs=[j.id for j in scheduler.get_jobs()],
@@ -606,7 +608,9 @@ def add_weekly_model_parity_job(target: BackgroundScheduler) -> None:
 
 
 def stop_scheduler() -> None:
+    """Let running jobs finish (workers/restart.py says for how long), then stop."""
     if scheduler.running:
+        restart.finish_running_jobs(scheduler, restart.finish_seconds(datetime.now(IST)))
         scheduler.shutdown(wait=False)
         log.info("scheduler.stopped")
 

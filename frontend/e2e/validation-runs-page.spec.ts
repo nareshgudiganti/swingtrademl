@@ -1,5 +1,5 @@
 // Past test runs (/trademind/evidence-index/runs, owner only, V2-M05-T05), in a real browser: reached from the Evidence
-// index, answer first, a run's record on request with "Not recorded" where the report is silent, members and testers
+// index, answer first, a run's record on request saying so where it found nothing, members and testers
 // sent away, no sideways scroll on a phone. Fake backend, fictional runs.
 //
 // That the server itself refuses everyone but the owner is covered by
@@ -16,18 +16,18 @@ const LONG = `docs/brain/evidence/${'very_long_demo_name_'.repeat(5)}.json`
 const RUNS: ValidationRuns = {
   runs: [
     {
-      id: 'demo', title: 'Demo run', report: LONG, state: 'ok', note: '', period_from: '2024-01-01', period_to: '2024-06-30',
+      id: 'demo', title: 'Demo run', report: LONG, state: 'ok', note: '', period_from: '2024-01-01', period_to: '2024-06-30', period_label: 'Days tested', checks: [],
       reviewed_verdict: false,
       lineage: [
-        { id: 'model', label: 'Model', value: 'demo_model', source: `${LONG} (field model)` },
-        { id: 'commit', label: 'Code version (commit)', value: null, source: null },
+        { id: 'model', label: 'Model', value: 'demo_model', source: `${LONG} (field model)`, problem: false },
+        { id: 'commit', label: 'Code version (commit)', value: null, source: null, problem: false },
       ],
       missing: [],
-      errors: [{ text: 'Demo: one day failed.', source: `${LONG} (field window.failed_days)` }],
-      limitations: [{ text: 'Demo limit of this run.', source: 'docs/brain/evidence/demo.md (its limits section)' }],
+      errors: [{ text: 'Demo: one day failed.', source: `${LONG} (field window.failed_days)`, problem: false }],
+      limitations: [{ text: 'Demo limit of this run.', source: 'docs/brain/evidence/demo.md (its limits section)', problem: false }],
     },
   ],
-  counts: { runs: 1, unreadable: 0, withheld: 0, without_commit: 1, without_limits: 0 },
+  counts: { runs: 1, unreadable: 0, withheld: 0, commit_not_found: 1, limits_not_found: 0, quote_problems: 0 },
   limits: ['Demo: this does not judge a run.'],
 }
 
@@ -67,8 +67,8 @@ test.describe('Past test runs', () => {
     await expect(run.getByText('Demo limit of this run.')).toBeHidden()
     await run.locator('summary').click()
     await expect(run.getByText('Demo limit of this run.')).toBeVisible()
-    await expect(run.getByTestId('fact-commit')).toContainText('Not recorded')
-    await expect(run.getByTestId('run-missing')).toContainText('Not recorded')
+    await expect(run.getByTestId('fact-commit')).toContainText('Not found by this screen. See the report.')
+    await expect(run.getByTestId('run-missing')).toContainText('Nothing found by this screen. See the report.')
     await expect(run.getByTestId('run-errors')).toContainText('Demo: one day failed.')
     expect(reads).toEqual(['GET'])
     expect(writes).toEqual([])

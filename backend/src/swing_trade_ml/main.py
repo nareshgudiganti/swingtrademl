@@ -16,9 +16,11 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from swing_trade_ml import __version__
 from swing_trade_ml.api.rate_limit import public_limit
+from swing_trade_ml.api.request_gate import RequestGate, gate_size
 from swing_trade_ml.api.v1.router import api_router
 from swing_trade_ml.brokers.kite import kite_broker
 from swing_trade_ml.core.config import settings
@@ -127,7 +129,7 @@ async def lifespan(app: FastAPI):
         watch_task.cancel()
         with suppress(asyncio.CancelledError):
             await watch_task
-    stop_scheduler()
+    await asyncio.to_thread(stop_scheduler)  # may wait for running jobs
     await notifier.send("🛑 <b>Swing Trade ML stopped</b>", "system", kind=APP_STATUS)
 
 
@@ -148,6 +150,9 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.ENVIRONMENT == "local" else None,
 )
 
+# Added before CORS so CORS stays outside it: a browser can then read the "busy" answer.
+app.add_middleware(RequestGate, size=gate_size(settings.DB_POOL_SIZE, settings.DB_MAX_OVERFLOW))
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -155,6 +160,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(PoolTimeout)
+async def no_free_connection_handler(request: Request, exc: PoolTimeout) -> JSONResponse:
+    """No database connection came free in time: say "busy, retry", not "something broke"."""
+    log.warning("api.no_free_connection", path=request.url.path)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "The app is busy. Please try again in a few seconds."},
+        headers={"Retry-After": "5"},
+    )
 
 
 @app.exception_handler(Exception)

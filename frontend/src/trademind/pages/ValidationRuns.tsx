@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { Card } from '../ui'
 import { QueryState } from '../PageState'
-import { gapText, headline, periodText, type RunItem, type ValidationRun } from '../validationRuns'
+import { gapText, headline, NOT_FOUND, NOTHING_FOUND, periodText, type RunItem, type ValidationRun } from '../validationRuns'
 import { ObservatoryBoundary } from './ObservatoryBoundary'
 
 export default function ValidationRuns() {
@@ -24,7 +24,7 @@ export function ValidationRunsPage() {
             <>
               <h3 data-testid="runs-answer">{headline(data.counts)}</h3>
               <p data-testid="runs-gaps">{gapText(data.counts)}</p>
-              <p className="tm-note">Open a run to see its record. The words about each run are as its report wrote them.</p>
+              <p className="tm-note">Open a run to see its record. Quoted words are as the report wrote them.</p>
               {data.runs.map((r) => <Run key={r.id} run={r} />)}
               <ul className="tm-note" data-testid="runs-limits">
                 {data.limits.map((l) => <li key={l}>{l}</li>)}
@@ -52,11 +52,11 @@ function Run({ run }: { run: ValidationRun }) {
           )}
           <h4>How it was run</h4>
           <dl>
-            {run.lineage.map((f) => (
-              <div key={f.id} data-testid={`fact-${f.id}`} style={{ marginBottom: '0.5rem' }}>
+            {run.lineage.map((f, n) => (
+              <div key={`${f.id}-${n}`} data-testid={`fact-${f.id}`} style={{ marginBottom: '0.5rem' }}>
                 <dt className="tm-dim">{f.label}</dt>
-                <dd style={{ margin: 0 }}>
-                  {f.value ?? 'Not recorded'}
+                <dd className={f.problem ? 'tm-warn' : undefined} style={{ margin: 0 }}>
+                  {f.value ?? NOT_FOUND}
                   {f.source && <div className="tm-note tm-dim">From {f.source}</div>}
                 </dd>
               </div>
@@ -65,6 +65,7 @@ function Run({ run }: { run: ValidationRun }) {
           <Items id="missing" title="Missing inputs" items={run.missing} />
           <Items id="errors" title="Errors and problems" items={run.errors} />
           <Items id="limitations" title="Limitations" items={run.limitations} />
+          {run.checks.length > 0 && <Items id="checks" title="Checks that found no problem" items={run.checks} />}
         </>
       )}
       <p className="tm-note tm-dim">Report file: {run.report}</p>
@@ -77,11 +78,11 @@ function Items({ id, title, items }: { id: string; title: string; items: RunItem
     <section data-testid={`run-${id}`}>
       <h4>{title}</h4>
       {items.length === 0 ? (
-        <p className="tm-dim">Not recorded</p>
+        <p className="tm-dim">{NOTHING_FOUND}</p>
       ) : (
         <ul>
           {items.map((i, n) => (
-            <li key={`${n}-${i.source}`}>
+            <li key={`${n}-${i.source}`} className={i.problem ? 'tm-warn' : undefined}>
               {i.text}
               <div className="tm-note tm-dim">From {i.source}</div>
             </li>

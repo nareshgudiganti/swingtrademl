@@ -63,6 +63,10 @@ def finish_running_jobs(scheduler: BaseScheduler, limit: float, poll: float = 0.
     """Start no new job and wait up to `limit` seconds for the running ones. Returns those still running."""
     try:
         scheduler.pause()
+        # The scheduler holds this lock while it hands jobs over and counts them as running. Taking it means
+        # a hand-over that began before the pause is complete, so its job is seen and waited for.
+        with scheduler._jobstores_lock:
+            pass
         left = _running(scheduler)
         if left:
             log.info("scheduler.waiting_for_jobs", jobs=left, limit_seconds=limit)

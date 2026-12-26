@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta
 
 import pytest
+from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
@@ -49,6 +50,25 @@ def test_a_running_job_finishes_and_no_new_one_starts(sched):
     sched.add_job(lambda: second.append(1), DateTrigger(datetime.now(IST) + timedelta(seconds=0.1)))
     assert restart.finish_running_jobs(sched, limit=5, poll=0.02) == []
     assert done == [1] and second == []
+
+
+def test_a_job_being_handed_over_at_that_moment_is_waited_for_too():
+    """APScheduler counts a job as running only after its thread has started; the stop can land in between."""
+
+    class SlowHandOver(ThreadPoolExecutor):
+        def _do_submit_job(self, job, run_times):
+            super()._do_submit_job(job, run_times)
+            time.sleep(0.3)
+
+    s = BackgroundScheduler(timezone=IST, executors={"default": SlowHandOver()})
+    s.start()
+    done = []
+    try:
+        _start_job(s, lambda: (time.sleep(0.6), done.append(1)))
+        assert restart.finish_running_jobs(s, limit=5, poll=0.02) == []
+        assert done == [1]
+    finally:
+        s.shutdown(wait=False)
 
 
 def test_the_wait_ends_at_the_limit_and_names_the_job(sched):

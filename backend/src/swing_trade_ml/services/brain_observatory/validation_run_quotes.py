@@ -4,7 +4,8 @@
 `validation_runs` reads some fields from a run's data file; the rest is written in sentences. Each entry here is
 (part, file, quote). `part` is a lineage id or "missing", "errors" or "limitations". The quote is copied from the file
 (bold and code marks and line breaks may be left out) and is checked every time it is read: one that is no longer in
-its file is shown as a problem. Changed only by a reviewed commit. Never quote a result or a verdict.
+its file is shown as a problem. Changed only by a reviewed commit. A limitation or a correction may contain a figure;
+never quote a result as a finding, or a verdict.
 """
 
 _B = "docs/brain/"

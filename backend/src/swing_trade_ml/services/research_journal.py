@@ -72,7 +72,11 @@ def barred_source(path: str) -> bool:
 def source_path(path: str) -> str | None:
     """The normalised path when it may be used as a source (in an approved folder, not sealed), else None."""
     clean = _normal(path)
-    if ".." in path.replace("\\", "/").split("/") or not clean.startswith(SOURCE_ROOTS) or barred_source(clean):
+    if (
+        ".." in path.replace("\\", "/").split("/")
+        or not clean.startswith(SOURCE_ROOTS)
+        or barred_source(clean)
+    ):
         return None
     return clean
 

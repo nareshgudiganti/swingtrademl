@@ -301,7 +301,7 @@ def test_cost_stress_scores_only_validated_stored_ideas(db_session, tmp_path):
         json.dumps(
             {
                 "ideas": [{"day": d.isoformat(), "symbol": "RVA"} for d in (GOOD, BARE)],
-                "research": {"stocks_checked": True, "diagnostic_days": {}},
+                "research": {"stocks_checked": True, "validated_days": [GOOD.isoformat()]},
             }
         ),
         encoding="utf-8",
@@ -553,6 +553,7 @@ def test_live_scan_and_nightly_run_never_ask_and_coverage_changes_nothing(db_ses
         raise AssertionError("a live path asked whether the day is validated research")
 
     monkeypatch.setattr(rv, "validity_of", refuse)
+    monkeypatch.setattr(rv, "runs_validity", refuse)
 
     def once():
         _, run_id = service.run_brain(db_session, kind="nightly", symbols=["RVLIVE"])
@@ -728,6 +729,8 @@ def test_cost_stress_needs_proof_of_the_stocks_in_a_stored_replay(db_session, tm
     picked = counted({"research": {"stocks_checked": True, "diagnostic_days": {"2020-03-02": "Demo why."}}})
     assert picked["ideas"]["ideas"] == 0 and picked["research"]["status"] == "diagnostic_only"
     assert picked["research"]["diagnostic_days"] == {"2020-03-02": "Demo why."}
+    silent = counted({"research": {"stocks_checked": True, "validated_days": [], "diagnostic_days": {}}})
+    assert silent["ideas"]["ideas"] == 0  # a day the file never vouched for
 
 
 def test_every_report_says_which_stocks_it_used():
@@ -746,7 +749,6 @@ def test_every_report_says_which_stocks_it_used():
                 silent.add(path.name)
     assert silent == {
         "pit_replay.py",  # brain_universe(db, as_of=day)
-        "module_ablation.py",  # run_replay_week without symbols
         "cost_stress.py",  # keeps the check already stored in the replay file (_stored_ideas_research)
         "replay_score.py",  # only version 1's live buys; the replay itself passes its stocks
     }
@@ -767,3 +769,16 @@ def test_s2_reasons_count_only_the_days_in_the_numbers():
     text = scoreboard.plain_report_s2(r, (GOOD, BARE))
     assert "## Why ideas were blocked (days in the table only, counts only)" in text
     assert "- blocked: risk check said no - 1" in text
+
+
+def test_a_real_full_replay_is_validated_and_a_hand_picked_one_is_not(db_session):
+    from swing_trade_ml.brain.replay_week import run_replay_week
+
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002)
+    cover(db_session, GOOD, symbols=("RVA", "RVB", "RVGONE"))  # RVGONE is not a known instrument
+    (full,) = run_replay_week(db_session, start=GOOD, end=GOOD)
+    (picked,) = run_replay_week(db_session, start=GOOD, end=GOOD, symbols=["rva"])
+    verdicts = rv.runs_validity(db_session, {full.run_id: GOOD, picked.run_id: GOOD})
+    assert full.universe_size == 2 and verdicts[full.run_id].validated
+    assert verdicts[picked.run_id].reason == "1 stock(s) on that day's recorded list were not looked at."

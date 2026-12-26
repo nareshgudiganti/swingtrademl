@@ -308,9 +308,9 @@ def _stored_ideas_research(db: Session, stored: dict) -> dict:
     if not own.get("stocks_checked"):
         return research_summary(db, days, stocks=UNKNOWN_STOCKS)
     research = research_summary(db, days)
-    for day in [d for d in research["validated_days"] if d in own["diagnostic_days"]]:
+    for day in [d for d in research["validated_days"] if d not in own.get("validated_days", [])]:
         research["validated_days"].remove(day)
-        research["diagnostic_days"][day] = own["diagnostic_days"][day]
+        research["diagnostic_days"][day] = own.get("diagnostic_days", {}).get(day, UNKNOWN_STOCKS)
         research["status"] = DIAGNOSTIC_ONLY
     return research
 

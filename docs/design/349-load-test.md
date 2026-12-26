@@ -60,7 +60,7 @@ the baseline; the cause found then (blocking reads on the event loop) was fixed 
 price unique to that user; the script checks every personal answer for other users' prices and exits with an error
 if it finds one. `tests/test_v2_m08_t04_cache_isolation.py` covers the caches every user shares.
 
-### Main finding: the app can lock itself up (reported, not fixed)
+### Main finding: the app could lock itself up (fixed, see below)
 
 At 100 users with the default pool, 3 of the 4 runs above froze, and so did one on 24 Dec (100 of 901 requests got no
 answer). Run 4 had a stall watcher, which recorded the same state in each of its six snapshots over 7 seconds: 40 of 40
@@ -81,6 +81,23 @@ hold every thread and wait for a connection, nothing can move until the 30 s poo
 
 Without a freeze, 100 users keep the single API process at about 104 % of one core. That, not the pool, is then the
 limit, so meeting p95 under 1 s at 100 users would need more than one process or cheaper requests.
+
+### The fix, measured the same evening
+
+`api/request_gate.py` lets in only 20 requests at a time on the default pool (two thirds of the connections, because
+some requests need a second one). The others wait without holding anything; after 10 s they get a 503 that asks them
+to retry. `/health` never waits. Waiting for a connection, or opening one, now also stops after 10 s.
+
+| Users | Requests | p50 | p95 | p99 | No answer | Most connections open |
+|---|---|---|---|---|---|---|
+| 100, run 1 | 1345 | 1.18 s | 5.12 s | 9.07 s | 0 | 24 |
+| 100, run 2 | 1100 | 1.95 s | 6.90 s | 10.05 s | 0 | 24 |
+| 100, run 3 | 1484 | 1.53 s | 2.69 s | 4.38 s | 1 dropped connection, not explained | 24 |
+| 25 | 510 | 69 ms | 398 ms | 712 ms | 0 | 15 |
+
+No run froze and no request was refused. A run of the old code minutes earlier froze (107 of 504 requests got no
+answer). **100 users are now served, but still too slowly for the targets:** the one API process is at about 90 to
+100 % of a core. The laptop was busier than in the runs above, so do not compare their speeds directly.
 
 ### Limits of the re-run
 

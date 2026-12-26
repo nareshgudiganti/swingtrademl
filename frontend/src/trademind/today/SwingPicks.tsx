@@ -22,7 +22,7 @@ import { usePlan } from '../../lib/plan'
 import { EXPERIMENTAL } from '../beginner/cardText'
 import { decisionScore, scorePoints, withoutScorePercent } from '../scoreText'
 import { HorizonFlags, holdText } from '../horizonFlags'
-import { chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
+import { chancePercent, chanceScale, chanceText, chanceTitle, pastTestNote } from '../honest'
 import { HorizonSelector, HorizonUnavailable } from '../HorizonSelector'
 import { HORIZONS, horizonById, type HorizonId } from '../horizons'
 import { finalWord, ideasFrom, stockSituations } from '../live'
@@ -356,6 +356,7 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                 )}
               </tbody>
             </table>
+            {pastTestNote(rows) && <p className="tm-dim">Est. chance: {pastTestNote(rows)}</p>}
           </div>
         )}
       </Card>
@@ -456,6 +457,7 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
             center={<span className="tm-ring-value">{avgScore ?? '—'}</span>}
           />
           <p className="tm-note">Based on how similar scores did on days the model had not seen. Not a promise.</p>
+          {pastTestNote(picks) && <p className="tm-note">{pastTestNote(picks)}</p>}
         </div>
       </Card>
 
@@ -587,7 +589,7 @@ function PickDetail({
           </div>
         </Card>
 
-        <Card title="Why this pick?" sub={experiment ? `${EXPERIMENT_LABEL}. ${EXPERIMENTAL}.` : `Estimated chance ${chanceText(d)} of reaching the target first${chanceScale(d) ? `; ${chanceScale(d)}` : ''}. ${EXPERIMENTAL}.`}>
+        <Card title="Why this pick?" sub={experiment ? `${EXPERIMENT_LABEL}. ${EXPERIMENTAL}.` : `Estimated chance ${chanceText(d)} of reaching the target first${chanceScale(d) ? `; ${chanceScale(d)}` : ''}. ${EXPERIMENTAL}.${pastTestNote([d]) ? ` ${pastTestNote([d])}` : ''}`}>
           {d.reasons.length === 0 && <p className="tm-dim">The brain gave no reasons for this one.</p>}
           {d.reasons.map((r, i) => (
             <CheckItem key={i} tone={wordTone(word)}>

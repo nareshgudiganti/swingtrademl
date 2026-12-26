@@ -226,6 +226,8 @@ def _day_line(
             "registry_role": None if record is None else record["model"].get("role"),
             "research_config_sha256": None if record is None else record["provenance"].get("research_config_sha256"),
             "from": "horizon_record" if record is not None else "brain_assessment",
+            # D2: the past-test label the same read put on that record, when it quotes measured evidence
+            **{k: v for k, v in (record or brain).items() if k in ("research_status", "research_note")},
         },
         "inputs_complete": inputs_complete,
         "brain_day": brain_day,

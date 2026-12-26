@@ -84,6 +84,7 @@ export function stepDetail(d: BrainDecision, run: BrainRun, n: number): StepDeta
       const hits = Math.round(tr.hit_rate * tr.n)
       bullets.push({ tone: 'info', text: `${tr.n} similar past cases: ${hits} reached the target, ${tr.n - hits} did not.` })
       bullets.push({ tone: 'info', text: 'Past results, not a promise.' })
+      if (d.honest_score?.research_note) bullets.push({ tone: 'info', text: d.honest_score.research_note })
     } else bullets.push({ tone: 'info', text: d.evidence_text || 'Not enough similar past cases to measure yet.' })
   } else if (n === 5) {
     if (pts != null) bullets.push({ tone: 'ok', text: `Score ${pts}${rank ? `, ${rankText(rank).toLowerCase()}` : ''}.` })

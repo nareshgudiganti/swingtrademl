@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-24",
+  "as_of_date": "2026-12-26",
   "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec) [23 Dec 2026: the D1 release boundary is outdated in practice; restatement pending the owner.]",
   "scope_approval": {
     "date": "2026-12-17",
@@ -106,7 +106,7 @@
       "unknown",
       "pending"
     ],
-    "overall_percent_method": "22 Dec 2026, updated 24 Dec 2026: mean over the non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; deploy credit only where the merge is in production c4086efd (deploy run 51595122162)."
+    "overall_percent_method": "22 Dec 2026, updated 26 Dec 2026: mean over the non-folded tasks of confirmed gate weight / profile weight; unconfirmed gates count 0; deploy credit only where the merge is in production 5f0f0716 (deploy run 51639353145)."
   },
   "statuses": {
     "ready": "dependencies met and approved to start",
@@ -470,7 +470,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "dated scope approval and approved task graph",
-      "next": "Accepted 21 Dec 2026 together with V2-M00-T01..T03. Open: D1 restatement, D3, D5, D7; D4 requirement texts still to be rewritten.",
+      "next": "Accepted 21 Dec 2026. Reported decided by the owner 26 Dec 2026: D1 (V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate), D5 (devcenter/site/ on main is the master copy), D7 (board 2 is the official Not now list; #618 stays parked; #388, #685 and #715 move there). Open: D3 (#616); D4 requirement texts.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -524,7 +524,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
-      "next": "Merged 23 Dec 2026 (#1144). Owner: deploy devcenter/site/ to Cloudflare Pages per devcenter/README.md, then accept (V1 unchanged, V2 renders from tracker.json, unknown shown as unknown). Audit note 23 Dec 2026: the repository now holds a copy of the live site (devcenter/site/); the task said 'no duplicate application', so the owner confirms which copy is the master.",
+      "next": "Merged 23 Dec 2026 (#1144). Master copy: devcenter/site/ on main (reported owner decision, 26 Dec). It reads this file from main, but the live site is still the 16 Dec build: the owner publishes it to Cloudflare Pages (devcenter/README.md), then accepts.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -793,7 +793,7 @@
       ],
       "approval_gate": "Any frozen implementation separately gated",
       "acceptance": "reviewed versioning contract and synthetic test design; rerun and late-correction fixture design",
-      "next": "R0 read-only evidence view #1176 accepted by the owner 24 Dec. D4 (a replay never overwrites the live night's saved inputs) #1187 deployed 24 Dec with the freeze record #1194. D2 (keep saved inputs a price correction removes, migration featsnaphist01) #1198 (90d29290) merged with ci-gate red on one stale migration-head test, fixed by #1199 (b1aade36); NOT deployed. Left: D5 production read (owner), owner acceptance of the task.",
+      "next": "R0 #1176 accepted 24 Dec. D4 #1187, D2 #1198 (migration featsnaphist01) and #1199 are in production 5f0f0716. D6 done by #1079. Left: D5 read-only production check (script written, the owner runs it), owner acceptance of the task.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -1269,7 +1269,7 @@
         "V2-M02-T04"
       ],
       "scope": "proposed",
-      "status": "held",
+      "status": "accepted",
       "requirement": "Expose dated evidence from existing sources in a common read model.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1282,7 +1282,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "stable identity and chronological provenance",
-      "next": "Accepted by the owner 24 Dec 2026 22:32 IST; HELD, waiting only for a deploy: the card and the cutoff visibility fix (#1195) are not in production c4086efd (F1 #1193 is). Minors open: the cutoff drops seconds; a past view can say 'No current symbol'.",
+      "next": "Accepted by the owner 24 Dec 2026 22:32 IST; complete since the 24 Dec 23:29 IST deploy of 5f0f0716 (#1193, #1195). Minors open: the cutoff drops seconds; a past view can say 'No current symbol'.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1302,8 +1302,8 @@
           "evidence": "#1193 (4f06035f), #1195 (582e4073)"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "#1193 is in production c4086efd; #1195 is not"
+          "state": "confirmed",
+          "evidence": "In production 5f0f0716 (deploy run https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145, 24 Dec 2026 23:29-23:45 IST; the run record is the evidence, running version not read back)"
         },
         "accept": {
           "state": "confirmed",
@@ -1374,7 +1374,7 @@
         },
         "deploy": {
           "state": "reported",
-          "evidence": "#1188 and #1192 in c4086efd; #1197 (tests only) not"
+          "evidence": "#1188 and #1192 deployed 24 Dec; #1197 is tests only; assistant part not built"
         },
         "accept": {
           "state": "pending",
@@ -2079,11 +2079,12 @@
       ],
       "issues": [],
       "prs": [
-        1200
+        1200,
+        1201
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "source-linked records and access tests",
-      "next": "#1200 (046b4047) merged 24 Dec 2026 22:55 IST while its CI was running; the run then FAILED (run 51633670899: backend-tests 2 and e2e). Not reviewed, not deployed. Left: green CI on main, owner acceptance.",
+      "next": "Merged, reviewed and in production 5f0f0716. Left: owner acceptance. Minors: a record's source path could be spelled to pass the sealed-folder check (no record does; fix in development), and small wording points.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2091,20 +2092,20 @@
           "evidence": "#1200"
         },
         "tests": {
-          "state": "pending",
-          "evidence": "CI run 51633670899 failed at head 4d9d24c3 (backend-tests 2, e2e)"
+          "state": "confirmed",
+          "evidence": "#1200 was merged with two failures, both fixed in #1201. Full regression https://github.com/nareshgudiganti/swingtrademl/actions/runs/51975648144 on 2e5ba54a: passed (all six backend groups, frontend, e2e, ci-gate)."
         },
         "review": {
-          "state": "pending",
-          "evidence": "No independent review"
+          "state": "confirmed",
+          "evidence": "Independent review 26 Dec 2026: 0 Critical, 0 Major, 4 Minor"
         },
         "merge": {
           "state": "confirmed",
-          "evidence": "#1200 (046b4047)"
+          "evidence": "#1200 (046b4047), #1201 (40981569)"
         },
         "deploy": {
-          "state": "pending",
-          "evidence": "Not in production c4086efd"
+          "state": "confirmed",
+          "evidence": "In production 5f0f0716 (deploy run https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145, 24 Dec 2026 23:29-23:45 IST; the run record is the evidence, running version not read back)"
         },
         "accept": {
           "state": "pending",
@@ -2152,7 +2153,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reviewed resource budget and test protocol",
-      "next": "Design merged 22 Dec; owner acceptance pending. Owner decisions: tiers and budgets, 15 GB cap, P3, a local row count, building the script later. Synthetic data only; never production.",
+      "next": "Reported approved by the owner 26 Dec 2026 (tiers, budgets, 15 GB cap, misses recorded as findings, no P3, one-time read-only local row count, script plus guard test). Acceptance is counted once the owner confirms it. Synthetic data only; never production.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -2164,8 +2165,8 @@
           "evidence": "Independent review 22 Dec: changes needed (1 Major: intraday volumes ~12x too high), fixed, re-check mergeable"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner acceptance not recorded"
+          "state": "reported",
+          "evidence": "Reported by the Scalability and DevCenter session, 26 Dec 2026: the owner approved the design there"
         }
       },
       "layers": [
@@ -2200,7 +2201,7 @@
         "V2-M05-T03"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Run approved isolated synthetic fixture tests, not production or active research lanes.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -2210,7 +2211,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible resource and isolation results",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Started 26 Dec 2026 on branch feature/v2-m05-t04-obs-scale after the reported approval of V2-M05-T03. No results yet.",
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -2891,19 +2892,21 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1206
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible performance and isolation evidence",
-      "next": "Dependencies met (V2-M08-T01, V2-M02-T02 accepted). Started 24 Dec 2026 on the owner's instruction: re-run the #349 load test on current code (never re-measured since the #824 fix), plus cache-boundary and concurrent-account isolation checks. Local, synthetic data only.",
+      "next": "#1206 merged 26 Dec 2026 (tests, load script, report; no app code). Reported finding: at 100 users the app can lock up waiting for database connections. The fix is not started and waits for the owner. Left: that decision, owner acceptance.",
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "docs/design/349-load-test.md (#1206)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "#1206 (9c1fada8): local, fictional data"
         },
         "accept": {
           "state": "unknown",
@@ -3219,11 +3222,13 @@
         1113,
         1137,
         1189,
-        1196
+        1196,
+        1204,
+        1207
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "dated universe and historical consistency fixture design; frozen wiring remains separately approved",
-      "next": "S3 dated strategy symbols #1189 (83dd0031, migration stratsym01) deployed 24 Dec. D2 same-session coverage rule #1196 (d8ecb603) merged with ci-gate red (backend-tests 5), no review verdict, NOT deployed. Left: S4 read-only identity-linkage check (owner runs it), S5 deferred, owner acceptance.",
+      "next": "S3 #1189 and the D2 rule #1196 are in production 5f0f0716 (#1196 changed three report lines of the protected brain/pit_replay.py, owner approved 24 Dec). Past-test label #1204 and badge wording #1207 are merged, NOT deployed. NOT ready for acceptance. Independent review of #1196 and #1204, 26 Dec: 0 Critical, 2 Major, 6 Minor. (1) A report can say 'Validated research' although its stocks were hand-picked or taken from today's watchlist, not from the recorded list. (2) The S2 scoreboard counts diagnostic ideas under a 'validated days' heading (counts only, no hit rate or return). No live score, size, stop or order is affected. Fixes not started. Left: those fixes, S4 read-only identity check (the owner runs it), S5 deferred, owner acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3512,31 +3517,33 @@
         351,
         266
       ],
-      "prs": [],
+      "prs": [
+        1205
+      ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "source-linked historical fixtures, access tests, no new research activation",
-      "next": "Dependencies met (V2-M05-T01, V2-M02-T02, V2-M03-T02 accepted). Development started 24 Dec 2026 on branch feature/v2-m05-t05-validation-view; no PR yet.",
+      "next": "NOT ready for acceptance. Review Major: the screen says 'Not recorded' for facts the reports do record. The fix is in development. Left: that fix and its re-check, deploy, owner acceptance.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1205: owner-only read-only view of 24 past test runs"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "reported",
+          "evidence": "#1205 was merged with ci-gate red (import error from #1204, fixed by #1207). Its tests did not catch the Major finding"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Independent review 26 Dec 2026: 0 Critical, 1 Major, 6 Minor"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1205 (381e77a0)"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Not in production 5f0f0716"
         },
         "accept": {
           "state": "unknown",
@@ -4025,20 +4032,20 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 12,
-    "blocked_on_dependencies": 9,
-    "held_awaiting_deploy": 1,
+    "in_progress": 13,
+    "blocked_on_dependencies": 8,
+    "held_awaiting_deploy": 0,
     "folded": 2,
-    "confirmed_complete": 33,
-    "overall_percent": 69.2,
+    "confirmed_complete": 34,
+    "overall_percent": 70.9,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 89,
       "V2-M01": 93,
-      "V2-M02": 81,
+      "V2-M02": 83,
       "V2-M03": 100,
       "V2-M04": 34,
-      "V2-M05": 41,
+      "V2-M05": 57,
       "V2-M06": 50,
       "V2-M07": 100,
       "V2-M08": 68,
@@ -4051,7 +4058,7 @@
     "ready_task_ids": [
       "V2-M04-T02"
     ],
-    "after": "24 Dec 2026 ~23:15 IST (main 046b4047; production c4086efd, deploy run 51595122162). Merged, not deployed: #1195-#1200, including migration featsnaphist01 (#1198). Before the next deploy: main must be green (the CI run of #1200 failed) and #1196 has no review verdict. In development: V2-M05-T05, V2-M08-T04. Progress 69.2%.",
+    "after": "26 Dec 2026 ~22:15 IST (main 2e5ba54a; production 5f0f0716, deploy run 51639353145). Merged, not deployed: #1204 to #1207. Full regression on main: passed (all six backend groups, frontend, e2e, ci-gate). Review Majors open: V2-M05-T05 (1, fix in development) and V2-M01-T07 (2). New development lanes wait for the owner's approval. Progress 70.9%.",
     "dependency_ready_task_ids": [
       "V2-M06-T02"
     ]

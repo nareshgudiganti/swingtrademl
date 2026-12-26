@@ -12,13 +12,30 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 1 (V2-M04-T02, first stage only) |
-| In progress (work merged or under way, or waiting for owner acceptance) | 12 |
-| Dependency-blocked candidates | 9 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 13 |
+| Dependency-blocked candidates | 8 |
 | Of those, dependencies met, not started | 1 (V2-M06-T02) |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 1 (V2-M02-T05: #1195 is not deployed) |
-| Confirmed completed V2 tasks | 33 |
-| Overall percentage | 69.2% (24 Dec 2026 ~23:15 IST; confirmed gates only, folded tasks excluded, deploy credit only for production c4086efd) |
+| Accepted, held until deploy | 0 |
+| Confirmed completed V2 tasks | 34 |
+| Overall percentage | 70.9% (26 Dec 2026 ~22:15 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+
+### 26 Dec 2026 ~22:15 IST: #1195 to #1207 reconciled, production 5f0f0716 (main 2e5ba54a)
+
+- **Production:** [deploy run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145) succeeded on `5f0f0716`, 24 Dec 23:29-23:45 IST. #1195 to #1203 are live, including
+  migration featsnaphist01. The run record is the evidence; the running version was not read back.
+- **Merged, not deployed:** #1204 (past-test label), #1205 (past test runs), #1206 (load tests), #1207 (repair and badge wording).
+- **Main was red from #1204 to #1207:** a new test file used an import that GitHub's plain `pytest` cannot find, so no backend test
+  ran. #1204 and #1205 were merged with a red ci-gate. [Full regression on 2e5ba54a](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51975648144): passed (all six backend groups, frontend, e2e, ci-gate).
+- **Independent reviews (26 Dec):**
+  - V2-M05-T02: 0 Critical, 0 Major. Ready for the owner's acceptance.
+  - V2-M05-T05: **1 Major, not ready.** The screen says "Not recorded" for facts the reports do record. The fix is in development.
+  - V2-M01-T07: **not ready.** 0 Critical, 2 Major, 6 Minor. (1) A report can say 'Validated research' although its stocks were hand-picked or taken from today's watchlist, not from the recorded list. (2) The S2 scoreboard counts diagnostic ideas under a 'validated days' heading (counts only, no hit rate or return). No live score, size, stop or order is affected. Fixes not started.
+- **V2-M02-T05: held -> accepted** (accepted 24 Dec; it waited only for the deploy). V2-M05-T04 started.
+- **Reported by the Scalability and DevCenter session, for the owner to confirm:** V2-M05-T03 approved; D1, D5 and D7 decided. No
+  acceptance credit is given for V2-M05-T03 until then.
+- DevCenter reads this data from `main`, but its live site is still the 16 Dec build until the owner publishes it.
+- Progress 70.9% (was 69.2%).
 
 ### 24 Dec 2026 ~23:15 IST: ten tasks accepted, production c4086efd (main 046b4047)
 

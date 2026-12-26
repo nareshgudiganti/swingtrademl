@@ -24,14 +24,14 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (24 Dec 2026, ~23:15 IST)
+## Current state (26 Dec 2026 ~22:15 IST)
 
-- **Production:** `c4086efd`, deployed by the owner on 24 Dec 2026 ([run 51595122162](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51595122162), 19:00-19:16 IST); running version read back. The previous production was `9bab1049` (23 Dec).
-- **`main`:** `046b4047`. Merged and **not deployed**: #1195 to #1200, including migration featsnaphist01. The CI run of #1200 failed (backend-tests 2, e2e): main must be green before the next deploy.
+- **Production:** `5f0f0716`, deployed 24 Dec 2026 ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 23:29-23:45 IST); running version not read back. The previous production was `c4086efd` (24 Dec, 19:00 IST).
+- **`main`:** `2e5ba54a`. Merged and **not deployed**: #1204 to #1207. [Full regression on it](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51975648144): passed (all six backend groups, frontend, e2e, ci-gate).
 - **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
 - **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
 - **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
-- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E3, E6 and E7 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 69.2%, 33 of 58 tasks accepted and 1 accepted but waiting for a deploy ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E3, E6 and E7 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 70.9%; 34 of 58 tasks accepted, 13 in progress, 1 ready, 8 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
 
 ### History: state on 23 Dec 2026, ~19:00 IST
 
@@ -126,7 +126,7 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open (24 Dec): production `c4086efd`, running version read back; `main` is six PRs ahead (#1195 to #1200) | owner: next deploy |
+| E1 | Production runs current main | open (26 Dec): production `5f0f0716` by its deploy run, not read back; `main` is four PRs ahead (#1204 to #1207) | owner: next deploy |
 | E2 | One green full regression on the deployed commit | **met for `c4086efd`** (validate job of deploy run 51595122162); re-check after the next deploy | QA |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
@@ -190,7 +190,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of anything merged after `c4086efd` (#1195 to #1200) | the owner starts the deploy |
+| Deploy of anything merged after `5f0f0716` (#1204 to #1207) | the owner starts the deploy |
 | D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
 | V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
 | V2 release boundary rule D1 | owner restatement (the 17 Dec text predates the practice of merging V2 work while V1 acceptance runs separately) |

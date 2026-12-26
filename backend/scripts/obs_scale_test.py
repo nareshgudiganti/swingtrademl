@@ -897,6 +897,17 @@ async def _ask(client, headers: dict, case: Case, got: dict) -> None:
     got["server_errors"] += status >= 500
 
 
+PROBES = (Case("health", "probe", "/health"), Case("settings of the trading rules", "probe", "/api/v1/config/trading-rules"))
+
+
+async def _probe(client, headers: dict, stop: asyncio.Event, got: dict[str, dict]) -> None:
+    """Every 2 s: do the health check and one ordinary page still answer while the slow pages run?"""
+    while not stop.is_set():
+        for c in PROBES:
+            await _ask(client, headers, c, got[c.name])
+        await asyncio.sleep(2)
+
+
 def _blank() -> dict:
     return {"ms": [], "bytes": 0, "bad": 0, "hidden": 0, "server_errors": 0, "notes": set()}
 
@@ -920,6 +931,8 @@ async def run(a, name: str) -> int:
         st = await client.get("/api/v1/status", headers=headers)
         assert_paper(st.status_code, st.json() if st.status_code == 200 else {})
         watcher = asyncio.create_task(watch(stop))
+        probed = {c.name: _blank() for c in PROBES}
+        prober = asyncio.create_task(_probe(client, headers, stop, probed)) if a.phase == "load" else None
         try:
             if a.phase == "sweep":
                 for c in todo:
@@ -953,7 +966,14 @@ async def run(a, name: str) -> int:
         finally:
             stop.set()
             await watcher
+            if prober:
+                await prober
     out["server"] = watch.summary()
+    out["code"] = subprocess.run(["git", "log", "-1", "--format=%h"], capture_output=True, text=True, cwd=BACKEND).stdout.strip()
+    if prober:
+        out["probe"] = {k: _figures(g) for k, g in probed.items()}
+        for k, f in out["probe"].items():
+            print(f"while loaded, {k}: {f}")
     n = sum(c["n"] for c in out["cases"].values())
     bad = sum(c["bad"] for c in out["cases"].values())
     hidden = sum(c["hidden"] for c in out["cases"].values())
@@ -1062,6 +1082,8 @@ def report(paths: list[str]) -> None:
             cs = f["cases"].values()
             print(f"\nload {f['tiers']}, {f['sessions']} sessions, {f['duration_s']:.0f} s: {sum(c['n'] for c in cs)} requests, "
                   f"{sum(c['bad'] for c in cs)} failed, {sum(c['hidden'] for c in cs)} hid a database error; {f['server']}")  # fmt: skip
+            for k, v in f.get("probe", {}).items():
+                print(f"  meanwhile {k}: {v['n']} asked, p50 {v['p50']:.0f}, p95 {v['p95']:.0f}, max {v['max']:.0f} ms, {v['bad']} failed")
 
 
 def main() -> int:

@@ -120,6 +120,10 @@ def start_scheduler() -> None:
         IntervalTrigger(seconds=max(60, settings.LIVE_POLL_SECONDS)),
         id="check_exits",
         replace_existing=True,
+        # The first check runs at once: a restart must not leave positions unchecked for another minute. It is
+        # this same job, so the scheduler never runs it twice at the same time, and the next one is a minute
+        # later. A second seller is stopped by the claim on the position (services/execution._claim_exit).
+        next_run_time=datetime.now(IST),
     )
     scheduler.add_job(
         jobs.job_reconcile_orders,

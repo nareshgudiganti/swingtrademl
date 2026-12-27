@@ -231,6 +231,48 @@ def test_a_job_that_ends_in_time_is_not_cut_off(how):
     assert code == 0 and "JOB FINISHED" in out and "STOPPED MESSAGE" in out, out
 
 
+# --------------------------------------------------------------------------- stop-loss check after the start
+
+
+@pytest.fixture
+def real_jobs(monkeypatch):
+    """The worker's real job list on a private scheduler that never runs anything."""
+    s = BackgroundScheduler(timezone=IST, job_defaults=scheduler_module.scheduler._job_defaults)
+    real_start = s.start
+    monkeypatch.setattr(s, "start", lambda *a, **k: real_start(paused=True))
+    monkeypatch.setattr(scheduler_module.settings, "ENABLE_SCHEDULER", True)
+    monkeypatch.setattr(scheduler_module.job_runs, "attach", lambda _s: None)
+    monkeypatch.setattr(scheduler_module.restart, "queue_missed_jobs", lambda _s: [])
+    monkeypatch.setattr(scheduler_module, "scheduler", s)
+    scheduler_module.start_scheduler()
+    yield s
+    s.shutdown(wait=False)
+
+
+def test_the_stop_loss_check_runs_as_soon_as_the_worker_starts(real_jobs):
+    due = real_jobs.get_job("check_exits").next_run_time
+    assert abs((due - datetime.now(IST)).total_seconds()) < 10
+
+
+def test_the_first_stop_loss_check_is_the_scheduled_job_itself_so_it_can_never_run_twice_at_once(real_jobs):
+    from swing_trade_ml.workers import jobs
+
+    calls = [
+        j for j in real_jobs.get_jobs() if getattr(j.func, "__wrapped__", j.func) is jobs.job_check_exits
+    ]
+    assert [j.id for j in calls] == ["check_exits"]
+    job = calls[0]
+    assert job.max_instances == 1 and job.coalesce is True
+    first = job.next_run_time
+    assert job.trigger.get_next_fire_time(first, first) == first + timedelta(seconds=60)
+
+
+def test_only_the_stop_loss_check_starts_at_once(real_jobs):
+    soon = datetime.now(IST) + timedelta(seconds=5)
+    early = [j.id for j in real_jobs.get_jobs() if j.next_run_time <= soon and "interval" in str(j.trigger)]
+    assert [j for j in early if j != "brain_run_queue"] == ["check_exits"]
+
+
 # ------------------------------------------------------------------------------------------ catching up
 
 NOW = datetime(2026, 12, 26, 11, 0, tzinfo=IST)  # Saturday; the last weekday slots were on Friday the 25th

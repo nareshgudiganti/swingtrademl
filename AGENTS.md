@@ -62,6 +62,8 @@ never deploys and never touches production.
    `docs/ai/REVIEW.md`.
 3. **Merge gate:** required CI green (`ci-gate`, gitleaks) + no Critical/Major
    open.
+   GitHub enforces this on `main` (owner, 27 Dec 2026): `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off.
+   Record every Critical or Major finding on the PR as an unresolved review conversation, not only in chat.
 4. **Merge approval:** the owner merges every PR manually (23 Dec 2026), after required CI is green (`ci-gate`, gitleaks) and the review its risk class needs has no Critical or Major finding open. Agents never merge, auto-merge or deploy. PRs that change a
    migration, authentication or access control, trading-sensitive code or data
    integrity also need a Codex audit: they carry `codex-integration-queue`, are

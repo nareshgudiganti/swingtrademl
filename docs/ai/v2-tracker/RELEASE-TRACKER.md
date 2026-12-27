@@ -11,14 +11,44 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| Ready (approved, dependencies met) | 1 (V2-M06-T03) |
-| In progress (work merged or under way, or waiting for owner acceptance) | 10 |
+| Ready (approved, dependencies met) | 0 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 8 |
 | Dependency-blocked candidates | 6 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 1 (V2-M05-T05) |
-| Confirmed completed V2 tasks | 38 |
-| Overall percentage | 74.5% (26 Dec 2026 ~23:13 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Confirmed completed V2 tasks | 41 |
+| Overall percentage | 80.1% (27 Dec 2026 12:59 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+
+### 27 Dec 2026 12:59 IST: incident #1216, main repaired, merge protection tightened (main 4e9347e7)
+
+Merged, reviewed, accepted and deployed are separate facts. Production is still `5f0f0716`; of the PRs below only #1134 (and the audit #1119) is part of it.
+
+| Task | PR | Merged | Checks at merge | Independent review | Accepted |
+|---|---|---|---|---|---|
+| V2-M08-T04 | #1206, #1209 | yes | #1206 red (repaired by #1207), #1209 green after merge | no | yes, 26 Dec |
+| V2-M06-T02 | #1215, #1219 (fix) | yes | green | 1 Major, fixed in #1219, re-check open | no |
+| V2-M06-T03 | #1217 | yes | green | passed | yes, 27 Dec |
+| V2-M04-T05 | #1119, #1134 | yes | green | passed | yes, 27 Dec |
+| V2-M08-T07 | #1210 | yes | green | **1 Major open** | no |
+| V2-M04-T02 | #1216 | yes | **red** | 3 Major open at merge | no |
+| V2-M04-T02 | #1218 (repair) | yes | green | passed, the 3 Major resolved | no |
+
+**Incident, 27 Dec 2026**
+
+- **What happened:** #1216 was merged at 11:43 IST. Its `ci-gate` had failed at 11:40 and a security review had just reported three Major
+  findings: a question about a past day could be answered about the wrong company when a symbol was reused; the stock identity
+  guard was red; 10-day and 15-day answers did not say they are unproven. No access gap or private-data leak was found.
+- **Effect:** `main` was red from 11:43 until the repair at 12:47 IST. Production is not affected: nothing was deployed and the feature is off by default.
+- **Why it was possible:** GitHub required only `gitleaks` on `main` (seen 12:06 IST), although the documents said `ci-gate` was required.
+  All required checks had been removed on 5 Dec 2026. The review findings were in the PR description and chat, which block nothing.
+  14 of the 40 PRs merged up to #1217 had a red `ci-gate`.
+- **Changed on the owner's approval (two sessions, read back 12:23 IST):** `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off.
+- **New rule:** every Critical or Major review finding is recorded on the PR as an unresolved conversation.
+- **Repair:** Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks.
+
+Deploy is on hold. V2-M04-T03, V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 each need the owner's explicit approval.
+Progress 80.1% (was 74.5%).
 
 ### 26 Dec 2026 ~23:13 IST: owner acceptances confirmed, review Majors closed (main ddad349b)
 
@@ -119,7 +149,7 @@ Merged, deployed and accepted are three separate facts:
 - V2-M02-T03 C1 compares stored past Brain runs: until D4 merges, a stored nightly replay can overwrite a past day's snapshots.
   Owner to choose: wait for D4, or detect overwritten days before comparing.
 - V2-M00-T05 copied the live DevCenter site into `devcenter/site/`; owner to confirm which copy is the master.
-- D1 below is outdated in practice (see the note there); restatement pending the owner.
+- D1 was restated by the owner on 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate.
 
 ### 23 Dec 2026 ~18:45 IST (main a57a825d; production 96dfca22)
 
@@ -237,9 +267,9 @@ V2-M00-T01..T03 have reported. Of 58 tasks, 21 reuse existing code, 26 extend it
 
 The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions are recorded in `scope_approval` in [tracker.json](tracker.json):
 
-- **D1 Release boundary:** no V2 code on main until V1 RC `bb62bb55` is accepted; the release rule after that is still the owner's call. *(23 Dec 2026: outdated in practice; the owner's 12 Dec rule lets development merge while release acceptance runs separately, and V2 code has merged since mid-December. Restatement pending the owner.)*
+- **D1 Release boundary:** Settled 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate.
 - **D2:** #618 is not linked to V2-M01-T05. **D4:** approved scope changes, recorded in each task's `audit` field; requirement texts not yet rewritten.
-- **Pending:** D3 (#616), D5 (DevCenter location), D7 (Not-now list mismatches). **D6:** new GitHub issues deferred.
+- **D3:** Settled 26 Dec 2026: #616 is Backlog, blocked until 29 Jan 2027; #322 stays Not now. **D5:** Settled 26 Dec 2026: devcenter/site/ on main is the master copy of DevCenter. **D7:** Settled 26 Dec 2026: board 2 is the official Not now list. **D6:** new GitHub issues deferred.
 - **Wave 1 (read-only audits):** V2-M02-T01, V2-M03-T01, V2-M06-T01, V2-M08-T01, V2-M00-T06, all accepted 17 Dec (audit files in [audits/](audits/)). V2-M01-T03 is not approved.
 
 ### End of 17 Dec 2026
@@ -248,7 +278,7 @@ The owner approved the V2 scope with the D4 changes (V2-M00-T04). The decisions 
 - Merged by the owner, not deployed: V2-M03-T04 slice G1, the stored model card on the Model Registry (#1023); V2-M03-T03 slice 1, train/serve checks on the admin Models screen (#1025). G5 (#1017) is closed, branch kept.
 - Dependencies met, waiting for owner approval: P0 V2-M03-T02, V2-M03-T03 and V2-M03-T04 (next slices), V2-M03-T06 (audit); P1 V2-M08-T03, and audits V2-M04-T01, V2-M06-T05, V2-M08-T02, V2-M08-T05.
 - Still blocked: V2-M02-T02 (needs V2-M01-T06 and the score-history cutoff from the V2-M02-T01 audit).
-- Owner to restate D1: V2 code is now on main (#1023, #1025).
+- D1 restated by the owner on 26 Dec 2026 (V2 code was already on main: #1023, #1025).
 
 Scope approval authorizes no coding, merge, deployment, migration, production access, model activation or freeze exception. Each coding slice needs its own owner approval.
 

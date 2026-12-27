@@ -11,7 +11,7 @@ The evidence timeline (V2-M02-T05 F1) is compared with them by stored row ids, a
 texts states. It carries no model name, so the model is compared on the other screens only. Its own golden order,
 input refusals and rename event are in test_evidence_timeline.py and test_identity_cross_module.py.
 
-The assistant half of the task waits for V2-M04-T01 (no assistant exists).
+The assistant half of the task is test_cross_screen_assistant.py.
 """
 
 from __future__ import annotations

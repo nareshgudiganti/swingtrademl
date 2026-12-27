@@ -122,11 +122,7 @@ def pin(env: MutableMapping[str, str], name: str) -> None:
 
 
 def assert_paper(status: int, body: dict) -> None:
-    if (
-        status != 200
-        or body.get("trading_mode") != "paper"
-        or body.get("live_trading_enabled") is not False
-    ):
+    if status != 200 or body.get("trading_mode") != "paper" or body.get("live_trading_enabled") is not False:
         raise SystemExit(f"refusing: the server is not plainly in paper mode (HTTP {status})")
 
 
@@ -263,7 +259,10 @@ def _run_json(rng: random.Random, universe: int) -> tuple[dict, list, dict, dict
          "status": "used" if mode == "on" else "shadow", "version": "1.0.0", "module_id": m}
         for m, mode in modules.items()
     ]  # fmt: skip
-    quality = {"stale": [], "overall": {"fresh": True, "score": 0.99, "issues": ["A made-up feed has no data yet."]}}
+    quality = {
+        "stale": [],
+        "overall": {"fresh": True, "score": 0.99, "issues": ["A made-up feed has no data yet."]},
+    }
     context = {
         "sectors": [
             {"sector": f"Made-up sector {i}", "rank": i, "state": rng.choice(("leading", "lagging", "improving")),
@@ -331,7 +330,11 @@ def seed_brain(load: Loader, tier: Tier, days: list[date], walk: np.ndarray, see
             tag = d.strftime("%Y%m%d")
             for kind, n in [("nightly", 0)] + [("intraday", i) for i in range(INTRADAY_A_DAY)]:
                 at = _at(d, 15, 50) if kind == "nightly" else _at(d, 9, 30) + timedelta(minutes=15 * n)
-                status = "done" if kind == "nightly" or rng.random() > 0.03 else rng.choice(("failed", "superseded"))
+                status = (
+                    "done"
+                    if kind == "nightly" or rng.random() > 0.03
+                    else rng.choice(("failed", "superseded"))
+                )
                 m, t, q, c = rng.choice(templates)
                 yield (f"sct-{kind[0]}-{tag}-{n:02d}", kind, at, "paper", True, at, rng.randint(9000, 60000), status,
                        "Made-up failure." if status == "failed" else None, at + timedelta(seconds=40), "NORMAL",
@@ -340,7 +343,9 @@ def seed_brain(load: Loader, tier: Tier, days: list[date], walk: np.ndarray, see
     def decisions():
         for k, d in enumerate(days):
             run_id, cutoff = f"sct-n-{d:%Y%m%d}-00", _at(d, 15, 40)
-            words = nrng.choice(("TRADE", "WATCH", "WAIT", "AVOID"), tier.stocks, p=(0.01, 0.068, 0.92, 0.002))  # as measured, plus a few TRADE
+            words = nrng.choice(
+                ("TRADE", "WATCH", "WAIT", "AVOID"), tier.stocks, p=(0.01, 0.068, 0.92, 0.002)
+            )  # as measured, plus a few TRADE
             score, grade = nrng.random(tier.stocks), nrng.random(tier.stocks)
             graded = k + 15 < len(days)
             for i, name in enumerate(names):
@@ -365,15 +370,31 @@ def seed_brain(load: Loader, tier: Tier, days: list[date], walk: np.ndarray, see
 
     def snapshots():
         keys = [f"feature_{j:02d}" for j in range(40)]
-        pool = [json.dumps(dict(zip(keys, np.round(nrng.normal(size=40), 6).tolist(), strict=True))) for _ in range(500)]
+        pool = [
+            json.dumps(dict(zip(keys, np.round(nrng.normal(size=40), 6).tolist(), strict=True)))
+            for _ in range(500)
+        ]
         for k, d in enumerate(days):
             for i, name in enumerate(names):
                 px = close_of(i, k)
-                yield name, d, "made-up-1", f"sct-n-{d:%Y%m%d}-00", px, px * 0.02, 5e7, pool[(i * 31 + k) % 500]
+                yield (
+                    name,
+                    d,
+                    "made-up-1",
+                    f"sct-n-{d:%Y%m%d}-00",
+                    px,
+                    px * 0.02,
+                    5e7,
+                    pool[(i * 31 + k) % 500],
+                )
 
     load.copy("brain_runs", RUN_COLS, runs())
     load.copy("brain_decisions", DECISION_COLS, decisions())
-    load.copy("feature_snapshots", "symbol,bar_date,feature_set_version,run_id,close,atr_14,adv_inr_20,features", snapshots())
+    load.copy(
+        "feature_snapshots",
+        "symbol,bar_date,feature_set_version,run_id,close,atr_14,adv_inr_20,features",
+        snapshots(),
+    )
     load.copy(
         "brain_track",
         "book,symbol,opened_on,day,day_n,ret,status,reason,stop,band",
@@ -415,12 +436,27 @@ def _picks(sessions, stocks: list[tuple[int, str]], seed: int, provenance: str):
         pid = {sid: k * 1000 + sid for sid, _, _ in ranked}
         sector = {sid: f"made-up-{sid % 12}" for sid, _, _ in ranked}
         few = rng.sample(ranked[:15], 3)
-        out[Policy.MOMENTUM][s] = [Candidate(i, n, x, sector[i], rule_ref="sct-momentum:v1") for i, n, x in few]
+        out[Policy.MOMENTUM][s] = [
+            Candidate(i, n, x, sector[i], rule_ref="sct-momentum:v1") for i, n, x in few
+        ]
         cited = {"provenance": provenance}
-        out[Policy.MODEL_ONLY][s] = [Candidate(i, n, x, sector[i], prediction_id=pid[i], **cited) for i, n, x in ranked[:3]]
-        approved = tuple(Candidate(i, n, x, sector[i], prediction_id=pid[i], **cited) for i, n, x in ranked[: rng.choice((0, 1, 2))])
+        out[Policy.MODEL_ONLY][s] = [
+            Candidate(i, n, x, sector[i], prediction_id=pid[i], **cited) for i, n, x in ranked[:3]
+        ]
+        approved = tuple(
+            Candidate(i, n, x, sector[i], prediction_id=pid[i], **cited)
+            for i, n, x in ranked[: rng.choice((0, 1, 2))]
+        )
         blocked = tuple(
-            Candidate(i, n, x, sector[i], block_reason="brain_word: WATCH: made-up reason", prediction_id=pid[i], **cited)
+            Candidate(
+                i,
+                n,
+                x,
+                sector[i],
+                block_reason="brain_word: WATCH: made-up reason",
+                prediction_id=pid[i],
+                **cited,
+            )
             for i, n, x in ranked[len(approved) : len(approved) + 2]
         )
         out[Policy.BRAIN_FILTERED][s] = [*approved, *blocked]
@@ -483,7 +519,9 @@ def bulk_store(load: Loader, run_key: str, ledgers, rules, meta, brain_days) -> 
         ((run_id, k, v.spec.setup_key, v.spec.policy.value, v.spec.balance_inr, v.spec.start_offset,
           v.spec.counts_in_comparison, v.rule_version, v.research_only) for k, v in ledgers.items()),
     )  # fmt: skip
-    ids = dict(cur.execute("select persona_key, id from sim_portfolios where run_id = %s", (run_id,)).fetchall())
+    ids = dict(
+        cur.execute("select persona_key, id from sim_portfolios where run_id = %s", (run_id,)).fetchall()
+    )
     brain_rows = {d.session: tuple(json.dumps(x) if isinstance(x, (list, dict)) else x for x in store.brain_day_row(d))
                   for d in brain_days}  # fmt: skip
     rows: dict[str, list] = defaultdict(list)
@@ -493,15 +531,77 @@ def bulk_store(load: Loader, run_key: str, ledgers, rules, meta, brain_days) -> 
         rows["sim_not_applied"] += [(pid, t) for t in sorted(set(led.not_applied))]
         for r in led.records:
             s, rv = r.session, r.rule_version
-            rows["sim_days"].append((pid, s, store._clean_cash(r.cash, key), r.equity, r.halted, r.market_mode, rv, r.research_only, sources[s]))
+            rows["sim_days"].append(
+                (
+                    pid,
+                    s,
+                    store._clean_cash(r.cash, key),
+                    r.equity,
+                    r.halted,
+                    r.market_mode,
+                    rv,
+                    r.research_only,
+                    sources[s],
+                )
+            )
             for f in r.fills:
-                rows["sim_fills"].append((pid, s, f.security_id, f.symbol, f.rule_ref, policy, rv, f.qty, f.price, f.charges, f.cost, f.prediction_id, f.provenance))
+                rows["sim_fills"].append(
+                    (
+                        pid,
+                        s,
+                        f.security_id,
+                        f.symbol,
+                        f.rule_ref,
+                        policy,
+                        rv,
+                        f.qty,
+                        f.price,
+                        f.charges,
+                        f.cost,
+                        f.prediction_id,
+                        f.provenance,
+                    )
+                )
             for x in r.exits:
-                rows["sim_exits"].append((pid, s, x.security_id, x.symbol, x.rule_ref, policy, rv, x.reason, x.qty, x.price, x.proceeds, x.stale, x.prediction_id, x.provenance))
+                rows["sim_exits"].append(
+                    (
+                        pid,
+                        s,
+                        x.security_id,
+                        x.symbol,
+                        x.rule_ref,
+                        policy,
+                        rv,
+                        x.reason,
+                        x.qty,
+                        x.price,
+                        x.proceeds,
+                        x.stale,
+                        x.prediction_id,
+                        x.provenance,
+                    )
+                )
             for n, b in enumerate(r.blocks):
-                rows["sim_blocks"].append((pid, s, n, b.security_id, b.symbol, b.rule_ref, policy, rv, b.reason, b.prediction_id, b.provenance, store.block_cause(b.reason)))
+                rows["sim_blocks"].append(
+                    (
+                        pid,
+                        s,
+                        n,
+                        b.security_id,
+                        b.symbol,
+                        b.rule_ref,
+                        policy,
+                        rv,
+                        b.reason,
+                        b.prediction_id,
+                        b.provenance,
+                        store.block_cause(b.reason),
+                    )
+                )
             for m in r.positions:
-                rows["sim_marks"].append((pid, s, m.security_id, m.symbol, m.qty, m.mark, m.value, m.half_done, m.stale))
+                rows["sim_marks"].append(
+                    (pid, s, m.security_id, m.symbol, m.qty, m.mark, m.value, m.half_done, m.stale)
+                )
             if led.spec.policy is Policy.BRAIN_FILTERED:
                 rows["sim_brain_days"].append((pid, s, *brain_rows[s]))
     columns = {
@@ -534,7 +634,11 @@ def verify_bulk(load: Loader, sessions, bars, stocks) -> None:
 
     rules = TradingRules.plan_5d()
     ledgers, brain_days, meta, _ = _simulate(rules, sessions[-40:], bars, stocks, 1, 99, False)
-    kept = {k: v for k, v in ledgers.items() if v.spec.balance_inr in (10_000, 1_000_000) and v.spec.start_offset == 0}
+    kept = {
+        k: v
+        for k, v in ledgers.items()
+        if v.spec.balance_inr in (10_000, 1_000_000) and v.spec.start_offset == 0
+    }
     bulk_id = bulk_store(load, "sct-check-bulk", kept, rules, meta, brain_days)
     load.conn.commit()
     with SessionLocal() as db:
@@ -560,17 +664,24 @@ def seed_paper(load: Loader, tier: Tier, days: list[date], walk: np.ndarray, sto
     sessions = [d.isoformat() for d in days[-SIM_SESSIONS:]]
     tail = walk[: len(stocks), -SIM_SESSIONS:]
     bars = {
-        sid: {s: Bar(*map(float, tail[i, k])) for k, s in enumerate(sessions) if (i * 37 + k) % 211}  # a few missing bars
+        sid: {
+            s: Bar(*map(float, tail[i, k])) for k, s in enumerate(sessions) if (i * 37 + k) % 211
+        }  # a few missing bars
         for i, (sid, _) in enumerate(stocks)
     }
     verify_bulk(load, sessions, bars, stocks)
     for p in range(tier.policy_sets):
         for h in (5, 10, 15):
             rules = TradingRules.for_horizon(h)
-            ledgers, brain_days, meta, _ = _simulate(rules, sessions, bars, stocks, tier.copies, seed + p * 100 + h, False)
+            ledgers, brain_days, meta, _ = _simulate(
+                rules, sessions, bars, stocks, tier.copies, seed + p * 100 + h, False
+            )
             bulk_store(load, f"sct-{h}d-set{p + 1}", ledgers, rules, meta, brain_days)
             load.conn.commit()
-            print(f"  paper run {h}D set {p + 1}: {len(ledgers)} portfolios, {len(sessions)} sessions", flush=True)
+            print(
+                f"  paper run {h}D set {p + 1}: {len(ledgers)} portfolios, {len(sessions)} sessions",
+                flush=True,
+            )
 
     fwd, rules = sessions[-FORWARD_SESSIONS:], TradingRules.brain_plan()
     ledgers, brain_days, meta, picks = _simulate(rules, fwd, bars, stocks, 1, seed + 999, True)
@@ -591,10 +702,23 @@ def seed_paper(load: Loader, tier: Tier, days: list[date], walk: np.ndarray, sto
                for policy, by_day in picks.items() for scope in scopes[policy.value] for s, cs in by_day.items() for c in cs))  # fmt: skip
     load.copy("sim_job_days", "run_key,session_date,status,market_mode,mode_source,runtime_s,data",
               ((FORWARD_RUN, s, "complete", "NORMAL", "recorded", 12.5, {"stocks": 49, "scores": 49, "missing_scores": [], "inputs_complete": True}) for s in fwd))  # fmt: skip
-    checks = ("prices_present", "model_scores_present", "brain_ran", "no_split_suspected", "cash", "equity", "ownership", "prices_fresh")
+    checks = (
+        "prices_present",
+        "model_scores_present",
+        "brain_ran",
+        "no_split_suspected",
+        "cash",
+        "equity",
+        "ownership",
+        "prices_fresh",
+    )
     load.copy("sim_checks", "run_key,session_date,name,component,expected,actual,passed",
               ((FORWARD_RUN, s, c, "made-up", "as expected", "as expected", True) for s in fwd for c in checks))  # fmt: skip
-    load.copy("sim_reviews", "run_key,session_date,status,comment", ((FORWARD_RUN, s, "reviewed", "Made-up note.") for s in fwd[::2]))
+    load.copy(
+        "sim_reviews",
+        "run_key,session_date,status,comment",
+        ((FORWARD_RUN, s, "reviewed", "Made-up note.") for s in fwd[::2]),
+    )
     load.conn.commit()
 
 
@@ -627,7 +751,9 @@ def _size_gb(conn) -> float:
 
 def seed(name: str, tiers: list[Tier], max_gb: float, seed_no: int, dry_run: bool) -> None:
     gb = check_volume(tiers, max_gb)
-    print(f"tiers {'+'.join(t.name for t in tiers)}, seed {seed_no}: about {gb:.1f} GB planned (cap {max_gb:.0f} GB)")
+    print(
+        f"tiers {'+'.join(t.name for t in tiers)}, seed {seed_no}: about {gb:.1f} GB planned (cap {max_gb:.0f} GB)"
+    )
     for table, n in planned_rows(tiers).items():
         print(f"  {table:<20}{n:>12,}")
     if dry_run:
@@ -653,7 +779,16 @@ def seed(name: str, tiers: list[Tier], max_gb: float, seed_no: int, dry_run: boo
     index = price_walk(1, len(bar_days), seed_no + 1)
 
     with SessionLocal() as db:
-        db.add(User(username=OWNER, email="sct-owner@example.com", hashed_password="x", is_active=True, role="owner", plan="pro"))
+        db.add(
+            User(
+                username=OWNER,
+                email="sct-owner@example.com",
+                hashed_password="x",
+                is_active=True,
+                role="owner",
+                plan="pro",
+            )
+        )
         insts = [Instrument(instrument_token=990_000 + i, tradingsymbol=s, name=f"Made-up Company {i + 1}", exchange="NSE", segment="NSE",
                             instrument_type="EQ", is_watchlisted=True, is_active=True) for i, s in enumerate(symbols(n_stocks))]  # fmt: skip
         nifty = Instrument(instrument_token=989_999, tradingsymbol="NIFTY 50", name="Made-up index prices", exchange="NSE", segment="INDICES",
@@ -679,17 +814,27 @@ def seed(name: str, tiers: list[Tier], max_gb: float, seed_no: int, dry_run: boo
                         if inst_id != nifty_id and (i * 37 + k) % 211 == 0:
                             continue  # a few missing bars
                         f = 0.5 if split is not None and k >= split else 1.0
-                        yield (inst_id, "day", _at(d, 0, 0), *(round(float(x) * f, 2) for x in w[i, k]), 100_000)
+                        yield (
+                            inst_id,
+                            "day",
+                            _at(d, 0, 0),
+                            *(round(float(x) * f, 2) for x in w[i, k]),
+                            100_000,
+                        )
 
         load.copy("candles", "instrument_id,interval,ts,open,high,low,close,volume", candles())
         if brain:
             seed_brain(load, brain, days[-brain.sessions :], walk, seed_no)
             conn.commit()
-            print(f"  brain data loaded at {time.monotonic() - t0:.0f} s, {_size_gb(conn):.2f} GB", flush=True)
+            print(
+                f"  brain data loaded at {time.monotonic() - t0:.0f} s, {_size_gb(conn):.2f} GB", flush=True
+            )
         if paper:
             conn.commit()
             seed_paper(load, paper, days, walk, stocks[:PAPER_STOCKS], seed_no)
-            print(f"  paper data loaded at {time.monotonic() - t0:.0f} s, {_size_gb(conn):.2f} GB", flush=True)
+            print(
+                f"  paper data loaded at {time.monotonic() - t0:.0f} s, {_size_gb(conn):.2f} GB", flush=True
+            )
         off = conn.execute(
             "select count(*) from sim_days d where abs(d.equity - d.cash - coalesce((select sum(value) from sim_marks m "
             "where m.portfolio_id = d.portfolio_id and m.session_date = d.session_date), 0)) > 0.01"
@@ -706,7 +851,9 @@ def seed(name: str, tiers: list[Tier], max_gb: float, seed_no: int, dry_run: boo
         for table, n in sorted(load.rows.items()):
             mb = conn.execute("select pg_total_relation_size(%s::regclass)/1e6", (table,)).fetchone()[0]
             print(f"{table:<20}{n:>12,}{float(mb):>9.0f}")
-        print(f"total {size:.2f} GB in {time.monotonic() - t0:.0f} s; content hash {load.sha.hexdigest()[:16]}")
+        print(
+            f"total {size:.2f} GB in {time.monotonic() - t0:.0f} s; content hash {load.sha.hexdigest()[:16]}"
+        )
 
 
 # ------------------------------------------------------------------------------------------------ requests
@@ -738,7 +885,10 @@ def cases(name: str) -> list[Case]:
         run = one("select id from brain_runs where kind='nightly' order by as_of desc offset 20 limit 1")
         if run:
             rid = run[0]
-            ids = [r[0] for r in conn.execute("select id from brain_decisions where run_id=%s order by id", (rid,))]
+            ids = [
+                r[0]
+                for r in conn.execute("select id from brain_decisions where run_id=%s order by id", (rid,))
+            ]
             day = one("select (as_of at time zone 'Asia/Kolkata')::date from brain_runs where id=%s", rid)[0]
             sec = one("select security_id from instruments where tradingsymbol='SCT0001'")[0]
             out += [
@@ -746,24 +896,38 @@ def cases(name: str) -> list[Case]:
                 Case("brain runs of a day", "light", f"{b}/runs?date={day}"),
                 Case("brain run", "light", f"{b}/runs/{rid}"),
                 Case("brain stocks, first page", "light", f"{b}/runs/{rid}/stocks?limit=100"),
-                Case("brain stocks, middle page", "light", f"{b}/runs/{rid}/stocks?limit=100&after_id={ids[len(ids) // 2]}"),
-                Case("brain stocks, last page", "light", f"{b}/runs/{rid}/stocks?limit=100&after_id={ids[-50]}"),
+                Case(
+                    "brain stocks, middle page",
+                    "light",
+                    f"{b}/runs/{rid}/stocks?limit=100&after_id={ids[len(ids) // 2]}",
+                ),
+                Case(
+                    "brain stocks, last page", "light", f"{b}/runs/{rid}/stocks?limit=100&after_id={ids[-50]}"
+                ),
                 Case("brain stocks, 500", "light", f"{b}/runs/{rid}/stocks?limit=500"),
                 Case("brain one stock", "light", f"{b}/runs/{rid}/stocks/{ids[3]}"),
                 Case("brain learning 92", "other", f"{b}/learning?{span(92)}"),
                 Case("brain score bands 92", "other", f"{b}/score-bands?{span(92)}"),
                 Case("brain forward gate", "other", f"{b}/forward-gate"),
                 Case("brain effectiveness", "other", f"{b}/effectiveness"),
-                Case("brain evidence report", "other", f"{b}/evidence-report?security_id={sec}&session={day}"),
+                Case(
+                    "brain evidence report", "other", f"{b}/evidence-report?security_id={sec}&session={day}"
+                ),
                 Case("brain timeline", "other", f"{b}/timeline?security_id={sec}"),
-                *(Case(f"brain outcomes {n}", "heavy", f"{b}/outcomes?{span(n)}&category=practice") for n in (7, 30, 92)),
+                *(
+                    Case(f"brain outcomes {n}", "heavy", f"{b}/outcomes?{span(n)}&category=practice")
+                    for n in (7, 30, 92)
+                ),
                 Case("brain evidence pack", "heavy", f"{b}/evidence-pack?month=2026-11"),
             ]
         sim = one("select id from sim_runs where run_key='sct-15d-set1'")
         if sim:
             r = f"{p}/runs/{sim[0]}"
             port = dict(conn.execute("select policy, min(id) from sim_portfolios where run_id=%s and balance_inr=1000000 and counts_in_comparison group by 1", sim).fetchall())  # fmt: skip
-            fill = one("select f.id from sim_fills f where f.portfolio_id=%s order by f.id desc limit 1", port["model_only"])[0]
+            fill = one(
+                "select f.id from sim_fills f where f.portfolio_id=%s order by f.id desc limit 1",
+                port["model_only"],
+            )[0]
             f = f"{p}/forward/{FORWARD_RUN}"
             pos = one("select p.persona_key, x.security_id, x.session_date from sim_fills x join sim_portfolios p on p.id=x.portfolio_id "
                       "join sim_runs r on r.id=p.run_id where r.run_key=%s order by x.id limit 1", FORWARD_RUN)  # fmt: skip
@@ -851,7 +1015,9 @@ class Watch:
 
         url = db_url(self.name).replace("postgresql+psycopg", "postgresql")
         t0 = time.monotonic()
-        sql = "select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()"
+        sql = (
+            "select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()"
+        )
         with psycopg.connect(url, autocommit=True, application_name="obs-scale-watch") as conn:
             tick = 0
             while not stop.is_set():
@@ -897,7 +1063,10 @@ async def _ask(client, headers: dict, case: Case, got: dict) -> None:
     got["server_errors"] += status >= 500
 
 
-PROBES = (Case("health", "probe", "/api/v1/health"), Case("settings of the trading rules", "probe", "/api/v1/config/trading-rules"))
+PROBES = (
+    Case("health", "probe", "/api/v1/health"),
+    Case("settings of the trading rules", "probe", "/api/v1/config/trading-rules"),
+)
 
 
 async def _probe(client, headers: dict, stop: asyncio.Event, got: dict[str, dict]) -> None:
@@ -925,7 +1094,12 @@ async def run(a, name: str) -> int:
     if not todo:
         raise SystemExit(f"no request matches {a.only!r}")
     watch, stop = Watch(name, a.server_pid), asyncio.Event()
-    out: dict = {"tiers": a.tiers, "phase": a.phase, "at": datetime.now(UTC).isoformat(timespec="seconds"), "cases": {}}
+    out: dict = {
+        "tiers": a.tiers,
+        "phase": a.phase,
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "cases": {},
+    }
     async with lt.make_client(base, a.sessions) as client:
         client.timeout = CLIENT_TIMEOUT_S  # wait for the answer: an abandoned request keeps the server busy and spoils the next
         st = await client.get("/api/v1/status", headers=headers)
@@ -938,7 +1112,9 @@ async def run(a, name: str) -> int:
                 for c in todo:
                     warm, got = _blank(), _blank()
                     t0 = time.monotonic()
-                    while len(warm["ms"]) < a.warm_up and (time.monotonic() - t0 < a.case_seconds / 5 or not warm["ms"]):
+                    while len(warm["ms"]) < a.warm_up and (
+                        time.monotonic() - t0 < a.case_seconds / 5 or not warm["ms"]
+                    ):
                         await _ask(client, headers, c, warm)
                     t0 = time.monotonic()
                     while len(got["ms"]) < a.requests:
@@ -962,14 +1138,18 @@ async def run(a, name: str) -> int:
 
                 await asyncio.gather(*(owner(n) for n in range(a.sessions)))
                 out["sessions"], out["duration_s"] = a.sessions, a.duration
-                out["cases"] = {c.name: {"cls": c.cls, **_figures(got_by[c.name])} for c in todo if got_by[c.name]["ms"]}
+                out["cases"] = {
+                    c.name: {"cls": c.cls, **_figures(got_by[c.name])} for c in todo if got_by[c.name]["ms"]
+                }
         finally:
             stop.set()
             await watcher
             if prober:
                 await prober
     out["server"] = watch.summary()
-    out["code"] = subprocess.run(["git", "log", "-1", "--format=%h"], capture_output=True, text=True, cwd=BACKEND).stdout.strip()
+    out["code"] = subprocess.run(
+        ["git", "log", "-1", "--format=%h"], capture_output=True, text=True, cwd=BACKEND
+    ).stdout.strip()
     if prober:
         out["probe"] = {k: _figures(g) for k, g in probed.items()}
         for k, f in out["probe"].items():
@@ -1028,8 +1208,13 @@ def plans(name: str, out_path: str | None) -> None:
         status = client.get(c.path, headers=headers).status_code
         total = (time.perf_counter() - t0) * 1000
         asked = [s for s in seen if s[1].lstrip().upper().startswith(("SELECT", "WITH"))]
-        row = {"status": status, "total_ms": round(total), "statements": len(seen), "sql_ms": round(sum(s[0] for s in seen)),
-               "failed": list(failed)}
+        row = {
+            "status": status,
+            "total_ms": round(total),
+            "statements": len(seen),
+            "sql_ms": round(sum(s[0] for s in seen)),
+            "failed": list(failed),
+        }
         if asked:
             ms, sql, params = max(asked, key=lambda s: s[0])
             raw = engine.raw_connection()
@@ -1051,8 +1236,14 @@ def plans(name: str, out_path: str | None) -> None:
             }  # fmt: skip
         result[c.name] = row
         s = row.get("slowest", {})
-        where = "; ".join(f"{x['node']} {x['table']} rows={x['rows']:.0f} removed={x['removed']}" for x in s.get("scans", [])[:2])
-        print(f"{c.name:<28}{status} total {row['total_ms']:>6} ms, sql {row['sql_ms']:>6} ms in {row['statements']:>4}, {len(failed)} failed; {where}", flush=True)
+        where = "; ".join(
+            f"{x['node']} {x['table']} rows={x['rows']:.0f} removed={x['removed']}"
+            for x in s.get("scans", [])[:2]
+        )
+        print(
+            f"{c.name:<28}{status} total {row['total_ms']:>6} ms, sql {row['sql_ms']:>6} ms in {row['statements']:>4}, {len(failed)} failed; {where}",
+            flush=True,
+        )
     if out_path:
         Path(out_path).write_text(json.dumps(result, indent=1), encoding="utf-8")
 
@@ -1070,7 +1261,9 @@ def report(paths: list[str]) -> None:
                 kind = "B" if case.startswith("brain") else "P"
                 tier = next((t for t in f["tiers"].split(",") if t.startswith(kind)), "?")
                 sweeps[(case, tier)].append(c)
-    print("| Request | Tier | Budget group | p50 ms | p95 ms (spread) | p99 ms | KB | Requests | Result |\n|---|---|---|---|---|---|---|---|---|")
+    print(
+        "| Request | Tier | Budget group | p50 ms | p95 ms (spread) | p99 ms | KB | Requests | Result |\n|---|---|---|---|---|---|---|---|---|"
+    )
     for (case, tier), rs in sorted(sweeps.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         mid = {k: float(np.median([r[k] for r in rs])) for k in ("p50", "p95", "p99")}
         low, high = min(r["p95"] for r in rs), max(r["p95"] for r in rs)
@@ -1083,7 +1276,9 @@ def report(paths: list[str]) -> None:
             print(f"\nload {f['tiers']}, {f['sessions']} sessions, {f['duration_s']:.0f} s: {sum(c['n'] for c in cs)} requests, "
                   f"{sum(c['bad'] for c in cs)} failed, {sum(c['hidden'] for c in cs)} hid a database error; {f['server']}")  # fmt: skip
             for k, v in f.get("probe", {}).items():
-                print(f"  meanwhile {k}: {v['n']} asked, p50 {v['p50']:.0f}, p95 {v['p95']:.0f}, max {v['max']:.0f} ms, {v['bad']} failed")
+                print(
+                    f"  meanwhile {k}: {v['n']} asked, p50 {v['p50']:.0f}, p95 {v['p95']:.0f}, max {v['max']:.0f} ms, {v['bad']} failed"
+                )
 
 
 def main() -> int:
@@ -1099,11 +1294,18 @@ def main() -> int:
     v.add_argument("--port", type=int, default=8041)
     r = sub.add_parser("run")
     r.add_argument("--base-url", default="http://127.0.0.1:8041")
-    r.add_argument("--tiers", required=True, help="what the database was seeded with (a label for the report)")
+    r.add_argument(
+        "--tiers", required=True, help="what the database was seeded with (a label for the report)"
+    )
     r.add_argument("--phase", choices=("sweep", "load"), default="sweep")
     r.add_argument("--requests", type=int, default=50)
     r.add_argument("--warm-up", type=int, default=20)
-    r.add_argument("--case-seconds", type=float, default=45.0, help="sweep: time limit per request type (at least 3 asked)")
+    r.add_argument(
+        "--case-seconds",
+        type=float,
+        default=45.0,
+        help="sweep: time limit per request type (at least 3 asked)",
+    )
     r.add_argument("--sessions", type=int, default=1)
     r.add_argument("--duration", type=float, default=300.0)
     r.add_argument("--only", default=None, help="only requests whose name contains this")

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "version": "V2",
-  "as_of_date": "2026-12-26",
+  "as_of_date": "2026-12-27",
   "scope_state": "approved by the owner on 17 Dec 2026 (V2-M00-T04) with the D4 changes; Wave 1 read-only audits authorized; no implementation approvals inferred; V2 code stays off main until V1 RC bb62bb55 is accepted (D1) (D1 restatement pending: the owner merged V2 slices on 17-18 Dec 2026 and deployed them in 63d0eae2 on 18 Dec) [23 Dec 2026: the D1 release boundary is outdated in practice; restatement pending the owner.] [26 Dec 2026: the owner restated D1: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate.]",
   "scope_approval": {
     "date": "2026-12-17",
@@ -22,13 +22,13 @@
       ]
     },
     "decisions": {
-      "D1": "Release boundary: no V2 code on main until V1 RC bb62bb55 is accepted; the release rule after that is still to be settled by the owner. [Audit note 23 Dec 2026: this text conflicts with the owner's 12 Dec 2026 rule that release acceptance does not block development merges; V2 code has merged to main since mid-December. Restatement pending the owner; nothing changed here.]",
+      "D1": "Settled 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate.",
       "D2": "#618 (Not now) is not linked to V2-M01-T05; the task stays verification of existing data-quality exposure. Applied in #1016.",
-      "D3": "Pending: whether #616 is parked. Its link on V2-M02-T01 stays until the owner rules.",
+      "D3": "Settled 26 Dec 2026: #616 is Backlog, blocked until 29 Jan 2027; #322 stays Not now.",
       "D4": "Approved scope changes: M01-T03 re-scoped to recording the 15:45 legacy scan in scan_runs; M01-T06 and M02-T02 extend stock_intelligence.py (no new service); M02-T03, M02-T06 and M03-T03 reuse existing code; M03-T05 folded into the V2-M00-T02 register; M08-T06 folded into #422/#423; M08-T02 drops #335. Recorded in each task's audit.proposed_change; requirement texts not yet rewritten.",
-      "D5": "Pending: where DevCenter lives.",
+      "D5": "Settled 26 Dec 2026: devcenter/site/ on main is the master copy of DevCenter.",
       "D6": "Deferred: no new GitHub issues for now.",
-      "D7": "Pending: board vs CLAUDE.md Not-now mismatches; until ruled, both lists count as parked."
+      "D7": "Settled 26 Dec 2026: board 2 is the official Not now list."
     },
     "limits": "Approves scope only. Each coding slice needs its own owner approval; no merge, deployment, migration, production access, model activation or freeze exception is authorized. Owner condition from the decision packet: before any implementation branch, send the owner the final task IDs, the base SHA and the migration/freeze gates."
   },
@@ -524,7 +524,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "V1 unchanged; V2 renders from this JSON; unknown evidence displayed correctly",
-      "next": "Merged 23 Dec 2026 (#1144). Master copy: devcenter/site/ on main (owner decision, 26 Dec). It reads this file from main, but the live site is still the 16 Dec build: the owner publishes it to Cloudflare Pages (devcenter/README.md), then accepts.",
+      "next": "Merged 23 Dec 2026 (#1144). Master copy: devcenter/site/ on main (owner decision, 26 Dec). It reads this file from main, but the live site is still the 16 Dec build: the owner publishes it to Cloudflare Pages (devcenter/README.md), then accepts. The missing review of #1144 was waived by the owner 27 Dec 2026 (not reviewed). Left: publishing and the live check.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -536,8 +536,8 @@
           "evidence": "Developer-run Playwright parity (12 V1 pages identical; V2 tab 50.7% matches summary) per PR body; not a CI suite. PR CI green"
         },
         "review": {
-          "state": "pending",
-          "evidence": "No review recorded before merge (routine: one consolidated round)"
+          "state": "confirmed",
+          "evidence": "WAIVED by the owner 27 Dec 2026: #1144 was never independently reviewed"
         },
         "merge": {
           "state": "confirmed",
@@ -1353,7 +1353,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "cross-screen golden and privacy tests",
-      "next": "Screen portion accepted by the owner 24 Dec 2026 (#1188, member privacy fix #1192, deployed). Timeline checks #1197 merged, tests only, no review verdict. Left: the assistant portion, after V2-M04-T02 and V2-M04-T04.",
+      "next": "Screen portion accepted. The assistant portion waits for V2-M04-T02 and V2-M04-T04 and for the owner's explicit approval (27 Dec 2026).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1803,42 +1803,45 @@
         "V2-M02-T02"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "held",
       "requirement": "Prototype question answering over authorized stored educational research and system documentation; no decision generation.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1216,
+        1218
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "citation, unsupported-answer and privacy fixture tests",
-      "next": "Started 26 Dec 2026 on the owner's approval, branch feature/v2-m04-t02-grounded-answers; nothing merged. First stage only: fixed templates over saved evidence, no provider, key or cost, owner only, off by default with an Admin off button, no advice. Security review before the first merge. A provider, budget or customer access is NOT approved.",
+      "next": "Engineering accepted by the owner 27 Dec 2026, first stage only (fixed answers from stored evidence, owner only, off by default). #1216 merged with a red ci-gate and 3 Major findings (incident, see RELEASE-TRACKER), repaired by #1218. NOT deployed. Left: deploy, then production acceptance. A provider, budget or customer access is NOT approved.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1216 and #1218: POST /assistant/ask, owner only, off by default"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1216 was merged with ci-gate red (https://github.com/nareshgudiganti/swingtrademl/actions/runs/52066104387); #1218 green, and the full run on main 0512f44d (https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent security review 27 Dec 2026: 3 Major in #1216, all re-checked as resolved in #1218; Minor findings are follow-ups. No access gap or private-data leak found"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1216 (310e49b7) and its repair #1218 (0512f44d), 27 Dec 2026"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Engineering accepted by the owner 27 Dec 2026 on the passing security re-check and green CI; production acceptance is pending"
         }
       },
       "layers": [
@@ -1868,7 +1871,7 @@
         "V2-M04-T02"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Test prompt injection, unsupported claims, missing evidence and role access. Measure supported-answer rate, source fidelity, refusal correctness, latency and cost on synthetic or public educational fixtures.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1878,7 +1881,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "repeatable adversarial and accuracy test evidence; reproducible quality and resource measurements",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Start approved by the owner 27 Dec 2026; branch feature/v2-m04-t03-assistant-evaluation, nothing merged. The assistant stays owner only and off by default. No provider.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1945,7 +1948,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "accessible role-aware UI and no transaction controls",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Waits for its dependencies and for the owner's explicit approval of this task (owner, 27 Dec 2026).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2212,7 +2215,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible resource and isolation results",
-      "next": "Started 26 Dec 2026 on branch feature/v2-m05-t04-obs-scale; its prerequisite V2-M05-T03 is accepted. No results recorded yet.",
+      "next": "In progress on branch feature/v2-m05-t04-obs-scale (pushed, no PR). Reported by its session, 27 Dec 2026: one full sweep done on tier B0+P1, the remaining runs are pending. Not merged, reviewed or accepted.",
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -2316,42 +2319,46 @@
         "V2-M02-T05"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "held",
       "requirement": "Show historical source-backed context and limitations; reuse existing stock UI and identity.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1215,
+        1219,
+        1220
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "desktop/mobile and role tests",
-      "next": "Started 26 Dec 2026 on the owner's approval, branch feature/v2-m06-t02-research-profile; nothing merged. A research history section on the existing stock analysis page.",
+      "next": "Engineering accepted by the owner 27 Dec 2026, minor points as follow-ups. #1215 and the fix #1219 merged; independent re-check passed (https://github.com/nareshgudiganti/swingtrademl/pull/1215#discussion_r5065087164). NOT deployed. Left: deploy, then the owner's screen check in production. The same wording in the stock page box is fixed in #1220 (open).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1215: owner-only research history tab on the stock analysis page"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1215: all required checks green"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 27 Dec 2026: 1 Major, fixed in #1219 (4e9347e7) and re-checked as resolved; Minor findings are follow-ups"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1215 (5fb4b351), 27 Dec 2026"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Engineering accepted by the owner 27 Dec 2026; the screen check in production is pending"
         }
       },
       "layers": [
@@ -2383,42 +2390,44 @@
         "V2-M05-T02"
       ],
       "scope": "proposed",
-      "status": "ready",
+      "status": "held",
       "requirement": "Integrate historical diagnostics and learning views using existing permissions.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1217
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "navigation and accessibility checks",
-      "next": "Approved by the owner 26 Dec 2026; dependencies met (V2-M05-T02 accepted). Starts after V2-M06-T02.",
+      "next": "Accepted by the owner 27 Dec 2026. #1217 merged, independent review passed, NOT deployed. Follow-up, not approved to start: on a phone the page tabs are off screen when the page opens.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1217: past test runs in both menus, linked research pages, page tabs visible on a phone"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1217: all required checks green"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Independent review 27 Dec 2026: 0 Critical, 0 Major, 6 Minor"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1217 (c301bcc1), 27 Dec 2026"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Accepted by the owner 27 Dec 2026: \"accept TM-073 with the phone tabs as a follow-up\""
         }
       },
       "layers": [
@@ -2460,7 +2469,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "golden UI and access tests",
-      "next": "Wait for dependency evidence and applicable approval; confirm reuse before coding",
+      "next": "Waits for its dependencies and for the owner's explicit approval of this task (owner, 27 Dec 2026).",
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -2886,7 +2895,7 @@
         "V2-M02-T02"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Run synthetic workload tests; check cache boundaries and authorization.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -2899,20 +2908,20 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible performance and isolation evidence",
-      "next": "#1206 (tests, load script, report) and the lock-up fix #1209 are merged, NOT deployed. All checks passed on #1209; #1206 was merged with ci-gate red (repaired by #1207). #1209 is not independently reviewed. Known limit: 100 users are still slower than the target (one API process). Left: owner acceptance.",
+      "next": "Accepted by the owner 26 Dec 2026. #1206 and #1209 merged, not independently reviewed, NOT deployed. Known limit: 100 users are still slower than the target (one API process).",
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "reported",
+          "state": "confirmed",
           "evidence": "docs/design/349-load-test.md (#1206)"
         },
         "test": {
-          "state": "reported",
-          "evidence": "#1206 (9c1fada8), #1209 (6d3d8f06): local, fictional data; three runs at 100 users without a freeze, reported in the PR"
+          "state": "confirmed",
+          "evidence": "#1206 and #1209; all checks green on #1209 and in the full regression on ddad349b (https://github.com/nareshgudiganti/swingtrademl/actions/runs/51983138522). Local, fictional data"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Accepted by the owner 26 Dec 2026"
         }
       },
       "layers": [
@@ -3231,7 +3240,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "dated universe and historical consistency fixture design; frozen wiring remains separately approved",
-      "next": "S3 #1189 and the D2 rule #1196 are in production 5f0f0716. Merged, NOT deployed: #1204, #1207 and #1213. #1213 fixes both Majors of the 26 Dec review: only a run over that day's recorded stocks counts as validated research; its own review found 0 Critical and 0 Major left (Minors listed on the PR). Left: S4 read-only identity check (the owner runs it), S5 deferred, owner acceptance.",
+      "next": "S3 #1189 and the D2 rule #1196 are in production 5f0f0716. Merged, NOT deployed: #1204, #1207 and #1213. #1213 fixes both Majors of the 26 Dec review: only a run over that day's recorded stocks counts as validated research; its own review found 0 Critical and 0 Major left (Minors listed on the PR). Left: S4 read-only identity check (the owner runs it), S5 deferred, owner acceptance. #1196 changed three label lines of the protected brain/pit_replay.py with the owner's approval (A1, 24 Dec 2026 22:32 IST).",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3448,7 +3457,7 @@
         "V2-M04-T01"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "accepted",
       "requirement": "Design budgets, timeout/fallback, usage aggregation, redaction, deletion and retention controls; verify provider terms before any network integration.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -3462,7 +3471,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reviewed cost/latency limits and privacy test fixtures; no paid provider use",
-      "next": "S1 limits #1134 deployed. The owner approved the no-provider first stage 24 Dec 2026 22:32 IST: 20 questions a day counted in Redis, questions not saved, no migration. Task acceptance pending. Before any real provider: a binding timeout and the in-flight slot held until the call ends.",
+      "next": "Accepted by the owner 27 Dec 2026 (no-provider stage). D1 limits as built and D5 (hide private data on the assistant path only) approved; D2 approved; D3 not needed, nothing is saved. Carried forward: D4 production memory limit, before the assistant is switched on; D6 limit on the WHY page, own ticket before customers use it; D7 provider terms and the money cap, only if a provider is chosen. Before any real provider: a binding timeout and the in-flight slot held until the call ends.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3474,8 +3483,8 @@
           "evidence": "Independent review MERGEABLE at 0ad415d7, 3 Minors applied"
         },
         "accept": {
-          "state": "pending",
-          "evidence": "Owner acceptance and 7 decisions pending"
+          "state": "confirmed",
+          "evidence": "Accepted by the owner 27 Dec 2026: \"accept TM-065 with D4, D6 and D7 carried forward\""
         }
       },
       "layers": [
@@ -3806,7 +3815,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reproducible local recovery test plan; no schedule or production change",
-      "next": "Audit, G1 label (#1101) and G5 pin (#1139) deployed. G2 graceful stop and G3 catch-up of missed daily jobs approved by the owner 26 Dec and merged in #1210, NOT deployed and not independently reviewed. On the next deploy the 'stop worker' step can take up to 9 minutes. Left: G6 needs a production read; owner acceptance.",
+      "next": "Audit, G1 label (#1101) and G5 pin (#1139) deployed. G2 graceful stop and G3 catch-up merged in #1210, NOT deployed. Independent review of #1210, 27 Dec 2026: 1 Major open, recorded on the PR: the 30-second limit in market hours ends the wait but not the job, so stop-loss checks could stay off for up to 9 minutes. From reading the code; a container test will confirm or refute it. Settle before the next deploy. No fix approved. Left: that Major, G6 needs a production read, owner acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -3814,8 +3823,8 @@
           "evidence": "docs/ai/v2-tracker/audits/V2-M08-T07.md, PR #1091 head 961267d2 merged by the owner 22 Dec 2026 13:07-13:08 IST as c7aca121"
         },
         "review": {
-          "state": "confirmed",
-          "evidence": "Independent review 22 Dec: mergeable with 2 Minors (applied)"
+          "state": "pending",
+          "evidence": "Audit reviewed 22 Dec. #1210 reviewed 27 Dec 2026: 0 Critical, 1 Major open, 5 Minor"
         },
         "accept": {
           "state": "pending",
@@ -4038,33 +4047,31 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 10,
-    "blocked_on_dependencies": 6,
-    "held_awaiting_deploy": 1,
+    "in_progress": 7,
+    "blocked_on_dependencies": 5,
+    "held_awaiting_deploy": 4,
     "folded": 2,
-    "confirmed_complete": 38,
-    "overall_percent": 74.5,
+    "confirmed_complete": 40,
+    "overall_percent": 80.3,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
-      "V2-M00": 89,
+      "V2-M00": 91,
       "V2-M01": 93,
       "V2-M02": 83,
       "V2-M03": 100,
-      "V2-M04": 34,
+      "V2-M04": 53,
       "V2-M05": 77,
-      "V2-M06": 50,
+      "V2-M06": 75,
       "V2-M07": 100,
-      "V2-M08": 80,
+      "V2-M08": 89,
       "V2-M09": 0
     },
-    "ready_approved": 1
+    "ready_approved": 0
   },
   "next_action": {
     "type": "development",
-    "ready_task_ids": [
-      "V2-M06-T03"
-    ],
-    "after": "26 Dec 2026 ~23:13 IST (main ddad349b; production 5f0f0716, deploy run 51639353145). Merged, not deployed: #1204 to #1213. Full regression on ddad349b: passed (all six backend groups, frontend, e2e, ci-gate). No review Major is open. In development: V2-M06-T02, V2-M04-T02, V2-M05-T04. Progress 74.5%.",
+    "ready_task_ids": [],
+    "after": "27 Dec 2026 13:04 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No other new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.3%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

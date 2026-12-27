@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import MetaData, inspect, select
+from sqlalchemy import select
 
 from swing_trade_ml.core.market_session import is_trading_day, last_closed_trading_day
 from swing_trade_ml.services import paper_rule_labels
@@ -85,16 +85,6 @@ COLUMNS = {
 
 class _Forward(_Schema):
     names: tuple[str, ...] = TABLES
-
-    def __init__(self, db: Any) -> None:
-        self.db = db
-        conn = db.connection()
-        there = set(inspect(conn).get_table_names())  # one statement, not one per table
-        present = [name for name in self.names if name in there]
-        meta = MetaData()
-        if present:
-            meta.reflect(bind=conn, only=present, resolve_fks=False)
-        self.tables = dict(meta.tables)
 
     def of(self, name: str, *where: Any) -> list[dict]:
         t = self.t(name)

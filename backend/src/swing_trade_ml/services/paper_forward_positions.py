@@ -23,8 +23,6 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy import MetaData, inspect
-
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.services import paper_forward_view as fv
@@ -37,14 +35,7 @@ _MODEL_SOURCES = ("prediction", "v1_scan", "tracker", "catch_up", "backfill")
 
 
 class _Positions(fv._Forward):
-    def __init__(self, db: Any) -> None:
-        self.db = db
-        conn = db.connection()
-        present = [n for n in fv.POSITION_TABLES if inspect(conn).has_table(n)]
-        meta = MetaData()
-        if present:
-            meta.reflect(bind=conn, only=present, resolve_fks=False)
-        self.tables = dict(meta.tables)
+    names = fv.POSITION_TABLES
 
 
 def _episodes(stored: dict) -> list[dict]:
@@ -95,7 +86,10 @@ def positions(db: Any, run_key: str) -> dict:
     """Every position of the run, still-open ones first, then the finished ones, newest first."""
     s = _Positions(db)
     fv._run(s, run_key)
-    eps = _episodes(fv._stored(s, run_key))
+    stored = fv._stored(s, run_key)
+    for key in ("fills", "exits"):
+        stored[key] = fv._ledger(s, stored["portfolios"], key)
+    eps = _episodes(stored)
     eps.sort(key=lambda e: (e["closed_on"] is not None, -(e["closed_on"] or e["opened_on"]).toordinal()))
     return {
         "positions": [
@@ -148,6 +142,7 @@ def _intel(db: Any, security_id: int, horizon: int | None, first: date, last: da
             since=first,
             until=last,
             limit=si.MAX_LIST_ITEMS,
+            histories_only=True,  # the page shows none of the profile's other blocks
             known_by=now,  # a past view holds only what was written by then (no look-ahead)
         )
     except Exception as exc:  # noqa: BLE001 - a display part must never break the journal
@@ -238,6 +233,9 @@ def position_history(db: Any, run_key: str, portfolio: str, security_id: int, op
     s = _Positions(db)
     run = fv._run(s, run_key)
     stored = fv._stored(s, run_key)
+    mine = [p for p in stored["portfolios"] if p["persona_key"] == portfolio]
+    for key in ("fills", "exits", "marks"):
+        stored[key] = fv._ledger(s, mine, key, security_id=security_id)
     eps = [e for e in _episodes(stored) if e["portfolio"] == portfolio and e["security_id"] == security_id]
     if opened_on is not None:
         eps = [e for e in eps if e["opened_on"] == opened_on]

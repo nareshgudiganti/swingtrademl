@@ -218,6 +218,31 @@ describe('profile states for a member (D24)', () => {
     d.states = { ...base, score: 'unavailable' }
     expect(draw(d)).not.toContain('secret reason')
   })
+  describe('a saved score that the 5-day research record does not hold', () => {
+    const gap = { code: 'unknown', text: 'secret reason' }
+    const withSaved = (audience: 'owner' | 'member', score: number | null, five: Record<string, unknown> = {}) => {
+      const d = detail(audience, checks({ score_gap: gap }))
+      d.states = { ...base, score: 'unavailable' }
+      d.horizons = { '5': { horizon_days: 5, research_only: false, status: 'no_record', latest: null, latest_is_latest_session: false,
+        record_history: [], score_history: [{ session_date: '2026-11-25', score }], outcomes: { research_records: [] }, truncated: false, ...five } } as unknown as StockIntelligenceDetail['horizons']
+      return draw(d)
+    }
+    it('owner: the saved score is named, and no reason for a missing one is given', () => {
+      const out = withSaved('owner', 0.64)
+      expect(out).toContain('A saved 5-day score is on file from 25 Nov 2026: 64 out of 100')
+      expect(out).not.toContain('No 5-day score is on file')
+      expect(out).not.toContain(gap.text)
+    })
+    it('member: nothing false is said, and the saved score, its day and the reason are not shown', () => {
+      const out = withSaved('member', 0.64)
+      expect(out).not.toContain('No 5-day score is on file')
+      expect(out).toContain('research record has no 5-day score.')
+      for (const hidden of ['64', 'saved 5-day score', '25 Nov 2026', gap.text]) expect(out).not.toContain(hidden)
+    })
+    it('an entry without a number is not a score, for either reader', () => {
+      for (const who of ['owner', 'member'] as const) expect(withSaved(who, null)).toContain('No 5-day score is on file for this stock.')
+    })
+  })
   it('the fresh line shows the date of the latest price', () => {
     const d = detail('member')
     d.states = base

@@ -13,7 +13,7 @@ import { dayText, type EvidenceTimelineData } from './evidenceTimeline'
 import { INTEL_HORIZONS, isNotAvailable } from './intelLabels'
 import { PageState, StaleNotice } from './PageState'
 import { errorStatus, pickState, type QueryLike } from './stateRules'
-import { ProfileStates, StockDataChecks } from './StockDataChecks'
+import { newestSavedScore, ProfileStates, StockDataChecks } from './StockDataChecks'
 import { fetchIntelDetail, type IntelResult } from './StockIntelPanel'
 
 export type HistoryQuery<T> = QueryLike & { data?: T; refetch?: () => unknown }
@@ -197,12 +197,6 @@ function missingLines(stock: StockIntelligenceDetail): string[] {
   if (stock.context.state === 'stale' && bar) out.push(`Prices are out of date: the latest on file is ${dayText(bar)}.`)
   else if (stock.states?.freshness === 'no_prices') out.push('There are no prices on file for this stock.')
   return out
-}
-
-/** The newest saved 5-day score (the server lists them newest first); an entry without a number is not a score. */
-function newestSavedScore(stock: StockIntelligenceDetail) {
-  const s = stock.horizons['5']?.score_history?.find((x) => x.score != null)
-  return s?.score != null ? { score: s.score, day: dayText(s.session_date) } : null
 }
 
 function Checks({ stock, detail }: { stock: StockIntelligenceDetail; detail: Detail }) {

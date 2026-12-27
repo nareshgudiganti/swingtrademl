@@ -164,6 +164,8 @@ items for new code; never claim they exist.
 
 - A PR runs only what its files need (`.github/scripts/ci_scope.py`); `ci-gate` and `gitleaks` must
   pass. Full regression runs nightly on `main` and once per release candidate before a production deploy.
+- **Enforced by GitHub on `main` (owner, 27 Dec 2026):** `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off. Never change these settings
+  without the owner's named approval. Record every Critical or Major finding on the PR as an unresolved review conversation.
 - **Merge gate:** green checks + the review its risk class needs (see "Development operating model") with no Critical or
   Major finding open. Minor findings become follow-ups and never block. A re-check covers only the Critical/Major fixes.
 - Sensitive PRs (the list in `.github/scripts/sensitive_paths.py`: migrations, trading-sensitive code, frozen files,

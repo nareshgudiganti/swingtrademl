@@ -158,3 +158,27 @@ def test_the_short_profile_read_gives_the_same_histories_as_the_full_one(run):
     short = si.detail(db, p["security_id"], **ask, histories_only=True)
     assert short == {"horizons": full["horizons"]}
     assert si.detail(db, -1, **ask, histories_only=True) is None
+
+
+def test_one_day_shows_a_portfolio_that_stopped_early_on_its_own_last_day(run):
+    db, sessions = run["db"], run["sessions"]
+    pid, last = _sql(db, "select portfolio_id, session_date from sim_marks where session_date < :d order by session_date desc, id limit 1", d=sessions[-1])[0].values()
+    db.execute(text("delete from sim_days where portfolio_id = :p and session_date > :d"), {"p": pid, "d": last})
+    want = _sql(db, "select count(*) n from sim_marks where portfolio_id = :p and session_date = :d", p=pid, d=last)[0]["n"]
+    got = {p["id"]: p for p in fv.journal_day(db, RUN, sessions[-1])["portfolios"]}
+    assert want > 0 and got[pid]["open_trades"] == want
+    for i, p in got.items():
+        days = _sql(db, "select equity, cash from sim_days where portfolio_id = :p and session_date <= :d order by session_date desc limit 2", p=i, d=sessions[-1])
+        assert (p["equity"], p["cash"]) == (days[0]["equity"], days[0]["cash"])
+        assert p["day_return"] == days[0]["equity"] / days[1]["equity"] - 1
+        assert p["total_return"] == days[0]["equity"] / p["balance_inr"] - 1
+
+
+def test_ledger_rows_come_back_in_the_order_they_were_stored(run):
+    db = run["db"]
+    # Rewriting the first row moves it to the end of the table, where a read without an order would return it last.
+    first = _sql(db, "select min(id) i from sim_exits")[0]["i"]
+    db.execute(text("update sim_exits set proceeds = proceeds where id = :i"), {"i": first})
+    s = fv._Forward(db)
+    ids = [r["id"] for r in fv._ledger(s, fv._stored(s, RUN)["portfolios"], "exits")]
+    assert len(ids) > 1 and ids == sorted(ids)

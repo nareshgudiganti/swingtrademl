@@ -1354,7 +1354,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "cross-screen golden and privacy tests",
-      "next": "Screen portion accepted. The assistant portion waits until V2-M04-T04 is complete, reviewed and accepted; then the owner's approval is asked for it, and after it for V2-M06-T04 (owner, 27 Dec 2026).",
+      "next": "Screen portion accepted. The assistant portion can start once the owner approves it: V2-M04-T04 is built, reviewed and its engineering accepted. V2-M06-T04 is put up for approval after it (owner, 27 Dec 2026).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1944,7 +1944,7 @@
         "V2-M04-T03"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "held",
       "requirement": "Add read-only questions, sources and feedback in an isolated UI.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1956,32 +1956,32 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "accessible role-aware UI and no transaction controls",
-      "next": "Approved by the owner 27 Dec 2026: owner only, off by default, evidence citations, no trading controls, no question storage. Built in #1229 (open). Left: checks, independent review, owner merge and acceptance, deploy.",
+      "next": "Engineering accepted by the owner 27 Dec 2026. NOT deployed. Left: deploy, then production acceptance. Follow-ups, not approved: the menu ignores the module switch; a feedback count can lose its expiry if Redis fails between two calls; a request that only the owner needs is made for everyone; no test for the account-menu filter; solid buttons lose their fill under the mouse across the app.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "reported",
-          "evidence": "#1229 (open): owner-only question screen, off by default, sources shown, count-only feedback"
+          "state": "confirmed",
+          "evidence": "#1229: owner-only question screen, off by default, sources shown, count-only feedback"
         },
         "tests": {
-          "state": "pending",
-          "evidence": "#1229: required checks running"
+          "state": "confirmed",
+          "evidence": "#1229: all required checks green on f5b64384, with all six backend groups and the browser tests"
         },
         "review": {
-          "state": "pending",
-          "evidence": "#1229: independent security review running"
+          "state": "confirmed",
+          "evidence": "#1229: independent security review 27 Dec 2026, 0 Critical, 0 Major, 4 Minor (https://github.com/nareshgudiganti/swingtrademl/pull/1229#issuecomment-8119226831)"
         },
         "merge": {
-          "state": "pending",
-          "evidence": "#1229 open"
+          "state": "confirmed",
+          "evidence": "#1229 (08cf06e9), 27 Dec 2026"
         },
         "deploy": {
           "state": "pending",
-          "evidence": "Not merged"
+          "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
           "state": "pending",
-          "evidence": "Not accepted"
+          "evidence": "Engineering accepted by the owner 27 Dec 2026; production acceptance is pending"
         }
       },
       "layers": [
@@ -4058,19 +4058,19 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 6,
+    "in_progress": 5,
     "blocked_on_dependencies": 4,
-    "held_awaiting_deploy": 5,
+    "held_awaiting_deploy": 6,
     "folded": 2,
     "confirmed_complete": 41,
-    "overall_percent": 83.7,
+    "overall_percent": 84.8,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 100,
       "V2-M01": 93,
       "V2-M02": 83,
       "V2-M03": 100,
-      "V2-M04": 66,
+      "V2-M04": 79,
       "V2-M05": 91,
       "V2-M06": 75,
       "V2-M07": 100,
@@ -4082,7 +4082,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 16:56 IST (main 2e9039ea; production 5f0f0716). Main is green: the full run passed on 4b446c28 (run 52083419225) and #1227 passed its required checks. V2-M04-T04 is in #1229 (open): checks, independent review, then the owner's merge and acceptance. After that, ask for approval of the rest of V2-M02-T06, then V2-M06-T04. Deploy on hold until the open Major of #1210 is resolved. Merged, not deployed: #1204 to #1228 except #1225. Progress 83.7%.",
+    "after": "27 Dec 2026 17:18 IST (main 08cf06e9; production 5f0f0716). Main is green: the full run passed on 4b446c28 (run 52083419225) and #1227 and #1229 passed their required checks. Next: the owner's approval for the rest of V2-M02-T06, then V2-M06-T04. Deploy on hold until the open Major of #1210 is resolved. Merged, not deployed: #1204 to #1229 except #1225. Progress 84.8%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

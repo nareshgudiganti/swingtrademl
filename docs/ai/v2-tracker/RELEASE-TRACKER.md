@@ -20,6 +20,16 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Confirmed completed V2 tasks | 45 |
 | Overall percentage | 90.0% (27 Dec 2026 20:11 IST; confirmed gates only, folded tasks excluded, deploy credit only for production bd3632de or tests-only PRs) |
 
+### 27 Dec 2026 22:09 IST: TM-102 recorded, #1237 merged
+
+- **TM-102 (#1252), Minor (P3), fix not approved:** on the Research history tab of V2-M06-T02, the checks can say no 5-day score is on file while the
+  list on the same tab shows an older one. Wording only; it does not block acceptance. Severity, cause and acceptance criteria are on the issue.
+- **#1237 merged** (82fe5800), not deployed: the display fixes F1, F3 and F4 of V2-M06-T04.
+- **TM-101 (#1234):** the owner approved the fix; it starts after the TM-100 (#1233) PR is merged. Deployment stays not ready.
+- **V2-M06-T02:** the owner is doing the production screen check; still pending.
+
+Progress unchanged at 90.0%.
+
 ### 27 Dec 2026 20:11 IST: V2-M06-T04 accepted, deployment not ready (main 8f18c752)
 
 - **V2-M06-T04 (TM-074) accepted** by the owner. #1236: the main screens show the server's figures; 8 findings, 3 of them Major. The fix of the three

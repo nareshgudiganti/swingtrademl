@@ -2573,6 +2573,58 @@
     }
    }
   },
+  "/api/v1/assistant/feedback": {
+   "post": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": {
+     "content": {
+      "application/json": {
+       "$ref": "FeedbackIn"
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "application/json": {
+       "$ref": "FeedbackOut"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/auth/forgot-password": {
    "post": {
     "parameters": {},
@@ -20569,6 +20621,28 @@
      ]
     }
    },
+   "type": "object"
+  },
+  "FeedbackIn": {
+   "properties": {
+    "helpful": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "helpful"
+   ],
+   "type": "object"
+  },
+  "FeedbackOut": {
+   "properties": {
+    "counted": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "counted"
+   ],
    "type": "object"
   },
   "FinanceBillPaymentIn": {

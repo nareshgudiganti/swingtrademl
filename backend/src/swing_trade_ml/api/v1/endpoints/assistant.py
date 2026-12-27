@@ -1,4 +1,5 @@
 """POST /assistant/ask (TM-062 stage 1, V2-M04-T02): the owner's explainer over stored evidence.
+POST /assistant/feedback (TM-064, V2-M04-T04): "helpful" or "not helpful", kept only as a count per day.
 
 No AI provider, no network call. The question is in the request body only and is not stored or logged.
 Order: the `assistant.ask` switch ("not found" while off, before sign-in), sign-in and owner, then
@@ -17,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.api.deps import DbSession, Principal, require_owner
@@ -69,6 +70,14 @@ class AskIn(BaseModel):
     question: str  # length is checked in answers.ask, so an over-long question is never echoed back
 
 
+class FeedbackIn(BaseModel):
+    helpful: StrictBool  # nothing else is read: no question, answer or comment
+
+
+class FeedbackOut(BaseModel):
+    counted: bool
+
+
 class SentenceOut(BaseModel):
     text: str
     source: str
@@ -99,3 +108,10 @@ def ask(
 ) -> dict:
     user_id = principal.user.id if principal.user is not None else "api-key"
     return asdict(answers.ask(db, body.question, user_id=user_id, now=_now(), limiter=_limiter()))
+
+
+@router.post("/feedback", response_model=FeedbackOut, dependencies=[Depends(require_owner)])
+def feedback(body: FeedbackIn) -> dict:
+    """Adds one to a daily number in Redis. No database, no user id, no log line about the answer."""
+    verdict = "helpful" if body.helpful else "not_helpful"
+    return {"counted": _limiter().record_feedback(verdict, _now())}

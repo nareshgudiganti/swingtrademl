@@ -1,0 +1,11 @@
+/* The owner's explainer (TM-064). Colours come from the shared classes; small print and quiet buttons use the
+   stronger text colours here, because the shared ones are too faint to read easily in the light look. */
+.tm .tm-explain .tm-note { color: var(--tm-dim); }
+.tm .tm-explain .tm-btn-ghost { color: var(--tm-text); }
+.tm .tm-explain-box { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; resize: vertical; font: inherit; }
+.tm-explain-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.tm-explain-answer { margin-top: 18px; overflow-wrap: anywhere; }
+.tm-explain-cite { margin-left: 2px; }
+.tm-explain-sources { margin: 6px 0; padding-left: 22px; }
+/* styles.css blanks every button's fill under the mouse; the Ask button keeps its own. */
+.tm .tm-explain form .tm-btn:not(:disabled) { background: #2252d6; color: #fff; }

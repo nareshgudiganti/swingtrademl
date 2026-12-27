@@ -1,12 +1,12 @@
 > The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
 > task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-12-27 (18:02 IST)
+# Current state: 2026-12-27 (20:11 IST)
 
 - **Production:** `bd3632de` ([run 52104773849](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52104773849), 27 Dec 17:25-17:43 IST; running version not read back). Paper mode, live trading off as last read on 24 Dec.
-- **Merged, not deployed:** #1225 (stop-loss fix), #1230 (faster forward pages) and #1232 (tests only) (`main` e0e58812). The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52103997818) passed on 08cf06e9; the [run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) on e0e58812 was still going when this was written.
+- **Merged, not deployed:** #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only) (`main` 8f18c752). The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) passed on e0e58812. Deployment is **not ready**: the Codex audit of #1225 found two P0 defects in selling, #1233 (fix in progress) and #1234.
 - **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. E7 was signed off for `5f0f0716` and is not re-confirmed for this build; E3 (#699) and E6 (#426) wait for the owner's production checks.
-- **V2:** 88.2%; 44 of 58 tasks accepted, 0 accepted and waiting for a deploy, 8 in progress, 0 ready, 4 blocked, 2 folded. V2-M04-T02, V2-M04-T03, V2-M04-T04 and V2-M06-T02 are deployed and wait for the owner's production acceptance. #1210 (V2-M08-T07) is live without its fix #1225.
+- **V2:** 90.0%; 45 of 58 tasks accepted, 0 accepted and waiting for a deploy, 8 in progress, 0 ready, 3 blocked, 2 folded. V2-M04-T02, V2-M04-T03, V2-M04-T04 and V2-M06-T02 are deployed and wait for the owner's production acceptance. #1210 (V2-M08-T07) is live without its fix #1225.
 - **Fixed since 23 Dec:** the h05 trial records again (31 sessions; 21 to 23 Dec stay missed); a replay no longer overwrites live saved inputs (#1187, deployed); full regression and restore drill passed.
 - **Still open:** split and bonus prices are not adjusted (#464, accepted limitation for this build); VIX freshness fix; obv_slope train/serve mismatch.
 

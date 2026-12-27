@@ -24,14 +24,14 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (27 Dec 2026 18:02 IST)
+## Current state (27 Dec 2026 20:11 IST)
 
 - **Production:** `bd3632de`, deployed 27 Dec 2026 ([run 52104773849](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52104773849), 17:25-17:43 IST); running version not read back. The previous production was `5f0f0716` (24 Dec, 23:29 IST).
-- **`main`:** `e0e58812`. Merged and **not deployed**: #1225 (stop-loss fix), #1230 (faster forward pages) and #1232 (tests only). The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52103997818) passed on 08cf06e9; the [run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) on e0e58812 was still going when this was written. The next deploy needs the owner's approval.
+- **`main`:** `8f18c752`. Merged and **not deployed**: #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only). The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) passed on e0e58812. Deployment is **not ready**: the Codex audit of #1225 found two P0 defects in selling, #1233 (fix in progress) and #1234. The next deploy needs the owner's approval.
 - **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
 - **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
 - **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
-- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 was signed off for `5f0f0716` and is not re-confirmed for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 88.2%; 44 of 58 tasks accepted, 0 accepted and waiting for a deploy, 8 in progress, 0 ready, 4 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 was signed off for `5f0f0716` and is not re-confirmed for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 90.0%; 45 of 58 tasks accepted, 0 accepted and waiting for a deploy, 8 in progress, 0 ready, 3 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
 
 ### History: state on 23 Dec 2026, ~19:00 IST
 
@@ -126,7 +126,7 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open (27 Dec): production `bd3632de` by its deploy run, not read back; `main` is 3 PRs ahead (#1225, #1230, #1232) | owner: next deploy |
+| E1 | Production runs current main | open (27 Dec): production `bd3632de` by its deploy run, not read back; `main` is ahead: #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only) | owner: next deploy |
 | E2 | One green full regression on the deployed commit | **met for `bd3632de`** (validate jobs of deploy run 52104773849); re-check after the next deploy | QA |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
@@ -192,7 +192,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of anything merged after `bd3632de` (#1225, #1230, #1232) | the owner's explicit approval. #1210 is live without its fix #1225, so a job running during a worker stop can keep stop-loss checks off until this deploy; the Codex audit and the regression run on `e0e58812` are with the V2-M08-T07 session |
+| Deploy of anything merged after `bd3632de` | **not ready** (27 Dec): the regression passed on e0e58812, but the Codex audit of #1225 found two P0 defects in selling, #1233 (fix in progress) and #1234. Then the owner's explicit approval. Until a deploy, production runs #1210 without its fix #1225 |
 | D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
 | V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
 | V2 release boundary rule D1 | settled 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate |
@@ -201,6 +201,7 @@ forgotten; each item says what it waits for.
 
 | Date | Decision | Scope |
 |---|---|---|
+| 27 Dec 2026 | V2-M06-T04 approved, then accepted | started before the production screen check of V2-M06-T02, which stays open; the display fixes F1, F3 and F4 approved (#1237); the five Minor findings are not approved |
 | 27 Dec 2026 | V2-M02-T06 accepted | on the merged #1232 and its evidence; V2-M06-T04 is to be prepared and needs the owner's approval before it starts |
 | 27 Dec 2026 | Merge protection after incident #1216 | `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off; every Critical or Major finding is recorded on GitHub |
 | 27 Dec 2026 | Priorities | `main` restored first (#1218); the V2-M06-T02 score message fix (#1219) and the same wording on the stock page (#1220) approved; deploy on hold; V2-M04-T03 may start; V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 need the owner's explicit approval; the security review is enough for #1216 (no Codex audit) |

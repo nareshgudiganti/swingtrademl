@@ -4071,7 +4071,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 13:04 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No other new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.3%.",
+    "after": "27 Dec 2026 13:04 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The full run on main (run 52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No other new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.3%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

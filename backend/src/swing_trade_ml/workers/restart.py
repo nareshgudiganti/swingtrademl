@@ -27,7 +27,9 @@ log = get_logger(__name__)
 
 #: How long running jobs may take to finish. The Brain's nightly run takes about six minutes.
 FINISH_SECONDS = 480.0
-#: In market hours the wait is short: the stop-loss check does not run while the worker is stopping.
+#: In market hours the wait is short: the stop-loss check does not run while the worker is stopping. A restart
+#: that frees memory waits this long too, at any hour. Not less: a paper sale is saved in several steps, and a
+#: position whose sale is cut off half way is never sold automatically again (services/execution._claim_exit).
 FINISH_SECONDS_MARKET_HOURS = 30.0
 
 #: Safe to repeat: each copies or downloads what is missing and skips what is already there.
@@ -36,18 +38,18 @@ CATCH_UP = ("backup_models", "company_filings", "sync_mutual_fund_navs")
 CATCH_UP_FIRST = timedelta(minutes=2)
 CATCH_UP_APART = timedelta(minutes=2)
 
-_wait_for_jobs = True
+_short_wait = False
 
 
-def stop_without_waiting() -> None:
-    """For a restart that frees memory (services/server_watch.py): waiting could get the worker killed."""
-    global _wait_for_jobs
-    _wait_for_jobs = False
+def stop_soon() -> None:
+    """For a restart that frees memory (services/server_watch.py): a long wait could get the worker killed."""
+    global _short_wait
+    _short_wait = True
 
 
 def finish_seconds(now: datetime) -> float:
-    if not _wait_for_jobs:
-        return 0.0
+    if _short_wait:
+        return FINISH_SECONDS_MARKET_HOURS
     local = now.astimezone(IST)
     minutes = local.hour * 60 + local.minute
     in_market = local.weekday() < 5 and 9 * 60 <= minutes < 15 * 60 + 30

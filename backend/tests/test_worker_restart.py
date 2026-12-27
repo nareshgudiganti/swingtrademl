@@ -105,13 +105,13 @@ def test_the_wait_is_short_while_the_stop_loss_check_is_needed(when, seconds):
     assert restart.finish_seconds(when) == seconds
 
 
-def test_a_restart_to_free_memory_does_not_wait(monkeypatch):
+def test_a_restart_to_free_memory_gives_jobs_30_seconds_at_any_hour(monkeypatch):
     from swing_trade_ml.services import server_watch
 
-    monkeypatch.setattr(restart, "_wait_for_jobs", True)
+    monkeypatch.setattr(restart, "_short_wait", False, raising=False)
     monkeypatch.setattr(server_watch.os, "kill", lambda *_: None)
     server_watch.restart_self("memory")
-    assert restart.finish_seconds(datetime(2026, 12, 26, 11, 0, tzinfo=IST)) == 0
+    assert restart.finish_seconds(datetime(2026, 12, 26, 11, 0, tzinfo=IST)) == 30  # Saturday: 480 otherwise
 
 
 def test_stop_scheduler_waits_then_stops(sched, monkeypatch):
@@ -171,7 +171,9 @@ main.kite_broker.load_session = lambda db: None
 main.start_scheduler = start
 main.notifier.send = send
 main.STOP_MESSAGE_SECONDS = 1.0
-if how != "memory":  # the memory restart must bring its own limit: none
+if how == "memory":  # the real memory limit, only shorter here; other stops could be the 480 s one
+    restart.FINISH_SECONDS_MARKET_HOURS = limit
+else:
     restart.finish_seconds = lambda now: limit
 
 server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=0))
@@ -222,8 +224,10 @@ def test_the_worker_ends_at_the_limit_even_if_a_job_never_does(how):
 
 
 @linux_only
-def test_a_job_that_ends_in_time_is_not_cut_off():
-    code, out = _stop_a_worker("stop", job_seconds=3, limit=30)
+@pytest.mark.parametrize("how", ["stop", "memory"])
+def test_a_job_that_ends_in_time_is_not_cut_off(how):
+    """A stop-loss sale is saved in steps: cut half way, that position would never be sold automatically."""
+    code, out = _stop_a_worker(how, job_seconds=3, limit=30)
     assert code == 0 and "JOB FINISHED" in out and "STOPPED MESSAGE" in out, out
 
 

@@ -1,12 +1,12 @@
 > The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
 > task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-12-27 (14:16 IST)
+# Current state: 2026-12-27 (17:18 IST)
 
 - **Production:** `5f0f0716` ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 24 Dec 23:29 IST; running version not read back). Paper mode, live trading off as last read on 24 Dec.
-- **Merged, not deployed:** #1204 to #1224 (`main` 4b446c28). Deploy on hold. `main` is green: the [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52079876721) passed on 1d5112d2, and #1224 passed all six backend groups before its merge.
+- **Merged, not deployed:** #1204 to #1229 except #1225 (`main` 08cf06e9). Deploy on hold. `main` is green: the [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52083419225) passed on 4b446c28, and #1227 and #1229 passed their required checks before their merges.
 - **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. E7 signed off for `5f0f0716`; E3 (#699) and E6 (#426) wait for the owner's production checks.
-- **V2:** 82.4%; 41 of 58 tasks accepted, 4 accepted and waiting for a deploy, 6 in progress, 0 ready, 5 blocked, 2 folded. The engineering of V2-M04-T02 and V2-M06-T02 was accepted on 27 Dec; production acceptance is pending. The Major on #1210 (V2-M08-T07) is confirmed; its fix #1225 is open.
+- **V2:** 84.8%; 41 of 58 tasks accepted, 6 accepted and waiting for a deploy, 5 in progress, 0 ready, 4 blocked, 2 folded. The engineering of V2-M04-T02, V2-M04-T03, V2-M04-T04 and V2-M06-T02 was accepted on 27 Dec; production acceptance is pending. The Major on #1210 (V2-M08-T07) is confirmed; its fix #1225 is open.
 - **Fixed since 23 Dec:** the h05 trial records again (31 sessions; 21 to 23 Dec stay missed); a replay no longer overwrites live saved inputs (#1187, deployed); full regression and restore drill passed.
 - **Still open:** split and bonus prices are not adjusted (#464, accepted limitation for this build); VIX freshness fix; obv_slope train/serve mismatch.
 

@@ -1354,7 +1354,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "cross-screen golden and privacy tests",
-      "next": "Screen portion accepted. The assistant portion waits for V2-M04-T02 and V2-M04-T04 and for the owner's explicit approval (27 Dec 2026).",
+      "next": "Screen portion accepted. The assistant portion can start once the owner approves it: V2-M04-T04 is built, reviewed and its engineering accepted. V2-M06-T04 is put up for approval after it (owner, 27 Dec 2026).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1873,7 +1873,7 @@
         "V2-M04-T02"
       ],
       "scope": "proposed",
-      "status": "in_progress",
+      "status": "held",
       "requirement": "Test prompt injection, unsupported claims, missing evidence and role access. Measure supported-answer rate, source fidelity, refusal correctness, latency and cost on synthetic or public educational fixtures.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1882,11 +1882,12 @@
       "issues": [],
       "prs": [
         1222,
-        1224
+        1224,
+        1228
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "repeatable adversarial and accuracy test evidence; reproducible quality and resource measurements",
-      "next": "Evaluation suite #1222 and the fixes for the seven faults it found #1224 are merged (owner approved both, 27 Dec 2026). NOT deployed. Left: measure again after the fixes, owner acceptance, deploy. Only 3 of 12 reworded questions were understood before the fixes; wider understanding is separate work, not approved.",
+      "next": "Engineering accepted by the owner 27 Dec 2026 with the documented limit: 3 of 12 reworded questions understood. NOT deployed. Left: deploy, then production acceptance. The reworded-question gap is improvement task IMP-01, not approved to start.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1895,7 +1896,7 @@
         },
         "tests": {
           "state": "confirmed",
-          "evidence": "#1222 and #1224: all required checks green, with all six backend groups. Measured before the fixes: 22 of 23 supported questions, 21 of 29 refusals, 27 of 27 answers match their source"
+          "evidence": "#1222 and #1224: all required checks green; full run green on 4b446c28. Measured after the fixes (#1228): 24 of 24 supported questions, 40 of 40 refusals, 27 of 27 answers match their source"
         },
         "review": {
           "state": "confirmed",
@@ -1911,7 +1912,7 @@
         },
         "accept": {
           "state": "pending",
-          "evidence": "Not accepted yet"
+          "evidence": "Engineering accepted by the owner 27 Dec 2026 with the documented reworded-question limit (3 of 12 understood); production acceptance is pending"
         }
       },
       "layers": [
@@ -1943,42 +1944,44 @@
         "V2-M04-T03"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "held",
       "requirement": "Add read-only questions, sources and feedback in an isolated UI.",
       "source_paths": [
         "docs/ROADMAP.md",
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1229
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "accessible role-aware UI and no transaction controls",
-      "next": "Waits for its dependencies and for the owner's explicit approval of this task (owner, 27 Dec 2026).",
+      "next": "Engineering accepted by the owner 27 Dec 2026. NOT deployed. Left: deploy, then production acceptance. Follow-ups, not approved: the menu ignores the module switch; a feedback count can lose its expiry if Redis fails between two calls; a request that only the owner needs is made for everyone; no test for the account-menu filter; solid buttons lose their fill under the mouse across the app.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1229: owner-only question screen, off by default, sources shown, count-only feedback"
         },
         "tests": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1229: all required checks green on f5b64384, with all six backend groups and the browser tests"
         },
         "review": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1229: independent security review 27 Dec 2026, 0 Critical, 0 Major, 4 Minor (https://github.com/nareshgudiganti/swingtrademl/pull/1229#issuecomment-8119226831)"
         },
         "merge": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1229 (08cf06e9), 27 Dec 2026"
         },
         "deploy": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Engineering accepted by the owner 27 Dec 2026; production acceptance is pending"
         }
       },
       "layers": [
@@ -2217,23 +2220,25 @@
         "docs/ai/v1-tracker/tracker.json"
       ],
       "issues": [],
-      "prs": [],
+      "prs": [
+        1227
+      ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible resource and isolation results",
-      "next": "In progress on branch feature/v2-m05-t04-obs-scale (pushed, no PR). Reported by its session, 27 Dec 2026: one full sweep done on tier B0+P1, the remaining runs are pending. Not merged, reviewed or accepted.",
+      "next": "Report #1227 accepted by the owner as completed testing evidence, 27 Dec 2026. Performance criteria NOT passed: 9 of 33 request types over budget, evidence pack 20 to 49 s against 5 s, 30 of 826 answers under load without figures. Larger tiers not run. Eight improvement tasks (PERF-01 to PERF-08) are proposed; its session reports PERF-01 and PERF-05 approved and under way.",
       "gate_profile": "verification",
       "gates": {
         "map": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "Design approved 26 Dec 2026 (V2-M05-T03)"
         },
         "test": {
-          "state": "unknown",
-          "evidence": null
+          "state": "confirmed",
+          "evidence": "#1227 (2e9039ea), tier B0 + P1: report accepted by the owner as testing evidence 27 Dec 2026. Performance criteria NOT passed: 24 of 33 request types within budget"
         },
         "accept": {
-          "state": "unknown",
-          "evidence": null
+          "state": "pending",
+          "evidence": "Not accepted: the performance criteria did not pass"
         }
       },
       "layers": [
@@ -4053,20 +4058,20 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 6,
-    "blocked_on_dependencies": 5,
-    "held_awaiting_deploy": 4,
+    "in_progress": 5,
+    "blocked_on_dependencies": 4,
+    "held_awaiting_deploy": 6,
     "folded": 2,
     "confirmed_complete": 41,
-    "overall_percent": 82.4,
+    "overall_percent": 84.8,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 100,
       "V2-M01": 93,
       "V2-M02": 83,
       "V2-M03": 100,
-      "V2-M04": 66,
-      "V2-M05": 77,
+      "V2-M04": 79,
+      "V2-M05": 91,
       "V2-M06": 75,
       "V2-M07": 100,
       "V2-M08": 89,
@@ -4077,7 +4082,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 14:16 IST (main 4b446c28; production 5f0f0716). Main is green: the full run passed on 1d5112d2 (run 52079876721) and #1224 passed all six backend groups before its merge. Next: #1225 (V2-M08-T07 fix), then its container retest. Deploy on hold until that is done. Then measure V2-M04-T03 again and ask for its acceptance. No other new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1224. Progress 82.4%.",
+    "after": "27 Dec 2026 17:18 IST (main 08cf06e9; production 5f0f0716). Main is green: the full run passed on 4b446c28 (run 52083419225) and #1227 and #1229 passed their required checks. Next: the owner's approval for the rest of V2-M02-T06, then V2-M06-T04. Deploy on hold until the open Major of #1210 is resolved. Merged, not deployed: #1204 to #1229 except #1225. Progress 84.8%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [
@@ -4201,5 +4206,18 @@
     },
     "scope_effect": "Proposals only. scope_state stays proposed until the owner approves scope (V2-M00-T04) and the Wave 1 kickoff.",
     "detail": "docs/ai/v2-tracker/KICKOFF-AUDITS.md"
-  }
+  },
+  "improvement_tasks": [
+    {
+      "id": "IMP-01",
+      "from_task": "V2-M04-T03",
+      "title": "The explainer understands more reworded questions",
+      "status": "proposed",
+      "recorded": "2026-12-27, asked for by the owner",
+      "problem": "Only 3 of 12 reworded questions in the evaluation set are understood; the others get 'no stored evidence'.",
+      "done_when": "To be agreed with the owner before it starts. Measured with the existing evaluation set; no refusal, citation or privacy result gets worse.",
+      "limits": "No AI provider, key, cost or question storage without a separate owner approval.",
+      "scored": false
+    }
+  ]
 }

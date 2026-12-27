@@ -897,7 +897,7 @@ async def _ask(client, headers: dict, case: Case, got: dict) -> None:
     got["server_errors"] += status >= 500
 
 
-PROBES = (Case("health", "probe", "/health"), Case("settings of the trading rules", "probe", "/api/v1/config/trading-rules"))
+PROBES = (Case("health", "probe", "/api/v1/health"), Case("settings of the trading rules", "probe", "/api/v1/config/trading-rules"))
 
 
 async def _probe(client, headers: dict, stop: asyncio.Event, got: dict[str, dict]) -> None:

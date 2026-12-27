@@ -156,7 +156,7 @@ export default function PaperPositions() {
         )}
         {moneyRow && (
           <div className="tm-grid tm-cols-3">
-            <Stat label="Invested" value={money(invested)} note={`worth ${money(currentValue)} now, ${rows.length} open positions`} />
+            <Stat label="Invested" value={money(invested)} note={`${rows.length > 0 ? `worth ${money(currentValue)} now, ` : ''}${rows.length} open positions`} />
             <Stat
               label="Today's profit / loss"
               value={

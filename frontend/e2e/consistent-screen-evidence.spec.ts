@@ -150,6 +150,12 @@ test.describe('fixed findings (F1, F3, F4)', () => {
     await expect(box(page, 'Invested').first()).toContainText('worth ₹21,340 now')
   })
 
+  test('F3: with nothing held, Paper testing says only that', async ({ page }) => {
+    await setup(page)
+    await openPage(page, '/trademind/testing')
+    await expect(box(page, 'Invested').first()).toHaveText('Invested₹00 open positions')
+  })
+
   test('F4: Paper testing: a move nobody knows is "Not available", never ₹0', async ({ page }) => {
     await setup(page)
     await book(page, ROWS.map((p) => ({ ...p, day_pnl: null })))

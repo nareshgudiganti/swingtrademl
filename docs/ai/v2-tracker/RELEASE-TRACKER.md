@@ -13,12 +13,24 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 0 |
 | In progress (work merged or under way, or waiting for owner acceptance) | 8 |
-| Dependency-blocked candidates | 4 |
+| Dependency-blocked candidates | 3 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 44 |
-| Overall percentage | 88.2% (27 Dec 2026 18:02 IST; confirmed gates only, folded tasks excluded, deploy credit only for production bd3632de or tests-only PRs) |
+| Confirmed completed V2 tasks | 45 |
+| Overall percentage | 90.0% (27 Dec 2026 20:11 IST; confirmed gates only, folded tasks excluded, deploy credit only for production bd3632de or tests-only PRs) |
+
+### 27 Dec 2026 20:11 IST: V2-M06-T04 accepted, deployment not ready (main 8f18c752)
+
+- **V2-M06-T04 (TM-074) accepted** by the owner. #1236: the main screens show the server's figures; 8 findings, 3 of them Major. The fix of the three
+  (F1, F3, F4, display only) is #1237: open with green checks, not merged. The five Minor findings are follow-ups, not approved.
+- **Tests on main:** The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) passed on e0e58812.
+- **Deployment is not ready: the Codex audit of #1225 found two P0 defects in selling, #1233 (fix in progress) and #1234.** Production stays `bd3632de`, which runs #1210 without its fix #1225: a job running during a worker stop can keep stop-loss checks off.
+- **V2-M05-T04:** PERF-01 (measurement only) finished, as reported by its session; PERF-02, 03, 04, 06, 07 and 08 are not approved.
+- **Still waiting for the owner's production check:** V2-M06-T02 and the assistant (V2-M04-T02 to T04).
+- **Merged, not deployed:** #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only).
+
+Progress 90.0% (was 88.2%).
 
 ### 27 Dec 2026 18:02 IST: V2-M02-T06 accepted, production bd3632de (main e0e58812)
 

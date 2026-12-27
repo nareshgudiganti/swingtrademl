@@ -109,8 +109,8 @@ def trade_level(
     """The candidate's ideas against the matched baselines, on the days the candidate picked anything.
 
     `pool` is the stocks available each day (the same list the candidate chose from). `outcomes` is
-    `pool_outcomes(pool, bars)` from a caller that compares several candidates over one pool; without it the
-    pool is scored here."""
+    `pool_outcomes(pool, bars)` from a caller that compares several candidates over one pool; it must cover
+    every candidate day (a day left out would read as "no price data"). Without it the pool is scored here."""
     days = sorted(d for d, syms in candidate.items() if syms)
     every = {d: sorted(pool.get(d, [])) for d in days}
     if outcomes is None:

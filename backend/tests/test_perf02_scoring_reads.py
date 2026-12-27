@@ -12,12 +12,13 @@ from datetime import date, timedelta
 
 import pandas as pd
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from observatory_fixtures import realistic_cohort  # noqa: F401 - fixture
 from swing_trade_ml.brain import replay_scoring as rs
 from swing_trade_ml.brain.replay_scoring import NORMAL, CostStress, StrictOutcome, strict_score
 from swing_trade_ml.brain.walk_forward import outcomes_for
+from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.services.costs import apply_slippage, compute_charges
 from swing_trade_ml.strategies.brain import RISK_SAID_NO
 from test_recommendation_surfaces import VALIDATED_15D, make_decision, make_run, model_15d
@@ -274,6 +275,25 @@ def test_every_field_that_decides_the_status_separates_two_kinds_of_idea(db_sess
                     == before
                 )
     assert used - {"word", "overruled_word"} == set(queries.STATUS_FIELDS)
+
+
+def test_one_nights_classification_is_never_used_for_another_night(db_session, monkeypatch):
+    """The same idea on two nights: only the first run recorded the validated model and its plan. The second night's
+    idea must stay research, or the gate would count a recommendation nobody validated."""
+    from swing_trade_ml.brain.trial_journal import load_sessions
+    from swing_trade_ml.core import research_config
+    from swing_trade_ml.services.brain_observatory import queries
+
+    good, nights = model_15d(), [START, START + timedelta(days=1)]
+    for day in nights:
+        make_decision(db_session, make_run(db_session, day, record=good), "PERF02N", record=good, pred=15)
+    second = db_session.scalars(select(BrainRun).order_by(BrainRun.as_of.desc()).limit(1)).one()
+    second.context = {}
+    db_session.flush()
+    monkeypatch.setattr(research_config, "validated_models", lambda: (VALIDATED_15D,))
+    mine = queries.nightly_sessions(db_session, *nights, live=True, book="paper")
+    assert [[i.eligible for i in s.ideas] for s in mine] == [[True], [False]]
+    assert mine == load_sessions(db_session, *nights, live=True, trading_days_only=False)
 
 
 def test_the_packs_three_followed_sets_share_one_scoring_of_the_pool(

@@ -12,13 +12,39 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 5 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 8 |
 | Dependency-blocked candidates | 4 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 6 (V2-M04-T02, V2-M04-T03, V2-M04-T04, V2-M06-T02, V2-M06-T03, V2-M05-T05; production acceptance pending for V2-M04-T02, V2-M04-T03, V2-M04-T04 and V2-M06-T02) |
-| Confirmed completed V2 tasks | 41 |
-| Overall percentage | 84.8% (27 Dec 2026 17:18 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Accepted, held until deploy | 0 |
+| Confirmed completed V2 tasks | 44 |
+| Overall percentage | 88.2% (27 Dec 2026 18:02 IST; confirmed gates only, folded tasks excluded, deploy credit only for production bd3632de or tests-only PRs) |
+
+### 27 Dec 2026 18:02 IST: V2-M02-T06 accepted, production bd3632de (main e0e58812)
+
+- **Production** moved from `5f0f0716` to `bd3632de`: [deploy run 52104773849](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52104773849), 27 Dec 17:25-17:43 IST, started from the owner's account; tests, deploy and
+  smoke passed; running version not read back. It contains #1204 to #1231 except #1225 and #1230.
+- **Merged, not deployed:** #1225 (stop-loss fix), #1230 (faster forward pages) and #1232 (tests only).
+- **Open risk:** #1210 is live without its fix #1225. Until the next deploy, a job running during a worker stop can keep stop-loss checks off.
+- **Tests on main:** The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52103997818) passed on 08cf06e9; the [run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) on e0e58812 was still going when this was written.
+
+| Task | Now | Evidence |
+|---|---|---|
+| V2-M02-T06 | **accepted** | #1232: the explainer and the screens give the same figures; no mismatch found; tests only, self-reviewed |
+| V2-M06-T03, V2-M05-T05 | **accepted**, now deployed | accepted earlier, waited only for this deploy |
+| V2-M04-T02, V2-M04-T03, V2-M04-T04 | deployed, off by default (setting not read back) | engineering accepted; production acceptance pending |
+| V2-M06-T02 | deployed | engineering accepted; the owner's screen check in production is pending |
+| V2-M05-T04 | in progress | PERF-05 merged (#1230), PERF-01 not measured yet; performance criteria not passed |
+| V2-M08-T07 | in progress | partially accepted, as reported by its session: the 30-second recovery target was achieved in only 5 of 9 runs; Codex audit not done |
+
+New P0 defects, outside the 58 tasks and the percentage (`reported_defects` in `tracker.json`); their fixes are not approved:
+
+| ID | Issue | What |
+|---|---|---|
+| TM-100 | #1233 | A manual close or scan exit during a stop-loss sale sells the position twice |
+| TM-101 | #1234 | A sale cut off half way leaves the position unprotected or sold again; after TM-100 (same file) |
+
+Progress 88.2% (was 84.8%).
 
 ### 27 Dec 2026 17:18 IST: assistant evaluation and assistant screen accepted (main 08cf06e9)
 

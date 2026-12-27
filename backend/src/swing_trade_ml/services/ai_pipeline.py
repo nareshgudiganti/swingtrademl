@@ -64,9 +64,21 @@ class Reply:
     tokens_out: int = 0
 
 
+_MODAL = r"(?:should|must|ought\s+to|need\s+to|(?:are|is)\s+(?:advised|urged|recommended)\s+to)"
+_ADVERB = r"(?:(?:now|immediately|also|consider)\s+)?"
 _ADVICE = re.compile(
-    r"\byou\s+(?:should|must|ought\s+to|need\s+to)\s+(?:buy|sell|hold|invest|short|put)\b"
-    r"|\b(?:buy|sell)\s+(?:now|it|this|these|shares?)\b|\b(?:put|invest)\s+(?:₹|rs\.?|inr)\s?[\d,]+",
+    rf"\byou\s+{_MODAL}\s+{_ADVERB}(?:buy|sell|hold|invest|short|put|accumulate)\b"
+    # the same said about other people: "investors should buy", "traders are advised to sell"
+    rf"|\b(?:investors?|traders?|readers?|clients|everyone|anyone|the\s+public)\s+{_MODAL}\s+{_ADVERB}"
+    r"(?:buy|sell|accumulate|short|exit|book\s+profits?|invest\s+in\s+(?:this|the)\s+(?:stock|shares?|scrip|company)"
+    r"|hold\s+(?:on\s+to\s+)?(?:this|the)\s+(?:stock|scrip|counter))\b"
+    # shareholders are spoken to by ordinary filings (buyback, offer, demat), so only a plain call counts
+    rf"|\bshareholders\s+{_MODAL}\s+{_ADVERB}(?:accumulate|(?:buy|sell)\s+(?:more\s+)?(?:now|immediately|this\s+stock))\b"
+    r"|\b(?:advise[sd]?|urge[sd]?|recommend(?:s|ed)?)\s+(?:you|investors|traders)\s+to\s+(?:buy|sell|accumulate)\b"
+    r"|\b(?:buy|sell)\s+(?:now|it|this|these)\b"
+    # "offer to buy shares", "the company will sell shares" report a company's own act and are not a call
+    r"|(?<!\bto )(?<!\bwill )(?<!\bshall )(?<!\bmay )(?<!\bnot )\b(?:buy|sell)\s+shares?\b"
+    r"|\b(?:put|invest)\s+(?:₹|rs\.?|inr)\s?[\d,]+",
     re.I,
 )
 

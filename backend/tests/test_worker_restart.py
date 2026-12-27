@@ -209,7 +209,7 @@ def _stop_a_worker(how: str, job_seconds: float, limit: float) -> tuple[int | No
     return code, out
 
 
-linux_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGTERM to handle; CI runs it")
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGTERM; CI runs it")
 
 
 @linux_only

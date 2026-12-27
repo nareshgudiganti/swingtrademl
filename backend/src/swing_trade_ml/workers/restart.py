@@ -2,7 +2,7 @@
 
 - Before it stops: no new job starts, and the jobs already running get time to finish, so a deploy does not
   cut one off half way. docker-compose.yml gives the worker container `stop_grace_period` for this; keep that
-  longer than FINISH_SECONDS.
+  longer than FINISH_SECONDS. A job still running after its time is cut off: end_process ends the worker.
 - After it starts: the jobs in CATCH_UP run once if their last scheduled start was missed while the worker was
   down. Only jobs that are safe to repeat are listed. The scan and the Brain keep their own, stricter rules
   (jobs.run_daily_scan, jobs.run_followup) and are never re-run from here.
@@ -12,6 +12,8 @@ Nothing here may stop the worker from starting or stopping: every failure is log
 
 from __future__ import annotations
 
+import os
+import sys
 import time
 from datetime import datetime, timedelta
 
@@ -79,7 +81,20 @@ def finish_running_jobs(scheduler: BaseScheduler, limit: float, poll: float = 0.
         return left
     except Exception as exc:  # noqa: BLE001 - stopping must go on
         log.warning("scheduler.wait_failed", error_kind=type(exc).__name__)
-        return []
+        return ["unknown"]  # a job may still be running, so the process must not count on ending by itself
+
+
+def end_process(left: list[str]) -> None:
+    """End this process now, cutting off the jobs in `left`.
+
+    Without this the worker stays alive, with no stop-loss check, until those jobs end by themselves: Python
+    waits for running job threads before it exits, and process 1 of a container is not ended by the SIGTERM
+    uvicorn repeats after its shutdown. A restart to free memory has no time limit from Docker either.
+    """
+    log.warning("scheduler.process_ended", jobs=left)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 def queue_missed_jobs(scheduler: BaseScheduler, now: datetime | None = None) -> list[str]:

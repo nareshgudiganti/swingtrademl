@@ -29,10 +29,14 @@ from swing_trade_ml.core.security import assert_secrets_safe
 from swing_trade_ml.db.session import SessionLocal, init_database
 from swing_trade_ml.notifications import notifier
 from swing_trade_ml.notifications.alert_policy import APP_STATUS
+from swing_trade_ml.workers import restart
 from swing_trade_ml.workers.scheduler import start_scheduler, stop_scheduler
 
 configure_logging()
 log = get_logger(__name__)
+
+#: How long the "stopped" message may take when a job is still running and the process is about to be ended.
+STOP_MESSAGE_SECONDS = 15.0
 
 
 def _seed_watchlist() -> None:
@@ -129,8 +133,13 @@ async def lifespan(app: FastAPI):
         watch_task.cancel()
         with suppress(asyncio.CancelledError):
             await watch_task
-    await asyncio.to_thread(stop_scheduler)  # may wait for running jobs
-    await notifier.send("🛑 <b>Swing Trade ML stopped</b>", "system", kind=APP_STATUS)
+    left = await asyncio.to_thread(stop_scheduler)  # may wait for running jobs
+    try:
+        message = notifier.send("🛑 <b>Swing Trade ML stopped</b>", "system", kind=APP_STATUS)
+        await asyncio.wait_for(message, STOP_MESSAGE_SECONDS if left else None)
+    finally:
+        if left:
+            restart.end_process(left)
 
 
 app = FastAPI(

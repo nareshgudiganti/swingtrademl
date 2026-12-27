@@ -607,12 +607,15 @@ def add_weekly_model_parity_job(target: BackgroundScheduler) -> None:
     )
 
 
-def stop_scheduler() -> None:
-    """Let running jobs finish (workers/restart.py says for how long), then stop."""
-    if scheduler.running:
-        restart.finish_running_jobs(scheduler, restart.finish_seconds(datetime.now(IST)))
-        scheduler.shutdown(wait=False)
-        log.info("scheduler.stopped")
+def stop_scheduler() -> list[str]:
+    """Let running jobs finish (workers/restart.py says for how long), then stop. Returns the jobs still
+    running: their threads go on, so the caller has to end the process (restart.end_process)."""
+    if not scheduler.running:
+        return []
+    left = restart.finish_running_jobs(scheduler, restart.finish_seconds(datetime.now(IST)))
+    scheduler.shutdown(wait=False)
+    log.info("scheduler.stopped")
+    return left
 
 
 def list_jobs() -> list[dict]:

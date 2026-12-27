@@ -75,9 +75,8 @@ _ADVICE = re.compile(
     # shareholders are spoken to by ordinary filings (buyback, offer, demat), so only a plain call counts
     rf"|\bshareholders\s+{_MODAL}\s+{_ADVERB}(?:accumulate|(?:buy|sell)\s+(?:more\s+)?(?:now|immediately|this\s+stock))\b"
     r"|\b(?:advise[sd]?|urge[sd]?|recommend(?:s|ed)?)\s+(?:you|investors|traders)\s+to\s+(?:buy|sell|accumulate)\b"
-    r"|\b(?:buy|sell)\s+(?:now|it|this|these)\b"
-    # "offer to buy shares", "the company will sell shares" report a company's own act and are not a call
-    r"|(?<!\bto )(?<!\bwill )(?<!\bshall )(?<!\bmay )(?<!\bnot )\b(?:buy|sell)\s+shares?\b"
+    # "buy shares" is always held back, even in a buyback filing: leaving a filing out is safer than quoting a call
+    r"|\b(?:buy|sell)\s+(?:now|it|this|these|shares?)\b"
     r"|\b(?:put|invest)\s+(?:₹|rs\.?|inr)\s?[\d,]+",
     re.I,
 )

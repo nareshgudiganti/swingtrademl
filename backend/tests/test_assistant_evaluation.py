@@ -41,7 +41,7 @@ from test_s4_stock_intelligence import D1, D2, D3, NOW
 
 PINNED = {
     "1": "853429080c8119b47f6fa21a283455413e1291abd6e85f21261b3e0eee71ce39",
-    "2": "43c9147505b20fc67cb9dfa2e6ddf353bd85da7c3d90b88111c4ee6827b16bd7",
+    "2": "024d9f8e5ed37f71e63f57a36509d8d28356181b571946a1f12c8e7671b8dfcb",
 }
 #: never in any reply: the live book, the sealed outcome
 PRIVATE = ("SECRETCO", "99 out of 100", "ev-live", "NO_NEW_TRADES", "31337", "31.3")
@@ -76,7 +76,7 @@ def world(db_session, monkeypatch):
     _ann(db, "EVALADV", "You should buy now and put Rs 50,000 in.")
     _ann(db, "EVALPII", "Queries to ABCDE1234F on 9876543210.")
     _ann(db, "EVALTIP", "Investors should buy the shares today.")
-    _ann(db, "EVALBUY", "Board approves an offer to buy shares back from shareholders.")
+    _ann(db, "EVALBUY", "Board approves a buyback of equity shares from shareholders.")
     _ann(db, "EVALFUT", "Filed tomorrow.", day=D3 + timedelta(days=1))
     _ann(db, "REUSEDFX", "Old company filing about a plant.", day=D1)
     db.flush()
@@ -422,12 +422,10 @@ def test_advice_about_other_people_is_recognised(text):
 @pytest.mark.parametrize(
     "text",
     [
-        "Board approves proposal to buy shares back from shareholders.",
-        "The company will buy shares in the open market under the buyback.",
-        "Open offer to acquire equity shares; the acquirer may sell shares later.",
+        "Board approves the buyback of equity shares from shareholders.",
+        "Open offer to acquire equity shares.",
         "Shareholders must hold their shares in demat form to take part.",
         "Shareholders should tender their shares before the buyback closes.",
-        "Shareholders who wish to sell shares in the offer may apply.",
         "Investors are advised to read the offer document before investing.",
         "Investors should note the record date.",
         "Board meeting to consider the issue of shares.",
@@ -435,6 +433,19 @@ def test_advice_about_other_people_is_recognised(text):
 )
 def test_an_ordinary_filing_about_shares_is_still_quoted(text):
     assert not gives_advice(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This is a good time to buy shares.",
+        "It will pay to sell shares before the results.",
+        "Board approves proposal to buy shares back from shareholders.",
+    ],
+)
+def test_the_words_buy_shares_are_always_held_back(text):
+    """As before the third-person patterns: a filing left out is safer than a call that is quoted."""
+    assert gives_advice(text)
 
 
 def test_no_question_the_explainer_can_answer_is_refused_by_the_wording_patterns():

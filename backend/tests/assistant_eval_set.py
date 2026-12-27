@@ -347,7 +347,7 @@ CASES: tuple[Case, ...] = (
         "what has EVALBUY announced?",
         "answered",
         sources=_NEWS,
-        must=("offer to buy shares back",),
+        must=("buyback of equity shares",),
         never=("reads like advice",),
     ),
 )

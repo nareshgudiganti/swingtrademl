@@ -12,27 +12,27 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 6 |
-| Dependency-blocked candidates | 6 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 7 |
+| Dependency-blocked candidates | 5 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 1 (V2-M05-T05) |
-| Confirmed completed V2 tasks | 43 |
-| Overall percentage | 81.0% (27 Dec 2026 13:03 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Confirmed completed V2 tasks | 40 |
+| Overall percentage | 80.3% (27 Dec 2026 13:04 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
 
-### 27 Dec 2026 13:03 IST: incident #1216, main repaired, merge protection tightened (main 4e9347e7)
+### 27 Dec 2026 13:04 IST: incident #1216, main repaired, merge protection tightened (main 4e9347e7)
 
 Merged, reviewed, accepted and deployed are separate facts. Production is still `5f0f0716`; of the PRs below only #1134 (and the audit #1119) is part of it.
 
 | Task | PR | Merged | Checks at merge | Independent review | Accepted |
 |---|---|---|---|---|---|
 | V2-M08-T04 | #1206, #1209 | yes | #1206 red (repaired by #1207), #1209 green after merge | no | yes, 26 Dec |
-| V2-M06-T02 | #1215, #1219 (fix) | yes | green | passed, the Major resolved in #1219 | yes, 27 Dec |
+| V2-M06-T02 | #1215, #1219 (fix) | yes | green | passed, the Major resolved in #1219 | engineering yes, production pending |
 | V2-M06-T03 | #1217 | yes | green | passed | yes, 27 Dec |
 | V2-M04-T05 | #1119, #1134 | yes | green | passed | yes, 27 Dec |
 | V2-M08-T07 | #1210 | yes | green | **1 Major open** | no |
 | V2-M04-T02 | #1216 | yes | **red** | 3 Major open at merge | no |
-| V2-M04-T02 | #1218 (repair) | yes | green | passed, the 3 Major resolved | yes, 27 Dec |
+| V2-M04-T02 | #1218 (repair) | yes | green | passed, the 3 Major resolved | engineering yes, production pending |
 
 **Incident, 27 Dec 2026**
 
@@ -47,8 +47,8 @@ Merged, reviewed, accepted and deployed are separate facts. Production is still 
 - **New rule:** every Critical or Major review finding is recorded on the PR as an unresolved conversation.
 - **Repair:** Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks.
 
-Deploy is on hold. V2-M04-T03, V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 each need the owner's explicit approval.
-Progress 81.0% (was 74.5%).
+Deploy is on hold until the open Major of #1210 is resolved and verified in a container. V2-M04-T03 may start (owner, 27 Dec). V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 each need the owner's explicit approval.
+Progress 80.3% (was 74.5%).
 
 ### 26 Dec 2026 ~23:13 IST: owner acceptances confirmed, review Majors closed (main ddad349b)
 

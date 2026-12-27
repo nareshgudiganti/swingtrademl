@@ -1803,7 +1803,7 @@
         "V2-M02-T02"
       ],
       "scope": "proposed",
-      "status": "accepted",
+      "status": "held",
       "requirement": "Prototype question answering over authorized stored educational research and system documentation; no decision generation.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1816,7 +1816,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "citation, unsupported-answer and privacy fixture tests",
-      "next": "Accepted by the owner 27 Dec 2026, first stage only (fixed answers from stored evidence, owner only, off by default). #1216 merged with a red ci-gate and 3 Major findings (incident, see RELEASE-TRACKER), repaired by #1218. NOT deployed. A provider, budget or customer access is NOT approved.",
+      "next": "Engineering accepted by the owner 27 Dec 2026, first stage only (fixed answers from stored evidence, owner only, off by default). #1216 merged with a red ci-gate and 3 Major findings (incident, see RELEASE-TRACKER), repaired by #1218. NOT deployed. Left: deploy, then production acceptance. A provider, budget or customer access is NOT approved.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -1840,8 +1840,8 @@
           "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "confirmed",
-          "evidence": "Accepted by the owner 27 Dec 2026: \"accept TM-072 and TM-062\". Citation, unsupported-answer and privacy tests are in #1216 and #1218 and passed in the full run on main"
+          "state": "pending",
+          "evidence": "Engineering accepted by the owner 27 Dec 2026 on the passing security re-check and green CI; production acceptance is pending"
         }
       },
       "layers": [
@@ -1871,7 +1871,7 @@
         "V2-M04-T02"
       ],
       "scope": "proposed",
-      "status": "blocked",
+      "status": "in_progress",
       "requirement": "Test prompt injection, unsupported claims, missing evidence and role access. Measure supported-answer rate, source fidelity, refusal correctness, latency and cost on synthetic or public educational fixtures.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -1881,7 +1881,7 @@
       "prs": [],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "repeatable adversarial and accuracy test evidence; reproducible quality and resource measurements",
-      "next": "Waits for its dependencies and for the owner's explicit approval of this task (owner, 27 Dec 2026).",
+      "next": "Start approved by the owner 27 Dec 2026; branch feature/v2-m04-t03-assistant-evaluation, nothing merged. The assistant stays owner only and off by default. No provider.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2319,7 +2319,7 @@
         "V2-M02-T05"
       ],
       "scope": "proposed",
-      "status": "accepted",
+      "status": "held",
       "requirement": "Show historical source-backed context and limitations; reuse existing stock UI and identity.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -2333,7 +2333,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "desktop/mobile and role tests",
-      "next": "Accepted by the owner 27 Dec 2026. #1215 and the fix #1219 merged, review passed, NOT deployed. The same wording in the stock page box is fixed in #1220 (open). Minor findings are follow-ups, not approved to start.",
+      "next": "Engineering accepted by the owner 27 Dec 2026, minor points as follow-ups. #1215 and the fix #1219 merged; independent re-check passed (https://github.com/nareshgudiganti/swingtrademl/pull/1215#discussion_r5065087164). NOT deployed. Left: deploy, then the owner's screen check in production. The same wording in the stock page box is fixed in #1220 (open).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2357,8 +2357,8 @@
           "evidence": "Merged after production 5f0f0716; not deployed"
         },
         "accept": {
-          "state": "confirmed",
-          "evidence": "Accepted by the owner 27 Dec 2026: \"accept TM-072 with the minor points as follow-ups\""
+          "state": "pending",
+          "evidence": "Engineering accepted by the owner 27 Dec 2026; the screen check in production is pending"
         }
       },
       "layers": [
@@ -2390,7 +2390,7 @@
         "V2-M05-T02"
       ],
       "scope": "proposed",
-      "status": "accepted",
+      "status": "held",
       "requirement": "Integrate historical diagnostics and learning views using existing permissions.",
       "source_paths": [
         "docs/ROADMAP.md",
@@ -4047,21 +4047,21 @@
   "summary": {
     "candidate_tasks": 58,
     "ready_read_only": 0,
-    "in_progress": 6,
-    "blocked_on_dependencies": 6,
-    "held_awaiting_deploy": 1,
+    "in_progress": 7,
+    "blocked_on_dependencies": 5,
+    "held_awaiting_deploy": 4,
     "folded": 2,
-    "confirmed_complete": 43,
-    "overall_percent": 81.0,
+    "confirmed_complete": 40,
+    "overall_percent": 80.3,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 91,
       "V2-M01": 93,
       "V2-M02": 83,
       "V2-M03": 100,
-      "V2-M04": 57,
+      "V2-M04": 53,
       "V2-M05": 77,
-      "V2-M06": 78,
+      "V2-M06": 75,
       "V2-M07": 100,
       "V2-M08": 89,
       "V2-M09": 0
@@ -4071,7 +4071,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 13:03 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 81.0%.",
+    "after": "27 Dec 2026 13:04 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No other new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.3%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

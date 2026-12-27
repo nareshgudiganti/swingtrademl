@@ -24,14 +24,14 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (27 Dec 2026 13:03 IST)
+## Current state (27 Dec 2026 13:04 IST)
 
 - **Production:** `5f0f0716`, deployed 24 Dec 2026 ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 23:29-23:45 IST); running version not read back. The previous production was `c4086efd` (24 Dec, 19:00 IST).
 - **`main`:** `4e9347e7`. Merged and **not deployed**: #1204 to #1219. Green again after the #1216 incident of 27 Dec. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Deploy is on hold (owner, 27 Dec).
 - **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
 - **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
 - **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
-- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 81.0%; 43 of 58 tasks accepted, 1 accepted and waiting for a deploy, 6 in progress, 0 ready, 6 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 80.3%; 40 of 58 tasks accepted, 4 accepted and waiting for a deploy, 7 in progress, 0 ready, 5 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
 
 ### History: state on 23 Dec 2026, ~19:00 IST
 
@@ -192,7 +192,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of anything merged after `5f0f0716` (#1204 to #1219) | on hold (owner, 27 Dec); first settle the open Major of #1210 (stop-loss checks during a market-hours stop); the "stop worker" step can take up to 9 minutes (#1210) |
+| Deploy of anything merged after `5f0f0716` (#1204 to #1219) | on hold (owner, 27 Dec); until the open Major of #1210 (stop-loss checks during a market-hours stop) is resolved and verified in a container; the "stop worker" step can take up to 9 minutes (#1210) |
 | D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
 | V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
 | V2 release boundary rule D1 | settled 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate |
@@ -202,9 +202,9 @@ forgotten; each item says what it waits for.
 | Date | Decision | Scope |
 |---|---|---|
 | 27 Dec 2026 | Merge protection after incident #1216 | `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off; every Critical or Major finding is recorded on GitHub |
-| 27 Dec 2026 | Priorities | `main` restored first (#1218); the V2-M06-T02 score message fix (#1219) and the same wording on the stock page (#1220) approved; deploy on hold; V2-M04-T03, V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 need the owner's explicit approval; the security review is enough for #1216 (no Codex audit) |
+| 27 Dec 2026 | Priorities | `main` restored first (#1218); the V2-M06-T02 score message fix (#1219) and the same wording on the stock page (#1220) approved; deploy on hold; V2-M04-T03 may start; V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 need the owner's explicit approval; the security review is enough for #1216 (no Codex audit) |
 | 24 Dec 2026 | Label lines in a protected file (A1) | three label lines of `brain/pit_replay.py` in #1196, approved 22:32 IST |
-| 27 Dec 2026 | V2 acceptances | V2-M04-T02 (first stage), V2-M06-T02 (minor points as follow-ups), V2-M06-T03 (phone tabs as a follow-up); V2-M04-T05 with D4, D6 and D7 carried forward (D1 and D5 approved as built); accepted-audit conditions closed; the missing review of #1144 (V2-M00-T05) waived |
+| 27 Dec 2026 | V2 acceptances | engineering of V2-M04-T02 (first stage) and V2-M06-T02 (minor points as follow-ups), production acceptance pending for both; V2-M06-T03 (phone tabs as a follow-up); V2-M04-T05 with D4, D6 and D7 carried forward (D1 and D5 approved as built); accepted-audit conditions closed; the missing review of #1144 (V2-M00-T05) waived |
 | 26 Dec 2026 | V2-M08-T04 accepted | load tests #1206 and the lock-up fix #1209 |
 | 26 Dec 2026 | V2 acceptances | V2-M05-T02, M05-T03, M05-T05, M08-T03, M08-T09; development approved for V2-M06-T02, M06-T03 and the first assistant stage (V2-M04-T02 to T04); M06-T02 and M04-T02 started |
 | 26 Dec 2026 | V2 scope decisions D1, D3, D5, D7 | V2 may merge after green CI and owner approval; #616 is Backlog, blocked until 29 Jan 2027, #322 stays Not now; `devcenter/site/` on `main` is the master copy; board 2 is the official Not now list |

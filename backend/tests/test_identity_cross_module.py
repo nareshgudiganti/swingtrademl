@@ -49,6 +49,7 @@ KEYED_MODULES = {
     "services/groww/sync.py",  # new holdings carry security_id (#715 G1); test_groww_security_id.py
     "services/holdings_port/book.py",  # holdings read model keyed by security id; test_holdings_provider_port.py
     "services/holdings_port/sync.py",  # provider rows resolved by the snapshot date, keyed by security id; test_holdings_provider_port.py
+    "services/assistant/answers.py",  # the explainer's stock question, by the company that carried the symbol on the asked day (TM-062); test_assistant_ask.py (rename says the name of that day; symbol reuse answers for that day's company)
     "services/evidence_timeline.py",  # one stock's dated evidence by security id (V2-M02-T05 F1); check below (rename keeps one id and says when it was renamed)
     "services/brain_score_trail.py",  # brain score line read from the score ledger by security id (C2); test_c2_ledger_score_lines.py (rename keeps old days)
     "schemas/__init__.py",  # SignalOut carries the permanent stock id (INT-02); test_int02_strategy_signals_security_id.py (rename keeps one id)

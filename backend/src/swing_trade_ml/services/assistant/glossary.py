@@ -198,6 +198,15 @@ HELP: dict[str, tuple[str, str]] = {
 }
 
 
+#: How the screens word a stored evidence status (intelLabels.ts EVIDENCE_TEXT, parity test).
+EVIDENCE_TEXT: dict[str, str] = {
+    "missing": "No proof on record",
+    "insufficient": "Too little history to judge",
+    "unvalidated": "Tested, not proven",
+    "available": "Measured on past data",
+}
+
+
 def _percent(fraction: float) -> str:
     return f"{round(fraction * 100, 2):g}"
 

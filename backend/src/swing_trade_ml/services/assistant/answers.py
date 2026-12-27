@@ -1,7 +1,7 @@
 # ruff: noqa: E501 (long plain-English sentences)
 """One question to one fixed-template answer (TM-062 stage 1). Contract: docs/ai/v2-tracker/audits/V2-M04-T01.md.
 
-Order: length -> refusal -> scrub -> daily count -> in-flight slot -> template. The switch and the owner check
+Order: length -> refusal -> scrub -> in-flight slot -> daily count -> template. The switch and the owner check
 are the route's (api/v1/endpoints/assistant.py).
 
 Rules this module keeps:
@@ -10,11 +10,15 @@ Rules this module keeps:
 - Stock and market evidence comes only from the existing point-in-time reads (stock_intelligence.detail,
   stock_profile_context, company_filings) with a known-at time, always the paper book. Nothing is scored or decided.
 - Outcomes and results are never read into an answer, sealed or not.
-- Stored free text is shown only as a quote, scrubbed, and left out when it reads as advice.
+- Stored free text is shown only as a quote, scrubbed. A line the shared advice filter recognises is withheld;
+  the filter cannot recognise every such line, and quoted text is the source's own words.
+- A stock question names the company that carried the symbol on the asked day, and each stored line carries the
+  name that company had on the line's own day, saying so when it differs from the one asked about.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -37,12 +41,15 @@ from swing_trade_ml.services.ai_pipeline import gives_advice
 from swing_trade_ml.services.ai_redaction import scrub
 from swing_trade_ml.services.assistant import glossary
 from swing_trade_ml.services.assistant.refusals import REFUSALS, UNSUPPORTED, refusal_for
+from swing_trade_ml.services.brain_golive import stage as brain_stage
 
 log = get_logger(__name__)
 
 DISCLAIMER = "Ideas are for learning, not investment advice. This is an explanation of what TradeMind stored, not a recommendation for you."
 NO_REASONS_NOTE = "The reasons behind a stored word are not part of the evidence the explainer reads. The stock page shows them."
 QUOTE_WITHHELD = "One stored line is not shown here because it reads like advice."
+QUOTE_NOTE = "Quoted text is the company's own words, not TradeMind's."
+RESEARCH_ONLY = "Research only: not a recommendation."  # the wording stored research records carry
 MAX_QUOTE_CHARS = 300
 BOOK = "paper"  # pinned: the explainer never reads another book
 
@@ -190,7 +197,16 @@ def _market(db: Session, now: datetime) -> Reply:
     return compose("market", draft)
 
 
-def _brain_sentences(draft: Draft, symbol: str, item: dict[str, Any]) -> None:
+def _practice_mode(db: Session) -> Reply:
+    """The stored stage decides the words; the tour's "practice mode" text only while that is the stage."""
+    stage = brain_stage.current_stage(db)
+    if stage == "shadow":
+        label, body = glossary.HELP["practice_mode"]
+        return compose("help", _help("help:practice_mode", f"How TradeMind works: {label}", body))
+    return compose("help", _help(f"stage:{stage}", "The brain's stored stage", brain_stage.PLAIN[stage]))
+
+
+def _brain_sentences(draft: Draft, symbol: str, item: dict[str, Any], research_only: bool) -> None:
     day, h = item["session_date"], item["horizon_days"]
     source = Source(
         f"brain:{item['provenance']['run_id']}:{item['provenance']['id']}",
@@ -207,6 +223,12 @@ def _brain_sentences(draft: Draft, symbol: str, item: dict[str, Any]) -> None:
             source,
             f"As of {_day(day)}, the stored nightly run marked {symbol} {item['word']} for the {h}-day window.",
         )
+    if research_only:
+        draft.add(source, RESEARCH_ONLY)
+    proof = glossary.EVIDENCE_TEXT.get(item["evidence_status"], glossary.EVIDENCE_TEXT["missing"])
+    draft.add(source, f"Proof behind this line: {proof}.")
+    if item.get("research_note"):
+        draft.add(source, *_split(item["research_note"]))
     if item["score"] is not None:
         draft.add(
             source,
@@ -242,20 +264,39 @@ def _stock(db: Session, symbol: str, day: date | None, now: datetime) -> Reply:
     ]
     if market["status"] == "no_run":
         return _refused("R9")
-    security_id = identity.resolve(db, symbol=symbol, on_date=today)
-    if security_id is None:
+    # The company that carried the symbol on the asked day. Only when nobody did: today's holder, and the answer
+    # says what it was listed as then. No name for that day means no answer.
+    asked = at.astimezone(IST).date()
+    security_id = identity.resolve(db, symbol=symbol, on_date=asked)
+    if security_id is None and asked != today:
+        security_id = identity.resolve(db, symbol=symbol, on_date=today)
+    ref = None if security_id is None else identity.get_ref(db, security_id, on_date=asked)
+    if ref is None or not ref.symbol:
         return _unsupported()
     found = stock_intelligence.detail(db, security_id, now=at, known_by=at, book=BOOK, include_research=True)
-    if found is None or not found["identity"]["symbol"]:
+    if found is None:
         return _unsupported()
-    name = found["identity"]["symbol"]
     draft = Draft()
+    explained: set[tuple[date, str]] = set()
     for block in found["horizons"].values():
-        brain, record = block.get("brain_latest"), block["latest"]
-        if brain is not None:
-            _brain_sentences(draft, name, brain)
-        elif record is not None:
-            _record_sentences(draft, name, record)
+        item = block.get("brain_latest") or block["latest"]
+        if item is None:
+            continue
+        # the line is named as of its own day: it can be from before a rename or a symbol's change of hands
+        day = item["session_date"]
+        then = identity.get_ref(db, security_id, on_date=day)
+        if then is None or not then.symbol:
+            return _unsupported()
+        if then.symbol != symbol and (day, then.symbol) not in explained:
+            explained.add((day, then.symbol))
+            draft.add(
+                Source(f"identity:{security_id}", "TradeMind stock name records", None),
+                f"The stock asked about as {symbol} was listed as {then.symbol} on {_day(day)}.",
+            )
+        if block.get("brain_latest") is not None:
+            _brain_sentences(draft, then.symbol, item, block["research_only"])
+        else:
+            _record_sentences(draft, then.symbol, item)
     if not draft.sentences:
         return _unsupported()
     stock_day = draft.as_of
@@ -273,10 +314,13 @@ def _announcements(db: Session, symbol: str, now: datetime) -> Reply:
         return _unsupported()
     block = company_filings.build_view(db, ref.symbol, today, now=now)["announcements"]
     draft = Draft()
-    for n, item in enumerate(block["items"], 1):
+    for item in block["items"]:
         day = item["at"].astimezone(IST).date()
+        # from the filing's own content, so the id does not move when newer filings arrive
+        content = "|".join(str(item[k]) for k in ("at", "category", "summary", "attachment_url"))
+        digest = hashlib.sha256(content.encode()).hexdigest()[:12]
         source = Source(
-            f"nse:announcement:{day.isoformat()}:{n}", "NSE announcement, as the company filed it", day
+            f"nse:announcement:{day.isoformat()}:{digest}", "NSE announcement, as the company filed it", day
         )
         text = _quote(item["summary"]) or _quote(item["category"])
         if text is None:
@@ -285,6 +329,7 @@ def _announcements(db: Session, symbol: str, now: datetime) -> Reply:
             draft.add(source, QUOTE_WITHHELD)
         else:
             draft.add(source, f'NSE announcement filed by {ref.symbol} on {_day(day)}: "{text}".')
+    draft.note = QUOTE_NOTE
     return compose("announcements", draft)
 
 
@@ -341,6 +386,8 @@ def _template(db: Session, question: str, now: datetime) -> Reply:
     text = _normalise(question)
     if text in _HELP_QUESTIONS:
         key = _HELP_QUESTIONS[text]
+        if key == "practice_mode":
+            return _practice_mode(db)
         label, body = glossary.HELP[key]
         return compose("help", _help(f"help:{key}", f"How TradeMind works: {label}", body))
     if text in _FIXED_TERMS:
@@ -386,22 +433,24 @@ def ask(db: Session, question: str, *, user_id: int | str, now: datetime, limite
     if code is not None:
         return counted(_refused(code), code)
     clean = scrub(question)
-    admission = limiter.admit(user_id, now)
-    if not admission.ok:
-        capped = admission.kind in (lim.USER_CAP, lim.APP_CAP)
-        reply = Reply(
-            "limit" if capped else "unavailable",
-            admission.kind,
-            lim.DAILY_LIMIT if capped else lim.NOT_AVAILABLE,
-        )
-        return counted(reply, admission.kind)
+    # The in-flight slot comes before the count, so a "busy" answer does not use up one of the day's questions.
     if not lim.try_enter():
         return counted(Reply("unavailable", lim.BUSY_KIND, lim.BUSY), lim.BUSY_KIND)
     try:
-        reply = _template(db, clean, now)
-    except Exception as exc:  # noqa: BLE001 - only the class name: a message could hold the question or a stored value
-        log.warning("assistant.answer_failed", error_kind=type(exc).__name__)
-        return counted(Reply("unavailable", "failed", lim.NOT_AVAILABLE), "failed")
+        admission = limiter.admit(user_id, now)
+        if not admission.ok:
+            capped = admission.kind in (lim.USER_CAP, lim.APP_CAP)
+            reply = Reply(
+                "limit" if capped else "unavailable",
+                admission.kind,
+                lim.DAILY_LIMIT if capped else lim.NOT_AVAILABLE,
+            )
+            return counted(reply, admission.kind)
+        try:
+            reply = _template(db, clean, now)
+        except Exception as exc:  # noqa: BLE001 - only the class name: a message could hold the question or a stored value
+            log.warning("assistant.answer_failed", error_kind=type(exc).__name__)
+            return counted(Reply("unavailable", "failed", lim.NOT_AVAILABLE), "failed")
     finally:
         lim.leave()
     return reply if reply.status == "answered" else counted(reply, reply.kind or reply.status)

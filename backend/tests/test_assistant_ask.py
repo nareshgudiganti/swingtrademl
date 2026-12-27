@@ -13,19 +13,24 @@ from pathlib import Path
 import pytest
 from sqlalchemy import event, update
 
+from identity_fixtures import FAR_PAST, seed_renamed_stock
 from swing_trade_ml.api.v1.endpoints import assistant as ep
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.brain import BrainHorizonDecision, BrainHorizonOutcome, BrainRun
+from swing_trade_ml.db.models.brain_golive import BrainStageChange
 from swing_trade_ml.db.models.capability import CapabilityOverride
 from swing_trade_ml.db.models.company import CompanyAnnouncement
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.services import ai_limits as lim
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import identity, trial_seal
 from swing_trade_ml.services.assistant import answers, glossary
+from swing_trade_ml.services.brain_golive import stage as brain_stage
 from swing_trade_ml.services.brain_observatory.db import get_readonly_db
+from swing_trade_ml.services.identity import writer
+from swing_trade_ml.services.past_test_label import PAST_TEST_NOTE
 from test_ai_limits_and_redaction import DeadRedis, FakeRedis
 from test_s4_stock_intelligence import D1, D2, D3, NOW, _brain, _counts, _ficto, models  # noqa: F401
 
@@ -391,10 +396,11 @@ def test_refusals_are_not_counted_against_the_daily_limit(ask, redis):
     assert redis.data[f"ai:ref:{NOW.date().isoformat()}:R1"] == 1
 
 
-def test_at_most_two_in_flight(ask):
+def test_at_most_two_in_flight_and_a_busy_answer_uses_up_no_question(ask, redis):
     assert lim.try_enter() and lim.try_enter()
     try:
         assert ask("What does WATCH mean?")["answer"] == lim.BUSY
+        assert not any(k.startswith("ai:q:") for k in redis.data)
     finally:
         lim.leave()
         lim.leave()
@@ -482,8 +488,27 @@ def test_p19_switched_off_is_not_found_for_everyone_and_touches_nothing(
 ):
     monkeypatch.setattr(settings, "ALLOW_ASSISTANT", False)
     headers = {} if who == "anonymous" else _headers(db_session, who)
-    r = client.post(URL, json={"question": "What does WATCH mean?"}, headers=headers)
+    seen: list[str] = []
+    bind = db_session.connection()
+
+    def spy(conn, cursor, statement, *a):
+        seen.append(statement)
+
+    event.listen(bind, "before_cursor_execute", spy)
+    try:
+        r = client.post(URL, json={"question": "What does WATCH mean?"}, headers=headers)
+    finally:
+        event.remove(bind, "before_cursor_execute", spy)
     assert r.status_code == 404 and redis.calls == 0
+    assert seen == []
+
+
+def test_while_off_the_framework_still_answers_a_broken_body_and_a_get(client, monkeypatch):
+    """What "not found while off" does not cover, as the route's docstring says."""
+    monkeypatch.setattr(settings, "ALLOW_ASSISTANT", False)
+    r = client.post(URL, content=b"{", headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert client.get(URL).status_code == 405
 
 
 def test_the_switch_is_off_by_default():
@@ -570,3 +595,184 @@ def test_the_how_it_works_help_matches_the_tour_screens():
     for _label, text in glossary.HELP.values():
         for sentence in re.split(r"(?<=\.)\s+", text):
             assert sentence in words, sentence
+
+
+def test_a_slot_is_released_when_the_count_refuses(ask, monkeypatch):
+    monkeypatch.setattr(ep, "_limiter", lambda: lim.Limiter(DeadRedis))
+    for _ in range(3):
+        assert ask("What does WATCH mean?")["kind"] == lim.UNAVAILABLE
+    assert lim.try_enter() and lim.try_enter()
+    lim.leave()
+    lim.leave()
+
+
+# ------------------------------------------------------------------- the stock is the one of the asked day (M1)
+
+
+def _nightly(db, run_id: str, day, words: dict[str, str], *, horizons=(5,), evidence=None, score=0.6):
+    """A finished paper nightly run of `day` with one decision per symbol and horizon."""
+    at = datetime(day.year, day.month, day.day, 16, 0, tzinfo=IST)
+    db.add(BrainRun(id=run_id, kind="nightly", as_of=at, book="paper", live=True, started_at=at, finished_at=at, status="done", banner_mode="NORMAL"))  # fmt: skip
+    db.flush()
+    for symbol, word in words.items():
+        for h in horizons:
+            db.add(BrainHorizonDecision(run_id=run_id, symbol=symbol, horizon_days=h, prediction_id=f"{run_id}:{symbol}:{h}", state="decided", state_reason="x", word=word, score=score, policy_code="p", target_pct=0.08, stop_pct=0.04, score_evidence=evidence))  # fmt: skip
+    db.flush()
+
+
+def _security(db, symbol: str) -> int:
+    sid = writer.create_security(db, name=f"{symbol} Fixture Ltd")
+    writer.set_symbol(db, sid, symbol, FAR_PAST)
+    return sid
+
+
+@pytest.fixture()
+def reused(db_session):
+    """A carries REUSEDFX until 17 Nov; B (then OLDBFX) carries it from 18 Nov. Their stored words differ."""
+    a, b = _security(db_session, "REUSEDFX"), _security(db_session, "OLDBFX")
+    writer.set_symbol(db_session, a, "NEWAFX", D3)
+    writer.set_symbol(db_session, b, "REUSEDFX", D3)
+    _nightly(db_session, "ask-reuse", D2, {"REUSEDFX": "TRADE", "OLDBFX": "AVOID"})
+
+
+def test_a_reused_symbol_answers_for_the_company_that_carried_it_that_day(ask, reused):
+    body = ask(f"why REUSEDFX on {D2.isoformat()}")
+    assert body["status"] == "answered", body
+    assert "marked REUSEDFX TRADE" in body["answer"]
+    assert "AVOID" not in body["answer"] and "OLDBFX" not in body["answer"]
+
+
+def test_a_name_only_the_other_company_had_that_day_is_answered(ask, reused):
+    body = ask(f"why OLDBFX on {D2.isoformat()}")
+    assert body["status"] == "answered", body
+    assert "marked OLDBFX AVOID" in body["answer"] and "REUSEDFX" not in body["answer"]
+
+
+def test_a_new_name_asked_about_an_older_day_says_the_name_it_had_then(ask, db_session):
+    stock = seed_renamed_stock(db_session, renamed_on=D2)
+    _nightly(db_session, "ask-rename", D1, {stock.old_symbol: "WAIT"})
+    body = ask(f"why {stock.new_symbol} on {D1.isoformat()}")
+    assert body["status"] == "answered", body
+    _cited(body)
+    assert f"marked {stock.old_symbol} WAIT" in body["answer"]
+    assert (
+        f"The stock asked about as {stock.new_symbol} was listed as {stock.old_symbol} on 16 Nov 2026."
+        in body["answer"]
+    )
+    assert f"identity:{stock.security_id}" in {s["id"] for s in body["sources"]}
+    assert body["as_of"] == D1.isoformat()
+
+
+def test_an_old_name_still_answers_for_its_own_days_and_not_for_today(ask, db_session):
+    stock = seed_renamed_stock(db_session, renamed_on=D2)
+    _nightly(db_session, "ask-rename", D1, {stock.old_symbol: "WAIT"})
+    body = ask(f"why {stock.old_symbol} on {D1.isoformat()}")
+    assert body["status"] == "answered", body
+    assert f"marked {stock.old_symbol} WAIT" in body["answer"] and "was listed as" not in body["answer"]
+    assert ask(f"why {stock.old_symbol}")["status"] == "unsupported"
+
+
+def test_a_name_not_yet_listed_that_day_is_unsupported(ask, db_session):
+    _nightly(db_session, "ask-late", D1, {"OTHERFX": "WAIT"})
+    sid = writer.create_security(db_session, name="Late Fixture Ltd")
+    writer.set_symbol(db_session, sid, "LATEFX", D3)
+    assert identity.get_ref(db_session, sid, on_date=D1).symbol is None
+    assert ask(f"why LATEFX on {D1.isoformat()}")["status"] == "unsupported"
+
+
+@pytest.mark.parametrize(
+    ("asked", "then", "word", "never"),
+    [("REUSEDFX", "OLDBFX", "AVOID", "TRADE"), ("NEWAFX", "REUSEDFX", "TRADE", "AVOID")],
+)
+def test_with_no_date_the_line_carries_the_name_of_its_own_day(ask, reused, asked, then, word, never):
+    """The last stored run is from before the names switched: the company is today's, the name is that day's."""
+    body = ask(f"why {asked}")
+    assert body["status"] == "answered", body
+    _cited(body)
+    assert f"marked {then} {word}" in body["answer"] and never not in body["answer"]
+    assert f"marked {asked} " not in body["answer"]
+    assert f"The stock asked about as {asked} was listed as {then} on 17 Nov 2026." in body["answer"]
+
+
+def test_a_research_record_from_before_a_rename_carries_the_name_it_had(ask, db_session, models, stock):
+    other, sid = _ficto(db_session, models, sessions=(D1,), horizons=(5,))
+    db_session.execute(update(HorizonRecordRow).where(HorizonRecordRow.security_id == sid).values(scored_at=datetime(D1.year, D1.month, D1.day, 16, 0, tzinfo=IST)))  # fmt: skip
+    db_session.expire_all()
+    writer.set_symbol(db_session, sid, "RENAMEDRECFX", D3)
+    body = ask("why RENAMEDRECFX")
+    assert body["status"] == "answered", body
+    _cited(body)
+    assert f"research record for {other.tradingsymbol} stored" in body["answer"]
+    assert (
+        f"The stock asked about as RENAMEDRECFX was listed as {other.tradingsymbol} on 16 Nov 2026."
+        in body["answer"]
+    )
+
+
+# ------------------------------------------------------------------------- the stored uncertainty is said (M3)
+
+
+def test_a_missing_proof_and_research_only_horizons_are_said(ask, db_session):
+    _security(db_session, "PROOFFX")
+    _nightly(db_session, "ask-proof", D2, {"PROOFFX": "TRADE"}, horizons=(5, 10, 15))
+    body = ask(f"why PROOFFX on {D2.isoformat()}")
+    assert body["status"] == "answered", body
+    _cited(body)
+    texts = [s["text"] for s in body["sentences"]]
+    assert texts.count("Proof behind this line: No proof on record.") == 3
+    assert texts.count("Research only: not a recommendation.") == 2
+    for n, text in enumerate(texts):
+        if "for the 5-day window" in text:
+            assert texts[n + 1].startswith("Proof behind")
+        if "for the 10-day window" in text or "for the 15-day window" in text:
+            assert texts[n + 1] == "Research only: not a recommendation."
+            assert texts[n + 2].startswith("Proof behind")
+
+
+@pytest.mark.parametrize(
+    ("status", "words"),
+    [
+        ("unvalidated", "Tested, not proven"),
+        ("insufficient", "Too little history to judge"),
+        ("available", "Measured on past data"),
+    ],
+)
+def test_the_stored_evidence_status_is_said_in_the_screens_words(ask, db_session, status, words):
+    _security(db_session, "PROOFFX")
+    _nightly(db_session, "ask-proof", D2, {"PROOFFX": "TRADE"}, evidence={"status": status})
+    body = ask(f"why PROOFFX on {D2.isoformat()}")
+    assert f"Proof behind this line: {words}." in body["answer"], body
+    assert (PAST_TEST_NOTE in body["answer"]) == (status == "available")
+
+
+def test_the_evidence_words_match_the_screens():
+    source = (_VOCAB.parent / "intelLabels.ts").read_text(encoding="utf-8")
+    block = source[source.index("export const EVIDENCE_TEXT") :]
+    block = block[: block.index("\n}")]
+    assert dict(re.findall(r"(\w+): '([^']*)'", block)) == glossary.EVIDENCE_TEXT
+
+
+# ------------------------------------------------------------------------------- stage, sources, quoted text
+
+
+@pytest.mark.parametrize("stored", ["approval", "auto"])
+@pytest.mark.parametrize("question", ["Does the brain buy or sell by itself?", "what is practice mode"])
+def test_the_stage_said_is_the_stored_one(ask, db_session, stored, question):
+    db_session.add(BrainStageChange(stage=stored, previous_stage="shadow", changed_by="t", reason="x"))
+    db_session.flush()
+    body = ask(question)
+    assert body["status"] == "answered", body
+    _cited(body)
+    assert body["answer"] == brain_stage.PLAIN[stored]
+    assert "It is in practice mode" not in body["answer"]
+
+
+def test_an_announcement_keeps_its_source_id_when_a_newer_one_arrives(ask, db_session, stock):
+    _ann(db_session, stock.tradingsymbol, "First filing.", day=D1)
+    first = ask(f"announcements for {stock.tradingsymbol}")["sources"][0]["id"]
+    _ann(db_session, stock.tradingsymbol, "Second filing, newer.", day=D2)
+    body = ask(f"announcements for {stock.tradingsymbol}")
+    by_text = {s["text"]: s["source"] for s in body["sentences"]}
+    assert next(v for k, v in by_text.items() if "First filing." in k) == first
+    assert len(set(by_text.values())) == 2
+    assert body["note"] == answers.QUOTE_NOTE

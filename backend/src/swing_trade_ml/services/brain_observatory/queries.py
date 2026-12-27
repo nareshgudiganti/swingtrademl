@@ -302,6 +302,39 @@ def other_book_runs(db: Session, start: date, end: date, *, live: bool, book: st
     )
 
 
+# What `nightly_sessions` reads of each idea: its own fields plus every field that `blocked_by_risk` and
+# `classify_in_run` look at. Not the whole row: the long text and evidence columns are most of its size
+# (PERF-02). A field missing here would read as "not recorded", so tests/test_perf02_scoring_reads.py checks
+# this list against the two rules.
+IDEA_COLUMNS = (
+    BrainDecision.run_id,
+    BrainDecision.symbol,
+    BrainDecision.kind,
+    BrainDecision.word,
+    BrainDecision.overruled_word,
+    BrainDecision.downgraded_from,
+    BrainDecision.downgrade_reason,
+    BrainDecision.confidence,
+    BrainDecision.score_source,
+    BrainDecision.horizon_days,
+    BrainDecision.prediction_horizon_days,
+    BrainDecision.model_id,
+    BrainDecision.model_name,
+    BrainDecision.model_version,
+)
+# The fields that decide an idea's recommendation status within one run. Ideas equal in all of them share one
+# classification: a night holds hundreds of ideas of the same kind.
+STATUS_FIELDS = (
+    "kind",
+    "prediction_horizon_days",
+    "horizon_days",
+    "score_source",
+    "model_name",
+    "model_version",
+    "model_id",
+)
+
+
 def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: str):
     """The trial journal's session rule (latest done nightly run per IST day, `book` filter, ideas with the
     owner's overrule word and the risk-blocked flag) in two statements, not one per day. A test proves it
@@ -330,20 +363,23 @@ def nightly_sessions(db: Session, start: date, end: date, *, live: bool, book: s
     ids = [r.id for r in latest.values()]
     run_by_id = {r.id: r for r in latest.values()}
     by_run: dict[str, list] = {i: [] for i in ids}
+    eligible: dict[tuple, bool] = {}
     if ids:
-        for d in db.scalars(
-            select(BrainDecision)
+        for d in db.execute(
+            select(*IDEA_COLUMNS)
             .where(BrainDecision.run_id.in_(ids), BrainDecision.kind == "idea")
             .order_by(BrainDecision.id)
         ):
+            sort = (d.run_id, *(getattr(d, f) for f in STATUS_FIELDS))
+            if sort not in eligible:  # #697: only a validated recommendation counts toward the gate.
+                eligible[sort] = classify_in_run(d, run_by_id[d.run_id]).status == "recommendation"
             by_run[d.run_id].append(
                 Idea(
                     d.symbol,
                     d.overruled_word or d.word,
                     d.confidence if d.score_source else None,
                     blocked=blocked_by_risk(d),
-                    # #697: only a validated recommendation counts toward the gate.
-                    eligible=classify_in_run(d, run_by_id[d.run_id]).status == "recommendation",
+                    eligible=eligible[sort],
                 )
             )
     return [

@@ -1,6 +1,7 @@
 // The new look's full-analysis page for one stock: opened from the stock page's "Full analysis" and "AI analysis"
 // buttons. The same eight steps with every line in full, the score day by day, what the AI sees, the three
 // full answers (money, coming up, worked before), the company, what changed since yesterday and the price chart.
+// The owner also has the stock's research history, which opens even when the stock is not in today's run.
 // Display only: reads the brain's latest run and stored data.
 
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
@@ -42,31 +43,45 @@ import { brainSteps, stopOf } from '../brainSteps'
 import { isActionable, isExperimentTrade } from '../recommendation'
 import { CompanyTab } from '../CompanyTab'
 import { CaseAnalysis, ModelEvidence } from '../CaseAnalysis'
+import { StockResearchHistory } from '../StockResearchHistory'
 import { CAP_LABEL } from './StockNew'
 import { Overrule } from './StockDetail'
 
-export default function StockAnalysis() {
+export default function StockAnalysis({ owner = false }: { owner?: boolean }) {
   return (
     <BrainGate>
-      <StockAnalysisBody />
+      <StockAnalysisBody owner={owner} />
     </BrainGate>
   )
 }
 
-function StockAnalysisBody() {
+function StockAnalysisBody({ owner }: { owner: boolean }) {
+  const [params] = useSearchParams()
   const symbol = (useParams().symbol ?? '').toUpperCase()
   const run = useLatestRun().data!
   const decision = run.decisions.find((d) => d.symbol.toUpperCase() === symbol)
-  if (!decision) return <Navigate to={`/trademind/stock/${encodeURIComponent(symbol)}`} replace />
-  return <StockAnalysisView decision={decision} run={run} />
+  if (decision) return <StockAnalysisView decision={decision} run={run} owner={owner} />
+  if (!owner || params.get('tab') !== 'history') return <Navigate to={`/trademind/stock/${encodeURIComponent(symbol)}`} replace />
+  return (
+    <div className="tm-page sp" data-page="stock-analysis">
+      <Link to={`/trademind/stock/${encodeURIComponent(symbol)}`} className="sp-back">
+        ‹ Back to {symbol}
+      </Link>
+      <h2 className="sp-h2">{symbol} · Research history</h2>
+      <p>{symbol} is not in the brain’s latest run, so there is no decision to show for it. What was saved earlier is below.</p>
+      <StockResearchHistory symbol={symbol} />
+    </div>
+  )
 }
 
-function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run: BrainRun }) {
+function StockAnalysisView({ decision: d, run, owner }: { decision: BrainDecision; run: BrainRun; owner: boolean }) {
   const caps = useSymbolCaps()
   const { canManage } = usePlan()
   const data = useStockData(d, run)
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'company' ? 'company' : 'brain'
+  const asked = params.get('tab')
+  // A tab typed into the address by someone who may not see it falls back to the decision.
+  const tab = asked === 'company' ? 'company' : owner && asked === 'history' ? 'history' : 'brain'
   const word = shownWord(d)
   const back = `/trademind/stock/${encodeURIComponent(d.symbol)}`
   const cap = caps.get(d.symbol.toUpperCase())
@@ -101,12 +116,11 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
       />
 
       <div className="sp-tabs" role="tablist" aria-label="Full analysis sections">
-        {(
-          [
-            ['brain', 'Brain’s decision'],
-            ['company', 'Company and news'],
-          ] as const
-        ).map(([id, label]) => (
+        {([
+          ['brain', 'Brain’s decision'],
+          ['company', 'Company and news'],
+          ...(owner ? [['history', 'Research history']] : []),
+        ] as [string, string][]).map(([id, label]) => (
           <button
             key={id}
             type="button"
@@ -121,7 +135,9 @@ function StockAnalysisView({ decision: d, run }: { decision: BrainDecision; run:
         ))}
       </div>
 
-      {tab === 'company' ? (
+      {tab === 'history' ? (
+        <StockResearchHistory symbol={d.symbol.toUpperCase()} securityId={d.security_id} />
+      ) : tab === 'company' ? (
         <CompanyTab symbol={d.symbol} />
       ) : (
         <>

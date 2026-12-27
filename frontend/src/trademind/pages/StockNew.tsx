@@ -24,20 +24,32 @@ import StockDetail from './StockDetail'
 
 export const CAP_LABEL: Record<string, string> = { large: 'LARGE', midcap: 'MID', smallcap: 'SMALL' }
 
-export default function StockNew() {
+export default function StockNew({ owner = false }: { owner?: boolean }) {
   return (
     <BrainGate>
-      <StockNewBody />
+      <StockNewBody owner={owner} />
     </BrainGate>
   )
 }
 
-function StockNewBody() {
+function StockNewBody({ owner }: { owner: boolean }) {
   const symbol = (useParams().symbol ?? '').toUpperCase()
   const run = useLatestRun().data!
   const decision = run.decisions.find((d) => d.symbol.toUpperCase() === symbol)
   // Nothing from tonight's run for this stock: the classic page asks the brain on demand and says so.
-  if (!decision) return <StockDetail />
+  if (!decision)
+    return (
+      <>
+        {owner && (
+          <div className="tm-page sp" style={{ paddingBottom: 0 }}>
+            <Link to={`/trademind/stock/${encodeURIComponent(symbol)}/analysis?tab=history`} className="sp-back" data-testid="history-link">
+              Research history for {symbol} ›
+            </Link>
+          </div>
+        )}
+        <StockDetail />
+      </>
+    )
   return <StockNewView decision={decision} run={run} />
 }
 

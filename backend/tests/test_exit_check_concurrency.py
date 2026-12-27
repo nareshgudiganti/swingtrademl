@@ -1,5 +1,5 @@
-"""TM-086: two stop-loss checks at the same moment (for example the first check after a restart and any other
-seller) must sell a position once. Two real database connections, so the row lock is really used."""
+"""TM-086: two stop-loss checks at the same moment must sell a position once. Two real database connections, so the
+row lock is really used. Full sales by the check only: a manual sale does not take the claim."""
 
 from __future__ import annotations
 

@@ -84,7 +84,13 @@ def strict_score(
     Under `stress` the levels follow the dearer fill, as a live order's would."""
     if bars.empty:
         return StrictOutcome("open", None, None, False, False, None)
-    fill = apply_slippage(float(bars.iloc[0]["open"]), "BUY") * (1 + stress.extra_slip)
+    # The bars as plain rows, read in one go: a table row built for every bar was half the time of the
+    # owner's evidence pages (PERF-02). A price becomes a number only when its bar is reached, so a hole after
+    # the exit is never looked at.
+    n = min(len(bars), horizon)
+    col = {name: i for i, name in enumerate(bars.columns)}
+    rows = (bars if len(bars) == n else bars.iloc[:n]).to_numpy(dtype=object).tolist()
+    fill = apply_slippage(float(rows[0][col["open"]]), "BUY") * (1 + stress.extra_slip)
     qty = POSITION_INR / fill
     brokerage, taxes = compute_charges(fill * qty, "BUY")
     cash_in = fill * qty + (brokerage + taxes) * stress.charges_x
@@ -92,10 +98,9 @@ def strict_score(
     half = None if half_out is None else fill * (1 + half_out)
 
     held, cash_out, half_done, gap = qty, 0.0, False, False
-    n = min(len(bars), horizon)
-    for i in range(n):
-        row = bars.iloc[i]
-        o, h, lo, day = float(row["open"]), float(row["high"]), float(row["low"]), row["day"]
+    at_open, at_high, at_low, at_day = col["open"], col["high"], col["low"], col["day"]
+    for i, row in enumerate(rows):
+        o, h, lo, day = float(row[at_open]), float(row[at_high]), float(row[at_low]), row[at_day]
         if lo <= stop_px:  # checked first: a bar touching the stop and anything else is the stop
             gap = gap or o <= stop_px
             cash_out += _sell(o if o <= stop_px else stop_px, held, stress)
@@ -109,9 +114,8 @@ def strict_score(
             return _done("target", cash_in, cash_out, i + 1, half_done, gap, day)
     if n < horizon:
         return StrictOutcome("open", None, None, half_done, gap, None)
-    last = bars.iloc[horizon - 1]
-    cash_out += _sell(float(last["close"]), held, stress)
-    return _done("timeout", cash_in, cash_out, horizon, half_done, gap, last["day"])
+    cash_out += _sell(float(rows[-1][col["close"]]), held, stress)
+    return _done("timeout", cash_in, cash_out, horizon, half_done, gap, rows[-1][at_day])
 
 
 def after_day(df: pd.DataFrame, day: date) -> pd.DataFrame:

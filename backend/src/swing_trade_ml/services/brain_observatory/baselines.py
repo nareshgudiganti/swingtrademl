@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import random
 import statistics
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 
 import pandas as pd
@@ -89,6 +89,13 @@ def index_matched_return(index_bars: pd.DataFrame, decision_day: date, exit_day:
     return (gross - brokerage - taxes) / cash_in - 1.0
 
 
+def pool_outcomes(
+    days: Iterable[date], bars: dict[str, pd.DataFrame]
+) -> dict[tuple[str, date], StrictOutcome]:
+    """Every stock's result under the settled rule, for a decision on each of `days`."""
+    return outcomes_for(bars, sorted(days), HORIZON_BARS, TARGET, STOP)
+
+
 def trade_level(
     candidate: Picks,
     pool: Picks,
@@ -97,13 +104,17 @@ def trade_level(
     *,
     draws: int = defs.TRADE_RANDOM_DRAWS,
     seed: int = defs.RANDOM_SEED,
+    outcomes: dict[tuple[str, date], StrictOutcome] | None = None,
 ) -> dict:
     """The candidate's ideas against the matched baselines, on the days the candidate picked anything.
 
-    `pool` is the stocks available each day (the same list the candidate chose from)."""
+    `pool` is the stocks available each day (the same list the candidate chose from). `outcomes` is
+    `pool_outcomes(pool, bars)` from a caller that compares several candidates over one pool; without it the
+    pool is scored here."""
     days = sorted(d for d, syms in candidate.items() if syms)
     every = {d: sorted(pool.get(d, [])) for d in days}
-    outcomes = outcomes_for(bars, sorted(set(pool) | set(days)), HORIZON_BARS, TARGET, STOP)
+    if outcomes is None:
+        outcomes = pool_outcomes(set(pool) | set(days), bars)
 
     def outs(picks: Picks) -> list[StrictOutcome | None]:
         return [outcomes.get((s, d)) for d in days for s in picks.get(d, [])]
@@ -113,7 +124,7 @@ def trade_level(
     rng = random.Random(seed)
     random_avgs = []
     for _ in range(draws if days else 0):
-        avg = summarise(outs(_random_day_picks(rng, pool, days)))["avg_net"]
+        avg = summarise(outs(_random_day_picks(rng, every, days)))["avg_net"]
         if avg is not None:
             random_avgs.append(avg)
     random_avgs.sort()

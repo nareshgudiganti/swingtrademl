@@ -123,9 +123,10 @@ def _practice_baselines(db, start: date, end: date) -> dict[str, Any]:
         shared = baselines.portfolio_baselines(
             pool, bars, days, buckets, index_bars, capital=PORTFOLIO_CAPITAL
         )
+        results = baselines.pool_outcomes(pool, bars)  # the same for all three sets, so worked out once
         for name in CANDIDATE_SETS:
             picks = {s.day: picks_for(s)[name] for s in sessions}
-            out["trade_level"][name] = baselines.trade_level(picks, pool, bars, index_bars)
+            out["trade_level"][name] = baselines.trade_level(picks, pool, bars, index_bars, outcomes=results)
             out["splits"][name] = splits.by_sector(
                 ((sym, None) for syms in picks.values() for sym in syms),
                 results=False,

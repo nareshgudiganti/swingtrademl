@@ -2,9 +2,10 @@
 // the profile. Display only: nothing here changes a decision (the brain makes its own). A part the server could not
 // read says "not available"; it is never shown as fine.
 
+import { dayText } from './evidenceTimeline'
 import { scorePoints } from './scoreText'
 import { kindFromRatio, unadjustedSentence } from './splitText'
-import type { IntelCorrectionItem, IntelCorrections, IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelScoreGap, IntelSplitNote } from '../api/stockIntelligence'
+import type { IntelCorrectionItem, IntelCorrections, IntelDataChecks, IntelDataQuality, IntelEligibility, IntelProfileStates, IntelScoreGap, IntelSplitNote, StockIntelligenceDetail } from '../api/stockIntelligence'
 
 const PART_LABEL: Record<string, string> = {
   freshness: 'Prices are up to date',
@@ -148,6 +149,12 @@ function freshnessText(f: IntelProfileStates['freshness'], latestBar: string | n
   return 'There are no prices on file for this stock.'
 }
 
+/** The newest saved 5-day score (the server lists them newest first); an entry without a number is not a score. */
+export function newestSavedScore(stock: StockIntelligenceDetail) {
+  const s = stock.horizons['5']?.score_history?.find((x) => x.score != null)
+  return s?.score != null ? { score: s.score, day: dayText(s.session_date) } : null
+}
+
 /** What is on file for this stock, in plain words, for the owner and for members. Stored facts only; a missing one says
  *  so and is never filled in. `showCoverage` is false when the data checks already say whether the stock is covered. */
 export function ProfileStates({
@@ -157,6 +164,7 @@ export function ProfileStates({
   score,
   scoreGap,
   savedScore,
+  member = false,
 }: {
   states: IntelProfileStates | undefined
   latestBar?: string | null
@@ -167,6 +175,8 @@ export function ProfileStates({
   scoreGap?: IntelScoreGap | null
   /** The newest saved 5-day score, for a stock whose research record has none: said instead of "no score". */
   savedScore?: { score: number; day: string } | null
+  /** A member is not shown the saved score or its day, only that the research record has no score. */
+  member?: boolean
 }) {
   if (!states) return null
   const noScore = states.score !== 'available' && !savedScore
@@ -179,9 +189,11 @@ export function ProfileStates({
       <li data-testid="state-score">
         {states.score === 'available'
           ? `A 5-day score is on file${scorePoints(score) != null ? `: ${scorePoints(score)} out of 100 (a ranking number, not a chance of profit)` : ''}.`
-          : savedScore
-            ? `A saved 5-day score is on file from ${savedScore.day}: ${scorePoints(savedScore.score)} out of 100 (a ranking number, not a chance of profit).`
-            : 'No 5-day score is on file for this stock.'}
+          : savedScore && member
+            ? 'This stock’s research record has no 5-day score.'
+              : savedScore
+                ? `A saved 5-day score is on file from ${savedScore.day}: ${scorePoints(savedScore.score)} out of 100 (a ranking number, not a chance of profit).`
+                : 'No 5-day score is on file for this stock.'}
         {noScore && scoreGap?.text && (
           <span className="tm-dim" data-testid="state-score-gap"> {scoreGap.text}</span>
         )}

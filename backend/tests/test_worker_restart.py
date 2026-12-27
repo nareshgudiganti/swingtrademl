@@ -4,6 +4,9 @@ after downtime. Private schedulers only: no Redis, database or network."""
 from __future__ import annotations
 
 import importlib
+import subprocess
+import sys
+import textwrap
 import threading
 import time
 from datetime import datetime, timedelta
@@ -123,6 +126,105 @@ def test_stop_scheduler_waits_then_stops(sched, monkeypatch):
 def test_the_container_gets_longer_to_stop_than_the_jobs_get_to_finish():
     grace = _services("docker-compose.yml")["worker"]["stop_grace_period"]
     assert grace.endswith("m") and int(grace[:-1]) * 60 > restart.FINISH_SECONDS
+
+
+def test_a_wait_that_fails_does_not_claim_that_nothing_is_running(monkeypatch):
+    class Broken:
+        def pause(self):
+            raise RuntimeError("broken")
+
+    assert restart.finish_running_jobs(Broken(), limit=1) != []
+
+
+#: The real app start and stop (main.lifespan, stop_scheduler, uvicorn) around one test job. Only what needs a
+#: database, Zerodha or Telegram is replaced. SIGTERM is ignored first, as the kernel does for the container's
+#: process 1; without that line uvicorn's own repeat of the signal ends the process and hides the fault.
+_WORKER = """
+import asyncio, os, signal, sys, threading, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+import uvicorn
+from swing_trade_ml import main
+from swing_trade_ml.services import server_watch
+from swing_trade_ml.workers import restart
+from swing_trade_ml.workers.scheduler import scheduler
+
+how, job_seconds, limit = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
+
+def job():
+    time.sleep(job_seconds)
+    print("JOB FINISHED", flush=True)
+
+def start():
+    scheduler.start()
+    scheduler.add_job(job, id="long_job")
+
+async def send(text, *args, **kwargs):
+    if "stopped" in text:
+        if how == "message_fails":
+            raise RuntimeError("no message")
+        if how == "message_hangs":
+            await asyncio.sleep(3600)
+        print("STOPPED MESSAGE", flush=True)
+
+main.init_database = main._seed_watchlist = lambda: None
+main.kite_broker.load_session = lambda db: None
+main.start_scheduler = start
+main.notifier.send = send
+main.STOP_MESSAGE_SECONDS = 1.0
+if how != "memory":  # the memory restart must bring its own limit: none
+    restart.finish_seconds = lambda now: limit
+
+server = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=0))
+
+def ask_to_stop():
+    while not (server.started and restart._running(scheduler)):
+        time.sleep(0.05)
+    print("ASKED TO STOP", flush=True)
+    if how == "memory":
+        server_watch.restart_self("test")
+    else:
+        os.kill(os.getpid(), signal.SIGTERM)
+
+threading.Thread(target=ask_to_stop, daemon=True).start()
+server.run()
+"""
+
+
+def _stop_a_worker(how: str, job_seconds: float, limit: float) -> tuple[int | None, str]:
+    """Exit code (None: still alive after 60 s) and output of a worker asked to stop during a job."""
+    p = subprocess.Popen(
+        [sys.executable, "-c", textwrap.dedent(_WORKER), how, str(job_seconds), str(limit)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    try:
+        out, _ = p.communicate(timeout=60)
+        code = p.returncode
+    except subprocess.TimeoutExpired:
+        p.kill()
+        out, _ = p.communicate()
+        code = None
+    assert "ASKED TO STOP" in out, out  # otherwise the worker never got as far as this test needs
+    return code, out
+
+
+linux_only = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no SIGTERM to handle; CI runs it")
+
+
+@linux_only
+@pytest.mark.parametrize("how", ["stop", "memory", "message_fails", "message_hangs"])
+def test_the_worker_ends_at_the_limit_even_if_a_job_never_does(how):
+    code, out = _stop_a_worker(how, job_seconds=600, limit=0.5)
+    assert code == 0, f"exit code {code} (None: still alive after 60 s)\n{out}"
+    assert "JOB FINISHED" not in out
+    assert ("STOPPED MESSAGE" in out) == (how in ("stop", "memory"))
+
+
+@linux_only
+def test_a_job_that_ends_in_time_is_not_cut_off():
+    code, out = _stop_a_worker("stop", job_seconds=3, limit=30)
+    assert code == 0 and "JOB FINISHED" in out and "STOPPED MESSAGE" in out, out
 
 
 # ------------------------------------------------------------------------------------------ catching up

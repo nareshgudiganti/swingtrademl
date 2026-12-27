@@ -52,11 +52,45 @@ TABLES = (
 POSITION_TABLES = (*TABLES, "sim_brain_days")
 
 
+# The columns the pages use from the big run tables (PERF-05). A column an older table lacks is left out.
+COLUMNS = {
+    "days": ("id", "portfolio_id", "session_date", "cash", "equity"),
+    "fills": ("id", "portfolio_id", "session_date", "security_id", "symbol", "qty", "price", "cost"),
+    "exits": (
+        "id",
+        "portfolio_id",
+        "session_date",
+        "security_id",
+        "symbol",
+        "reason",
+        "qty",
+        "price",
+        "proceeds",
+    ),
+    "blocks": ("id", "portfolio_id", "session_date", "symbol", "reason"),
+    "marks": (
+        "id",
+        "portfolio_id",
+        "session_date",
+        "security_id",
+        "symbol",
+        "qty",
+        "mark",
+        "value",
+        "half_done",
+        "stale",
+    ),
+}
+
+
 class _Forward(_Schema):
+    names: tuple[str, ...] = TABLES
+
     def __init__(self, db: Any) -> None:
         self.db = db
         conn = db.connection()
-        present = [name for name in TABLES if inspect(conn).has_table(name)]
+        there = set(inspect(conn).get_table_names())  # one statement, not one per table
+        present = [name for name in self.names if name in there]
         meta = MetaData()
         if present:
             meta.reflect(bind=conn, only=present, resolve_fks=False)
@@ -126,9 +160,9 @@ def _checks(s: _Forward, run_key: str) -> list[dict]:
 
 
 def _stored(s: _Forward, run_key: str) -> dict:
-    """The run's ledger rows, as the store wrote them. Empty until the first day is processed."""
-    lists = ("portfolios", "days", "fills", "exits", "blocks", "marks")
-    empty = {"run_id": None, "run": {}, **{k: [] for k in lists}}
+    """The run and its portfolios, as the store wrote them. Empty until the first day is processed. The ledger
+    rows are read apart (`_ledger`), so a page takes only the ones it shows."""
+    empty = {"run_id": None, "run": {}, "portfolios": []}
     runs = s.t("sim_runs")
     found = [] if runs is None else s.of("sim_runs", runs.c.run_key == run_key)
     if not found:
@@ -136,12 +170,41 @@ def _stored(s: _Forward, run_key: str) -> dict:
     run_id = found[0]["id"]
     pt = s.t("sim_portfolios")
     portfolios = sorted(s.of("sim_portfolios", pt.c.run_id == run_id), key=lambda p: p["persona_key"])
-    ids = [p["id"] for p in portfolios]
-    out = {"run_id": run_id, "run": found[0], "portfolios": portfolios}
-    for key in ("days", "fills", "exits", "blocks", "marks"):
-        t = s.t(f"sim_{key}") if key else None
-        out[key] = [] if t is None or not ids else s.of(f"sim_{key}", t.c.portfolio_id.in_(ids))
-    return out
+    return {"run_id": run_id, "run": found[0], "portfolios": portfolios}
+
+
+def _ledger(
+    s: _Forward,
+    portfolios: list[dict],
+    key: str,
+    *,
+    upto: date | None = None,
+    on: set[date] | None = None,
+    security_id: int | None = None,
+) -> list[dict]:
+    """These portfolios' rows of one ledger table ("days", "fills", "exits", "blocks" or "marks"), in stored
+    order: up to a day, on given days, or of one stock."""
+    t = s.t(f"sim_{key}")
+    if t is None or not portfolios or (on is not None and not on):
+        return []
+    where = [t.c.portfolio_id.in_([p["id"] for p in portfolios])]
+    if upto is not None:
+        where.append(t.c.session_date <= upto)
+    if on is not None:
+        where.append(t.c.session_date.in_(sorted(on)))
+    if security_id is not None:
+        where.append(t.c.security_id == security_id)
+    columns = [t.c[c] for c in COLUMNS[key] if c in t.c]
+    return s.rows(select(*columns).where(*where).order_by(t.c.id))
+
+
+def _last_days(days: list[dict], upto: date) -> set[date]:
+    """Each portfolio's own last recorded day up to `upto`: the days whose marks are its open trades."""
+    last: dict[int, date] = {}
+    for d in days:
+        if d["session_date"] <= upto:
+            last[d["portfolio_id"]] = max(last.get(d["portfolio_id"], d["session_date"]), d["session_date"])
+    return set(last.values())
 
 
 def _by_portfolio(rows: list[dict]) -> dict[int, list[dict]]:
@@ -342,6 +405,13 @@ def today(db: Any, run_key: str) -> dict:
     reviews = _reviews(s, run_key)
     stored = _stored(s, run_key)
     latest_done = done[-1] if done else None
+    for key in ("days", "fills", "exits"):
+        stored[key] = _ledger(s, stored["portfolios"], key)
+    # Marks: only the open trades of the latest day, and who held a stock on a day with a suspected split.
+    mark_days = {c["session_date"] for c in checks if c["name"] == "no_split_suspected" and not c["passed"]}
+    if latest_done:
+        mark_days |= _last_days(stored["days"], latest_done["session_date"])
+    stored["marks"] = _ledger(s, stored["portfolios"], "marks", on=mark_days)
     rows = _portfolio_rows(stored, latest_done["session_date"]) if latest_done else []
 
     planned = int(config.get("planned_sessions") or 0)
@@ -480,6 +550,10 @@ def journal_day(db: Any, run_key: str, session: date) -> dict:
     if job is None:
         raise NotFoundError("day")
     stored = _stored(s, run_key)
+    for key in ("days", "fills", "exits"):
+        stored[key] = _ledger(s, stored["portfolios"], key, upto=session)
+    stored["blocks"] = _ledger(s, stored["portfolios"], "blocks", on={session})
+    stored["marks"] = _ledger(s, stored["portfolios"], "marks", on=_last_days(stored["days"], session))
     names = {p["id"]: p for p in stored["portfolios"]}
 
     def of_day(key: str, columns: tuple[str, ...]) -> list[dict]:

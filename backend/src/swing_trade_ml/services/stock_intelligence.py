@@ -414,8 +414,12 @@ def detail(
     limit: int = 60,
     known_by: datetime | None = None,
     book: str | None = None,
+    histories_only: bool = False,
 ) -> dict[str, Any] | None:
     """One stock, each horizon on its own line, a bounded history. None when the stock is not known.
+
+    `histories_only` (PERF-05): return just `horizons`, exactly as below, without reading the profile's other blocks
+    (market, corporate actions, flows, data checks, research context). For a caller that shows none of them.
 
     V2-M02-T02 E2: with `known_by` the caller also passes `now` = the same time, so the session, the window, the
     freshness and every block below are those of that time; `book` ("paper" | "live", the Brain book the caller may
@@ -541,6 +545,8 @@ def detail(
                 else "a count of graded past stock-days, not the cases",
             }
         out_h[str(h)] = block
+    if histories_only:
+        return {"horizons": out_h}
     out: dict[str, Any] = {
         "identity": _identity(refs[security_id], refs[security_id]),
         "context": _freshness(db, [security_id], as_of, bars_until=as_of if historical else None)[

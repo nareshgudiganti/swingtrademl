@@ -22,6 +22,7 @@ import hashlib
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from itertools import groupby
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -104,16 +105,18 @@ def _refused(code: str) -> Reply:
 
 
 def compose(kind: str, draft: Draft) -> Reply:
-    """The answer, only if every sentence cites a supplied source. Trimmed to the answer cap, whole sentences."""
+    """The answer, only if every sentence cites a supplied source. Trimmed to the answer cap: neighbouring
+    sentences of one source (a stored word and its caveats) are kept or dropped together."""
     if not draft.sentences or any(not s.source or s.source not in draft.sources for s in draft.sentences):
         return _unsupported()
     kept: list[Sentence] = []
     size = 0
-    for s in draft.sentences:
-        size += len(s.text) + 1
+    for _source, group in groupby(draft.sentences, key=lambda s: s.source):
+        block = list(group)
+        size += sum(len(s.text) + 1 for s in block)
         if size > lim.MAX_ANSWER_CHARS:
             break
-        kept.append(s)
+        kept.extend(block)
     if not kept:
         return _unsupported()
     used = {s.source for s in kept}
@@ -251,6 +254,8 @@ def _record_sentences(draft: Draft, symbol: str, item: dict[str, Any]) -> None:
             source, f"As of {_day(day)}, the {h}-day research record for {symbol} stored the word {word}."
         )
     draft.add(source, item["label"])
+    if item.get("research_note"):
+        draft.add(source, *_split(item["research_note"]))
     if item["stale"]:
         draft.add(source, f"This stored record is older than its {h}-day window.")
 
@@ -316,6 +321,9 @@ def _announcements(db: Session, symbol: str, now: datetime) -> Reply:
     draft = Draft()
     for item in block["items"]:
         day = item["at"].astimezone(IST).date()
+        # filings are stored by symbol: shown only when this company carried the symbol on the day it was filed
+        if identity.resolve(db, symbol=ref.symbol, on_date=day) != security_id:
+            continue
         # from the filing's own content, so the id does not move when newer filings arrive
         content = "|".join(str(item[k]) for k in ("at", "category", "summary", "attachment_url"))
         digest = hashlib.sha256(content.encode()).hexdigest()[:12]

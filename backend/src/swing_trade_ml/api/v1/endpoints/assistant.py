@@ -13,7 +13,10 @@ from dataclasses import asdict
 from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -35,7 +38,23 @@ def require_assistant_switch(db: DbSession) -> None:
         raise HTTPException(404, "Not Found")
 
 
-router = APIRouter(prefix="/assistant", tags=["assistant"])
+class _NoEchoRoute(APIRoute):
+    """The framework's 422 repeats what was sent; a question may hold anything, so this route's does not."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                errors = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+                return JSONResponse({"detail": errors}, status_code=422)
+
+        return handle
+
+
+router = APIRouter(prefix="/assistant", tags=["assistant"], route_class=_NoEchoRoute)
 
 
 def _now() -> datetime:

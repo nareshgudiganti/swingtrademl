@@ -112,19 +112,19 @@ class Limiter:
             if r.get("ai:circuit"):
                 return Admission(False, CIRCUIT)
             user_key, app_key = f"ai:q:{user_id}:{day}", f"ai:q:all:{day}"
-            used = r.incr(user_key)
-            if used == 1:
-                r.expire(user_key, COUNT_TTL_SECONDS)
-            if used > USER_DAILY_CAP:
+            # The expiry is set on every count, not only the first, so one that was lost is repaired by the next
+            # question. A count over the cap is taken back BEFORE that call, so its failure cannot leave it there.
+            if r.incr(user_key) > USER_DAILY_CAP:
                 r.decr(user_key)
+                r.expire(user_key, COUNT_TTL_SECONDS)
                 return Admission(False, USER_CAP)
-            total = r.incr(app_key)
-            if total == 1:
-                r.expire(app_key, COUNT_TTL_SECONDS)
-            if total > APP_DAILY_CAP:
+            r.expire(user_key, COUNT_TTL_SECONDS)
+            if r.incr(app_key) > APP_DAILY_CAP:
                 r.decr(app_key)
                 r.decr(user_key)
+                r.expire(app_key, COUNT_TTL_SECONDS)
                 return Admission(False, APP_CAP)
+            r.expire(app_key, COUNT_TTL_SECONDS)
             return Admission(True, OK)
         except Exception as exc:  # noqa: BLE001 - the error text is never logged; a counter we cannot read means no question
             log.warning("ai_limits.counter_unavailable", error_kind=type(exc).__name__)
@@ -134,9 +134,8 @@ class Limiter:
 
     def _bump(self, key: str, by: int, ttl: int) -> None:
         r = self._factory()
-        n = r.incrby(key, by)
-        if n == by:
-            r.expire(key, ttl)
+        r.incrby(key, by)
+        r.expire(key, ttl)  # every time: an expiry lost once is set by the next write
 
     def record_tokens(self, tokens_in: int, tokens_out: int, now: datetime | None = None) -> None:
         day = _day(now or datetime.now(UTC))
@@ -164,8 +163,7 @@ class Limiter:
         try:
             r = self._factory()
             n = r.incr("ai:fails")
-            if n == 1:
-                r.expire("ai:fails", BREAKER_SECONDS)
+            r.expire("ai:fails", BREAKER_SECONDS)  # every failure, so a lost expiry is repaired
             if n >= BREAKER_FAILURES:
                 r.set("ai:circuit", "1", ex=BREAKER_SECONDS)
                 r.delete("ai:fails")

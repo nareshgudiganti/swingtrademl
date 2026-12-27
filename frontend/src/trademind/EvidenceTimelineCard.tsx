@@ -34,7 +34,7 @@ function EventRow({ e }: { e: TimelineEvent }) {
 }
 
 /** Pure display of one timeline. */
-export function EvidenceTimelineView({ q }: { q: TimelineQuery }) {
+export function EvidenceTimelineView({ q, canPickTime = true }: { q: TimelineQuery; canPickTime?: boolean }) {
   if (q.error) {
     if (isNotAvailable(q.error)) return null
     if (statusOf(q.error) === 404) return <p className="tm-dim" data-testid="evt-unknown-stock">No timeline was found for that symbol. Check the spelling, or try the stock's current symbol.</p>
@@ -55,7 +55,11 @@ export function EvidenceTimelineView({ q }: { q: TimelineQuery }) {
       <p data-testid="evt-basis"><b>{basisText(d.basis)}</b> · {d.symbol ?? 'No current symbol'} (stock number {d.security_id})</p>
       <p className="tm-dim">
         Days {dayText(d.window.since)} to {dayText(d.window.until)}, oldest first.
-        {d.basis === "today's view" ? ' Corrections to an earlier score are listed only when you pick a time.' : ''}
+        {d.basis !== "today's view"
+          ? ''
+          : canPickTime
+            ? ' Corrections to an earlier score are listed only when you pick a time.'
+            : ' Corrections to an earlier score are not listed here; the Observatory timeline shows them for a chosen time.'}
       </p>
       {d.truncated && <p className="tm-neg" data-testid="evt-truncated">This list is cut short: some older entries are not shown.</p>}
       {hidden > 0 && <p className="tm-dim">Some text is hidden for safety ({hidden}).</p>}

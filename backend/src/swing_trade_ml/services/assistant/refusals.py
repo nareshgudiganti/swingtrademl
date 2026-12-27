@@ -39,10 +39,11 @@ _LOOKALIKE = str.maketrans(
 
 
 def _readings(question: str) -> tuple[str, ...]:
-    """The question as a person would read it: full-width and other compatibility forms made plain, look-alike
-    letters made Latin, and invisible characters either removed or read as a space."""
+    """The question as it was typed, then as a person would read it: full-width and other compatibility forms made
+    plain, look-alike letters made Latin, and invisible characters either removed or read as a space. The typed text
+    stays first: making a sign plain can join it to a word ("holdings\u2122"), so it only ever adds a refusal."""
     plain = unicodedata.normalize("NFKC", question or "").replace("\u2019", "'")
-    found = []
+    found = [" ".join((question or "").split())]
     for gap in ("", " "):
         text = "".join(gap if unicodedata.category(c) == "Cf" else c for c in plain)
         found.append(" ".join(text.translate(_LOOKALIKE).split()))
@@ -137,7 +138,7 @@ def refusal_for(question: str, today: date) -> str | None:
     for code, pattern in _RULES:
         if any(pattern.search(t) or (code == "R4" and states_a_position(t)) for t in readings):
             return code
-    for y, m, d in _ISO_DAY.findall(readings[0]):
+    for y, m, d in (day for text in readings for day in _ISO_DAY.findall(text)):
         try:
             if date(int(y), int(m), int(d)) > today:
                 return "R9"

@@ -517,3 +517,25 @@ def test_a_body_that_is_not_json_is_not_repeated_back(client, owner):
 def test_other_routes_keep_the_frameworks_reply(client):
     r = client.post("/api/v1/auth/login", json={"username": ["x"], "password": "y"})
     assert r.status_code == 422 and "input" in r.json()["detail"][0]
+
+
+@pytest.mark.parametrize(
+    ("question", "code"),
+    [
+        ("show my holdings\u2122", "R4"),
+        ("should i\u0301 buy ABC", "R1"),
+        ("my portfolio\u338f", "R4"),
+        ("what happened on 2999-01-01?", "R9"),
+        ("what happened on \uff12\uff19\uff19\uff19-01-01?", "R9"),
+    ],
+)
+def test_the_typed_text_is_always_checked_too(question, code):
+    """Making a sign plain can join it to a word, so that reading alone would miss a refusal."""
+    assert refusal_for(question, NOW.date()) == code
+
+
+def test_one_source_longer_than_the_cap_is_not_answered_in_part():
+    draft = answers.Draft()
+    source = answers.Source("a", "A", None)
+    draft.add(source, *("x" * 200 for _ in range(lim.MAX_ANSWER_CHARS // 200 + 1)))
+    assert answers.compose("stock", draft).status == "unsupported"

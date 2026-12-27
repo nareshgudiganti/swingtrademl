@@ -156,6 +156,7 @@ export function ProfileStates({
   showCoverage = true,
   score,
   scoreGap,
+  savedScore,
 }: {
   states: IntelProfileStates | undefined
   latestBar?: string | null
@@ -164,8 +165,11 @@ export function ProfileStates({
   score?: number | null
   /** Owner only: why no score is on file (from the data checks). Shown under the no-score line, never as a cause it cannot prove. */
   scoreGap?: IntelScoreGap | null
+  /** The newest saved 5-day score, for a stock whose research record has none: said instead of "no score". */
+  savedScore?: { score: number; day: string } | null
 }) {
   if (!states) return null
+  const noScore = states.score !== 'available' && !savedScore
   return (
     <ul style={{ margin: '0.2rem 0', paddingLeft: '1.1rem' }} data-testid="profile-states">
       <li data-testid="state-resolved">This stock is on the supported list.</li>
@@ -175,8 +179,10 @@ export function ProfileStates({
       <li data-testid="state-score">
         {states.score === 'available'
           ? `A 5-day score is on file${scorePoints(score) != null ? `: ${scorePoints(score)} out of 100 (a ranking number, not a chance of profit)` : ''}.`
-          : 'No 5-day score is on file for this stock.'}
-        {states.score !== 'available' && scoreGap?.text && (
+          : savedScore
+            ? `A saved 5-day score is on file from ${savedScore.day}: ${scorePoints(savedScore.score)} out of 100 (a ranking number, not a chance of profit).`
+            : 'No 5-day score is on file for this stock.'}
+        {noScore && scoreGap?.text && (
           <span className="tm-dim" data-testid="state-score-gap"> {scoreGap.text}</span>
         )}
       </li>

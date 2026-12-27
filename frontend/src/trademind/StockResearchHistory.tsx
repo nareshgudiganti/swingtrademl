@@ -188,7 +188,8 @@ function missingLines(stock: StockIntelligenceDetail): string[] {
   for (const h of INTEL_HORIZONS) {
     const d = stock.horizons[String(h) as '5']
     if (!d) continue
-    if (d.status === 'no_record') out.push(d.note ?? `No ${h}-day research record is on file.`)
+    // Not the server's note: its "no record" reads as "no score", and a saved score can exist without a research record.
+    if (d.status === 'no_record') out.push(`No ${h}-day research record is on file.`)
     else if (d.latest && !d.latest_is_latest_session)
       out.push(`The latest ${h}-day research record is from ${dayText(d.latest.session_date)}, older than the latest trading day.`)
   }
@@ -196,6 +197,12 @@ function missingLines(stock: StockIntelligenceDetail): string[] {
   if (stock.context.state === 'stale' && bar) out.push(`Prices are out of date: the latest on file is ${dayText(bar)}.`)
   else if (stock.states?.freshness === 'no_prices') out.push('There are no prices on file for this stock.')
   return out
+}
+
+/** The newest saved 5-day score (the server lists them newest first); an entry without a number is not a score. */
+function newestSavedScore(stock: StockIntelligenceDetail) {
+  const s = stock.horizons['5']?.score_history?.find((x) => x.score != null)
+  return s?.score != null ? { score: s.score, day: dayText(s.session_date) } : null
 }
 
 function Checks({ stock, detail }: { stock: StockIntelligenceDetail; detail: Detail }) {
@@ -208,6 +215,7 @@ function Checks({ stock, detail }: { stock: StockIntelligenceDetail; detail: Det
         latestBar={bar}
         score={stock.horizons['5']?.latest?.score}
         scoreGap={stock.data_checks?.score_gap}
+        savedScore={newestSavedScore(stock)}
         showCoverage={!stock.data_checks?.eligibility}
       />
       <StockDataChecks checks={stock.data_checks} />

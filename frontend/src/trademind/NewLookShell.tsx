@@ -45,14 +45,14 @@ const NAV_ICON: Record<NavId, ReactNode> = {
 export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }) {
   const [, setLook] = useLook()
   const location = useLocation()
-  const { canSeeRealAccount, manualTest, seesAll, book, broker, testingOn, showBook, paperButNotPaper, chip } = useShell(ownerConsole)
+  const { canSeeRealAccount, manualTest, assistant, seesAll, book, broker, testingOn, showBook, paperButNotPaper, chip } = useShell(ownerConsole)
   const [trackerOn] = useTrackerTab()
   const items = visibleNav(ownerConsole, { trackerOn })
   // The badge on Groww Tracker: how many followed stocks need a look today. Shares the page's cached query.
   const tracker = useQuery({ queryKey: ['myWatchlistTracker'], queryFn: api.myWatchlistTracker, enabled: trackerOn, retry: false, staleTime: 60_000 })
   const trackerBadge = needsActionCount(tracker.data?.items)
   const active = activeNav(location.pathname, ownerConsole)
-  const opts = { testingOn, realAccount: canSeeRealAccount, manualTest }
+  const opts = { testingOn, realAccount: canSeeRealAccount, manualTest, assistant }
   const activePages = navPages(active, ownerConsole, opts)
 
   return (

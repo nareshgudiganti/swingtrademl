@@ -381,8 +381,9 @@ def test_only_an_owner_can_ask_the_explainer(client, db_session, callers, monkey
     monkeypatch.setattr(settings, "ALLOW_ASSISTANT", True)
     set_plans_enabled(db_session, plans_on)
     let_through = {
-        who: r.status_code
+        (path, who): r.status_code
+        for path in ("/assistant/ask", "/assistant/feedback")
         for who in ("free", "pro", "tester", "anonymous")
-        if not _refused(r := _call(client, "POST", "/assistant/ask", callers[who]))
+        if not _refused(r := _call(client, "POST", path, callers[who]))
     }
     assert let_through == {}

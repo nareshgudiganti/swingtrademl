@@ -12,13 +12,30 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 0 |
-| In progress (work merged or under way, or waiting for owner acceptance) | 7 |
+| In progress (work merged or under way, or waiting for owner acceptance) | 6 |
 | Dependency-blocked candidates | 5 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
 | Accepted, held until deploy | 4 (V2-M04-T02, V2-M06-T02, V2-M06-T03, V2-M05-T05; production acceptance pending for V2-M04-T02 and V2-M06-T02) |
-| Confirmed completed V2 tasks | 40 |
-| Overall percentage | 80.3% (27 Dec 2026 13:04 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Confirmed completed V2 tasks | 41 |
+| Overall percentage | 82.4% (27 Dec 2026 14:16 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+
+### 27 Dec 2026 14:16 IST: assistant evaluation and fixes, DevCenter accepted (main 4b446c28)
+
+Production is still `5f0f0716`. #1204 to #1224 are merged and not deployed; deploy is on hold.
+
+| Task | PR | Merged | Independent review | Accepted |
+|---|---|---|---|---|
+| V2-M00-T05 | #1144, #1223 | yes | waived by the owner | yes, 27 Dec, checked live |
+| V2-M04-T03 | #1222 (evaluation), #1224 (fixes) | yes | #1224 passed; #1222 is tests only, self-reviewed | no |
+| V2-M06-T02 | #1220 (wording on the stock page) | yes | passed | engineering yes, production pending |
+| V2-M08-T07 | #1225 (fix for #1210) | **no, open** | **1 Major, confirmed in a container** | no |
+
+- **Evaluation, before the fixes:** 22 of 23 supported questions right, 21 of 29 refusals right, 27 of 27 answers match their source, nothing
+  private shown, cost 0. Seven faults were found and fixed in #1224. The figures after the fixes are not measured yet.
+- **V2-M08-T07:** stopping the app in market hours waits for the running job, so stop-loss checks can stay off. This is why the deploy is on hold.
+
+Progress 82.4% (was 80.3%).
 
 ### 27 Dec 2026 13:04 IST: incident #1216, main repaired, merge protection tightened (main 4e9347e7)
 

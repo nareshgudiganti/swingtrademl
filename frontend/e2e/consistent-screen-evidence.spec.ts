@@ -9,6 +9,8 @@
 // figure. Do not add one for a new mismatch: fix the screen.
 import type { Locator, Page } from '@playwright/test'
 
+import brief from './fixtures/beginner-stock-infy.json' with { type: 'json' }
+import latestRun from './fixtures/brain-latest-run.json' with { type: 'json' }
 import positions from './fixtures/positions.json' with { type: 'json' }
 import summary from './fixtures/portfolio-summary.json' with { type: 'json' }
 import { mockApi, type Role } from './support/mockApi'
@@ -96,39 +98,90 @@ test.describe('the server’s figure is shown as sent', () => {
   })
 })
 
-test.describe('known mismatches: what the screen shows today, next to what the server sent', () => {
-  test('F1: AI Decision works out its own money at stake: 300 and 780, where the server says 402 and 680', async ({ page }) => {
-    await setup(page)
-    await page.route((u) => /^\/api\/v1\/brain\/runs\/[^/]+\/trace$/.test(u.pathname), (r) => r.fulfill(json({ trace: [] })))
+test.describe('fixed findings (F1, F3, F4)', () => {
+  const trace = (page: Page) =>
+    page.route((u) => /^\/api\/v1\/brain\/runs\/[^/]+\/trace$/.test(u.pathname), (r) => r.fulfill(json({ trace: [] })))
+  const openRisk = async (page: Page) => {
     await openPage(page, '/trademind/ai/INFY')
     await page.getByText('Risk Analysis', { exact: true }).click()
-    const line = (label: string) => page.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]')
-    await expect(line('If the plan stop is reached')).toContainText('300')
-    await expect(line('If the plan target is reached')).toContainText('780')
-    await expect(main(page)).not.toContainText('402.1')
+  }
+
+  test('F1: AI Decision shows the server’s money at stake, the same as the stock page', async ({ page }) => {
+    await setup(page)
+    await trace(page)
+    await openRisk(page)
+    await expect(main(page)).toContainText('If the plan stop is reached you lose about ₹402.10')
+    await expect(main(page)).toContainText('you would gain about ₹680.40')
+    await expect(main(page)).not.toContainText('₹300') // the page's old sum: (1,480 − 1,430) × 6, no charges
   })
 
+  test('F1: figures that belong to another answer are not shown', async ({ page }) => {
+    await setup(page)
+    await trace(page)
+    const other = { ...brief, q2_brain: { ...brief.q2_brain, decision: { ...brief.q2_brain.decision, id: 999 } } }
+    await page.route((u) => u.pathname === '/api/v1/beginner/stock/INFY', (r) => r.fulfill(json(other)))
+    await openRisk(page)
+    await expect(main(page)).toContainText('₹ at stake')
+    await expect(main(page)).toContainText('Not available')
+    await expect(main(page)).not.toContainText('402.10')
+  })
+
+  test('F1: a member gets no rupee figures and the page does not ask for them', async ({ page }) => {
+    await setup(page, 'new', 'member')
+    const asked: string[] = []
+    page.on('request', (r) => void (r.url().includes('/beginner/stock/') && asked.push(r.url())))
+    // As the real server answers a member: no size.
+    const run = { ...latestRun, decisions: latestRun.decisions.map((d) => ({ ...d, qty: 0 })) }
+    await page.route((u) => u.pathname === '/api/v1/brain/runs/latest', (r) => r.fulfill(json(run)))
+    await openPage(page, '/trademind/ai/INFY')
+    await expect(page.getByText('Risk Analysis', { exact: true })).toBeVisible()
+    asked.length = 0
+    await page.getByText('Risk Analysis', { exact: true }).click()
+    await expect(main(page)).toContainText('risk check')
+    await expect(main(page)).not.toContainText('₹ at stake')
+    expect(asked).toEqual([])
+  })
+
+  test('F3: Paper testing: "Invested" is the money put in, with today’s value beside it', async ({ page }) => {
+    await setup(page)
+    await book(page)
+    await openPage(page, '/trademind/testing')
+    await expect(box(page, 'Invested').first()).toContainText('₹21,130')
+    await expect(box(page, 'Invested').first()).toContainText('worth ₹21,340 now')
+  })
+
+  test('F3: with nothing held, Paper testing says only that', async ({ page }) => {
+    await setup(page)
+    await openPage(page, '/trademind/testing')
+    await expect(box(page, 'Invested').first()).toHaveText('Invested₹00 open positions')
+  })
+
+  test('F4: Paper testing: a move nobody knows is "Not available", never ₹0', async ({ page }) => {
+    await setup(page)
+    await book(page, ROWS.map((p) => ({ ...p, day_pnl: null })))
+    await openPage(page, '/trademind/testing')
+    await expect(box(page, "Today's profit / loss")).toContainText('Not available')
+    await expect(box(page, "Today's profit / loss")).not.toContainText('₹0')
+    await expect(page.getByText('Best today', { exact: true })).toHaveCount(0)
+  })
+
+  test('F4: one known move of two: only that one counts, and the box says so', async ({ page }) => {
+    await setup(page)
+    await book(page, ROWS.map((p, i) => ({ ...p, day_pnl: i === 0 ? 55 : null })))
+    await openPage(page, '/trademind/testing')
+    const today = box(page, "Today's profit / loss")
+    await expect(today).toContainText('₹55 (+0.5%)') // 55 on 11,681: the unknown stock is not in the percent
+    await expect(today).toContainText('1 of 2 stocks')
+  })
+})
+
+test.describe('known mismatch: what the screen shows today, next to what the server sent', () => {
   test('F2: Paper testing adds up its own total: +1,654, where the server says −4,321', async ({ page }) => {
     await setup(page)
     await book(page)
     await openPage(page, '/trademind/testing')
     await expect(box(page, 'Total profit / loss')).toContainText('1,654') // 777 + 777 from the rows + 100 banked
     await expect(main(page)).not.toContainText('4,321')
-  })
-
-  test('F3: Paper testing calls today’s value "Invested": 21,340, where 21,130 was put in', async ({ page }) => {
-    await setup(page)
-    await book(page)
-    await openPage(page, '/trademind/testing')
-    await expect(box(page, 'Invested').first()).toContainText('21,340')
-    await expect(main(page)).not.toContainText('21,130')
-  })
-
-  test('F4: Paper testing shows an unknown move today as ₹0', async ({ page }) => {
-    await setup(page)
-    await book(page, ROWS.map((p) => ({ ...p, day_pnl: null })))
-    await openPage(page, '/trademind/testing')
-    await expect(box(page, "Today's profit / loss")).toContainText('₹0 (')
   })
 })
 

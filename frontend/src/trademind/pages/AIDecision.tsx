@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 
+import { useStockBrief } from '../beginner/api'
+import MoneyAtStake from '../beginner/MoneyAtStake'
+import type { MoneyAtStakeData } from '../beginner/types'
 import { isActionable, experimentNote, isExperiment } from '../recommendation'
 import { usePlan } from '../../lib/plan'
 import { dayLabel, pastDay, todayIst } from '../historyDay'
@@ -9,17 +12,13 @@ import { MODULE_PLAIN, STEP_LABEL, moduleName, traceLine, wordClassName, wordTon
 import { WhyAsOfLines } from '../WhyAsOfLines'
 import { TrackRecord, chancePercent, chanceScale, chanceText, chanceTitle } from '../honest'
 import { IdeaExplain } from '../IdeaExplain'
-import { BrainGate, Card, CheckItem, Icon, NotConnected, Tabs, inr } from '../ui'
+import { BrainGate, Card, CheckItem, Icon, NotConnected, Tabs } from '../ui'
 import { WhatWouldChange } from '../WhatWouldChange'
 import { withoutScorePercent } from '../scoreText'
 
 const OWNER_TABS = ['Summary', 'Evidence', 'Similar Cases', 'Model Output', 'Risk Analysis'] as const
 const PRO_TABS = ['Summary', 'Risk Analysis'] as const
 const STEP_ICONS = [Icon.Pulse, Icon.Target, Icon.Layers, Icon.Book, Icon.Chart, Icon.Shield, Icon.Bolt]
-
-function money(n: number): string {
-  return `${n < 0 ? '−' : '+'}₹${inr(Math.abs(n), 0)}`
-}
 
 export default function AIDecision() {
   return (
@@ -105,6 +104,12 @@ function AIDecisionBody() {
   type TabId = (typeof tabs)[number]
   const [tab, setTab] = useState<TabId>('Summary')
 
+  // The rupees at stake are the server's (after charges), from the same stock brief the stock page reads. Asked for only
+  // when this tab shows them: today's answer, for an idea that has a size.
+  const todays = on ? undefined : (fromRun ?? why.data?.decision)
+  const sized = todays != null && isActionable(todays) && (todays.qty ?? 0) > 0
+  const brief = useStockBrief(tab === 'Risk Analysis' && sized ? symbol : '')
+
   const stillLookingUp = on ? stored.isLoading : fromRun ? runTrace.isLoading : why.isLoading
   if (stillLookingUp) {
     return page(
@@ -160,10 +165,14 @@ function AIDecisionBody() {
   const experiment = decision.kind === 'idea' && isExperiment(decision)
   const note = experiment ? experimentNote(decision) : null
   const qty = isActionable(decision) ? decision.qty : null
-  const ifStopInr =
-    decision.stop != null && decision.entry_low != null && qty != null ? (decision.stop - decision.entry_low) * qty : undefined
-  const ifTargetInr =
-    decision.target != null && decision.entry_low != null && qty != null ? (decision.target - decision.entry_low) * qty : undefined
+  // The brief reads the latest nightly run itself: its figures count only when they are about this same decision.
+  const atStake: MoneyAtStakeData = on
+    ? { available: false, why: 'worked out only for the latest answer' }
+    : brief.data
+      ? brief.data.q2_brain.decision?.id === decision.id
+        ? brief.data.q4_money
+        : { available: false, why: 'the figures are from a different brain run' }
+      : { available: false, why: brief.isError ? 'could not load the figures' : 'still loading' }
 
   return page(
     <>
@@ -330,29 +339,16 @@ function AIDecisionBody() {
                   <p className="tm-dim">No risk-check step recorded for this run.</p>
                 )}
               </div>
-              {ifStopInr != null || ifTargetInr != null || (qty != null && qty > 0) ? (
-                <dl className="tm-kv">
-                  {ifStopInr != null && (
-                    <>
-                      <dt>If the plan stop is reached</dt>
-                      <dd className="tm-neutral">{money(ifStopInr)} (plan arithmetic, not a forecast)</dd>
-                    </>
-                  )}
-                  {ifTargetInr != null && (
-                    <>
-                      <dt>If the plan target is reached</dt>
-                      <dd className="tm-neutral">{money(ifTargetInr)} (plan arithmetic, not a forecast)</dd>
-                    </>
-                  )}
-                  {qty != null && qty > 0 && (
-                    <>
-                      <dt>Shares suggested</dt>
-                      <dd>{qty}</dd>
-                    </>
-                  )}
-                </dl>
+              {qty != null && qty > 0 ? (
+                <div>
+                  <dl className="tm-kv">
+                    <dt>Shares suggested</dt>
+                    <dd>{qty}</dd>
+                  </dl>
+                  <MoneyAtStake value={atStake} />
+                </div>
               ) : (
-                <NotConnected what="Money at risk" reason="No entry, target or stop recorded for this decision." />
+                <NotConnected what="Money at risk" reason="No number of shares was suggested for this decision." />
               )}
             </div>
           )}

@@ -108,6 +108,49 @@ describe('the research history answer', () => {
   })
 })
 
+describe('a saved score without a research record', () => {
+  const gap = { code: 'unknown', text: 'Demo reason for no score.' }
+  const saved = (session_date: string, score: number | null, id = 1) => ({
+    source: 'score_ledger', ledger_source: 'v1_scan', provenance: { table: 'score_ledger', id }, session_date,
+    horizon_days: 5, score, status: 'scored', revision: 1, actionable: false, label: 'A recorded score: not advice.',
+  })
+  const unscored = (score_history: unknown[], five: Record<string, unknown> = {}) => ok(detailData({
+    states: { resolved: 'yes', coverage: 'covered', score: 'unavailable', freshness: 'fresh' },
+    horizons: {
+      '5': { ...horizon(5, 'no_record'), note: "No 5-day record exists for this stock. Another horizon's record is never used instead.", score_history, ...five },
+    },
+    data_checks: { session: '2026-10-16', score_gap: gap },
+  }))
+  const listed = ok(timelineData([event('2026-10-16')]))
+
+  it('names the saved score, never says there is none, and gives no reason for a missing one', () => {
+    const html = view(listed, unscored([saved('2026-10-16', 0.64, 2), saved('2026-10-15', 0.58)]))
+    expect(html).toContain('A saved 5-day score is on file from 16 Oct 2026: 64 out of 100 (a ranking number, not a chance of profit).')
+    expect(html).not.toContain('No 5-day score is on file')
+    expect(html).not.toContain(gap.text)
+  })
+
+  it('says the research record is what is missing, apart from the score', () => {
+    const html = view(listed, unscored([saved('2026-10-16', 0.64)]))
+    expect(html).toContain('No 5-day research record is on file.')
+    expect(html).not.toContain('No 5-day record exists')
+  })
+
+  it('a research record without a score does not hide a saved score', () => {
+    const latest = { session_date: '2026-10-16', score: null }
+    const html = view(listed, unscored([saved('2026-10-16', 0.64)], { status: 'recorded', latest, latest_is_latest_session: true }))
+    expect(html).toContain('A saved 5-day score is on file from 16 Oct 2026')
+    expect(html).not.toContain('No 5-day score is on file')
+  })
+
+  it('an entry without a number is passed over, and is not a score', () => {
+    expect(view(listed, unscored([saved('2026-10-16', null, 2), saved('2026-10-15', 0.58)]))).toContain('from 15 Oct 2026: 58 out of 100')
+    const none = view(listed, unscored([saved('2026-10-16', null)]))
+    expect(none).toContain('No 5-day score is on file for this stock.')
+    expect(none).toContain(gap.text)
+  })
+})
+
 describe('loading, failure and refusal', () => {
   it('loading claims nothing', () => {
     const html = view(loading, loading)

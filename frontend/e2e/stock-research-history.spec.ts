@@ -5,7 +5,7 @@
 // That the server itself refuses everyone but the owner the timeline is covered by the backend's Observatory tests.
 import type { Page } from '@playwright/test'
 
-import type { StockIntelligenceDetail } from '../src/api/stockIntelligence'
+import type { IntelScore, StockIntelligenceDetail } from '../src/api/stockIntelligence'
 import type { EvidenceTimelineData, TimelineEvent } from '../src/trademind/evidenceTimeline'
 import { mockApi, type Role } from './support/mockApi'
 import { expectFits, PHONE_USE } from './support/phoneFit'
@@ -33,18 +33,26 @@ const horizon = (h: 5 | 10 | 15) => ({
   record_history: [], score_history: [], outcomes: { research_records: [] }, truncated: false,
 })
 
+// The daily scan's scores, as listed in TIMELINE. They exist without a nightly research record.
+const savedScore = (session_date: string, id: number, score: number): IntelScore => ({
+  source: 'score_ledger', ledger_source: 'v1_scan', provenance: { table: 'score_ledger', id }, session_date,
+  horizon_days: 5, score, status: 'scored', model: { id: null, name: null, version: null },
+  revision: 1, actionable: false, label: 'A recorded score: not advice.',
+})
+
 const DETAIL: StockIntelligenceDetail = {
   states: { resolved: 'yes', coverage: 'covered', score: 'unavailable', freshness: 'stale' },
   identity: { security_id: SECURITY_ID, symbol: 'INFY', name: 'Infosys', status: 'active' },
   context: { state: 'stale', latest_bar_date: '2026-10-09', latest_close: 1490, latest_closed_session: '2026-10-16', source: 'stored' },
   window: { since: '2026-09-03', until: '2026-10-16', max_sessions: 30, limit_per_list: 30 },
-  horizons: { '5': horizon(5), '10': horizon(10), '15': horizon(15) },
+  horizons: { '5': { ...horizon(5), score_history: [savedScore('2026-10-16', 2, 0.64), savedScore('2026-09-18', 1, 0.58)] }, '10': horizon(10), '15': horizon(15) },
   limitations: ['Demo limitation: the history before September is not stored.'],
   audience: 'owner',
   data_checks: {
     session: '2026-10-16',
     data_quality: { symbol: 'INFY', as_of: '2026-10-16', score: 0.4, fresh: false, last_bar_date: '2026-10-09', components: [] },
     eligibility: { status: 'eligible', reasons: [], details: [] },
+    score_gap: { code: 'unknown', text: 'Demo reason for no score.' },
   },
 }
 
@@ -94,6 +102,10 @@ test.describe('Stock page: research history', () => {
     await expect(page.getByTestId('history-missing')).toContainText('No 5-day research record is on file.')
     await expect(page.getByTestId('history-missing')).toContainText('Prices are out of date: the latest on file is 09 Oct 2026.')
     await expect(page.getByTestId('evt-event')).toHaveCount(2)
+    // The list shows 5-day scores, so the page never says there is none.
+    await expect(page.getByTestId('state-score')).toContainText('A saved 5-day score is on file from 16 Oct 2026: 64 out of 100')
+    await expect(history(page)).not.toContainText('No 5-day score is on file')
+    await expect(history(page)).not.toContainText('Demo reason for no score.')
     await expect(page.getByTestId('history-limits')).toContainText('Demo limitation')
     await expect(page.getByTestId('analysis-answer')).toHaveCount(0)
     expect(writes).toEqual([])

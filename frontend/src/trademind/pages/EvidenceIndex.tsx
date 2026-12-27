@@ -23,6 +23,9 @@ export function EvidenceIndexPage() {
         <p>
           <Link className="tm-link" to="/trademind/evidence-index/runs" data-testid="evidence-runs-link">Past test runs: how each was run, what was missing and its limits</Link>
         </p>
+        <p>
+          <Link className="tm-link" to="/trademind/research-journal">Research journal: limits of our data and what past research noticed</Link>
+        </p>
         <QueryState q={q} what="the evidence index" notFound="No evidence index is stored yet.">
           {(data) => (
             <>

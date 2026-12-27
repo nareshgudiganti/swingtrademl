@@ -1,6 +1,7 @@
 // Research journal (V2-M05-T02): notes and data limitations from past research, each with its sources. Owner only,
 // read only: the records are kept in code and there is nothing to add or edit here.
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
 import { Card } from '../ui'
@@ -17,6 +18,7 @@ export function ResearchJournalPage() {
   return (
     <div className="tm-page" data-testid="research-journal">
       <Card title="Research journal" sub="Owner only · Read only · Notes, not advice">
+        <p><Link className="tm-link" to="/trademind/evidence-index">Evidence index: what the research has proved and stored</Link></p>
         <QueryState q={q} what="the research journal" notFound="No research journal is stored yet.">
           {(data) => (
             <>

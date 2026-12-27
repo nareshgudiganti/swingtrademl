@@ -1,6 +1,7 @@
 // V2-M05-T02: the research journal page, drawn from cached (fictional) data, in the Evidence index tests' style.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToString } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
 import { ADMIN_SECTION } from '../menu'
@@ -16,7 +17,7 @@ const text = (html: string) =>
 function html(data?: Data): string {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   if (data) client.setQueryData(['research-journal'], data)
-  return renderToString(<QueryClientProvider client={client}><ResearchJournal /></QueryClientProvider>)
+  return renderToString(<QueryClientProvider client={client}><MemoryRouter><ResearchJournal /></MemoryRouter></QueryClientProvider>)
 }
 
 const note = (over: Partial<JournalEntry> = {}): JournalEntry => ({
@@ -98,5 +99,14 @@ describe('Research journal is owner only', () => {
 
   it('the route sends a non-owner back', () => {
     expect(appSource).toMatch(/path="research-journal" element=\{ownerConsole \? <ResearchJournal \/> : <Navigate to="\/trademind" replace \/>\}/)
+  })
+})
+
+describe('Research journal links to the related research page', () => {
+  it('leads to the Evidence index in plain words, even before the notes have loaded', () => {
+    for (const page of [html(), html(demo)]) {
+      expect(page).toContain('href="/trademind/evidence-index"')
+      expect(text(page)).toContain('Evidence index: what the research has proved and stored')
+    }
   })
 })

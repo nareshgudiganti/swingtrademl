@@ -83,3 +83,13 @@ describe('Evidence index is owner only', () => {
     expect(appSource).toMatch(/path="evidence-index" element=\{ownerConsole \? <EvidenceIndex \/> : <Navigate to="\/trademind" replace \/>\}/)
   })
 })
+
+describe('Evidence index links to the related research pages', () => {
+  it('names the past test runs and the research journal in plain words', () => {
+    const client = new QueryClient()
+    const page = renderToString(<QueryClientProvider client={client}><MemoryRouter><EvidenceIndex /></MemoryRouter></QueryClientProvider>)
+    expect(page).toContain('href="/trademind/evidence-index/runs"')
+    expect(page).toContain('href="/trademind/research-journal"')
+    expect(text(page)).toContain('Research journal: limits of our data and what past research noticed')
+  })
+})

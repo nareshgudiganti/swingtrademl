@@ -72,8 +72,10 @@ export const SECTIONS: Section[] = [
       { to: '/trademind/alerts', label: 'Alerts' },
       { to: '/trademind/observatory', label: 'Observatory' },
       { to: '/trademind/paper-observatory', label: 'Paper Observatory' },
-      { to: '/trademind/evidence-index', label: 'Evidence index' },
+      // `end`: the past test runs live under this address and have their own tab, so only one is marked current.
+      { to: '/trademind/evidence-index', label: 'Evidence index', end: true },
       { to: '/trademind/research-journal', label: 'Research journal' },
+      { to: '/trademind/evidence-index/runs', label: 'Past test runs' },
       { to: '/trademind/jobs', label: 'Jobs' },
       { to: '/trademind/invites', label: 'Invites' },
       // The admin console: people, Free/Pro, gifts, change log. Asks for a two-step code; the server enforces it.

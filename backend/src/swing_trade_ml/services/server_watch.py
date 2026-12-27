@@ -181,10 +181,10 @@ def restart_reason(
 ) -> str | None:
     """Why this process should restart now, or None.
 
-    Past the critical size it restarts at once: the kernel would kill it anyway, and a clean restart is
-    better than being killed in the middle of a job. Past the normal limit the API restarts any time (it
-    holds no state); the worker waits for a quiet moment: outside market hours and the nightly run, and
-    with no job running.
+    Past the critical size it restarts whatever is running: the kernel would kill it anyway, and a clean
+    restart gives running jobs a short time to finish (workers/restart.py). Past the normal limit the API
+    restarts any time (it holds no state); the worker waits for a quiet moment: outside market hours and the
+    nightly run, and with no job running.
     """
     if rss is None or uptime < MIN_UPTIME_SECONDS:
         return None
@@ -215,7 +215,7 @@ def restart_self(reason: str) -> None:
     from swing_trade_ml.workers import restart
 
     log.warning("server_watch.restarting", reason=reason)
-    restart.stop_without_waiting()
+    restart.stop_soon()
     os.kill(os.getpid(), signal.SIGTERM)
 
 

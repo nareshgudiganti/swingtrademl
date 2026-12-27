@@ -120,6 +120,10 @@ def start_scheduler() -> None:
         IntervalTrigger(seconds=max(60, settings.LIVE_POLL_SECONDS)),
         id="check_exits",
         replace_existing=True,
+        # The first check runs at once: a restart must not leave positions unchecked for another minute. It is
+        # this same job, so the scheduler never runs it twice at the same time, and the next one is a minute
+        # later. The claim (services/execution._claim_exit) stops a second check, not a manual sale.
+        next_run_time=datetime.now(IST),
     )
     scheduler.add_job(
         jobs.job_reconcile_orders,
@@ -607,12 +611,15 @@ def add_weekly_model_parity_job(target: BackgroundScheduler) -> None:
     )
 
 
-def stop_scheduler() -> None:
-    """Let running jobs finish (workers/restart.py says for how long), then stop."""
-    if scheduler.running:
-        restart.finish_running_jobs(scheduler, restart.finish_seconds(datetime.now(IST)))
-        scheduler.shutdown(wait=False)
-        log.info("scheduler.stopped")
+def stop_scheduler() -> list[str]:
+    """Let running jobs finish (workers/restart.py says for how long), then stop. Returns the jobs still
+    running: their threads go on, so the caller has to end the process (restart.end_process)."""
+    if not scheduler.running:
+        return []
+    left = restart.finish_running_jobs(scheduler, restart.finish_seconds(datetime.now(IST)))
+    scheduler.shutdown(wait=False)
+    log.info("scheduler.stopped")
+    return left
 
 
 def list_jobs() -> list[dict]:

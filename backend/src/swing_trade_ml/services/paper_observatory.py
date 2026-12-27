@@ -62,13 +62,16 @@ class NotFoundError(LookupError):
 class _Schema:
     """The `sim_*` tables as the database has them right now (reflected once per request)."""
 
+    names: tuple[str, ...] = SIM_TABLES
+
     def __init__(self, db: Any) -> None:
         self.db = db
         conn = db.connection()
-        present = [name for name in SIM_TABLES if inspect(conn).has_table(name)]
+        there = set(inspect(conn).get_table_names())  # one statement, not one per table
+        present = [name for name in self.names if name in there]
         meta = MetaData()
         if present:
-            meta.reflect(bind=conn, only=present)
+            meta.reflect(bind=conn, only=present, resolve_fks=False)
         self.tables: dict[str, Table] = dict(meta.tables)
 
     def t(self, name: str) -> Table | None:
@@ -283,12 +286,28 @@ def run_summary(db: Any, run_id: int, filters: dict[str, Any] | None = None) -> 
         if ids
         else []
     )
-    fills = s.rows(select(fills_t).where(fills_t.c.portfolio_id.in_(ids))) if ids else []
-    exits = s.rows(select(exits_t).where(exits_t.c.portfolio_id.in_(ids))) if ids else []
+
+    def bought_or_sold(t: Table, *names: str) -> list[dict]:
+        cols = [t.c[n] for n in ("portfolio_id", "session_date", "security_id", "symbol", "qty", *names)]
+        if "provenance" in t.c:
+            cols.append(t.c.provenance)
+        return s.rows(select(*cols).where(t.c.portfolio_id.in_(ids)).order_by(t.c.id)) if ids else []
+
+    fills = bought_or_sold(fills_t, "cost")
+    exits = bought_or_sold(exits_t, "proceeds")
+    # Held-back ideas are only counted here, so the database counts them (they are most of a run's rows).
     block_cols = [blocks_t.c.portfolio_id, blocks_t.c.reason] + (
         [blocks_t.c.cause] if s.has("sim_blocks", "cause") else []
     )
-    blocks = s.rows(select(*block_cols).where(blocks_t.c.portfolio_id.in_(ids))) if ids else []
+    blocks = (
+        s.rows(
+            select(*block_cols, func.count().label("n"))
+            .where(blocks_t.c.portfolio_id.in_(ids))
+            .group_by(*block_cols)
+        )
+        if ids
+        else []
+    )
 
     days_by: dict[int, list[dict]] = defaultdict(list)
     for d in days:
@@ -313,7 +332,7 @@ def run_summary(db: Any, run_id: int, filters: dict[str, Any] | None = None) -> 
         recorded_causes = True
         for b in blocks_by.get(p["id"], []):
             cause, recorded = _cause_of(b)
-            causes[cause] += 1
+            causes[cause] += b["n"]
             recorded_causes = recorded_causes and recorded
         rows.append(
             {
@@ -421,10 +440,14 @@ def _provenance_mix(s: _Schema, run: dict, fills: list[dict], exits: list[dict],
         rows = list(fills) + list(exits)
         if s.has("sim_blocks", "provenance") and ids:
             bt = s.t("sim_blocks")
-            rows += s.rows(select(bt.c.provenance).where(bt.c.portfolio_id.in_(ids)))
+            rows += s.rows(
+                select(bt.c.provenance, func.count().label("n"))
+                .where(bt.c.portfolio_id.in_(ids))
+                .group_by(bt.c.provenance)
+            )
         for r in rows:
             if r.get("provenance"):
-                counts[r["provenance"]] += 1
+                counts[r["provenance"]] += r.get("n", 1)
         if counts:
             return {"source": "rows", "counts": dict(sorted(counts.items()))}
     return {"source": None, "counts": None, "note": NOT_RECORDED}

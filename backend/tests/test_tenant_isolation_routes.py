@@ -373,3 +373,16 @@ def test_every_guarded_owner_read_outside_the_areas_is_pinned_by_name():
         and p not in PINNED_OWNER_READS
     )
     assert unpinned == [], f"add these owner-only reads to PINNED_OWNER_READS: {unpinned}"
+
+
+@pytest.mark.parametrize("plans_on", [False, True])
+def test_only_an_owner_can_ask_the_explainer(client, db_session, callers, monkeypatch, plans_on):
+    """TM-062: POST /assistant/ask, with its switch on so that the access check is what answers."""
+    monkeypatch.setattr(settings, "ALLOW_ASSISTANT", True)
+    set_plans_enabled(db_session, plans_on)
+    let_through = {
+        who: r.status_code
+        for who in ("free", "pro", "tester", "anonymous")
+        if not _refused(r := _call(client, "POST", "/assistant/ask", callers[who]))
+    }
+    assert let_through == {}

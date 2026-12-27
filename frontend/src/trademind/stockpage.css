@@ -293,7 +293,8 @@
 /* Full analysis: Brain's decision | Company and news */
 .sp-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .sp-tab { font: inherit; font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 999px; border: 1px solid #d9dcea; background: #fff; color: #4a4f66; cursor: pointer; }
-.sp-tab[aria-selected='true'] { background: #1a1f36; color: #fff; border-color: #1a1f36; }
+/* The app-wide button:hover would otherwise leave white text on a light tab (seen after a tap on a phone). */
+.sp-tab[aria-selected='true'], .sp-tab[aria-selected='true']:hover:not(:disabled) { background: #1a1f36; color: #fff; border-color: #1a1f36; }
 
 /* Shadow Test */
 .sh-verdict { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: center; background: #eaf7f0; }

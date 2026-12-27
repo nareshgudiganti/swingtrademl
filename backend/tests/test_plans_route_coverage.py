@@ -33,6 +33,7 @@ from swing_trade_ml.api.deps import (
     get_principal,
     require_auth,
 )
+from swing_trade_ml.api.v1.endpoints.assistant import require_assistant_switch
 from swing_trade_ml.core.plans import FEATURES, ROUTE_RULES, brain_route_access, default_plan
 from swing_trade_ml.db.session import get_db
 from swing_trade_ml.main import app
@@ -209,6 +210,9 @@ def as_plan():
         app.dependency_overrides[get_principal] = lambda: _member(plan_key)
         app.dependency_overrides[get_plan_access] = lambda: _access(plan_key)
         app.dependency_overrides[get_db] = lambda: None
+        # TM-062: a switched-off explainer answers 404 before sign-in, and reading its switch needs a database.
+        # Taken as on here, so that the access check behind it is what this sweep proves (403).
+        app.dependency_overrides[require_assistant_switch] = lambda: None
         return TestClient(app, raise_server_exceptions=False)  # no context manager: no lifespan, no scheduler
 
     yield use

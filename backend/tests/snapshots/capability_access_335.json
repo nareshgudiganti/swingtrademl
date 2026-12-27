@@ -2679,6 +2679,18 @@
     "tester_plans_off": "403:Only the owner can change this.",
     "tester_plans_on": "403:Only the owner can change this."
    },
+   "POST /assistant/ask": {
+    "api_key": "ok",
+    "key_read_all": "403:This key is not allowed to use this route.",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:Only the owner can change this.",
+    "member_free_plans_off": "403:Only the owner can change this.",
+    "member_pro": "403:Only the owner can change this.",
+    "owner": "ok",
+    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "tester_plans_off": "403:Only the owner can change this.",
+    "tester_plans_on": "403:Only the owner can change this."
+   },
    "POST /auth/kite/auto-login": {
     "api_key": "ok",
     "key_read_all": "403:This key is not allowed to use this route.",
@@ -6262,6 +6274,18 @@
     "tester_plans_on": "403:Only the owner can change this."
    },
    "PATCH /strategies/{strategy_id}": {
+    "api_key": "ok",
+    "key_read_all": "403:This key is not allowed to use this route.",
+    "key_read_status": "403:This key is not allowed to use this route.",
+    "member_free": "403:Only the owner can change this.",
+    "member_free_plans_off": "403:Only the owner can change this.",
+    "member_pro": "403:Only the owner can change this.",
+    "owner": "ok",
+    "owner_preview_free": "403:This part of the app isn't included in your plan.",
+    "tester_plans_off": "403:Only the owner can change this.",
+    "tester_plans_on": "403:Only the owner can change this."
+   },
+   "POST /assistant/ask": {
     "api_key": "ok",
     "key_read_all": "403:This key is not allowed to use this route.",
     "key_read_status": "403:This key is not allowed to use this route.",

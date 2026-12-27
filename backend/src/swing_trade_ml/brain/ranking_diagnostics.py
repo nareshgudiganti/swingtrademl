@@ -37,7 +37,12 @@ from swing_trade_ml.brain.walk_forward import (
     make_folds,
     outcomes_for,
 )
-from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
+from swing_trade_ml.services.research_validity import (
+    TODAYS_WATCHLIST,
+    plain_lines,
+    research_summary,
+    sessions_between,
+)
 
 QUINTILES = 5
 BANDS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0001)
@@ -438,7 +443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = run_diagnostics(
             db, first_start=date.fromisoformat(a.start), last_end=date.fromisoformat(a.end)
         )
-        result["research"] = research_summary(db, sessions_between(a.start, a.end))
+        result["research"] = research_summary(db, sessions_between(a.start, a.end), stocks=TODAYS_WATCHLIST)
     md, js = write_report(result, Path(a.out))
     print(plain_report(result))
     print(f"Written: {md} and {js}")

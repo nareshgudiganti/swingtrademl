@@ -10,6 +10,9 @@ snapshot and the dated strategy-symbol record (which must also have been written
 (carried forward), missing or written later is diagnostic only. The strategy record has no backfill, so a day
 before it started can never be validated.
 
+The stocks count too: a run is validated only when it looked at exactly that day's recorded list. A run over
+hand-picked stocks, or a tool that uses today's watchlist, is diagnostic only whatever was recorded.
+
 Only for reports over historical runs. Live scans and live runs never ask. Only SELECTs run.
 Limit: watchlist snapshots carry no write time, so a rewrite later on the same day cannot be seen.
 """
@@ -17,7 +20,8 @@ Limit: watchlist snapshots carry no write time, so a rewrite later on the same d
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -25,16 +29,26 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import market_session as clock
-from swing_trade_ml.db.models.market import WatchlistSnapshot
+from swing_trade_ml.db.models.brain import BrainDecision
+from swing_trade_ml.db.models.market import Instrument, WatchlistSnapshot
 from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
 
 VALIDATED = "validated"
 DIAGNOSTIC_ONLY = "diagnostic_only"
 MAX_LISTED_DAYS = 10  # a whole-run label over a longer history names the range, not every day
 RULE = (
-    "Validated research needs the watchlist snapshot and the strategy list recorded on that same session. "
+    "Validated research needs the watchlist snapshot and the strategy list recorded on that same session, "
+    "and must look at exactly those stocks. "
     "Days before the strategy record started can never be validated."
 )
+# Why a tool's stocks are not each day's recorded list. Passed as `stocks`, it makes every day diagnostic only.
+HAND_PICKED = "The stocks were picked by hand, not taken from that day's recorded list."
+TODAYS_WATCHLIST = "The stocks are today's watchlist, not that day's recorded list."
+UNKNOWN_STOCKS = "It is not known whether the stocks were that day's recorded list."
+
+#: What a report says about its stocks: a reason above, or the stocks it looked at on each day (checked against
+#: the recorded list), or None for a tool that reads each day's recorded list itself (`brain_universe(as_of=)`).
+Stocks = str | Mapping[date, Iterable[str]] | None
 
 
 @dataclass(frozen=True)
@@ -60,8 +74,84 @@ def _latest(days: list[date], day: date) -> date | None:
     return days[i - 1] if i else None
 
 
-def validity_of(db: Session, days: Iterable[date]) -> dict[date, ResearchValidity]:
-    """The verdict for each day, in two queries however many days are asked."""
+def _recorded_lists(db: Session, days: list[date]) -> tuple[dict[date, set[str]], set[str]]:
+    """({day: its recorded stocks}, the ones that are active instruments now), in three queries. A run leaves
+    inactive instruments out (`brain_universe`), so only an active one can be missing from it."""
+    lists: dict[date, set[str]] = defaultdict(set)
+    for day, symbol in db.execute(
+        select(WatchlistSnapshot.snapshot_date, WatchlistSnapshot.symbol).where(
+            WatchlistSnapshot.snapshot_date.in_(days)
+        )
+    ):
+        lists[day].add(symbol.upper())
+    for day, strategies in db.execute(
+        select(StrategySymbolSnapshot.snapshot_date, StrategySymbolSnapshot.strategies).where(
+            StrategySymbolSnapshot.snapshot_date.in_(days)
+        )
+    ):
+        lists[day] |= {s.upper() for entry in strategies for s in entry["symbols"]}
+    every = sorted({s for symbols in lists.values() for s in symbols})
+    active = db.execute(
+        select(Instrument.tradingsymbol).where(
+            Instrument.is_active.is_(True), Instrument.tradingsymbol.in_(every)
+        )
+    ).scalars()
+    return lists, set(active)
+
+
+def _stock_reasons(recorded: set[str], active: set[str], looked_at: Iterable[str] | None) -> list[str]:
+    if looked_at is None:
+        return [UNKNOWN_STOCKS]
+    seen = {s.upper() for s in looked_at}
+    out = []
+    if missing := (recorded & active) - seen:
+        out.append(f"{len(missing)} stock(s) on that day's recorded list were not looked at.")
+    if extra := seen - recorded:
+        out.append(f"{len(extra)} stock(s) looked at were not on that day's recorded list.")
+    return out or ([] if seen else ["No stock was looked at."])
+
+
+def validity_of(db: Session, days: Iterable[date], *, stocks: Stocks = None) -> dict[date, ResearchValidity]:
+    """The verdict for each day, in a fixed number of queries however many days are asked: two, and three more
+    when `stocks` gives the stocks of each day."""
+    out = _record_validity(db, days)
+    if stocks is None:
+        return out
+    if isinstance(stocks, str):
+        return {day: ResearchValidity(day, (*v.reasons, stocks)) for day, v in out.items()}
+    good = [day for day, v in out.items() if v.validated]
+    if good:
+        lists, active = _recorded_lists(db, good)
+        for day in good:
+            out[day] = ResearchValidity(day, tuple(_stock_reasons(lists[day], active, stocks.get(day))))
+    return out
+
+
+def runs_validity(db: Session, runs: Mapping[str, date]) -> dict[str, ResearchValidity]:
+    """The verdict for each stored replay, {run id: its day}: a day can have several, over different stocks. A run
+    stores one idea for every stock it looked at."""
+    out: dict[str, ResearchValidity] = {}
+    by_day = _record_validity(db, runs.values())
+    looked_at: dict[str, set[str]] = defaultdict(set)
+    if runs:
+        for run_id, symbol in db.execute(
+            select(BrainDecision.run_id, BrainDecision.symbol).where(
+                BrainDecision.run_id.in_(list(runs)), BrainDecision.kind == "idea"
+            )
+        ):
+            looked_at[run_id].add(symbol)
+    good = [day for day, v in by_day.items() if v.validated]
+    lists, active = _recorded_lists(db, good) if good else ({}, set())
+    for run_id, day in runs.items():
+        out[run_id] = by_day[day]
+        if by_day[day].validated:
+            reasons = _stock_reasons(lists[day], active, looked_at[run_id])
+            out[run_id] = ResearchValidity(day, tuple(reasons))
+    return out
+
+
+def _record_validity(db: Session, days: Iterable[date]) -> dict[date, ResearchValidity]:
+    """Whether both records exist for each day, in two queries."""
     wanted = sorted(set(days))
     if not wanted:
         return {}
@@ -105,8 +195,8 @@ def validity_of(db: Session, days: Iterable[date]) -> dict[date, ResearchValidit
     return out
 
 
-def research_validity(db: Session, session_day: date) -> ResearchValidity:
-    return validity_of(db, [session_day])[session_day]
+def research_validity(db: Session, session_day: date, *, stocks: Stocks = None) -> ResearchValidity:
+    return validity_of(db, [session_day], stocks=stocks)[session_day]
 
 
 def sessions_between(first: date | str, last: date | str) -> list[date]:
@@ -116,15 +206,16 @@ def sessions_between(first: date | str, last: date | str) -> list[date]:
     return [d for d in window if clock.is_trading_day(d)]
 
 
-def research_summary(db: Session, days: Iterable[date]) -> dict:
+def research_summary(db: Session, days: Iterable[date], *, stocks: Stocks = None) -> dict:
     """The JSON block a report carries. `status` is validated only when there is at least one day and every
     day passes: a result that cannot be split by day (an account run) is validated only as a whole."""
-    verdicts = validity_of(db, days)
+    verdicts = validity_of(db, days, stocks=stocks)
     good = [d.isoformat() for d, v in verdicts.items() if v.validated]
     bad = {d.isoformat(): v.reason for d, v in verdicts.items() if not v.validated}
     return {
         "status": VALIDATED if good and not bad else DIAGNOSTIC_ONLY,
         "rule": RULE,
+        "stocks_checked": stocks is not None and not isinstance(stocks, str),
         "validated_days": good,
         "diagnostic_days": bad,
     }

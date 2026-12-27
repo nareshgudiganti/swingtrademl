@@ -352,7 +352,6 @@ def s2_report(ideas: Sequence[dict]) -> dict:
         kind = classify_idea(i["word"], i.get("downgraded_from"))
         if kind is None:
             continue
-        reasons[(kind, reason_bucket(i.get("downgrade_reason")) if kind == "blocked" else "approved")] += 1
         if trial_seal.is_sealed_day(i["day"]):
             sealed_counts[kind] += 1  # a count and nothing else
             continue
@@ -361,6 +360,8 @@ def s2_report(ideas: Sequence[dict]) -> dict:
             diagnostic_days[i["day"].isoformat()] = i["diagnostic_reason"]
             continue
         groups[kind]["rows"].append(i)
+        # Counted last: only the ideas in the numbers above, never a sealed or diagnostic day.
+        reasons[(kind, reason_bucket(i.get("downgrade_reason")) if kind == "blocked" else "approved")] += 1
     out = {"descriptive_only": True, "note": DESCRIPTIVE_NOTE, "groups": {}}
     for kind, g in groups.items():
         df = (
@@ -400,7 +401,7 @@ def collect_s2(db, first: date, last: date) -> list[dict]:
     from swing_trade_ml.brain.replay_score import load_bars
     from swing_trade_ml.brain.replay_scoring import after_day, strict_score
     from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-    from swing_trade_ml.services.research_validity import validity_of
+    from swing_trade_ml.services.research_validity import runs_validity
 
     ist = ZoneInfo("Asia/Kolkata")
     runs = db.execute(
@@ -411,15 +412,17 @@ def collect_s2(db, first: date, last: date) -> list[dict]:
     # One whole run per day (the newest): a run is one coherent set of decisions. Mixing the newest row of
     # each stock across several runs of the same day would mix different models and gates.
     in_window = [r for r in runs if first <= r.as_of.astimezone(ist).date() <= last]
-    verdicts = validity_of(db, [r.as_of.astimezone(ist).date() for r in in_window if not r.live])
+    verdicts = runs_validity(db, {r.id: r.as_of.astimezone(ist).date() for r in in_window if not r.live})
     chosen: dict[date, tuple] = {}
     ranks: dict[date, tuple] = {}
     for run_id, as_of, started, live in in_window:
         day = as_of.astimezone(ist).date()
-        rank = (live or verdicts[day].validated, started)
+        rank = (live or verdicts[run_id].validated, started)
         if day not in ranks or rank > ranks[day]:
             ranks[day], chosen[day] = rank, (started, live, run_id)
-    diagnostic = {day: verdicts[day].reason for day, (countable, _) in ranks.items() if not countable}
+    diagnostic = {
+        day: verdicts[chosen[day][2]].reason for day, (countable, _) in ranks.items() if not countable
+    }
     by_run = {rid: (day, live) for day, (_, live, rid) in chosen.items()}
     newest: dict[tuple[date, str], tuple] = {}
     if by_run:
@@ -529,7 +532,7 @@ def plain_report_s2(r: dict, window: tuple[date, date]) -> str:
         "",
         f"Sealed trial days (counts only): approved {s.get('approved', 0)}, blocked {s.get('blocked', 0)}.",
         "",
-        "## Why ideas were blocked (validated days, counts only)",
+        "## Why ideas were blocked (days in the table only, counts only)",
     ]
     lines += [f"- {x['kind']}: {x['reason']} - {x['ideas']}" for x in r["reasons"]]
     diag = r.get("diagnostic_only") or {}
@@ -557,7 +560,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from swing_trade_ml.core.config import REPO_ROOT
     from swing_trade_ml.db.session import SessionLocal
-    from swing_trade_ml.services.research_validity import research_summary, sessions_between
+    from swing_trade_ml.services.research_validity import TODAYS_WATCHLIST, research_summary, sessions_between
 
     p = argparse.ArgumentParser(description="S1/S2 scoreboards (read-only, development data)")
     p.add_argument("report", choices=["s1", "s2"])
@@ -569,7 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     with SessionLocal() as db:
         if a.report == "s1":
             df, meta = collect_s1(db, first, last)
-            meta["research"] = research_summary(db, sessions_between(first, last))
+            meta["research"] = research_summary(db, sessions_between(first, last), stocks=TODAYS_WATCHLIST)
             res = scoreboard(df)
             md, _ = write(
                 {"meta": meta, "result": res}, f"s1_{first}_{last}", plain_report_s1(res, meta), out

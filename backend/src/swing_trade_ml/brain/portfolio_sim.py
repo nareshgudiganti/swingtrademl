@@ -757,7 +757,9 @@ def rules_only_inputs(db, start: date, end: date, *, replays: bool = False) -> d
     if replays:  # D2: a replayed session counts only with same-session universe coverage
         from swing_trade_ml.services.research_validity import research_summary
 
-        research = research_summary(db, [s.day for s in sessions])
+        research = research_summary(
+            db, [s.day for s in sessions], stocks={s.day: [i.symbol for i in s.ideas] for s in sessions}
+        )
         sessions = [s for s in sessions if s.day.isoformat() in research["validated_days"]]
     picks: list[Pick] = []
     eligible: dict[date, list[str]] = {}

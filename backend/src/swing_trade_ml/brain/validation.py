@@ -32,7 +32,7 @@ from swing_trade_ml.services.research_validity import (
     DIAGNOSTIC_ONLY,
     RULE,
     VALIDATED,
-    research_validity,
+    runs_validity,
 )
 from swing_trade_ml.services.what_would_change import what_would_change
 
@@ -179,7 +179,7 @@ def build_day_report(db: Session, result: ReplayDayResult) -> DayReport:
     run = db.get(BrainRun, result.run_id)
     decisions = service.decisions_for(db, result.run_id)
     manifest = ((run.context or {}).get("data_manifest") or {}) if run else {}
-    validity = research_validity(db, result.day)
+    validity = runs_validity(db, {result.run_id: result.day})[result.run_id]
     return DayReport(
         research_status=validity.status,
         research_reason=validity.reason,

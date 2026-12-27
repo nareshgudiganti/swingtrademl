@@ -11,14 +11,27 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Candidate tasks | 58 |
 | Existing milestones | 10 |
 | Ready read-only audits | 0 |
-| Ready (approved, dependencies met) | 1 (V2-M04-T02, first stage only) |
-| In progress (work merged or under way, or waiting for owner acceptance) | 13 |
-| Dependency-blocked candidates | 8 |
-| Of those, dependencies met, not started | 1 (V2-M06-T02) |
+| Ready (approved, dependencies met) | 1 (V2-M06-T03) |
+| In progress (work merged or under way, or waiting for owner acceptance) | 10 |
+| Dependency-blocked candidates | 6 |
+| Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 0 |
-| Confirmed completed V2 tasks | 34 |
-| Overall percentage | 70.9% (26 Dec 2026 ~22:15 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Accepted, held until deploy | 1 (V2-M05-T05) |
+| Confirmed completed V2 tasks | 38 |
+| Overall percentage | 74.5% (26 Dec 2026 ~23:13 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+
+### 26 Dec 2026 ~23:13 IST: owner acceptances confirmed, review Majors closed (main ddad349b)
+
+- **Accepted by the owner, 26 Dec:** V2-M05-T02, V2-M05-T03, V2-M08-T03, V2-M08-T09. V2-M05-T05 is accepted and **held** until the
+  next deploy. V2-M08-T09 has no recorded independent review of its audit or #1211, so that gate gets no credit.
+- **Merged since the last update, not deployed:** #1209 (lock-up fix), #1210 (graceful worker stop, catch-up of missed daily jobs),
+  #1211 (support file rules), #1212 (V2-M05-T05 fix), #1213 (V2-M01-T07 fix). Production is still `5f0f0716`.
+- **Review Majors:** V2-M05-T05 (1) and V2-M01-T07 (2) are fixed and re-checked. #1209, #1210 and #1211 were not independently reviewed.
+- **[Full regression on ddad349b](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51983138522):** passed (all six backend groups, frontend, e2e, ci-gate).
+- **Development started on the owner's approval:** V2-M06-T02 and V2-M04-T02. V2-M06-T03 is ready and follows V2-M06-T02.
+- **Decisions confirmed by the owner:** D1, D3, D5 and D7 (text in V2-M00-T04).
+- **Next deploy:** the "stop worker" step can take up to 9 minutes (#1210).
+- Progress 74.5% (was 70.9%).
 
 ### 26 Dec 2026 ~22:15 IST: #1195 to #1207 reconciled, production 5f0f0716 (main 2e5ba54a)
 

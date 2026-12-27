@@ -353,10 +353,10 @@ export function TradeMindRoutes({
         <Route path="groww-tracker" element={<GrowwTracker />} />
         {/* Stock Compare: price changes side by side. Owner only, like the Company tab it sits beside. */}
         <Route path="compare" element={ownerConsole ? <Compare /> : <Navigate to="/trademind/opportunities" replace />} />
-        <Route path="stock/:symbol" element={look === 'new' ? <StockNew /> : <StockDetail />} />
+        <Route path="stock/:symbol" element={look === 'new' ? <StockNew owner={ownerConsole} /> : <StockDetail />} />
         <Route
           path="stock/:symbol/analysis"
-          element={look === 'new' ? <StockAnalysis /> : <StockDetail />}
+          element={look === 'new' ? <StockAnalysis owner={ownerConsole} /> : <StockDetail />}
         />
         {/* New look, owner: Portfolio is the Open positions screen. Everyone else keeps the paper overview. */}
         <Route

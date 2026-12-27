@@ -12,6 +12,7 @@ from swing_trade_ml.api.v1.endpoints import (
     admin_console,
     admin_modules,
     alert_health,
+    assistant,
     auth,
     backtest,
     beginner,
@@ -119,13 +120,23 @@ api_router.include_router(notifications.router, dependencies=protected)
 api_router.include_router(backtest.router, dependencies=protected)
 
 
-def optional(module_id: str) -> list:
+def optional(module_id: str, *, first: tuple = ()) -> list:
     """`protected`, then the module registry's guard (core/modules.py): sign-in is checked first, then, only
     while the module is switched off, its routes answer "switched off". Switched on (the default) nothing
-    changes."""
-    return [*protected, Depends(require_module(module_id)), Depends(require_module_capability(module_id))]
+    changes. `first` runs before sign-in: a release switch whose routes must not exist while it is off."""
+    return [
+        *first,
+        *protected,
+        Depends(require_module(module_id)),
+        Depends(require_module_capability(module_id)),
+    ]
 
 
+# The owner's explainer (TM-062): "not found" while its switch is off (the default), then sign-in, then owner.
+api_router.include_router(
+    assistant.router,
+    dependencies=optional("assistant", first=(Depends(assistant.require_assistant_switch),)),
+)
 api_router.include_router(finance.router, dependencies=optional("finance"))
 api_router.include_router(mutual_funds.router, dependencies=optional("mutual_funds"))
 api_router.include_router(safety.router, dependencies=protected)

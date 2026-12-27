@@ -39,7 +39,12 @@ from swing_trade_ml.brain.modules.m10_market.judge import MarketInputs, judge
 from swing_trade_ml.brain.portfolio_sim import MAX_DRAWDOWN, NORMAL_MAX_NEW, Pick, simulate
 from swing_trade_ml.brain.replay_scoring import HORIZON_BARS, STOP, TARGET, StrictOutcome
 from swing_trade_ml.core.logging import get_logger
-from swing_trade_ml.services.research_validity import plain_lines, research_summary, sessions_between
+from swing_trade_ml.services.research_validity import (
+    TODAYS_WATCHLIST,
+    plain_lines,
+    research_summary,
+    sessions_between,
+)
 
 log = get_logger(__name__)
 
@@ -415,7 +420,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = run(db, upto=upto)
         reports = (w["report"] for w in result["windows"])
         result["research"] = research_summary(
-            db, [d for r in reports for d in sessions_between(r["from"], r["to"])]
+            db,
+            [d for r in reports for d in sessions_between(r["from"], r["to"])],
+            stocks=TODAYS_WATCHLIST,
         )
     md, js = write_report(result, Path(a.out))
     sys.stdout.reconfigure(errors="replace")  # a Windows console cannot print the rupee sign

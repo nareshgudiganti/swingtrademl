@@ -578,7 +578,9 @@ def journal_for(db, start: date, end: date, *, replays: bool = False) -> dict:
     symbols = sorted({i.symbol for s in sessions for i in s.ideas} | {x for v in v1.values() for x in v})
     research, diagnostic = None, []
     if replays:  # D2: a replayed session counts only with same-session universe coverage
-        research = research_summary(db, [s.day for s in sessions])
+        research = research_summary(
+            db, [s.day for s in sessions], stocks={s.day: [i.symbol for i in s.ideas] for s in sessions}
+        )
         diagnostic = [s for s in sessions if s.day.isoformat() in research["diagnostic_days"]]
         sessions = [s for s in sessions if s.day.isoformat() in research["validated_days"]]
     upto = end + timedelta(days=60)  # ideas from the last session need about 15 more sessions to finish

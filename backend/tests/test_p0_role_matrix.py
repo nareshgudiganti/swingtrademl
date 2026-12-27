@@ -83,3 +83,12 @@ def test_disabled_account_is_refused(client, db_session):
 
 def test_api_key_still_owner(client):
     assert client.get("/api/v1/strategies", headers={"X-API-Key": "test-api-key"}).status_code == 200
+
+
+@pytest.mark.parametrize(("role", "expected"), [("tester", 403), ("member", 403), ("owner", 422)])
+def test_the_explainer_is_the_owners_only(client, db_session, monkeypatch, role, expected):
+    """TM-062: POST /assistant/ask. The body is empty on purpose: an owner gets past every guard and only then
+    is refused for the body (422), so no Redis counter and no evidence is touched."""
+    r = client.post(_url("/assistant/ask"), json={}, headers=_as(db_session, f"mx-ask-{role}", role))
+    assert r.status_code == expected
+    assert client.post(_url("/assistant/ask"), json={}).status_code == 401

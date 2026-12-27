@@ -228,6 +228,30 @@ def _save(path: Path, done: dict[str, list[Judged]]) -> None:
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
+def _refuse_other_days(done: dict[str, list[Judged]], variants: Sequence[str], days: Sequence[date]) -> None:
+    """Saved results are reused only for exactly the days asked for: they carry the days they came from."""
+    wanted = set(days)
+    for name in variants:
+        if name in done and (saved := {j.day for j in done[name]}) != wanted:
+            raise ValueError(
+                f"The saved results for '{name}' cover other days ({len(saved)} day(s), "
+                f"{len(saved - wanted)} of them not asked for, {len(wanted - saved)} missing). "
+                "Use another --out folder."
+            )
+
+
+def stocks_looked_at(done: dict[str, list[Judged]], variants: Sequence[str]) -> dict[date, set[str]]:
+    """{day: the stocks every variant looked at}. A day on which the variants differ is left out, so the
+    validity rule treats its stocks as unknown."""
+    per: list[dict[date, set[str]]] = []
+    for name in variants:
+        seen: dict[date, set[str]] = {}
+        for j in done[name]:
+            seen.setdefault(j.day, set()).add(j.symbol)
+        per.append(seen)
+    return {day: stocks for day, stocks in per[0].items() if all(v.get(day) == stocks for v in per)}
+
+
 def run(
     db: Session,
     *,
@@ -278,6 +302,7 @@ def run(
                     decide=pit_decide,
                 )
             _save(checkpoint, done)
+    _refuse_other_days(done, variants, days)
     for name in variants:
         if name in done:
             continue
@@ -307,6 +332,7 @@ def run(
         "base": base_row,
         "without": rows,
         "not_tested": skipped,
+        "looked_at": stocks_looked_at(done, variants),  # for the validity rule; `main` takes it out
     }
 
 
@@ -425,7 +451,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             only=a.only,
             pit=a.pit,
         )
-        result["research"] = research_summary(db, days)
+        result["research"] = research_summary(db, days, stocks=result.pop("looked_at", {}))
     out.mkdir(parents=True, exist_ok=True)
     (out / "module_ablation.md").write_text(plain_report(result), encoding="utf-8")
     (out / "module_ablation.json").write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")

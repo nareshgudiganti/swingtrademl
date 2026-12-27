@@ -24,14 +24,14 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (27 Dec 2026 12:59 IST)
+## Current state (27 Dec 2026 13:00 IST)
 
 - **Production:** `5f0f0716`, deployed 24 Dec 2026 ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 23:29-23:45 IST); running version not read back. The previous production was `c4086efd` (24 Dec, 19:00 IST).
 - **`main`:** `4e9347e7`. Merged and **not deployed**: #1204 to #1219. Green again after the #1216 incident of 27 Dec. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Deploy is on hold (owner, 27 Dec).
 - **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
 - **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
 - **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
-- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 80.1%; 41 of 58 tasks accepted, 1 accepted and waiting for a deploy, 8 in progress, 0 ready, 6 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 80.3%; 41 of 58 tasks accepted, 1 accepted and waiting for a deploy, 8 in progress, 0 ready, 6 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
 
 ### History: state on 23 Dec 2026, ~19:00 IST
 

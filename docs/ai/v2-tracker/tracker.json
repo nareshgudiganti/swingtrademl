@@ -2333,7 +2333,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "desktop/mobile and role tests",
-      "next": "#1215 merged 27 Dec 2026 with green checks. NOT deployed, NOT accepted. Review: Independent review 27 Dec 2026: 0 Critical, 1 Major, 7 Minor. The Major (page said no 5-day score is on file while listing one) is fixed in #1219 (4e9347e7, green); the reviewer's re-check is still open. Left: re-check of the fix, deploy, owner acceptance. The same wording in the stock page box is fixed in #1220 (open).",
+      "next": "#1215 merged 27 Dec 2026 with green checks. NOT deployed, NOT accepted. Review: Independent review 27 Dec 2026: 1 Major, fixed in #1219 (4e9347e7) and re-checked as resolved; Minor findings are follow-ups. Left: deploy, owner acceptance. The same wording in the stock page box is fixed in #1220 (open).",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -2345,8 +2345,8 @@
           "evidence": "#1215: all required checks green"
         },
         "review": {
-          "state": "pending",
-          "evidence": "Independent review 27 Dec 2026: 0 Critical, 1 Major, 7 Minor. The Major (page said no 5-day score is on file while listing one) is fixed in #1219 (4e9347e7, green); the reviewer's re-check is still open"
+          "state": "confirmed",
+          "evidence": "Independent review 27 Dec 2026: 1 Major, fixed in #1219 (4e9347e7) and re-checked as resolved; Minor findings are follow-ups"
         },
         "merge": {
           "state": "confirmed",
@@ -4052,7 +4052,7 @@
     "held_awaiting_deploy": 1,
     "folded": 2,
     "confirmed_complete": 41,
-    "overall_percent": 80.1,
+    "overall_percent": 80.3,
     "dependency_ready_awaiting_owner_approval": 0,
     "milestone_percent": {
       "V2-M00": 91,
@@ -4061,7 +4061,7 @@
       "V2-M03": 100,
       "V2-M04": 53,
       "V2-M05": 77,
-      "V2-M06": 73,
+      "V2-M06": 75,
       "V2-M07": 100,
       "V2-M08": 89,
       "V2-M09": 0
@@ -4071,7 +4071,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 12:59 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: the re-check of #1219, then #1220. Deploy on hold; settle the open Major of #1210 first. No new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.1%.",
+    "after": "27 Dec 2026 13:00 IST (main 4e9347e7; production 5f0f0716). Main is green again. Repaired by #1218 (0512f44d, merged 27 Dec 2026 12:47 IST): green checks, all three Major findings re-checked as resolved. The [full run on main](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52074064096) passed on 0512f44d; #1219 came after it with green PR checks. Next: #1220. Deploy on hold; settle the open Major of #1210 first. No new development task without the owner's explicit approval. Merged, not deployed: #1204 to #1219. Progress 80.3%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [

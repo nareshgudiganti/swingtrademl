@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import appSource from './TradeMindApp.tsx?raw'
 import stockSource from './pages/StockDetail.tsx?raw'
-import { ADMIN_SECTION, SECTIONS, findSection, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
+import { ADMIN_SECTION, SECTIONS, findSection, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
+import { activeNav, navPages, visibleNav } from './newMenu'
 
 // Every TradeMind path that existed before the redesign, and the section it now belongs to.
 const EXPECTED: Record<string, string> = {
@@ -274,5 +275,51 @@ describe('the admin console is an Admin page for the owner only', () => {
 
   it('is behind the owner check on direct navigation (a non-owner is sent back to Today)', () => {
     expect(appSource).toMatch(/<Route path="people" element=\{ownerConsole \? <div className="tm-page"><AdminUsers \/><\/div> : <Navigate to="\/trademind" replace \/>\} \/>/)
+  })
+})
+
+describe('V2-M06-T03: the research pages in both menus', () => {
+  const RUNS = '/trademind/evidence-index/runs'
+  const RESEARCH = [
+    '/trademind/observatory',
+    '/trademind/paper-observatory',
+    '/trademind/evidence-index',
+    '/trademind/research-journal',
+    RUNS,
+  ]
+  /** The tabs that would be marked as the current page, by the same rule the menus render with. */
+  const current = (pages: { to: string; end?: boolean }[], path: string) =>
+    pages.filter((p) => matches(path, p.to, p.end)).map((p) => p.to)
+
+  it.each(RESEARCH)('classic: %s is the one current tab for the owner', (path) => {
+    for (const at of [path, `${path}/`]) {
+      const section = resolveSection(at, true)
+      expect(section.id).toBe('admin')
+      expect(current(visiblePages(section, true), at)).toEqual([path])
+    }
+  })
+
+  it.each(RESEARCH)('new look: %s is the one current tab for the owner, under Evidence', (path) => {
+    for (const at of [path, `${path}/`]) {
+      const item = activeNav(at, true)
+      expect(item.id).toBe('evidence')
+      expect(current(navPages(item, true), at)).toEqual([path])
+    }
+  })
+
+  it('names Past test runs the same in both menus', () => {
+    const labels = [ADMIN_SECTION.pages, visibleNav(true).find((n) => n.id === 'evidence')!.pages].map(
+      (pages) => pages.find((p) => p.to === RUNS)?.label,
+    )
+    expect(labels).toEqual(['Past test runs', 'Past test runs'])
+  })
+
+  it('shows a member none of them, in either menu', () => {
+    const classic = visibleSections(false).flatMap((s) => visiblePages(s, false).map((p) => p.to))
+    const newLook = visibleNav(false).flatMap((n) => navPages(n, false).map((p) => p.to))
+    for (const to of RESEARCH) {
+      expect(classic).not.toContain(to)
+      expect(newLook).not.toContain(to)
+    }
   })
 })

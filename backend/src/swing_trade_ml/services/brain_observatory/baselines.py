@@ -123,10 +123,15 @@ def trade_level(
 
     rng = random.Random(seed)
     random_avgs = []
+    # The same draws as `_random_day_picks`, taken straight from the results (None = nothing finished): a draw
+    # chooses places in the day's list, so it is the same whether the list holds the stocks or their results.
+    results = [
+        [None if (o := outcomes.get((s, d))) is None else o.net_return for s in every[d]] for d in days
+    ]
     for _ in range(draws if days else 0):
-        avg = summarise(outs(_random_day_picks(rng, every, days)))["avg_net"]
-        if avg is not None:
-            random_avgs.append(avg)
+        got = [x for day in results for x in rng.sample(day, min(defs.TOP_N, len(day))) if x is not None]
+        if got:
+            random_avgs.append(sum(got) / len(got))
     random_avgs.sort()
     random_row: dict = {
         "draws": len(random_avgs),
@@ -246,15 +251,50 @@ def nifty_hold(index_bars: pd.DataFrame | None, days: Sequence[date], capital: f
     }
 
 
-def _run(
-    picks: Sequence[Pick], bars: dict[str, pd.DataFrame], days: Sequence[date], capital: float
-) -> PortfolioResult:
+class _Rows:
+    """`rows[day]` or `rows[day, "open"]`: the two ways the replay asks for a price."""
+
+    def __init__(self, rows: dict[date, dict]) -> None:
+        self._rows = rows
+
+    def __getitem__(self, key):
+        return self._rows[key[0]][key[1]] if isinstance(key, tuple) else self._rows[key]
+
+
+class _PriceLookup:
+    """One stock's bars in the shape `portfolio_sim.Book` reads (`empty`, `set_index("day")`, then `index` and
+    `loc`), as a plain look-up. The replay is locked by the 5-day protocol, so it is handed the same prices in
+    a quicker form instead of being changed (PERF-03): tables were most of the evidence pack's time."""
+
+    empty = False
+
+    def __init__(self, df: pd.DataFrame) -> None:
+        self.index = {row["day"]: row for row in df.to_dict("records")}
+        self.loc = _Rows(self.index)
+
+    def set_index(self, _column: str) -> _PriceLookup:
+        return self
+
+
+Prices = dict[str, "pd.DataFrame | _PriceLookup"]
+
+
+def _look_ups(bars: Prices) -> Prices:
+    """Every stock's bars as a look-up. A stock with no bars, or with two bars on one day, keeps its table:
+    the replay skips the first and refuses the second with an error, and a look-up would hide it."""
+    return {
+        s: _PriceLookup(df) if isinstance(df, pd.DataFrame) and len(df) and df["day"].is_unique else df
+        for s, df in bars.items()
+    }
+
+
+def _run(picks: Sequence[Pick], bars: Prices, days: Sequence[date], capital: float) -> PortfolioResult:
     """One account. Only the picked stocks' prices are passed: the replay reads no other stock, so the
     result is the same and the account is much quicker to replay."""
     used = {p.symbol for p in picks}
     return simulate(
         picks,
-        {s: df for s, df in bars.items() if s in used},
+        _look_ups({s: df for s, df in bars.items() if s in used}),
         days,
         capital=capital,
         max_drawdown_pct=defs.MAX_DRAWDOWN_HALT,
@@ -275,6 +315,7 @@ def portfolio_baselines(
     """The accounts that do not depend on any candidate: random 5 and momentum 5 on every day of the
     pool, NIFTY bought and held, and cash. Computed once and shared by every candidate of a report."""
     decision_days = sorted(d for d, syms in pool.items() if syms)
+    prices = _look_ups(bars)  # once, for all the accounts below
     rng = random.Random(seed)
     random_reports = []
     for _ in range(runs if decision_days else 0):
@@ -283,7 +324,7 @@ def portfolio_baselines(
             for d, syms in _random_day_picks(rng, pool, decision_days).items()
             for s in syms
         ]
-        random_reports.append(risk_report(_run(picks, bars, days, capital)))
+        random_reports.append(risk_report(_run(picks, prices, days, capital)))
 
     scores = momentum_scores(bars, decision_days)
     mom = [
@@ -301,7 +342,7 @@ def portfolio_baselines(
     )
     return {
         "random_5": random_row,
-        "momentum_5": risk_report(_run(mom, bars, days, capital)),
+        "momentum_5": risk_report(_run(mom, prices, days, capital)),
         "nifty_hold": nifty_hold(index_bars, days, capital),
         "cash": {"max_drawdown": 0.0, "halt_triggered": False, "halted_days": 0, "final_net_return": 0.0},
     }

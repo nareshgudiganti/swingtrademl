@@ -31,7 +31,7 @@ joblib==1.6.0
 kiteconnect==5.2.2
 lightgbm==4.7.0
 mako==1.4.3
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 markupsafe==3.0.4
 mdurl==0.1.2
 narwhals==2.30.0

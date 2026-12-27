@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     # Release switches (core/release_switches.py). Both OFF: they only gate NEW surfaces.
     # Customer screens visible to non-owner customers.
     ALLOW_CUSTOMER_SCREENS: bool = False
+    # The owner's explainer, POST /assistant/ask (TM-062): fixed-template answers, no AI provider.
+    ALLOW_ASSISTANT: bool = False
     # A trained model may be promoted to live use.
     ALLOW_MODEL_PROMOTION: bool = False
 

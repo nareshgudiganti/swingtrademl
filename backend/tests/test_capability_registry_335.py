@@ -24,6 +24,7 @@ PLAN_IDS = {
 SWITCH_IDS = {
     "account.open_signup": ("ALLOW_SIGNUP", False),
     "app.customer_screens": ("ALLOW_CUSTOMER_SCREENS", False),
+    "assistant.ask": ("ALLOW_ASSISTANT", False),
     "models.promotion": ("ALLOW_MODEL_PROMOTION", True),
     "orders.real_holdings": ("ALLOW_REAL_HOLDINGS_ORDERS", True),
 }

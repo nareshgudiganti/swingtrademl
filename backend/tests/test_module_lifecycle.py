@@ -11,6 +11,7 @@ import pytest
 
 from swing_trade_ml.api.v1.endpoints import admin_modules
 from swing_trade_ml.core import modules
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.modules import REGISTRY, ModuleSwitches, apply_to_scheduler
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.session import User
@@ -30,7 +31,11 @@ PROBE = {
     "watchlist": "/me/watchlist",
     "reports": "/real-report",
     "research_lanes": "/research/lanes",
+    "assistant": "/assistant/ask",
 }
+# Modules whose one route is a POST. It is sent an empty body: the guards answer first, then the body is refused
+# (422), so nothing is read or counted.
+POST_PROBES = {"assistant"}
 # Areas that no module owns on purpose (shared plumbing and v1 trading screens). A new area must be declared in
 # the registry or be added here deliberately, so nothing exists that the registry does not know about.
 UNOWNED_OK = {
@@ -58,6 +63,13 @@ def who(db_session):
     db_session.flush()
     own = {"Authorization": f"Bearer {create_access_token(u.username, {'uid': u.id})}"}
     return lambda module: own if module == "watchlist" else KEY
+
+
+def _probe(client, who, module):
+    url = f"{API}{PROBE[module]}"
+    if module in POST_PROBES:
+        return client.post(url, json={}, headers=who(module))
+    return client.get(url, headers=who(module))
 
 
 def _declared_paths() -> set[str]:
@@ -104,13 +116,14 @@ def test_every_api_path_is_owned_by_a_module_or_named_here_as_unowned():
 
 @pytest.mark.parametrize("module", [m.id for m in OPTIONAL])
 def test_lifecycle_off_refuses_routes_removes_jobs_leaves_the_rest_alone_and_on_restores(
-    client, durable_in_test, who, module
+    client, durable_in_test, who, module, monkeypatch
 ):
+    monkeypatch.setattr(settings, "ALLOW_ASSISTANT", True)  # its own release switch answers 404 while off
     probe = PROBE[module]
     mod = modules.switches.module(module)
     assert any(probe == p or probe.startswith(p + "/") for p in mod.route_prefixes)
-    assert "switched off" not in client.get(f"{API}{probe}", headers=who(module)).text
-    before = client.get(f"{API}{probe}", headers=who(module)).status_code
+    assert "switched off" not in _probe(client, who, module).text
+    before = _probe(client, who, module).status_code
 
     class Sched:
         def __init__(self):
@@ -123,7 +136,7 @@ def test_lifecycle_off_refuses_routes_removes_jobs_leaves_the_rest_alone_and_on_
             self.jobs.remove(job_id)
 
     with modules.switches.switched_off(module, by="lifecycle-test", reason="lifecycle test"):
-        refused = client.get(f"{API}{probe}", headers=who(module))
+        refused = _probe(client, who, module)
         assert refused.status_code == 403 and "switched off" in refused.json()["detail"]
         sched = Sched()
         apply_to_scheduler(sched)
@@ -133,10 +146,8 @@ def test_lifecycle_off_refuses_routes_removes_jobs_leaves_the_rest_alone_and_on_
         assert client.get(f"{API}/health").status_code == 200
         for other in OPTIONAL:
             if other.id != module:
-                assert (
-                    "switched off" not in client.get(f"{API}{PROBE[other.id]}", headers=who(other.id)).text
-                ), other.id
-    assert client.get(f"{API}{probe}", headers=who(module)).status_code == before
+                assert "switched off" not in _probe(client, who, other.id).text, other.id
+    assert _probe(client, who, module).status_code == before
 
 
 def test_the_always_on_paths_of_an_optional_module_keep_answering_while_it_is_off(client, durable_in_test):

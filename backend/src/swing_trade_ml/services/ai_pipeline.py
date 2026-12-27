@@ -5,7 +5,8 @@ Order: too long -> position statement -> scrub -> daily and app caps (fail close
 prompt -> one call with a 20 s total deadline and at most one retry (timeout or network error only) -> answer check ->
 count tokens. Every refusal and failure becomes a fixed sentence; no question, answer or error text is logged or stored.
 
-No network client exists in this module and no endpoint calls it. A real provider is added only after the provider-terms
+No network client exists in this module and no endpoint calls `ask` (the explainer route answers from templates and
+shares only the limits, the scrubber and `gives_advice`). A real provider is added only after the provider-terms
 checklist (audit section 5) is filled in and approved by the owner.
 """
 
@@ -68,6 +69,11 @@ _ADVICE = re.compile(
     r"|\b(?:buy|sell)\s+(?:now|it|this|these|shares?)\b|\b(?:put|invest)\s+(?:₹|rs\.?|inr)\s?[\d,]+",
     re.I,
 )
+
+
+def gives_advice(text: str) -> bool:
+    """Does the text tell someone what to buy, sell or put money in?"""
+    return bool(_ADVICE.search(text or ""))
 
 
 def _call(provider: Provider, prompt: str, deadline_s: float) -> str:

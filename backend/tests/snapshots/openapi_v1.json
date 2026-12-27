@@ -2521,6 +2521,58 @@
     }
    }
   },
+  "/api/v1/assistant/ask": {
+   "post": {
+    "parameters": {
+     "header:X-API-Key": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "header:X-Preview-Plan": {
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    "request": {
+     "content": {
+      "application/json": {
+       "$ref": "AskIn"
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "application/json": {
+       "$ref": "AskOut"
+      }
+     },
+     "422": {
+      "application/json": {
+       "$ref": "HTTPValidationError"
+      }
+     }
+    }
+   }
+  },
   "/api/v1/auth/forgot-password": {
    "post": {
     "parameters": {},
@@ -5640,8 +5692,8 @@
     "responses": {
      "200": {
       "application/json": {
-       "type": "object",
-       "additionalProperties": true
+       "additionalProperties": true,
+       "type": "object"
       }
      },
      "422": {
@@ -19426,6 +19478,84 @@
    ],
    "type": "object"
   },
+  "AskIn": {
+   "properties": {
+    "question": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "question"
+   ],
+   "type": "object"
+  },
+  "AskOut": {
+   "properties": {
+    "answer": {
+     "type": "string"
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "disclaimer": {
+     "type": "string"
+    },
+    "kind": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "sentences": {
+     "items": {
+      "$ref": "SentenceOut"
+     },
+     "type": "array"
+    },
+    "sources": {
+     "items": {
+      "$ref": "SourceOut"
+     },
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "answer",
+    "as_of",
+    "disclaimer",
+    "kind",
+    "note",
+    "sentences",
+    "sources",
+    "status"
+   ],
+   "type": "object"
+  },
   "BackfillRequest": {
    "properties": {
     "days": {
@@ -23791,6 +23921,21 @@
    ],
    "type": "object"
   },
+  "SentenceOut": {
+   "properties": {
+    "source": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "text"
+   ],
+   "type": "object"
+  },
   "SignalOut": {
    "properties": {
     "advisory_only": {
@@ -24123,6 +24268,33 @@
    },
    "required": [
     "sell_price"
+   ],
+   "type": "object"
+  },
+  "SourceOut": {
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "as_of",
+    "id",
+    "label"
    ],
    "type": "object"
   },

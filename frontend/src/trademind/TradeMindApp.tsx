@@ -4,6 +4,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useMyCapabilities } from '../lib/capabilities'
 import { usePlan } from '../lib/plan'
 
 import './scoreChart.css' // before trademind.css, as it was before screens loaded on first use
@@ -38,6 +39,7 @@ import './newlook-w3.css'
 import './newlook-w4.css'
 import './progressChain.css'
 import './newlook-w2.css'
+import { explainerOn } from './explainer'
 import { ADMIN_SECTION, matches, resolveSection, splitLabel, visiblePages, visibleSections } from './menu'
 import { PageLoading, lazyPage } from '../lib/lazyPage'
 
@@ -79,6 +81,7 @@ const Setup = lazyPage(() => import('./pages/Setup'))
 const Observatory = lazyPage(() => import('./pages/Observatory'))
 const PaperObservatory = lazyPage(() => import('./pages/PaperObservatory'))
 const Invites = lazyPage(() => import('./pages/Invites'))
+const Explainer = lazyPage(() => import('./pages/Explainer'))
 const Jobs = lazyPage(() => import('./pages/Jobs'))
 const Alerts = lazyPage(() => import('./pages/Alerts'))
 const AdminUsers = lazyPage(() => import('../pages/AdminUsers'))
@@ -131,12 +134,15 @@ export function useShell(ownerConsole: boolean) {
   // tr3: manual practice buys are for the owner or a tester only (the server checks the role too).
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, enabled: !ownerConsole })
   const manualTest = ownerConsole || me.data?.role === 'tester'
+  // The owner's explainer (TM-064) is off by default: its tab appears only when the server says it is on.
+  const caps = useMyCapabilities()
+  const assistant = ownerConsole && explainerOn(caps.data)
   const sections = visibleSections(ownerConsole)
   const section = resolveSection(location.pathname, ownerConsole)
   // The row under the bar lists only pages this account can open.
   // Testing is left out of the row while paper testing is off; its URL is still routed (see the testing Route).
   const testingOn = broker.data?.paper_tester_enabled !== false
-  const pages = visiblePages(section, ownerConsole, { testingOn, realAccount: canSeeRealAccount, manualTest })
+  const pages = visiblePages(section, ownerConsole, { testingOn, realAccount: canSeeRealAccount, manualTest, assistant })
   // One strip per Portfolio screen this viewer may open (a non-owner on an owner-only URL is being redirected, so
   // no Real strip flashes first). Testing is always paper money, so it never gets the real-money warning.
   const showBook = book != null && visiblePages(section, ownerConsole, { realAccount: canSeeRealAccount, manualTest }).some((p) => matches(location.pathname, p.to))
@@ -155,6 +161,7 @@ export function useShell(ownerConsole: boolean) {
   return {
     canSeeRealAccount,
     manualTest,
+    assistant,
     seesAll,
     location,
     book,
@@ -174,6 +181,7 @@ function ClassicShell({ ownerConsole }: { ownerConsole: boolean }) {
   const {
     canSeeRealAccount,
     manualTest,
+    assistant,
     seesAll,
     location,
     book,
@@ -252,7 +260,7 @@ function ClassicShell({ ownerConsole }: { ownerConsole: boolean }) {
               {/* The Admin pages, then Log out (moved off the bar for the owner, so the bar stays on one line). */}
               {menuOpen && (
                 <AccountMenuList
-                  pages={[{ to: '/trademind/account', label: 'Account and plan' }, ...ADMIN_SECTION.pages]}
+                  pages={[{ to: '/trademind/account', label: 'Account and plan' }, ...ADMIN_SECTION.pages.filter((p) => assistant || !p.assistant)]}
                   onNewLook={() => setLook('new')}
                 />
               )}
@@ -406,6 +414,7 @@ export function TradeMindRoutes({
         <Route path="records" element={look === 'new' ? <HistoryNew owner={ownerConsole} /> : <Records />} />
         <Route path="holdings" element={ownerConsole && realAccount ? <MyHoldings /> : <Navigate to="/trademind/portfolio" replace />} />
         <Route path="setup" element={ownerConsole ? <Setup /> : <Navigate to="/trademind" replace />} />
+        <Route path="explainer" element={ownerConsole ? <Explainer /> : <Navigate to="/trademind" replace />} />
         <Route path="jobs" element={ownerConsole ? <Jobs /> : <Navigate to="/trademind" replace />} />
         <Route path="invites" element={ownerConsole ? <Invites /> : <Navigate to="/trademind" replace />} />
         <Route path="alerts" element={ownerConsole ? <Alerts /> : <Navigate to="/trademind" replace />} />

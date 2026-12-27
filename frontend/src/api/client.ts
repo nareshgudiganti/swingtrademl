@@ -152,6 +152,7 @@ import type { BrainChanges } from '../trademind/changes'
 import type { SavedScreen, SavedScreens, ScreenDigest, ScreenSpec } from '../trademind/savedScreens'
 import type { RealTaxExport } from '../trademind/taxRecords'
 import type { EvidenceIndex } from '../trademind/evidenceIndex'
+import type { ExplainerAnswer } from '../trademind/explainerTypes'
 import type { ResearchJournal } from '../trademind/researchJournal'
 import type { ValidationRuns } from '../trademind/validationRuns'
 import type { EvidenceReportData } from '../trademind/evidenceReport'
@@ -464,6 +465,9 @@ export const api = {
 
   // -------------------------------------------------------------- plans --
   myPlan: () => get<MyPlan>('/me/plan'),
+  // The owner's explainer (TM-064). The question travels in the body, never in the address.
+  askExplainer: (question: string) => post<ExplainerAnswer>('/assistant/ask', { question }),
+  explainerFeedback: (helpful: boolean) => post<{ counted: boolean }>('/assistant/feedback', { helpful }),
   myCapabilities: () => get<MyCapabilities>('/me/capabilities'),
   planSwitch: () => get<{ enabled: boolean }>('/admin/switch'),
   setPlanSwitch: (enabled: boolean) => put<{ enabled: boolean }>('/admin/switch', { enabled }),

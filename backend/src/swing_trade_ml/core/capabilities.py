@@ -172,7 +172,7 @@ REGISTRY: tuple[Capability, ...] = (
         module="assistant",
         default=False,
         env_var="ALLOW_ASSISTANT",
-        route_notes=("POST /assistant/ask",),
+        route_notes=("POST /assistant/ask", "POST /assistant/feedback"),
     ),
     Capability(
         id="models.promotion",

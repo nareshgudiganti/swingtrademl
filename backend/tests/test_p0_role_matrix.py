@@ -89,6 +89,7 @@ def test_api_key_still_owner(client):
 def test_the_explainer_is_the_owners_only(client, db_session, monkeypatch, role, expected):
     """TM-062: POST /assistant/ask. The body is empty on purpose: an owner gets past every guard and only then
     is refused for the body (422), so no Redis counter and no evidence is touched."""
-    r = client.post(_url("/assistant/ask"), json={}, headers=_as(db_session, f"mx-ask-{role}", role))
-    assert r.status_code == expected
-    assert client.post(_url("/assistant/ask"), json={}).status_code == 401
+    headers = _as(db_session, f"mx-ask-{role}", role)
+    for path in ("/assistant/ask", "/assistant/feedback"):  # feedback: TM-064
+        assert client.post(_url(path), json={}, headers=headers).status_code == expected, path
+        assert client.post(_url(path), json={}).status_code == 401, path

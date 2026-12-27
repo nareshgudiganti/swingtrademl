@@ -75,7 +75,7 @@ export function activeNav(path: string, owner: boolean): NavItem {
 export function navPages(
   item: NavItem,
   owner: boolean,
-  opts: { testingOn?: boolean; realAccount?: boolean; manualTest?: boolean } = {},
+  opts: { testingOn?: boolean; realAccount?: boolean; manualTest?: boolean; assistant?: boolean } = {},
 ): Page[] {
   const testingOn = opts.testingOn ?? true
   const realAccount = opts.realAccount ?? true
@@ -85,6 +85,7 @@ export function navPages(
       (owner || !p.ownerOnly) &&
       (testingOn || !p.needsTesting) &&
       (realAccount || !p.realAccount) &&
-      (manualTest || !p.manualTest),
+      (manualTest || !p.manualTest) &&
+      (opts.assistant === true || !p.assistant),
   )
 }

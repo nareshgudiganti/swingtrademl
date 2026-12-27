@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from swing_trade_ml.core.config import settings
@@ -151,6 +151,17 @@ class Limiter:
             self._bump(f"ai:ref:{day}:{kind}", 1, TOTALS_TTL_SECONDS)
         except Exception as exc:  # noqa: BLE001
             log.warning("ai_limits.record_failed", error_kind=type(exc).__name__)
+
+    def record_feedback(self, verdict: Literal["helpful", "not_helpful"], now: datetime | None = None) -> bool:
+        """One more "helpful" or "not helpful" for the day: a number, with no person, question or answer.
+        False when it could not be counted, so the screen never claims it was."""
+        day = _day(now or datetime.now(UTC))
+        try:
+            self._bump(f"ai:fb:{day}:{verdict}", 1, TOTALS_TTL_SECONDS)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("ai_limits.record_failed", error_kind=type(exc).__name__)
+            return False
 
     def record_success(self) -> None:
         try:

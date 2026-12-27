@@ -4,6 +4,7 @@
 // in the menu and which section is highlighted.
 
 // realAccount: shown only to the account allowed to see the real Zerodha account (REAL_ACCOUNT_USERS).
+// assistant: shown only while the owner's explainer is switched on (capability assistant.ask, off by default).
 // manualTest: shown only to accounts allowed to make manual practice buys: the owner or a tester (tr3).
 export type Page = {
   to: string
@@ -13,6 +14,7 @@ export type Page = {
   needsTesting?: boolean
   realAccount?: boolean
   manualTest?: boolean
+  assistant?: boolean
 }
 export type SectionId = 'today' | 'discover' | 'portfolio' | 'insights' | 'admin'
 export type Section = { id: SectionId; label: string; pages: Page[]; also?: string[]; ownerOnly?: boolean }
@@ -76,6 +78,7 @@ export const SECTIONS: Section[] = [
       { to: '/trademind/evidence-index', label: 'Evidence index', end: true },
       { to: '/trademind/research-journal', label: 'Research journal' },
       { to: '/trademind/evidence-index/runs', label: 'Past test runs' },
+      { to: '/trademind/explainer', label: 'Explainer', ownerOnly: true, assistant: true },
       { to: '/trademind/jobs', label: 'Jobs' },
       { to: '/trademind/invites', label: 'Invites' },
       // The admin console: people, Free/Pro, gifts, change log. Asks for a two-step code; the server enforces it.
@@ -114,11 +117,12 @@ export function visibleSections(owner: boolean): Section[] {
  * Testing tab from the menu only; its URL is still routed and still shows its own "switched off" card.
  * `realAccount: false` (this account is not in REAL_ACCOUNT_USERS) hides the real Zerodha tab, even for an owner.
  * `manualTest` (default: the owner) shows the Manual test tab; pass true for a tester. A plain member never gets it.
+ * `assistant` (default: no) shows the Explainer tab; true only when the server says it is switched on.
  */
 export function visiblePages(
   section: Section,
   owner: boolean,
-  opts: { testingOn?: boolean; realAccount?: boolean; manualTest?: boolean } = {},
+  opts: { testingOn?: boolean; realAccount?: boolean; manualTest?: boolean; assistant?: boolean } = {},
 ): Page[] {
   const testingOn = opts.testingOn ?? true
   const realAccount = opts.realAccount ?? true
@@ -128,7 +132,8 @@ export function visiblePages(
       (owner || !p.ownerOnly) &&
       (testingOn || !p.needsTesting) &&
       (realAccount || !p.realAccount) &&
-      (manualTest || !p.manualTest),
+      (manualTest || !p.manualTest) &&
+      (opts.assistant === true || !p.assistant),
   )
 }
 

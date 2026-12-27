@@ -776,3 +776,76 @@ def test_an_announcement_keeps_its_source_id_when_a_newer_one_arrives(ask, db_se
     assert next(v for k, v in by_text.items() if "First filing." in k) == first
     assert len(set(by_text.values())) == 2
     assert body["note"] == answers.QUOTE_NOTE
+
+
+# ------------------------------------------------------------------------------- the screen (TM-064)
+
+FEEDBACK = "/api/v1/assistant/feedback"
+
+
+def test_every_example_question_on_the_screen_is_answered(ask, stock):
+    source = _VOCAB.with_name("explainer.ts").read_text(encoding="utf-8")
+    block = source[source.index("EXAMPLE_QUESTIONS = [") :]
+    examples = re.findall(r"^  '(.+)',$", block[: block.index("]")], re.M)
+    assert len(examples) >= 4
+    for question in examples:
+        body = ask(question)
+        assert body["status"] == "answered", (question, body["answer"])
+        _cited(body)
+
+
+def test_feedback_keeps_only_a_daily_count_that_expires(client, owner, db_session, redis, capsys, caplog):
+    before = _counts(db_session)
+    for helpful in (True, True, False):
+        r = client.post(FEEDBACK, json={"helpful": helpful, "question": "SECRET-TEXT", "comment": "SECRET-TEXT"}, headers=owner)
+        assert r.status_code == 200 and r.json() == {"counted": True}
+    day = NOW.astimezone(IST).date().isoformat()
+    assert redis.data == {f"ai:fb:{day}:helpful": 2, f"ai:fb:{day}:not_helpful": 1}
+    assert set(redis.ttl) == set(redis.data) and all(redis.ttl.values())
+    assert _counts(db_session) == before
+    out = capsys.readouterr()
+    assert "SECRET-TEXT" not in out.out + out.err + caplog.text
+
+
+def test_feedback_does_not_use_up_a_question(client, owner, ask, redis):
+    client.post(FEEDBACK, json={"helpful": True}, headers=owner)
+    assert not [k for k in redis.data if k.startswith("ai:q:")]
+
+
+def test_feedback_that_could_not_be_counted_says_so(client, owner, monkeypatch):
+    monkeypatch.setattr(ep, "_limiter", lambda: lim.Limiter(DeadRedis))
+    r = client.post(FEEDBACK, json={"helpful": True}, headers=owner)
+    assert r.status_code == 200 and r.json() == {"counted": False}
+
+
+@pytest.mark.parametrize("body", [{}, {"helpful": "SECRET-TEXT"}, {"helpful": None}, {"helpful": 1}])
+def test_feedback_takes_only_yes_or_no_and_never_repeats_what_was_sent(client, owner, redis, body):
+    r = client.post(FEEDBACK, json=body, headers=owner)
+    assert r.status_code == 422 and "SECRET-TEXT" not in r.text
+    assert redis.data == {}
+
+
+@pytest.mark.parametrize(
+    ("who", "on", "status"),
+    [("anonymous", True, 401), ("member", True, 403), ("tester", True, 403), ("owner", True, 200)]
+    + [(who, False, 404) for who in ("anonymous", "member", "tester", "owner")],
+)
+def test_who_may_give_feedback(client, db_session, monkeypatch, redis, who, on, status):
+    monkeypatch.setattr(settings, "ALLOW_ASSISTANT", on)
+    headers = {} if who == "anonymous" else _headers(db_session, who)
+    assert client.post(FEEDBACK, json={"helpful": True}, headers=headers).status_code == status
+    assert bool(redis.data) is (status == 200)
+
+
+def test_an_admin_off_override_stops_feedback_too(client, db_session, owner, redis):
+    db_session.add(CapabilityOverride(capability_id="assistant.ask", state="off", reason="stop", updated_by="t"))  # fmt: skip
+    db_session.flush()
+    assert client.post(FEEDBACK, json={"helpful": True}, headers=owner).status_code == 404
+    assert redis.data == {}
+
+
+def test_the_screen_is_told_whether_the_explainer_is_on(client, owner, monkeypatch):
+    for on in (True, False):
+        monkeypatch.setattr(settings, "ALLOW_ASSISTANT", on)
+        caps = client.get("/api/v1/me/capabilities", headers=owner).json()["capabilities"]
+        assert caps["assistant.ask"]["allowed"] is on

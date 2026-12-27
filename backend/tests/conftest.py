@@ -144,6 +144,7 @@ def _billing_on_for_route_audits(request, monkeypatch):
         monkeypatch.setattr(settings, "BILLING_ENABLED", True)
         monkeypatch.setattr(settings, "ACCOUNT_DELETION_ENABLED", True)
         monkeypatch.setattr(settings, "BILLING_ACCEPT_NEW_CHECKOUTS", True)  # checkout is audited too
+        monkeypatch.setattr(settings, "ALLOW_ASSISTANT", True)  # TM-062: off answers 404 before sign-in
 
 
 @pytest.fixture(autouse=True)

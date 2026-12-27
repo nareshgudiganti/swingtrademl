@@ -170,6 +170,12 @@ REGISTRY: tuple[Module, ...] = (
         packages=("swing_trade_ml.services.real_report", "swing_trade_ml.services.weekly_paper_report"),
     ),
     Module(
+        "assistant",
+        "Explainer (owner only, answers from stored evidence)",
+        route_prefixes=("/assistant",),
+        packages=("swing_trade_ml.services.assistant",),
+    ),
+    Module(
         "research_lanes",
         "Research lanes (owner only)",
         route_prefixes=("/research/lanes", "/research/lane-picks", "/research/h05"),

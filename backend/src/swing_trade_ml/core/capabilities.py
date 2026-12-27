@@ -164,6 +164,17 @@ REGISTRY: tuple[Capability, ...] = (
         override_supported=False,
     ),
     Capability(
+        id="assistant.ask",
+        label="The owner may ask the explainer questions",
+        description="Fixed-template answers from stored evidence, no AI provider. Off: 'not found'.",
+        group="Release",
+        kind="switch",
+        module="assistant",
+        default=False,
+        env_var="ALLOW_ASSISTANT",
+        route_notes=("POST /assistant/ask",),
+    ),
+    Capability(
         id="models.promotion",
         label="A trained model may be promoted to live use",
         description="Activating, rolling back or switching the model that serves. Changed only in the server settings.",

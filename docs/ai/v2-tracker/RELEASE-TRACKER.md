@@ -16,7 +16,7 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Dependency-blocked candidates | 5 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 1 (V2-M05-T05) |
+| Accepted, held until deploy | 4 (V2-M04-T02, V2-M06-T02, V2-M06-T03, V2-M05-T05; production acceptance pending for V2-M04-T02 and V2-M06-T02) |
 | Confirmed completed V2 tasks | 40 |
 | Overall percentage | 80.3% (27 Dec 2026 13:04 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
 

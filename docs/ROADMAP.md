@@ -24,14 +24,14 @@ no secrets, addresses, credentials, backup locations or security details go here
 | M6 | Research expansion | provider and terms decision before any new data | not started (owner provider decision first) |
 | M7 | Product hardening | entitlement matrix, tenant isolation, load and journey tests | capability registry (#335: #800, #789) merged and deployed in `a4536ef3` (14 Dec check); load test (#796), journeys (#794), isolation tests (#795) and the OpenAPI snapshot test (#775) merged |
 
-## Current state (27 Dec 2026 14:16 IST)
+## Current state (27 Dec 2026 16:56 IST)
 
 - **Production:** `5f0f0716`, deployed 24 Dec 2026 ([run 51639353145](https://github.com/nareshgudiganti/swingtrademl/actions/runs/51639353145), 23:29-23:45 IST); running version not read back. The previous production was `c4086efd` (24 Dec, 19:00 IST).
-- **`main`:** `4b446c28`. Merged and **not deployed**: #1204 to #1224. `main` is green: the [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52079876721) passed on 1d5112d2, and #1224 passed all six backend groups before its merge. Deploy is on hold (owner, 27 Dec).
+- **`main`:** `2e9039ea`. Merged and **not deployed**: #1204 to #1228 except #1225. `main` is green: the [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52083419225) passed on 4b446c28, and #1227 passed its required checks before its merge. Deploy is on hold (owner, 27 Dec).
 - **Regression and recovery:** full regression green on `4f06035f` (run 51589780168) and in the deploy run; restore drill passed 24 Dec (run 51591317397).
 - **h05 trial:** recording again since the 24 Dec deploy (31 sessions). 21, 22 and 23 Dec stay missed; nothing was replayed.
 - **Data chain:** freeze re-baseline (#1194) and D4 (#1187) are deployed. #464 steps 1 and 3 and the VIX freshness fix are still open.
-- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 82.4%; 41 of 58 tasks accepted, 4 accepted and waiting for a deploy, 6 in progress, 0 ready, 5 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
+- **Releases:** V1 gate credit 80.0% (all nine verification rows accepted; R01 not accepted; E7 signed off for this build; E3 and E6 lack evidence, [V1 tracker](ai/v1-tracker/RELEASE-TRACKER.md)); V2 83.7%; 41 of 58 tasks accepted, 5 accepted and waiting for a deploy, 6 in progress, 0 ready, 4 blocked, 2 folded ([V2 tracker](ai/v2-tracker/RELEASE-TRACKER.md)).
 
 ### History: state on 23 Dec 2026, ~19:00 IST
 
@@ -126,7 +126,7 @@ Other open pull requests not described above (#842 this note, #843, #844, #845, 
 
 | # | Criterion | Status | Owner of the next step |
 |---|---|---|---|
-| E1 | Production runs current main | open (27 Dec): production `5f0f0716` by its deploy run, not read back; `main` is 21 PRs ahead (#1204 to #1224) | owner: next deploy |
+| E1 | Production runs current main | open (27 Dec): production `5f0f0716` by its deploy run, not read back; `main` is 24 PRs ahead (#1204 to #1228 except #1225) | owner: next deploy |
 | E2 | One green full regression on the deployed commit | **met for `c4086efd`** (validate job of deploy run 51595122162); re-check after the next deploy | QA |
 | E3 | Dated production fact sheet (#699) | open | owner confirms the release switches stay off |
 | E4 | Model registry matches files (#705) | **met** | — |
@@ -192,7 +192,7 @@ forgotten; each item says what it waits for.
 | M6 research expansion | **owner decision** on a data provider and its terms |
 | #390 visual spec and Phase 1b migrations | owner |
 | Single-process CPU limit after #824: the threadpool fix removes the blocking in authentication, but the app still runs as one process, and the load test (#796) showed slow answers at 100 synthetic users | a later capacity decision (more processes), after the #824 before/after numbers |
-| Deploy of anything merged after `5f0f0716` (#1204 to #1224) | on hold (owner, 27 Dec) until the open Major of #1210 (stop-loss checks during a market-hours stop) is resolved (fix #1225, open) and verified in a container; the "stop worker" step can take up to 9 minutes (#1210) |
+| Deploy of anything merged after `5f0f0716` (#1204 to #1228 except #1225) | on hold (owner, 27 Dec) until the open Major of #1210 (stop-loss checks during a market-hours stop) is resolved (fix #1225, open) and verified in a container; the "stop worker" step can take up to 9 minutes (#1210) |
 | D4, #464 steps 1 and 3, VIX freshness fix (frozen files) | the owner's freeze re-baseline script, then each change's own freeze approval |
 | V2-M01-T09 S3 (detect revised NSE rows) | deferred by the owner 23 Dec 2026; branch kept, PR #1140 closed unmerged |
 | V2 release boundary rule D1 | settled 26 Dec 2026: V2 may merge after green CI and owner approval; V1 acceptance and deploys are separate |
@@ -204,6 +204,7 @@ forgotten; each item says what it waits for.
 | 27 Dec 2026 | Merge protection after incident #1216 | `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off; every Critical or Major finding is recorded on GitHub |
 | 27 Dec 2026 | Priorities | `main` restored first (#1218); the V2-M06-T02 score message fix (#1219) and the same wording on the stock page (#1220) approved; deploy on hold; V2-M04-T03 may start; V2-M04-T04, V2-M06-T04 and the rest of V2-M02-T06 need the owner's explicit approval; the security review is enough for #1216 (no Codex audit) |
 | 24 Dec 2026 | Label lines in a protected file (A1) | three label lines of `brain/pit_replay.py` in #1196, approved 22:32 IST |
+| 27 Dec 2026 | V2-M04-T03 and V2-M04-T04 | engineering of V2-M04-T03 accepted with the documented reworded-question limit, production acceptance pending; that gap recorded as improvement task IMP-01; V2-M04-T04 approved to start (owner only, off by default, evidence citations, no trading controls, no question storage); after its acceptance the rest of V2-M02-T06 is put up for approval, then V2-M06-T04; deploy stays on hold |
 | 27 Dec 2026 | V2-M00-T05 accepted | DevCenter published by the owner and checked live |
 | 27 Dec 2026 | Fixes approved | the seven assistant faults found by V2-M04-T03 (#1224); the V2-M08-T07 time-limit fix (#1225) |
 | 27 Dec 2026 | V2 acceptances | engineering of V2-M04-T02 (first stage) and V2-M06-T02 (minor points as follow-ups), production acceptance pending for both; V2-M06-T03 (phone tabs as a follow-up); V2-M04-T05 with D4, D6 and D7 carried forward (D1 and D5 approved as built); accepted-audit conditions closed; the missing review of #1144 (V2-M00-T05) waived |

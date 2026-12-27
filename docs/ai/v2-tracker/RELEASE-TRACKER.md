@@ -13,12 +13,35 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Ready read-only audits | 0 |
 | Ready (approved, dependencies met) | 0 |
 | In progress (work merged or under way, or waiting for owner acceptance) | 6 |
-| Dependency-blocked candidates | 5 |
+| Dependency-blocked candidates | 4 |
 | Of those, dependencies met, not started | 0 |
 | Folded into other work (D4) | 2 (V2-M03-T05, V2-M08-T06) |
-| Accepted, held until deploy | 4 (V2-M04-T02, V2-M06-T02, V2-M06-T03, V2-M05-T05; production acceptance pending for V2-M04-T02 and V2-M06-T02) |
+| Accepted, held until deploy | 5 (V2-M04-T02, V2-M04-T03, V2-M06-T02, V2-M06-T03, V2-M05-T05; production acceptance pending for V2-M04-T02, V2-M04-T03 and V2-M06-T02) |
 | Confirmed completed V2 tasks | 41 |
-| Overall percentage | 82.4% (27 Dec 2026 14:16 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+| Overall percentage | 83.7% (27 Dec 2026 16:56 IST; confirmed gates only, folded tasks excluded, deploy credit only for production 5f0f0716) |
+
+### 27 Dec 2026 16:56 IST: assistant evaluation accepted, assistant screen in review (main 2e9039ea)
+
+Production is still `5f0f0716`. #1204 to #1228 are merged and not deployed, except #1225, which is open; deploy is on hold.
+
+| Task | PR | Merged | Independent review | Accepted |
+|---|---|---|---|---|
+| V2-M04-T03 | #1222, #1224, #1228 (measures after the fixes) | yes | #1224 passed; the others are tests and docs, self-reviewed | engineering yes, production pending |
+| V2-M04-T04 | #1229 | **no, open** | running | no |
+| V2-M05-T04 | #1227 | yes | not recorded | report accepted as testing evidence; **performance criteria not passed** |
+
+- **Evaluation after the fixes:** 24 of 24 supported questions right, 40 of 40 refusals right, 27 of 27 answers match their source, nothing private
+  shown, cost 0. Known limit: 3 of 12 reworded questions understood.
+- **Improvement tasks** are kept in `improvement_tasks` of `tracker.json`. They are not candidate tasks and do not change the percentage or the 58.
+
+| ID | From | What | State |
+|---|---|---|---|
+| IMP-01 | V2-M04-T03 | The explainer understands more reworded questions (3 of 12 today) | proposed, not approved to start |
+
+- **V2-M05-T04:** 24 of 33 request types within budget; the evidence pack took 20 to 49 s against 5 s; 30 of 826 answers under load came without
+  figures. Its session reports that the owner approved PERF-01 (measurement) and PERF-05 (forward pages); the other six are proposals.
+
+Progress 83.7% (was 82.4%).
 
 ### 27 Dec 2026 14:16 IST: assistant evaluation and fixes, DevCenter accepted (main 4b446c28)
 

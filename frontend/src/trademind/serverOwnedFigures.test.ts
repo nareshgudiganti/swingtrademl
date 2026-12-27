@@ -17,7 +17,7 @@ const SUM = new RegExp(`\\.reduce\\(.*\\.${MONEY}\\b|\\+=\\s*\\(?\\w+\\.${MONEY}
 const SCORE = /Math\.round\([^;]*\b(?:score|confidence)\b[^;]*\*\s*100/
 
 const KNOWN_SUMS: Record<string, { lines: number; finding: string }> = {
-  'pages/PaperPositions.tsx': { lines: 9, finding: 'F2, F3, F4, F5' },
+  'pages/PaperPositions.tsx': { lines: 10, finding: 'F2, F5; the open book has no invested or day total from the server' },
   'pages/MyHoldings.tsx': { lines: 2, finding: 'F6: the server sends no total for these rows' },
   'pages/Records.tsx': { lines: 5, finding: 'F5: totals of a list the server cuts at 1,000 trades' },
   'trackerRules.ts': { lines: 2, finding: 'F6: the Groww strip; the server sends no total' },

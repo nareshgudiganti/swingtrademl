@@ -90,7 +90,11 @@ export default function PaperPositions() {
   const invested = rows.reduce((s, p) => s + p.invested, 0)
   const currentValue = rows.reduce((s, p) => s + p.current_value, 0)
   const openPnl = rows.reduce((s, p) => s + (p.unrealized_pnl ?? 0), 0)
-  const dayPnl = rows.reduce((s, p) => s + (p.day_pnl ?? 0), 0)
+  // Today's move counts only the stocks whose move is known. An unknown one is not "flat": it is left out and said so.
+  const moved = rows.filter((p) => hasPrice(p) && p.day_pnl != null)
+  const dayPnl = moved.reduce((s, p) => s + (p.day_pnl ?? 0), 0)
+  const movedValue = moved.reduce((s, p) => s + p.current_value, 0)
+  const dayUnknown = rows.length > 0 && moved.length === 0
   // Total = open + banked profit, measured against everything put into trades (open and closed).
   const totalPnl = openPnl + (moneyRow?.realized_pnl ?? 0)
   // The percentage is the server's (over every trade); the screen only formats it.
@@ -103,8 +107,8 @@ export default function PaperPositions() {
     const before = p.current_value - (p.day_pnl ?? 0)
     return before > 0 ? ((p.day_pnl ?? 0) / before) * 100 : 0
   }
-  const dayPctTotal = currentValue - dayPnl > 0 ? (dayPnl / (currentValue - dayPnl)) * 100 : undefined
-  const byDay = rows.filter(hasPrice).sort((a, b) => dayPct(b) - dayPct(a))
+  const dayPctTotal = movedValue - dayPnl > 0 ? (dayPnl / (movedValue - dayPnl)) * 100 : undefined
+  const byDay = [...moved].sort((a, b) => dayPct(b) - dayPct(a))
   const bestDay = byDay[0]
   const worstDay = byDay[byDay.length - 1]
 
@@ -152,11 +156,16 @@ export default function PaperPositions() {
         )}
         {moneyRow && (
           <div className="tm-grid tm-cols-3">
-            <Stat label="Invested" value={money(currentValue)} note={`${rows.length} open positions`} />
+            <Stat label="Invested" value={money(invested)} note={`worth ${money(currentValue)} now, ${rows.length} open positions`} />
             <Stat
               label="Today's profit / loss"
-              value={`${dayPnl < 0 ? '−' : ''}${money(dayPnl)}${dayPctTotal === undefined ? '' : ` (${signed(dayPctTotal)})`}`}
-              tone={toneClass(dayPnl)}
+              value={
+                dayUnknown
+                  ? 'Not available'
+                  : `${dayPnl < 0 ? '−' : ''}${money(dayPnl)}${dayPctTotal === undefined ? '' : ` (${signed(dayPctTotal)})`}`
+              }
+              tone={dayUnknown ? '' : toneClass(dayPnl)}
+              note={!dayUnknown && moved.length < rows.length ? `${moved.length} of ${rows.length} stocks: the others have no known move today` : undefined}
             />
             <Stat
               label="Total profit / loss"

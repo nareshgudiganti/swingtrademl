@@ -286,7 +286,18 @@ def job_refresh_quotes() -> None:
 
 
 def job_check_exits() -> None:
-    """Enforce stops and targets intraday, not just at the daily scan."""
+    """Enforce stops and targets intraday, not just at the daily scan.
+
+    First, at any hour, sales that a restart cut off are finished: such a position is not checked otherwise.
+    A failure there never stops the check itself."""
+    try:
+        from swing_trade_ml.services import unfinished_sales
+
+        with session_scope() as db:
+            unfinished_sales.finish(db)
+    except Exception as exc:  # noqa: BLE001
+        _report_error("check_exits", exc)
+
     if not ingestion.is_market_open():
         return
     try:

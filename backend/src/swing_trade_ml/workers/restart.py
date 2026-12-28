@@ -29,7 +29,7 @@ log = get_logger(__name__)
 FINISH_SECONDS = 480.0
 #: In market hours the wait is short: the stop-loss check does not run while the worker is stopping. A restart
 #: that frees memory waits this long too, at any hour. Not less: a paper sale is saved in several steps, and a
-#: position whose sale is cut off half way is never sold automatically again (services/execution._claim_exit).
+#: position whose sale is cut off half way is not checked for about five minutes (services/unfinished_sales).
 FINISH_SECONDS_MARKET_HOURS = 30.0
 
 #: Safe to repeat: each copies or downloads what is missing and skips what is already there.

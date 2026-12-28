@@ -26,6 +26,7 @@ from typing import Any
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.services import paper_forward_view as fv
+from swing_trade_ml.services.brain_observatory.db import was_cut_off
 from swing_trade_ml.services.paper_observatory import NotFoundError, _clean
 
 log = get_logger(__name__)
@@ -145,7 +146,9 @@ def _intel(db: Any, security_id: int, horizon: int | None, first: date, last: da
             histories_only=True,  # the page shows none of the profile's other blocks
             known_by=now,  # a past view holds only what was written by then (no look-ahead)
         )
-    except Exception as exc:  # noqa: BLE001 - a display part must never break the journal
+    except Exception as exc:  # a display part must never break the journal
+        if was_cut_off(exc):  # the scores exist; only the time ran out, so the page asks to try again
+            raise
         log.warning("paper_forward_positions.intel_unavailable", error_kind=type(exc).__name__)
         return {}
     if found is None or not found["horizons"]:

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from swing_trade_ml.api.v1.endpoints.signals import buy_fresh_since
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.session import User
@@ -45,7 +46,7 @@ def _strategy(db_session, name, model_name=None, strategy_type="ml_swing") -> St
     return strat
 
 
-def _buy(db_session, strategy, symbol, confidence, *, age_days=0) -> Signal:
+def _buy(db_session, strategy, symbol, confidence, *, generated_at=None) -> Signal:
     inst = db_session.query(Instrument).filter_by(tradingsymbol=symbol).one_or_none()
     if inst is None:
         token = abs(hash(symbol)) % 10_000_000
@@ -61,7 +62,7 @@ def _buy(db_session, strategy, symbol, confidence, *, age_days=0) -> Signal:
         confidence=confidence,
         stop_loss=95.0,
         take_profit=108.0,
-        generated_at=datetime.now(UTC) - timedelta(days=age_days),
+        generated_at=generated_at or datetime.now(UTC),
     )
     db_session.add(sig)
     db_session.flush()
@@ -85,7 +86,9 @@ def book(db_session):
     _buy(db_session, mid, "MID0", 0.95)
     _buy(db_session, mid, "MID1", 0.94)
     _buy(db_session, real, "MINE", 0.99)
-    _buy(db_session, base, "OLDPICK", 0.99, age_days=10)
+    # too old by the app's own rule, which counts trading sessions, not calendar days (#1254)
+    too_old = buy_fresh_since(datetime.now(UTC)) - timedelta(days=1)
+    _buy(db_session, base, "OLDPICK", 0.99, generated_at=too_old)
     return base
 
 

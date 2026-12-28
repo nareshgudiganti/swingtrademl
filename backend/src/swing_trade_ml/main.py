@@ -29,6 +29,7 @@ from swing_trade_ml.core.security import assert_secrets_safe
 from swing_trade_ml.db.session import SessionLocal, init_database
 from swing_trade_ml.notifications import notifier
 from swing_trade_ml.notifications.alert_policy import APP_STATUS
+from swing_trade_ml.services.brain_observatory.db import ReadCutOffError
 from swing_trade_ml.workers import restart
 from swing_trade_ml.workers.scheduler import start_scheduler, stop_scheduler
 
@@ -171,15 +172,26 @@ app.add_middleware(
 )
 
 
-@app.exception_handler(PoolTimeout)
-async def no_free_connection_handler(request: Request, exc: PoolTimeout) -> JSONResponse:
-    """No database connection came free in time: say "busy, retry", not "something broke"."""
-    log.warning("api.no_free_connection", path=request.url.path)
+def _busy() -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content={"detail": "The app is busy. Please try again in a few seconds."},
         headers={"Retry-After": "5"},
     )
+
+
+@app.exception_handler(PoolTimeout)
+async def no_free_connection_handler(request: Request, exc: PoolTimeout) -> JSONResponse:
+    """No database connection came free in time: say "busy, retry", not "something broke"."""
+    log.warning("api.no_free_connection", path=request.url.path)
+    return _busy()
+
+
+@app.exception_handler(ReadCutOffError)
+async def read_cut_off_handler(request: Request, exc: ReadCutOffError) -> JSONResponse:
+    """A page's read was cut off by the time limit: say "busy, retry", never an answer with holes."""
+    log.warning("api.read_cut_off", path=request.url.path)
+    return _busy()
 
 
 @app.exception_handler(Exception)

@@ -220,8 +220,9 @@ def pick(db: Session, start: date, end: date, n: int = SAMPLE, seed: int | None 
 
     lo = datetime.combine(start, datetime.min.time(), tzinfo=IST)
     hi = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=IST)
-    rows = db.execute(
-        select(BrainDecision, BrainRun.as_of)
+    # The ids first, then only the picked rows: a decision is wide, and a month holds thousands.
+    ids = db.scalars(
+        select(BrainDecision.id)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(
             BrainRun.kind == "nightly",
@@ -233,7 +234,14 @@ def pick(db: Session, start: date, end: date, n: int = SAMPLE, seed: int | None 
         .order_by(BrainDecision.id)
     ).all()
     rng = random.Random(seed if seed is not None else int(start.strftime("%Y%m")))
-    return rng.sample(rows, min(n, len(rows)))
+    picked = rng.sample(ids, min(n, len(ids)))
+    rows = db.execute(
+        select(BrainDecision, BrainRun.as_of)
+        .join(BrainRun, BrainRun.id == BrainDecision.run_id)
+        .where(BrainDecision.id.in_(picked))
+    ).all()
+    by_id = {r[0].id: r for r in rows}
+    return [by_id[i] for i in picked]
 
 
 def spot_check(db: Session, start: date, end: date, n: int = SAMPLE) -> dict[str, Any]:

@@ -8,11 +8,12 @@ attributable to the strategy rather than to the plumbing.
 
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -608,9 +609,16 @@ def close_position(
     reason: ExitReason,
     note: str | None = None,
     quantity: int | None = None,
+    *,
+    claimed: bool = False,
+    by_owner: bool = False,
 ) -> Trade | None:
     """Exit a position (all of it, or `quantity` shares) and write the
     immutable Trade record for what was sold.
+
+    Takes the sole right to sell first, and raises AlreadySelling when someone
+    else has it or the position is closed (#1233). `claimed=True` is only for
+    check_exits, which has already taken it. `by_owner`: see _claim_exit.
 
     `quantity` defaults to every share held, which is exactly the behaviour
     that existed before partial exits. A smaller quantity writes one Trade for
@@ -618,105 +626,121 @@ def close_position(
     above what is held is simply a full close.
     """
     require_broker_execution(position.strategy)
-    broker = get_broker()
-    instrument = db.get(Instrument, position.instrument_id)
-    if instrument is None:
-        log.error("execution.exit.instrument_missing", position_id=position.id)
-        return None
-
-    held = position.quantity
-    sell_quantity = held if quantity is None else min(int(quantity), held)
-    if sell_quantity <= 0:
+    if quantity is not None and int(quantity) <= 0:
         raise ValueError(f"Cannot sell {quantity} shares of position {position.id}")
+    with nullcontext() if claimed else _sole_seller(db, position, by_owner=by_owner):
+        broker = get_broker()
+        instrument = db.get(Instrument, position.instrument_id)
+        if instrument is None:
+            log.error("execution.exit.instrument_missing", position_id=position.id)
+            return None
 
-    now = datetime.now(UTC)
+        held = position.quantity
+        sell_quantity = held if quantity is None else min(int(quantity), held)
+        if sell_quantity <= 0:
+            raise ValueError(f"Cannot sell {quantity} shares of position {position.id}")
 
-    order = Order(
-        strategy_id=position.strategy_id,
-        position_id=position.id,
-        instrument_id=instrument.id,
-        mode=broker.mode,
-        transaction_type=TransactionType.SELL,
-        order_type=OrderType.MARKET,
-        product=ProductType.CNC,
-        quantity=sell_quantity,
-        status=OrderStatus.PENDING,
-        # Stamped before submission: a live sell is finished by reconciliation
-        # minutes later, which otherwise has no way back to this decision.
-        exit_reason=reason,
-        placed_at=now,
-    )
-    db.add(order)
-    db.commit()
+        now = datetime.now(UTC)
 
-    request = OrderRequest(
-        tradingsymbol=instrument.tradingsymbol,
-        exchange=instrument.exchange,
-        transaction_type=TransactionType.SELL,
-        quantity=sell_quantity,
-        order_type=OrderType.MARKET,
-        product=ProductType.CNC,
-        tag=f"stml-exit-{position.id}",
-    )
-    result = broker.place_order(request, db)
-
-    order.broker_order_id = result.broker_order_id
-    order.status = result.status
-    order.filled_quantity = result.filled_quantity
-    order.average_price = result.average_price
-    order.brokerage = result.brokerage
-    order.taxes = result.taxes
-    order.slippage = result.slippage
-    order.status_message = result.message
-    db.commit()
-
-    if result.status != OrderStatus.COMPLETE:
-        log.warning(
-            "execution.exit.not_filled",
-            symbol=instrument.tradingsymbol,
-            status=result.status,
-            message=result.message,
+        order = Order(
+            strategy_id=position.strategy_id,
+            position_id=position.id,
+            instrument_id=instrument.id,
+            mode=broker.mode,
+            transaction_type=TransactionType.SELL,
+            order_type=OrderType.MARKET,
+            product=ProductType.CNC,
+            quantity=sell_quantity,
+            status=OrderStatus.PENDING,
+            # Stamped before submission: a live sell is finished by reconciliation
+            # minutes later, which otherwise has no way back to this decision.
+            exit_reason=reason,
+            placed_at=now,
         )
-        return None
+        db.add(order)
+        db.commit()
 
-    order.filled_at = now
-    fill_price = result.average_price or exit_price or position.entry_price
-    filled_quantity = result.filled_quantity or sell_quantity
-    if filled_quantity < held:
-        trade = _finalize_partial_close(
-            db, position, instrument, filled_quantity, fill_price,
-            result.brokerage, result.taxes, reason, now, note,
+        request = OrderRequest(
+            tradingsymbol=instrument.tradingsymbol,
+            exchange=instrument.exchange,
+            transaction_type=TransactionType.SELL,
+            quantity=sell_quantity,
+            order_type=OrderType.MARKET,
+            product=ProductType.CNC,
+            tag=f"stml-exit-{position.id}",
         )
+        result = broker.place_order(request, db)
+
+        order.broker_order_id = result.broker_order_id
+        order.status = result.status
+        order.filled_quantity = result.filled_quantity
+        order.average_price = result.average_price
+        order.brokerage = result.brokerage
+        order.taxes = result.taxes
+        order.slippage = result.slippage
+        order.status_message = result.message
+        db.commit()
+
+        if result.status != OrderStatus.COMPLETE:
+            log.warning(
+                "execution.exit.not_filled",
+                symbol=instrument.tradingsymbol,
+                status=result.status,
+                message=result.message,
+            )
+            return None
+
+        # The claim runs out after EXIT_CLAIM_TTL. If this sale was held up longer, the owner may have closed
+        # the position meanwhile: it is then booked already and must not be booked again (#1233).
+        db.refresh(position, with_for_update=True)
+        if position.status != PositionStatus.OPEN:
+            order.status_message = "Not booked: the position was closed by hand while this sale was held up."
+            if order.mode == TradingMode.PAPER:
+                order.status = OrderStatus.CANCELLED
+                order.filled_quantity = 0
+            db.commit()
+            log.error("execution.exit.closed_meanwhile", position_id=position.id, order_id=order.id)
+            return None
+
+        order.filled_at = now
+        fill_price = result.average_price or exit_price or position.entry_price
+        filled_quantity = result.filled_quantity or sell_quantity
+        if filled_quantity < position.quantity:  # as just re-read: shares bought meanwhile were not sold
+            trade = _finalize_partial_close(
+                db, position, instrument, filled_quantity, fill_price,
+                result.brokerage, result.taxes, reason, now, note,
+            )
+            log.info(
+                "execution.partial_exit.filled",
+                symbol=instrument.tradingsymbol,
+                qty=filled_quantity,
+                remaining=position.quantity,
+                pnl=round(trade.net_pnl, 2),
+                reason=reason,
+            )
+            notifier.send_sync(
+                _partial_exit_message(instrument, trade, position, reason, broker.mode, _book(position)),
+                "fill",
+            )
+            return trade
+
+        trade = _finalize_close_position(
+            db, position, instrument, fill_price, result.brokerage, result.taxes, reason, now, note
+        )
+
         log.info(
-            "execution.partial_exit.filled",
+            "execution.exit.filled",
             symbol=instrument.tradingsymbol,
-            qty=filled_quantity,
-            remaining=position.quantity,
             pnl=round(trade.net_pnl, 2),
+            return_pct=round(trade.return_pct, 4),
             reason=reason,
         )
+
         notifier.send_sync(
-            _partial_exit_message(instrument, trade, position, reason, broker.mode, _book(position)), "fill"
+            _exit_message(instrument, trade, reason, broker.mode, _book(position)),
+            "fill",
         )
         return trade
-
-    trade = _finalize_close_position(
-        db, position, instrument, fill_price, result.brokerage, result.taxes, reason, now, note
-    )
-
-    log.info(
-        "execution.exit.filled",
-        symbol=instrument.tradingsymbol,
-        pnl=round(trade.net_pnl, 2),
-        return_pct=round(trade.return_pct, 4),
-        reason=reason,
-    )
-
-    notifier.send_sync(
-        _exit_message(instrument, trade, reason, broker.mode, _book(position)),
-        "fill",
-    )
-    return trade
 
 
 def manual_close_position(
@@ -729,6 +753,9 @@ def manual_close_position(
 ) -> Trade:
     """Record the exit fill for a position the user closed themselves.
 
+    Raises AlreadySelling when the position is closed or being sold (#1233):
+    a sale recorded over one in progress would be booked twice.
+
     No Order row is created — there is no broker order to reconcile against.
     Charges default to the same paper cost-model estimate everything else
     uses (services/costs.py) when the caller doesn't supply their own.
@@ -736,6 +763,15 @@ def manual_close_position(
     instrument = db.get(Instrument, position.instrument_id)
     if instrument is None:
         raise ValueError(f"Instrument {position.instrument_id} not found for position {position.id}")
+    _claim_or_refuse(db, position, by_owner=True, sells=False)
+
+    # The claim does not stop reconciliation, which may be booking an earlier day's order right now. Like the
+    # other two places that book a sale, this holds the position's row lock from this re-read until the commit
+    # that writes the trade and closes the position. Nothing may commit in between (#1233).
+    db.refresh(position, with_for_update=True)
+    if position.status != PositionStatus.OPEN:
+        db.commit()
+        raise AlreadySelling("Position is already closed")
 
     if brokerage is None or taxes is None:
         default_brokerage, default_taxes = compute_charges(exit_price * position.quantity, TransactionType.SELL)
@@ -743,6 +779,7 @@ def manual_close_position(
         taxes = default_taxes if taxes is None else taxes
 
     now = datetime.now(UTC)
+    position.exit_in_progress_at = None  # saved together with the close
     trade = _finalize_close_position(db, position, instrument, exit_price, brokerage, taxes, reason, now)
 
     log.info(
@@ -1350,11 +1387,17 @@ def process_decision(
             return signal
         # An EXIT decision is strategy-level ("get out of this name"), so
         # every open tranche closes together, not just the first one found.
-        executed = False
+        executed = skipped = False
         for position in existing_positions:
-            trade = close_position(db, position, decision.price, ExitReason.SIGNAL_EXIT, decision.reason)
+            try:
+                trade = close_position(db, position, decision.price, ExitReason.SIGNAL_EXIT, decision.reason)
+            except AlreadySelling as exc:
+                log.info("execution.signal_exit.skipped", position_id=position.id, reason=str(exc))
+                skipped = True
+                continue
             executed = executed or trade is not None
-        signal.was_executed = executed
+        # A skipped one may keep shares (a half-sale), so the signal stays open for the next scan.
+        signal.was_executed = executed and not skipped
         db.commit()
         return signal
 
@@ -1541,7 +1584,47 @@ def trail_stop(position: Position) -> None:
 EXIT_CLAIM_TTL = timedelta(minutes=5)
 
 
-def _has_pending_exit_order(db: Session, position: Position) -> bool:
+class AlreadySelling(ValueError):
+    """This position is closed, or someone else is selling it. The message is shown to the owner."""
+
+
+def _claim_or_refuse(db: Session, position: Position, *, by_owner: bool = False, sells: bool = True) -> None:
+    """_claim_exit for a caller that has to answer someone: raises AlreadySelling when refused."""
+    if _claim_exit(db, position, by_owner=by_owner, sells=sells):
+        return
+    closed = position.status != PositionStatus.OPEN
+    db.commit()  # gives back the row lock the refused claim still holds
+    raise AlreadySelling(
+        "Position is already closed"
+        if closed
+        else "This position is already being sold. Wait a few minutes, then check it again before you retry."
+    )
+
+
+@contextmanager
+def _sole_seller(db: Session, position: Position, *, by_owner: bool):
+    """Hold the sole right to sell for one sale. After an unexpected error the claim is left to expire, as in
+    check_exits: whether the sale went out is then not known."""
+    _claim_or_refuse(db, position, by_owner=by_owner)
+    yield
+    _release_exit(db, position)
+
+
+def _is_lost_order():
+    """A sale cut off half way: no broker id after EXIT_CLAIM_TTL, so nothing will ever finish it (#1234)."""
+    return and_(
+        func.coalesce(Order.broker_order_id, "") == "",
+        Order.placed_at <= datetime.now(UTC) - EXIT_CLAIM_TTL,
+    )
+
+
+def _is_from_an_earlier_day():
+    """Orders are for one day, so one still waiting from an earlier IST day may never be confirmed."""
+    today = datetime.now(_IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return Order.placed_at < today
+
+
+def _has_pending_exit_order(db: Session, position: Position, *but_not) -> bool:
     """True while a sell for this position is still waiting at the broker.
 
     Only matters live: a Kite order comes back PENDING and is finished later
@@ -1556,13 +1639,14 @@ def _has_pending_exit_order(db: Session, position: Position) -> bool:
                 Order.position_id == position.id,
                 Order.transaction_type == TransactionType.SELL,
                 Order.status.in_([OrderStatus.PENDING, OrderStatus.OPEN]),
+                *but_not,
             )
         ).first()
         is not None
     )
 
 
-def _claim_exit(db: Session, position: Position) -> bool:
+def _claim_exit(db: Session, position: Position, *, by_owner: bool = False, sells: bool = True) -> bool:
     """Take the sole right to sell this position, or refuse.
 
     Two independent things can decide to exit one position — this 60-second
@@ -1576,6 +1660,12 @@ def _claim_exit(db: Session, position: Position) -> bool:
     has closed since the loop picked it up, which is why the caller's in-
     memory copy is not enough. Pending mark-to-market edits are committed
     first — re-reading would otherwise discard them.
+
+    `by_owner`: closing by hand is the only way out for a position whose sale
+    was cut off half way (#1234), so such an old order does not refuse the
+    owner. Real money is the exception: the broker may have that order, so it
+    is never sold again, only recorded as sold (`sells=False`). That is also
+    allowed over an order left waiting at the broker since an earlier day.
     """
     db.commit()
     db.refresh(position, with_for_update=True)
@@ -1593,10 +1683,19 @@ def _claim_exit(db: Session, position: Position) -> bool:
             log.info("execution.exit.already_claimed", position_id=position.id)
             return False
 
-    if _has_pending_exit_order(db, position):
+    but_not = []
+    if by_owner:
+        lost = _is_lost_order()
+        if sells:
+            but_not = [not_(and_(lost, Order.mode == TradingMode.PAPER))]
+        else:
+            but_not = [not_(or_(lost, _is_from_an_earlier_day()))]
+    if _has_pending_exit_order(db, position, *but_not):
         return False
 
     position.exit_in_progress_at = datetime.now(UTC)
+    # Remembered for _release_exit, which gives back this claim and no other.
+    db.info.setdefault("exit_claims", {})[position.id] = position.exit_in_progress_at
     db.commit()
     return True
 
@@ -1607,10 +1706,17 @@ def _release_exit(db: Session, position: Position) -> None:
     A sell still resting at the broker keeps it: that order will finish
     through reconciliation, which releases the claim itself, and until then
     the position genuinely is being sold.
+
+    Only this session's own claim is given back: reconciliation may have
+    released it already, or it may have run out, and another seller may hold
+    the position by now (#1233).
     """
-    if _has_pending_exit_order(db, position):
-        return
-    position.exit_in_progress_at = None
+    claim = db.info.get("exit_claims", {}).pop(position.id, None)
+    db.commit()
+    db.refresh(position, ["exit_in_progress_at"], with_for_update=True)
+    still_ours = claim is not None and position.exit_in_progress_at == claim
+    if still_ours and not _has_pending_exit_order(db, position):
+        position.exit_in_progress_at = None
     db.commit()
 
 
@@ -1725,9 +1831,20 @@ def check_exits(db: Session) -> list[Trade]:
                 already_scaled_out=position.scaled_out_at is not None,
             )
             if sell and _claim_exit(db, position):
-                trade = close_position(db, position, price, ExitReason.SCALE_OUT, quantity=sell)
-                if trade:
-                    closed.append(trade)
+                # Again on the re-read row: another seller may have taken this half since the loop read it.
+                sell = scale_out_quantity(
+                    policy,
+                    entry_price=position.entry_price,
+                    price=price,
+                    quantity=position.quantity,
+                    already_scaled_out=position.scaled_out_at is not None,
+                )
+                if sell:
+                    trade = close_position(
+                        db, position, price, ExitReason.SCALE_OUT, quantity=sell, claimed=True
+                    )
+                    if trade:
+                        closed.append(trade)
                 _release_exit(db, position)
             continue
 
@@ -1762,7 +1879,7 @@ def check_exits(db: Session) -> list[Trade]:
         if not _claim_exit(db, position):
             continue
 
-        trade = close_position(db, position, price, reason)
+        trade = close_position(db, position, price, reason, claimed=True)
         if trade:
             closed.append(trade)
         _release_exit(db, position)
@@ -1863,6 +1980,14 @@ def _reconcile_orders(db: Session, broker, orders: list[Order], counts: dict[str
             counts["unchanged"] += 1
             continue
 
+        # The job and the order-sync endpoint can both hold this order as waiting. The first one here books
+        # the fill; the other waits for its commit and then sees nothing is left to do (#1233).
+        db.refresh(order, with_for_update=True)
+        if order.status not in _WAITING or order.status == result.status:
+            db.commit()
+            counts["unchanged"] += 1
+            continue
+
         order.status = result.status
         order.filled_quantity = result.filled_quantity
         order.average_price = result.average_price
@@ -1887,6 +2012,7 @@ def _reconcile_orders(db: Session, broker, orders: list[Order], counts: dict[str
             else:
                 _fail_reconciled_order(db, order, result)
                 counts["failed"] += 1
+        db.commit()  # one order at a time, so no lock is held while the broker is asked about the next one
 
 
 def _symbol_for(db: Session, order: Order) -> str:
@@ -1982,6 +2108,9 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             log.error("execution.reconcile.exit_without_position", order_id=order.id)
             return
         position = db.get(Position, order.position_id)
+        if position is not None:
+            # The copy in memory may be from before a recorded sale.
+            db.refresh(position, with_for_update=True)
         if position is None or position.status != PositionStatus.OPEN:
             return  # already closed some other way
 
@@ -2002,6 +2131,9 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
         ).first()
         if already_recorded is not None:
             return
+
+        # Saved together with the booking below, so another seller's later claim is never cleared.
+        position.exit_in_progress_at = None
 
         if filled_qty < position.quantity:
             # A partial exit order. The only thing that places one is the
@@ -2028,7 +2160,6 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
                 "fill",
             )
             # Still open, holding the rest — and now sellable again.
-            position.exit_in_progress_at = None
             return
 
         # The reason the exit was placed for, not a blanket MANUAL. Grading
@@ -2041,8 +2172,6 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             db, position, instrument, fill_price, brokerage, taxes,
             exit_reason, closed_at,
         )
-        # The position is closed; nothing is left for a second sell to claim.
-        position.exit_in_progress_at = None
         log.info(
             "execution.reconcile.exit_filled",
             symbol=instrument.tradingsymbol, order_id=order.id, price=fill_price,

@@ -122,7 +122,7 @@ def start_scheduler() -> None:
         replace_existing=True,
         # The first check runs at once: a restart must not leave positions unchecked for another minute. It is
         # this same job, so the scheduler never runs it twice at the same time, and the next one is a minute
-        # later. The claim (services/execution._claim_exit) stops a second check, not a manual sale.
+        # later. A second seller is stopped by the claim on the position (services/execution).
         next_run_time=datetime.now(IST),
     )
     scheduler.add_job(

@@ -204,7 +204,7 @@ def test_an_approved_brain_position_at_its_stop_is_sold_by_version_1(db_session,
     monkeypatch.setattr(
         execution,
         "close_position",
-        lambda db, p, price, reason, note=None, quantity=None: closed.append((p.id, reason)),
+        lambda db, p, price, reason, note=None, quantity=None, **_: closed.append((p.id, reason)),
     )
     monkeypatch.setattr(execution, "_claim_exit", lambda db, p: True)
     monkeypatch.setattr(execution, "_release_exit", lambda db, p: None)
@@ -246,7 +246,7 @@ def _watch_exits(monkeypatch, broker_mode: str, prices: dict[str, float]):
     monkeypatch.setattr(
         execution,
         "close_position",
-        lambda db, p, price, reason, note=None, quantity=None: closed.append((p.id, reason, quantity)),
+        lambda db, p, price, reason, note=None, quantity=None, **_: closed.append((p.id, reason, quantity)),
     )
     monkeypatch.setattr(execution, "_claim_exit", lambda db, p: True)
     monkeypatch.setattr(execution, "_release_exit", lambda db, p: None)

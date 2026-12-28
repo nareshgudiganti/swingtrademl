@@ -60,6 +60,7 @@ from swing_trade_ml.services import (
 from swing_trade_ml.services import capital as capital_service
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.execution import (
+    AlreadySelling,
     close_position,
     confidence_decay_status,
     exit_alert_due,
@@ -866,7 +867,12 @@ def close_manual_position(
     except ValueError:
         reason = ExitReason.MANUAL
 
-    trade = manual_close_position(db, position, payload.exit_price, reason, payload.brokerage, payload.taxes)
+    try:
+        trade = manual_close_position(
+            db, position, payload.exit_price, reason, payload.brokerage, payload.taxes
+        )
+    except AlreadySelling as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     out = TradeOut.model_validate(trade)
     out.security_id = identity_consumers.security_for_instrument(db, trade.instrument_id)  # INT-02
     return out
@@ -1007,8 +1013,6 @@ def real_sell(position_id: int, payload: RealSellRequest, db: DbSession) -> dict
     position = db.get(Position, position_id)
     if position is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Holding not found.")
-    if position.strategy_id is not None:
-        _lock_strategy(db, position.strategy_id)
     try:
         order = real_orders.sell(db, position, payload.quantity)
     except real_orders.RealOrderRefused as exc:
@@ -1048,7 +1052,9 @@ def close(
         reason = ExitReason.MANUAL
 
     try:
-        trade = close_position(db, position, None, reason, payload.note)
+        trade = close_position(db, position, None, reason, payload.note, by_owner=True)
+    except AlreadySelling as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     if trade is None:

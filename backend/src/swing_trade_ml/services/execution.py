@@ -671,6 +671,14 @@ def close_position(
         )
         result = broker.place_order(request, db)
 
+        # Held up for so long that services/unfinished_sales marked this practice order failed: it stays
+        # failed, and the position's own checks have taken over (#1234).
+        db.refresh(order, with_for_update=True)
+        if order.status != OrderStatus.PENDING:
+            db.commit()
+            log.error("execution.exit.given_up_meanwhile", position_id=position.id, order_id=order.id)
+            return None
+
         order.broker_order_id = result.broker_order_id
         order.status = result.status
         order.filled_quantity = result.filled_quantity
@@ -692,7 +700,10 @@ def close_position(
 
         # The claim runs out after EXIT_CLAIM_TTL. If this sale was held up longer, the owner may have closed
         # the position meanwhile: it is then booked already and must not be booked again (#1233).
-        db.refresh(position, with_for_update=True)
+        if not _book_sale_lock(db, order, position):
+            db.commit()
+            log.error("execution.exit.booked_meanwhile", position_id=position.id, order_id=order.id)
+            return None
         if position.status != PositionStatus.OPEN:
             order.status_message = "Not booked: the position was closed by hand while this sale was held up."
             if order.mode == TradingMode.PAPER:
@@ -1610,6 +1621,19 @@ def _sole_seller(db: Session, position: Position, *, by_owner: bool):
     _release_exit(db, position)
 
 
+def _book_sale_lock(db: Session, order: Order, position: Position) -> bool:
+    """Lock and re-read both rows until the commit that books the sale. False when services/unfinished_sales
+    has booked it already (#1234). The order comes first, as everywhere, so two bookers cannot deadlock."""
+    db.refresh(order, with_for_update=True)
+    db.refresh(position, with_for_update=True)
+    return order.filled_at is None
+
+
+def _is_unbooked_sale():
+    """Sold, but the trade is not saved: `filled_at` is written only together with it (#1234)."""
+    return and_(Order.status == OrderStatus.COMPLETE, Order.filled_at.is_(None))
+
+
 def _is_lost_order():
     """A sale cut off half way: no broker id after EXIT_CLAIM_TTL, so nothing will ever finish it (#1234)."""
     return and_(
@@ -1631,15 +1655,19 @@ def _has_pending_exit_order(db: Session, position: Position, *but_not) -> bool:
     by reconciliation, and `scaled_out_at` is set only once it fills. Without
     this check, the 60-second exit job would see the position still
     un-scaled-out and send a second half-sell every minute until the first
-    one filled. Paper fills synchronously, so this is always False there.
+    one filled. Paper fills synchronously, so there it only finds a sale that
+    was cut off half way.
+
+    A filled sale that is not booked yet counts too, for everyone: the shares
+    are gone, and services/unfinished_sales books it (#1234).
     """
+    waiting = and_(Order.status.in_([OrderStatus.PENDING, OrderStatus.OPEN]), *but_not)
     return (
         db.execute(
             select(Order.id).where(
                 Order.position_id == position.id,
                 Order.transaction_type == TransactionType.SELL,
-                Order.status.in_([OrderStatus.PENDING, OrderStatus.OPEN]),
-                *but_not,
+                or_(waiting, _is_unbooked_sale()),
             )
         ).first()
         is not None

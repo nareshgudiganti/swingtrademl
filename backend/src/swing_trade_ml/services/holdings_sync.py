@@ -20,7 +20,7 @@ from swing_trade_ml.core.enums import ExitReason, OrderStatus, PositionStatus
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Strategy
-from swing_trade_ml.services.execution import manual_close_position
+from swing_trade_ml.services.execution import AlreadySelling, manual_close_position
 
 log = get_logger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
@@ -93,7 +93,11 @@ def close_positions_no_longer_held(
             log.info("holdings_sync.skipped_bought_today", symbol=instrument.tradingsymbol)
             continue
         exit_price = float(position.current_price or position.entry_price)
-        manual_close_position(db, position, exit_price, ExitReason.MANUAL)
+        try:
+            manual_close_position(db, position, exit_price, ExitReason.MANUAL)
+        except AlreadySelling as exc:
+            log.info("holdings_sync.skipped_being_sold", symbol=instrument.tradingsymbol, reason=str(exc))
+            continue
         log.info(
             "holdings_sync.closed_not_held",
             symbol=instrument.tradingsymbol,

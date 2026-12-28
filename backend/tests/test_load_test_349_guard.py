@@ -85,3 +85,14 @@ def test_the_leak_check_flags_only_someone_elses_marker():
     assert (stats.own_seen, stats.leaks) == (1, [])
     stats.check_isolation("a", own, "/me/watchlist", f'{{"buy_price": {other}.0}}')
     assert stats.own_seen == 1 and len(stats.leaks) == 1 and str(other) in stats.leaks[0]
+
+
+def test_the_client_lets_go_of_a_silent_connection_before_the_server_does():
+    """PERF-07: with both limits at 5 s, a request sent just as the server hung up counted as dropped."""
+    import inspect
+
+    import uvicorn
+
+    server_limit = inspect.signature(uvicorn.Config).parameters["timeout_keep_alive"].default
+    client = tool.make_client("http://127.0.0.1:8013", users=5)
+    assert client._transport._pool._keepalive_expiry <= server_limit / 2

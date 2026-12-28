@@ -468,7 +468,10 @@ def make_client(base: str, users: int):
     from HTTP_PROXY / ALL_PROXY must never sit between it and localhost."""
     import httpx
 
-    limits = httpx.Limits(max_connections=users + 10, max_keepalive_connections=users + 10)
+    # The server hangs up after 5 s of silence: let go first, or a request sent just then is lost (PERF-07).
+    limits = httpx.Limits(
+        max_connections=users + 10, max_keepalive_connections=users + 10, keepalive_expiry=2.0
+    )
     return httpx.AsyncClient(base_url=base, timeout=30.0, limits=limits, trust_env=False)
 
 

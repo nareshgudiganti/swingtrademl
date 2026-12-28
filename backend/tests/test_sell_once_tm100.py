@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -641,3 +642,61 @@ def test_shares_bought_during_a_sale_stay_open(new_session, losing_position, mon
     position, sells, trades = _sales(new_session, losing_position)
     assert ([s.quantity for s in sells], [t.quantity for t in trades]) == ([20], [20])
     assert (position.status, position.quantity) == (PositionStatus.OPEN, 10)
+
+
+def _somebody_waits_for(new_session, db):
+    """True once the database itself reports another connection waiting for a lock that `db` holds."""
+    pid = db.scalar(text("SELECT pg_backend_pid()"))
+    waiting = text("SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))")
+    end = time.monotonic() + 10
+    with new_session() as other:
+        while time.monotonic() < end:
+            if other.scalar(waiting, {"pid": pid}):
+                return True
+            other.commit()
+            time.sleep(0.05)
+    return False
+
+
+@pytest.mark.parametrize("first", ["recorded sale", "confirmation"])
+def test_a_recorded_sale_and_its_confirmation_at_the_same_moment_are_booked_once(
+    new_session, real_holding, monkeypatch, first
+):
+    """Yesterday's order. Both have passed every earlier check when the first one starts to book. It goes on
+    only when the database shows the other waiting for it, so no timing is left to chance."""
+    _waiting_sale(new_session, real_holding, 20, placed_at=datetime.now(UTC) - timedelta(days=1))
+    finalize, claim = execution._finalize_close_position, execution._claim_or_refuse
+    booking, waited, errors = threading.Event(), [], []
+
+    def confirm():
+        try:
+            with new_session() as job:
+                _book_fills(job, _old_orders(job, real_holding)[1], 20)
+        except Exception as exc:  # noqa: BLE001 - shown by the assert below
+            errors.append(repr(exc))
+
+    confirmation = threading.Thread(target=confirm)
+
+    def claim_then_let_the_confirmation_in(*a, **k):
+        result = claim(*a, **k)
+        if first == "confirmation":
+            confirmation.start()
+            assert booking.wait(20)
+        return result
+
+    def book(db, *a, **k):
+        if not booking.is_set():
+            booking.set()
+            if first == "recorded sale":
+                confirmation.start()
+            waited.append(_somebody_waits_for(new_session, db))
+        return finalize(db, *a, **k)
+
+    monkeypatch.setattr(execution, "_claim_or_refuse", claim_then_let_the_confirmation_in)
+    monkeypatch.setattr(execution, "_finalize_close_position", book)
+    _run(new_session, _record, real_holding)
+    confirmation.join(30)
+    assert errors == [] and not confirmation.is_alive()
+    position, _, trades = _sales(new_session, real_holding)
+    assert [t.quantity for t in trades] == [20]
+    assert waited == [True] and position.status == PositionStatus.CLOSED

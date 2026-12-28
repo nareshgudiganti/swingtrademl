@@ -765,6 +765,14 @@ def manual_close_position(
         raise ValueError(f"Instrument {position.instrument_id} not found for position {position.id}")
     _claim_or_refuse(db, position, by_owner=True, sells=False)
 
+    # The claim does not stop reconciliation, which may be booking an earlier day's order right now. Like the
+    # other two places that book a sale, this holds the position's row lock from this re-read until the commit
+    # that writes the trade and closes the position. Nothing may commit in between (#1233).
+    db.refresh(position, with_for_update=True)
+    if position.status != PositionStatus.OPEN:
+        db.commit()
+        raise AlreadySelling("Position is already closed")
+
     if brokerage is None or taxes is None:
         default_brokerage, default_taxes = compute_charges(exit_price * position.quantity, TransactionType.SELL)
         brokerage = default_brokerage if brokerage is None else brokerage
@@ -1705,7 +1713,7 @@ def _release_exit(db: Session, position: Position) -> None:
     """
     claim = db.info.get("exit_claims", {}).pop(position.id, None)
     db.commit()
-    db.refresh(position, with_for_update=True)
+    db.refresh(position, ["exit_in_progress_at"], with_for_update=True)
     still_ours = claim is not None and position.exit_in_progress_at == claim
     if still_ours and not _has_pending_exit_order(db, position):
         position.exit_in_progress_at = None

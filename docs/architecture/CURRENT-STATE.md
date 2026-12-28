@@ -1,10 +1,10 @@
 > The authoritative milestone status, delivery workflow and owner decisions are in [`docs/ROADMAP.md`](../ROADMAP.md);
 > task state is on GitHub (issues, PRs, board 2). Where they disagree, the roadmap and GitHub win.
 
-# Current state: 2026-12-27 (20:11 IST)
+# Current state: 2026-12-28 (19:42 IST)
 
 - **Production:** `bd3632de` ([run 52104773849](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52104773849), 27 Dec 17:25-17:43 IST; running version not read back). Paper mode, live trading off as last read on 24 Dec.
-- **Merged, not deployed:** #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only) (`main` 8f18c752). The [full run](https://github.com/nareshgudiganti/swingtrademl/actions/runs/52108744798) passed on e0e58812. Deployment is **not ready**: the Codex audit of #1225 found two P0 defects in selling, #1233 (fix in progress) and #1234.
+- **Merged, not deployed:** #1225 (stop-loss fix), #1230, #1249, #1250, #1251 and #1258 (speed), #1237 and #1257 (display fixes), #1232, #1236 and #1256 (tests only) and ten package updates (#1239 to #1248) (`main` 778d8d18). The last green full run is on e0e58812. The 28 Dec nightly run on 39f1e02a failed on four date-dependent tests, fixed in #1256; there is no full run on the current main yet. Deployment is **not ready**: #1233 (TM-100) is in PR #1255, not merged, and #1234 (TM-101) starts after it.
 - **V1:** all 24 code rows deployed; all nine verification rows accepted; R01 not accepted. E7 was signed off for `5f0f0716` and is not re-confirmed for this build; E3 (#699) and E6 (#426) wait for the owner's production checks.
 - **V2:** 90.0%; 45 of 58 tasks accepted, 0 accepted and waiting for a deploy, 8 in progress, 0 ready, 3 blocked, 2 folded. V2-M04-T02, V2-M04-T03, V2-M04-T04 and V2-M06-T02 are deployed and wait for the owner's production acceptance. #1210 (V2-M08-T07) is live without its fix #1225.
 - **Fixed since 23 Dec:** the h05 trial records again (31 sessions; 21 to 23 Dec stay missed); a replay no longer overwrites live saved inputs (#1187, deployed); full regression and restore drill passed.

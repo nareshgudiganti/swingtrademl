@@ -20,6 +20,18 @@ V1 release candidate remains `bb62bb55`; V1 acceptance is a separate track. The 
 | Confirmed completed V2 tasks | 45 |
 | Overall percentage | 90.0% (27 Dec 2026 20:11 IST; confirmed gates only, folded tasks excluded, deploy credit only for production bd3632de or tests-only PRs) |
 
+### 28 Dec 2026 19:42 IST: TM-102 fixed, speed work merged (main 778d8d18)
+
+- **TM-102 (#1252) fixed** in #1257 (display only; the owner approved it), not deployed, so production still shows the old wording.
+- **V2-M05-T04:** PERF-02 (#1249), PERF-03 step 1 (#1251), PERF-04 (#1258) and PERF-06 (#1250) merged, after PERF-05 (#1230). As reported by its
+  session: the evidence pack limit is now 15 s (owner, 28 Dec) and PERF-03 step 2 is deferred. PERF-07 and PERF-08 are not approved; the task stays open until PERF-08 passes.
+- **TM-100 (#1233):** PR #1255 open, not merged. As reported on the PR, its findings are fixed and the final Codex check has none; required checks were still running.
+- **TM-101 (#1234):** approved, starts after #1255 is merged. **Deployment stays not ready.**
+- **Tests:** The last green full run is on e0e58812. The 28 Dec nightly run on 39f1e02a failed on four date-dependent tests, fixed in #1256; there is no full run on the current main yet.
+- **Merged, not deployed** (production `bd3632de`): #1225 (stop-loss fix), #1230, #1249, #1250, #1251 and #1258 (speed), #1237 and #1257 (display fixes), #1232, #1236 and #1256 (tests only) and ten package updates (#1239 to #1248).
+
+Progress unchanged at 90.0%.
+
 ### 27 Dec 2026 22:09 IST: TM-102 recorded, #1237 merged
 
 - **TM-102 (#1252), Minor (P3), fix not approved:** on the Research history tab of V2-M06-T02, the checks can say no 5-day score is on file while the

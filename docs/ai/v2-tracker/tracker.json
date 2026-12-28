@@ -2223,11 +2223,15 @@
       "issues": [],
       "prs": [
         1227,
-        1230
+        1230,
+        1249,
+        1250,
+        1251,
+        1258
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "reproducible resource and isolation results",
-      "next": "Report #1227 accepted by the owner as completed testing evidence, 27 Dec 2026. Performance criteria NOT passed: 9 of 33 request types over budget, evidence pack 20 to 49 s against 5 s, 30 of 826 answers under load without figures. Larger tiers not run. PERF-05 is merged in #1230 (3084e2fe; its review found 1 Major, fixed before the merge), NOT deployed. PERF-01 (measurement only) finished 27 Dec, as reported by its session: the causes of the slow requests and incomplete answers are identified. PERF-02, 03, 04, 06, 07 and 08 are not approved. Stays open until the final performance check (PERF-08) passes.",
+      "next": "Report #1227 accepted by the owner as completed testing evidence, 27 Dec 2026. Performance criteria NOT passed: 9 of 33 request types over budget, evidence pack 20 to 49 s against 5 s, 30 of 826 answers under load without figures. Merged, NOT deployed: PERF-02 (#1249), PERF-03 step 1 (#1251), PERF-04 (#1258), PERF-05 (#1230) and PERF-06 (#1250); PERF-01 (measurement) is finished. As reported by its session: the owner set the evidence pack limit to 15 s on 28 Dec 2026 and deferred PERF-03 step 2; PERF-07 and PERF-08 are not approved. Larger tiers not run. Stays open until the final performance check (PERF-08) passes.",
       "gate_profile": "verification",
       "gates": {
         "map": {
@@ -2345,7 +2349,7 @@
       ],
       "approval_gate": "V2 scope approval and existing repository gates",
       "acceptance": "desktop/mobile and role tests",
-      "next": "Engineering accepted by the owner 27 Dec 2026, minor points as follow-ups. #1215 and the fix #1219 merged; independent re-check passed (https://github.com/nareshgudiganti/swingtrademl/pull/1215#discussion_r5065087164). In production bd3632de since 27 Dec 2026. Left: the owner's screen check in production. The same wording in the stock page box is fixed in #1220 (merged). Known limitation, recorded as TM-102 (#1252, Minor, fix not approved): the tab can say no 5-day score is on file while listing an older one.",
+      "next": "Engineering accepted by the owner 27 Dec 2026, minor points as follow-ups. #1215 and the fix #1219 merged; independent re-check passed (https://github.com/nareshgudiganti/swingtrademl/pull/1215#discussion_r5065087164). In production bd3632de since 27 Dec 2026. Left: the owner's screen check in production. The same wording in the stock page box is fixed in #1220 (merged). Known limitation TM-102 (#1252, Minor): the tab can say no 5-day score is on file while listing an older one; fixed in #1257 (fded79d4), not deployed, so production still has it.",
       "gate_profile": "code",
       "gates": {
         "artifact": {
@@ -3831,7 +3835,7 @@
       ],
       "approval_gate": "Scope and dependency approval; no new implementation, production, migration or research action authorized",
       "acceptance": "reproducible local recovery test plan; no schedule or production change",
-      "next": "Audit, G1 label (#1101) and G5 pin (#1139) deployed. G2 graceful stop and G3 catch-up (#1210) are in production bd3632de WITHOUT their fix: #1225 (773d71e6) merged after that deploy, so until the next deploy a job running during a worker stop can keep stop-loss checks off. As reported by its session: the owner partially accepted the task, because the 30-second recovery target was achieved in only 5 of 9 runs; live trading stays disabled. The full run on e0e58812 passed. The Codex audit found 2 P0 and 2 P2, so its session reports deployment as NOT READY. Left: the fixes of #1233 and #1234, deploy of #1225 with the owner's approval, G6 production read, full acceptance.",
+      "next": "Audit, G1 label (#1101) and G5 pin (#1139) deployed. G2 graceful stop and G3 catch-up (#1210) are in production bd3632de WITHOUT their fix: #1225 (773d71e6) merged after that deploy, so until the next deploy a job running during a worker stop can keep stop-loss checks off. As reported by its session: the owner partially accepted the task, because the 30-second recovery target was achieved in only 5 of 9 runs; live trading stays disabled. The full run on e0e58812 passed. The Codex audit found 2 P0 and 2 P2, so its session reports deployment as NOT READY. The fix of #1233 is in PR #1255 (not merged). Left: the fixes of #1233 and #1234, deploy of #1225 with the owner's approval, G6 production read, full acceptance.",
       "gate_profile": "audit",
       "gates": {
         "map": {
@@ -4087,7 +4091,7 @@
   "next_action": {
     "type": "development",
     "ready_task_ids": [],
-    "after": "27 Dec 2026 20:11 IST (main 8f18c752; production bd3632de). The full run passed on e0e58812 (run 52108744798). Deployment is NOT READY: the Codex audit of #1225 found two P0 defects, #1233 (fix in progress) and #1234 (fix approved, after #1233). Next: those fixes, and the owner's production checks of V2-M06-T02 and the assistant. V2-M09-T01 waits for the open V2 tasks. Merged, not deployed: #1225 (stop-loss fix), #1230 (faster forward pages), #1232 and #1236 (tests only), #1237 (display fixes). A deploy needs the owner's approval. Progress 90.0%.",
+    "after": "28 Dec 2026 19:42 IST (main 778d8d18; production bd3632de). The last green full run is on e0e58812. The 28 Dec nightly run on 39f1e02a failed on four date-dependent tests, fixed in #1256; there is no full run on the current main yet. Deployment is NOT READY: #1233 (TM-100) is in PR #1255, not merged, and #1234 (TM-101) starts after it. Next: those fixes, and the owner's production checks of V2-M06-T02 and the assistant. V2-M09-T01 waits for the open V2 tasks. Merged, not deployed: #1225 (stop-loss fix), #1230, #1249, #1250, #1251 and #1258 (speed), #1237 and #1257 (display fixes), #1232, #1236 and #1256 (tests only) and ten package updates (#1239 to #1248). A deploy needs the owner's approval. Progress 90.0%.",
     "dependency_ready_task_ids": []
   },
   "out_of_scope": [
@@ -4231,7 +4235,7 @@
       "issue": 1233,
       "priority": "P0",
       "title": "A manual close or scan exit during a stop-loss sale sells the position twice",
-      "status": "open; fix approved by the owner 27 Dec 2026 (as recorded on the issue), in progress in its own session",
+      "status": "open; fix in PR #1255 (head 7e7f64c7), not merged. As reported on the PR: every audit and review finding fixed, final Codex check without findings; required checks still running on 28 Dec 2026",
       "recorded": "2026-12-27",
       "scored": false
     },
@@ -4249,7 +4253,7 @@
       "issue": 1252,
       "priority": "P3",
       "title": "The Research history tab can say no 5-day score is on file while listing an older one",
-      "status": "open, gated: fix not approved; Minor, wording only; does not block V2-M06-T02",
+      "status": "closed: fixed in #1257 (fded79d4), merged 28 Dec 2026, not deployed",
       "recorded": "2026-12-27",
       "scored": false
     }

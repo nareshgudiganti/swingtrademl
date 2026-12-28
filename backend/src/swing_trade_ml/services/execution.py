@@ -690,6 +690,18 @@ def close_position(
             )
             return None
 
+        # The claim runs out after EXIT_CLAIM_TTL. If this sale was held up longer, the owner may have closed
+        # the position meanwhile: it is then booked already and must not be booked again (#1233).
+        db.refresh(position, with_for_update=True)
+        if position.status != PositionStatus.OPEN:
+            order.status_message = "Not booked: the position was closed by hand while this sale was held up."
+            if order.mode == TradingMode.PAPER:
+                order.status = OrderStatus.CANCELLED
+                order.filled_quantity = 0
+            db.commit()
+            log.error("execution.exit.closed_meanwhile", position_id=position.id, order_id=order.id)
+            return None
+
         order.filled_at = now
         fill_price = result.average_price or exit_price or position.entry_price
         filled_quantity = result.filled_quantity or sell_quantity
@@ -1367,15 +1379,17 @@ def process_decision(
             return signal
         # An EXIT decision is strategy-level ("get out of this name"), so
         # every open tranche closes together, not just the first one found.
-        executed = False
+        executed = skipped = False
         for position in existing_positions:
             try:
                 trade = close_position(db, position, decision.price, ExitReason.SIGNAL_EXIT, decision.reason)
             except AlreadySelling as exc:
                 log.info("execution.signal_exit.skipped", position_id=position.id, reason=str(exc))
+                skipped = True
                 continue
             executed = executed or trade is not None
-        signal.was_executed = executed
+        # A skipped one may keep shares (a half-sale), so the signal stays open for the next scan.
+        signal.was_executed = executed and not skipped
         db.commit()
         return signal
 
@@ -1939,6 +1953,14 @@ def _reconcile_orders(db: Session, broker, orders: list[Order], counts: dict[str
             counts["unchanged"] += 1
             continue
 
+        # The job and the order-sync endpoint can both hold this order as waiting. The first one here books
+        # the fill; the other waits for its commit and then sees nothing is left to do (#1233).
+        db.refresh(order, with_for_update=True)
+        if order.status not in _WAITING or order.status == result.status:
+            db.commit()
+            counts["unchanged"] += 1
+            continue
+
         order.status = result.status
         order.filled_quantity = result.filled_quantity
         order.average_price = result.average_price
@@ -1963,6 +1985,7 @@ def _reconcile_orders(db: Session, broker, orders: list[Order], counts: dict[str
             else:
                 _fail_reconciled_order(db, order, result)
                 counts["failed"] += 1
+        db.commit()  # one order at a time, so no lock is held while the broker is asked about the next one
 
 
 def _symbol_for(db: Session, order: Order) -> str:
@@ -2058,6 +2081,9 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             log.error("execution.reconcile.exit_without_position", order_id=order.id)
             return
         position = db.get(Position, order.position_id)
+        if position is not None:
+            # The copy in memory may be from before a recorded sale.
+            db.refresh(position, with_for_update=True)
         if position is None or position.status != PositionStatus.OPEN:
             return  # already closed some other way
 

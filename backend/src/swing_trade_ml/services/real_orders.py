@@ -127,7 +127,7 @@ def buy(db: Session, strategy: Strategy, instrument: Instrument, quantity: int) 
     return execution.place_real_holding_buy(db, strategy, instrument, quantity, price)
 
 
-def sell(db: Session, position: Position, quantity: int | None) -> Order:
+def _check_sell(db: Session, position: Position, quantity: int | None) -> int:
     if position.strategy is None or position.strategy.name != REAL_TRADING_STRATEGY_NAME:
         raise RealOrderRefused("Only shares in My Holdings can be sold here.")
     if position.status != PositionStatus.OPEN:
@@ -140,18 +140,38 @@ def sell(db: Session, position: Position, quantity: int | None) -> Order:
     _require_switch_and_market()
     if _waiting(db, position.strategy_id, position.instrument_id):
         raise RealOrderRefused("An order for this stock is still waiting at Zerodha. Wait for it to finish.")
-    kite = _kite_ready(db)
-    instrument = db.get(Instrument, position.instrument_id)
+    return qty
+
+
+def sell(db: Session, position: Position, quantity: int | None) -> Order:
+    """Sell the owner's real shares. The position is claimed first, so the same sale cannot be recorded
+    meanwhile (#1233)."""
+    _check_sell(db, position, quantity)
     try:
-        owned = kite.owned_quantity(instrument.tradingsymbol, db)
-    except KiteException as exc:
-        raise RealOrderRefused("Could not read your Zerodha holdings, so nothing was sent.") from exc
-    if owned < qty:
-        raise RealOrderRefused(
-            f"Zerodha shows you own {owned} {instrument.tradingsymbol} shares, fewer than the {qty} to sell. "
-            "Nothing was sent. If you sold some in the Kite app, use “I sold this” to update My Holdings."
-        )
-    return execution.place_real_holding_sell(db, position, qty)
+        execution._claim_or_refuse(db, position)
+    except execution.AlreadySelling as exc:
+        raise RealOrderRefused(str(exc)) from exc
+    try:
+        # Taking the claim commits, so the lock against a double-click or a buy of the same stock is taken
+        # here, and everything is checked again on the re-read holding.
+        db.execute(select(Strategy.id).where(Strategy.id == position.strategy_id).with_for_update())
+        qty = _check_sell(db, position, quantity)
+        kite = _kite_ready(db)
+        instrument = db.get(Instrument, position.instrument_id)
+        try:
+            owned = kite.owned_quantity(instrument.tradingsymbol, db)
+        except KiteException as exc:
+            raise RealOrderRefused("Could not read your Zerodha holdings, so nothing was sent.") from exc
+        if owned < qty:
+            raise RealOrderRefused(
+                f"Zerodha shows you own {owned} {instrument.tradingsymbol} shares, "
+                f"fewer than the {qty} to sell. "
+                "Nothing was sent. If you sold some in the Kite app, use “I sold this” to update My Holdings."
+            )
+        return execution.place_real_holding_sell(db, position, qty)
+    finally:
+        # Keeps the claim while the order waits at Zerodha; reconciliation gives it back.
+        execution._release_exit(db, position)
 
 
 def status(db: Session, strategy: Strategy | None) -> dict[str, Any]:

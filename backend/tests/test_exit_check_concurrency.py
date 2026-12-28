@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.brokers.kite import kite_broker
-from swing_trade_ml.brokers.paper import paper_broker
+from swing_trade_ml.brokers.paper import PaperBroker
 from swing_trade_ml.core.enums import ExitReason, PositionStatus, TransactionType
 from swing_trade_ml.db.models.market import Instrument, Quote
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy, Trade
@@ -46,14 +46,14 @@ def losing_position(db_engine, monkeypatch):
 
 def test_two_checks_at_the_same_moment_sell_once(db_engine, losing_position, monkeypatch):
     together, errors = threading.Barrier(2, timeout=20), []
-    real_ltp = paper_broker.get_ltp
+    real_ltp = PaperBroker.get_ltp
 
-    def ltp(keys, db):  # both checks have read the open position before either may sell it
-        prices = real_ltp(keys, db)
+    def ltp(self, keys, db):  # both checks have read the open position before either may sell it
+        prices = real_ltp(self, keys, db)
         together.wait()
         return prices
 
-    monkeypatch.setattr(paper_broker, "get_ltp", ltp)
+    monkeypatch.setattr(PaperBroker, "get_ltp", ltp)
 
     def check():
         try:

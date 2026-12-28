@@ -1013,8 +1013,6 @@ def real_sell(position_id: int, payload: RealSellRequest, db: DbSession) -> dict
     position = db.get(Position, position_id)
     if position is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Holding not found.")
-    if position.strategy_id is not None:
-        _lock_strategy(db, position.strategy_id)
     try:
         order = real_orders.sell(db, position, payload.quantity)
     except real_orders.RealOrderRefused as exc:

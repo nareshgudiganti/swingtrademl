@@ -12,13 +12,14 @@ import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import test_exit_check_concurrency
+import test_real_holdings_orders
 from swing_trade_ml.brokers.base import OrderResult
 from swing_trade_ml.brokers.kite import kite_broker
-from swing_trade_ml.brokers.paper import paper_broker
+from swing_trade_ml.brokers.paper import PaperBroker
 from swing_trade_ml.core.enums import (
     ExitReason,
     OrderStatus,
@@ -27,12 +28,15 @@ from swing_trade_ml.core.enums import (
     TransactionType,
 )
 from swing_trade_ml.db.models.market import Instrument, Quote
-from swing_trade_ml.db.models.trading import Order, Position, Strategy, Trade
-from swing_trade_ml.services import execution, holdings_sync
+from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy, Trade
+from swing_trade_ml.services import execution, holdings_sync, real_orders
 from swing_trade_ml.strategies.base import SignalDecision
 from test_broker_stop_groundwork import _open
 
 losing_position = test_exit_check_concurrency.losing_position  # the fixture: price 880, stop 900
+ready = (
+    test_real_holdings_orders.ready
+)  # the fixture: Zerodha replaced by a stand-in, real orders switched on
 HEADERS = {"X-API-Key": "test-api-key"}
 
 
@@ -80,15 +84,16 @@ def _sales(new_session, pid):
 
 def _during_first_sale(monkeypatch, action):
     """Run `action` once, while the first seller's order is on its way to the broker."""
-    real, started = paper_broker.place_order, []
+    real, started = PaperBroker.place_order, []
 
-    def place_order(request, db):
+    def place_order(self, request, db):
         if not started:
             started.append(True)
             action()
-        return real(request, db)
+        return real(self, request, db)
 
-    monkeypatch.setattr(paper_broker, "place_order", place_order)
+    # On the class: undoing a change on the shared broker object would hide later tests' own stand-ins.
+    monkeypatch.setattr(PaperBroker, "place_order", place_order)
 
 
 @pytest.mark.parametrize("late", [_close, _signal, _record], ids=["close", "scan exit", "recorded sale"])
@@ -127,9 +132,10 @@ def test_a_seller_with_an_old_copy_of_a_sold_position_is_refused(
     stale,
 ):
     with new_session() as db:
-        assert db.get(Position, losing_position).status == PositionStatus.OPEN
+        old_copy = db.get(Position, losing_position)  # kept, or the seller below would load a new one
         db.commit()
         _run(new_session, _check, losing_position)
+        assert old_copy.status == PositionStatus.OPEN
         with pytest.raises(execution.AlreadySelling, match="already closed"):
             stale(db, losing_position)
     _, sells, trades = _sales(new_session, losing_position)
@@ -170,16 +176,16 @@ def test_the_half_sale_is_worked_out_again_after_the_claim(
         position.strategy.params = {"scale_out_at_pct": 0.05, "scale_out_fraction": 0.5}
         db.scalars(select(Quote).where(Quote.instrument_id == position.instrument_id)).one().last_price = 1060
         db.commit()
-    real_ltp, started = paper_broker.get_ltp, []
+    real_ltp, started = PaperBroker.get_ltp, []
 
-    def get_ltp(keys, db):
-        prices = real_ltp(keys, db)
+    def get_ltp(self, keys, db):
+        prices = real_ltp(self, keys, db)
         if not started:
             started.append(True)
             _run(new_session, _check, losing_position)
         return prices
 
-    monkeypatch.setattr(paper_broker, "get_ltp", get_ltp)
+    monkeypatch.setattr(PaperBroker, "get_ltp", get_ltp)
     _run(new_session, _check, losing_position)
     position, sells, trades = _sales(new_session, losing_position)
     assert (len(sells), len(trades), position.quantity) == (1, 1, 10)
@@ -191,11 +197,11 @@ def test_a_refused_order_gives_the_position_back_to_the_next_check(
     losing_position,
     monkeypatch,
 ):
-    real = paper_broker.place_order
+    real = PaperBroker.place_order
     refused = OrderResult(broker_order_id="X", status=OrderStatus.REJECTED, message="made up")
-    monkeypatch.setattr(paper_broker, "place_order", lambda request, db: refused)
+    monkeypatch.setattr(PaperBroker, "place_order", lambda self, request, db: refused)
     _run(new_session, _close, losing_position)
-    monkeypatch.setattr(paper_broker, "place_order", real)
+    monkeypatch.setattr(PaperBroker, "place_order", real)
     _run(new_session, _check, losing_position)
     position, _, trades = _sales(new_session, losing_position)
     assert position.status == PositionStatus.CLOSED and len(trades) == 1
@@ -294,3 +300,235 @@ def test_the_app_says_in_plain_words_that_a_position_is_being_sold(
     db_session.commit()
     r = client.post(f"/api/v1/portfolio/positions/{position.id}/{path}", json=body, headers=HEADERS)
     assert r.status_code == 409 and "already being sold" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("seller", [_close, _record], ids=["close", "recorded sale"])
+def test_a_paused_sale_that_goes_on_after_the_owner_closed_is_not_booked_again(
+    new_session,
+    losing_position,
+    monkeypatch,
+    seller,
+):
+    def six_minutes_later():
+        at = datetime.now(UTC) - timedelta(minutes=6)
+        with new_session() as db:
+            position = db.get(Position, losing_position)
+            position.exit_in_progress_at = at
+            sale = select(Order).where(
+                Order.position_id == losing_position, Order.transaction_type == TransactionType.SELL
+            )
+            db.scalars(sale).one().placed_at = at
+            db.commit()
+            seller(db, losing_position)
+
+    _during_first_sale(monkeypatch, six_minutes_later)
+    _run(new_session, _check, losing_position)
+    position, sells, trades = _sales(new_session, losing_position)
+    assert position.status == PositionStatus.CLOSED and len(trades) == 1
+    assert position.exit_reason == ExitReason.MANUAL
+    paused = min(sells, key=lambda order: order.id)
+    assert paused.status == OrderStatus.CANCELLED and paused.filled_quantity == 0
+
+
+def test_a_scan_exit_that_skipped_a_position_is_tried_again(new_session, losing_position):
+    """Two positions in one stock. One is being sold when the scan says exit: it is tried again."""
+    with new_session() as db:
+        first = db.get(Position, losing_position)
+        second = Position(
+            strategy_id=first.strategy_id,
+            instrument_id=first.instrument_id,
+            mode=first.mode,
+            quantity=5,
+            initial_quantity=5,
+            entry_price=1000.0,
+            total_charges=0.0,
+            entry_at=first.entry_at,
+            status=PositionStatus.OPEN,
+        )
+        db.add(second)
+        first.exit_in_progress_at = datetime.now(UTC)
+        db.commit()
+        other, stock = second.id, first.instrument_id
+    try:
+        _run(new_session, _signal, losing_position)
+        assert _sales(new_session, other)[0].status == PositionStatus.CLOSED
+        with new_session() as db:
+            signal = db.scalars(
+                select(Signal).where(Signal.instrument_id == stock, Signal.signal_type == SignalType.EXIT)
+            ).one()
+            assert not signal.was_executed
+            db.get(Position, losing_position).exit_in_progress_at = None
+            db.commit()
+        _run(new_session, _signal, losing_position)
+        position, _, trades = _sales(new_session, losing_position)
+        assert position.status == PositionStatus.CLOSED and len(trades) == 1
+    finally:
+        with new_session() as db:
+            db.execute(delete(Trade).where(Trade.position_id == other))
+            db.execute(delete(Order).where(Order.position_id == other))
+            db.execute(delete(Position).where(Position.id == other))
+            db.commit()
+
+
+# ------------------------------------------ real money (a stand-in for Zerodha) --
+
+
+@pytest.fixture
+def real_holding(new_session, losing_position, ready):
+    """The same position as one of the owner's own shares in My Holdings."""
+    with new_session() as db:
+        position = db.get(Position, losing_position)
+        position.mode = position.strategy.mode = "live"
+        position.strategy.name = "real_trading"
+        position.strategy.execution_mode = "advisory"
+        db.commit()
+    return losing_position
+
+
+def test_a_sale_recorded_while_a_real_sell_is_checked_is_refused(
+    new_session, real_holding, ready, monkeypatch
+):
+    sent, refused = ready[0], []
+
+    def owned(symbol, db):  # the slow question to Zerodha, before the order is written
+        with new_session() as other:
+            try:
+                _record(other, real_holding)
+            except execution.AlreadySelling as exc:
+                refused.append(str(exc))
+        return 1_000
+
+    monkeypatch.setattr(kite_broker, "owned_quantity", owned)
+    with new_session() as db:
+        real_orders.sell(db, db.get(Position, real_holding), None)
+    _run(new_session, _record, real_holding)  # still waiting at Zerodha
+    position, sells, trades = _sales(new_session, real_holding)
+    assert (len(sent), len(sells), len(refused), trades) == (1, 1, 1, [])
+    assert position.status == PositionStatus.OPEN
+
+
+def test_a_real_sell_is_not_sent_while_the_sale_is_being_recorded(new_session, real_holding, ready):
+    with new_session() as db:
+        db.get(Position, real_holding).exit_in_progress_at = datetime.now(UTC)
+        db.commit()
+        with pytest.raises(real_orders.RealOrderRefused, match="already being sold"):
+            real_orders.sell(db, db.get(Position, real_holding), None)
+    assert ready[0] == [] and _sales(new_session, real_holding)[1] == []
+
+
+def test_a_real_sell_with_an_old_copy_of_a_sold_holding_is_not_sent(new_session, real_holding, ready):
+    with new_session() as db:
+        old_copy = db.get(Position, real_holding)
+        db.commit()
+        _run(new_session, _record, real_holding)
+        assert old_copy.status == PositionStatus.OPEN
+        with pytest.raises(real_orders.RealOrderRefused, match="already closed"):
+            real_orders.sell(db, old_copy, None)
+    assert ready[0] == []
+
+
+@pytest.mark.parametrize("problem", ["not owned", "not sent"])
+def test_a_real_sell_that_was_not_sent_gives_the_holding_back(
+    new_session, real_holding, ready, monkeypatch, problem
+):
+    def broken(request, db):
+        raise RuntimeError("made up")
+
+    ready[1]["owned"] = 0 if problem == "not owned" else 1_000
+    monkeypatch.setattr(kite_broker, "place_order", broken)
+    with new_session() as db, pytest.raises((real_orders.RealOrderRefused, RuntimeError)):
+        real_orders.sell(db, db.get(Position, real_holding), None)
+    assert _sales(new_session, real_holding)[0].exit_in_progress_at is None
+
+
+class _Zerodha:
+    def __init__(self, filled):
+        self.filled = filled
+
+    def get_order_status(self, broker_order_id, db):
+        return OrderResult(
+            broker_order_id=broker_order_id,
+            status=OrderStatus.COMPLETE,
+            filled_quantity=self.filled,
+            average_price=1060.0,
+        )
+
+
+def _waiting_sale(new_session, pid, quantity):
+    with new_session() as db:
+        position = db.get(Position, pid)
+        db.add(
+            Order(
+                strategy_id=position.strategy_id,
+                position_id=pid,
+                instrument_id=position.instrument_id,
+                mode="live",
+                transaction_type=TransactionType.SELL,
+                quantity=quantity,
+                status=OrderStatus.PENDING,
+                broker_order_id="TM100",
+                placed_at=datetime.now(UTC),
+            )
+        )
+        db.commit()
+
+
+def _book_fills(db, orders, filled):
+    counts = {"checked": 0, "filled": 0, "failed": 0, "unchanged": 0}
+    execution._reconcile_orders(db, _Zerodha(filled), orders, counts)
+    db.commit()
+    return counts
+
+
+def _old_orders(db, pid):
+    """The waiting orders as a second reader sees them, with its own old copy of the position."""
+    waiting = select(Order).where(Order.position_id == pid, Order.status == OrderStatus.PENDING)
+    old = (db.get(Position, pid), db.scalars(waiting).all())
+    db.commit()
+    return old
+
+
+def test_two_order_checks_book_one_fill_once(new_session, real_holding):
+    """The every-minute job and the order-sync endpoint both read the order while it was waiting."""
+    _waiting_sale(new_session, real_holding, 10)
+    with new_session() as job, new_session() as endpoint:
+        _kept, orders = _old_orders(endpoint, real_holding)
+        assert _book_fills(job, _old_orders(job, real_holding)[1], 10)["filled"] == 1
+        assert _book_fills(endpoint, orders, 10)["unchanged"] == 1
+    position, _, trades = _sales(new_session, real_holding)
+    assert (position.status, position.quantity, len(trades)) == (PositionStatus.OPEN, 10, 1)
+
+
+def test_two_order_checks_at_the_same_moment_book_one_fill_once(new_session, real_holding):
+    _waiting_sale(new_session, real_holding, 10)
+    ready_, errors = threading.Barrier(2, timeout=20), []
+
+    def check():
+        try:
+            with new_session() as db:
+                _kept, orders = _old_orders(db, real_holding)
+                ready_.wait()
+                _book_fills(db, orders, 10)
+        except Exception as exc:  # noqa: BLE001 - shown by the assert below
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=check) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert errors == [] and not any(t.is_alive() for t in threads)
+    position, _, trades = _sales(new_session, real_holding)
+    assert (position.quantity, len(trades)) == (10, 1)
+
+
+def test_a_fill_is_not_booked_on_a_position_closed_since_it_was_read(new_session, real_holding):
+    _waiting_sale(new_session, real_holding, 20)
+    with new_session() as db:
+        _kept, orders = _old_orders(db, real_holding)
+        with new_session() as other:
+            position = other.get(Position, real_holding)
+            position.status = PositionStatus.CLOSED
+            other.commit()
+        _book_fills(db, orders, 20)
+    assert _sales(new_session, real_holding)[2] == []

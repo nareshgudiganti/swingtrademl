@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
-from sqlalchemy import and_, func, not_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -705,7 +705,7 @@ def close_position(
         order.filled_at = now
         fill_price = result.average_price or exit_price or position.entry_price
         filled_quantity = result.filled_quantity or sell_quantity
-        if filled_quantity < held:
+        if filled_quantity < position.quantity:  # as just re-read: shares bought meanwhile were not sold
             trade = _finalize_partial_close(
                 db, position, instrument, filled_quantity, fill_price,
                 result.brokerage, result.taxes, reason, now, note,
@@ -1610,6 +1610,12 @@ def _is_lost_order():
     )
 
 
+def _is_from_an_earlier_day():
+    """Orders are for one day, so one still waiting from an earlier IST day may never be confirmed."""
+    today = datetime.now(_IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return Order.placed_at < today
+
+
 def _has_pending_exit_order(db: Session, position: Position, *but_not) -> bool:
     """True while a sell for this position is still waiting at the broker.
 
@@ -1650,7 +1656,8 @@ def _claim_exit(db: Session, position: Position, *, by_owner: bool = False, sell
     `by_owner`: closing by hand is the only way out for a position whose sale
     was cut off half way (#1234), so such an old order does not refuse the
     owner. Real money is the exception: the broker may have that order, so it
-    is never sold again, only recorded as sold (`sells=False`).
+    is never sold again, only recorded as sold (`sells=False`). That is also
+    allowed over an order left waiting at the broker since an earlier day.
     """
     db.commit()
     db.refresh(position, with_for_update=True)
@@ -1671,11 +1678,16 @@ def _claim_exit(db: Session, position: Position, *, by_owner: bool = False, sell
     but_not = []
     if by_owner:
         lost = _is_lost_order()
-        but_not = [not_(and_(lost, Order.mode == TradingMode.PAPER) if sells else lost)]
+        if sells:
+            but_not = [not_(and_(lost, Order.mode == TradingMode.PAPER))]
+        else:
+            but_not = [not_(or_(lost, _is_from_an_earlier_day()))]
     if _has_pending_exit_order(db, position, *but_not):
         return False
 
     position.exit_in_progress_at = datetime.now(UTC)
+    # Remembered for _release_exit, which gives back this claim and no other.
+    db.info.setdefault("exit_claims", {})[position.id] = position.exit_in_progress_at
     db.commit()
     return True
 
@@ -1686,10 +1698,17 @@ def _release_exit(db: Session, position: Position) -> None:
     A sell still resting at the broker keeps it: that order will finish
     through reconciliation, which releases the claim itself, and until then
     the position genuinely is being sold.
+
+    Only this session's own claim is given back: reconciliation may have
+    released it already, or it may have run out, and another seller may hold
+    the position by now (#1233).
     """
-    if _has_pending_exit_order(db, position):
-        return
-    position.exit_in_progress_at = None
+    claim = db.info.get("exit_claims", {}).pop(position.id, None)
+    db.commit()
+    db.refresh(position, with_for_update=True)
+    still_ours = claim is not None and position.exit_in_progress_at == claim
+    if still_ours and not _has_pending_exit_order(db, position):
+        position.exit_in_progress_at = None
     db.commit()
 
 
@@ -2105,6 +2124,9 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
         if already_recorded is not None:
             return
 
+        # Saved together with the booking below, so another seller's later claim is never cleared.
+        position.exit_in_progress_at = None
+
         if filled_qty < position.quantity:
             # A partial exit order. The only thing that places one is the
             # first-target scale-out in check_exits, so it is recorded as
@@ -2130,7 +2152,6 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
                 "fill",
             )
             # Still open, holding the rest — and now sellable again.
-            position.exit_in_progress_at = None
             return
 
         # The reason the exit was placed for, not a blanket MANUAL. Grading
@@ -2143,8 +2164,6 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             db, position, instrument, fill_price, brokerage, taxes,
             exit_reason, closed_at,
         )
-        # The position is closed; nothing is left for a second sell to claim.
-        position.exit_in_progress_at = None
         log.info(
             "execution.reconcile.exit_filled",
             symbol=instrument.tradingsymbol, order_id=order.id, price=fill_price,

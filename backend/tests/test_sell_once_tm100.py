@@ -12,7 +12,8 @@ import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import test_exit_check_concurrency
@@ -42,7 +43,7 @@ HEADERS = {"X-API-Key": "test-api-key"}
 
 @pytest.fixture
 def new_session(db_engine):
-    return lambda: Session(db_engine, expire_on_commit=False)
+    return lambda: Session(db_engine, expire_on_commit=False, autoflush=False)  # as in db/session.py
 
 
 def _check(db, _pid):
@@ -392,10 +393,15 @@ def test_a_sale_recorded_while_a_real_sell_is_checked_is_refused(
 
     def owned(symbol, db):  # the slow question to Zerodha, before the order is written
         with new_session() as other:
+            other.execute(text("SET lock_timeout = '5s'"))  # fail instead of waiting for this same thread
             try:
                 _record(other, real_holding)
             except execution.AlreadySelling as exc:
                 refused.append(str(exc))
+            finally:
+                other.rollback()
+                other.execute(text("RESET lock_timeout"))
+                other.commit()
         return 1_000
 
     monkeypatch.setattr(kite_broker, "owned_quantity", owned)
@@ -454,7 +460,7 @@ class _Zerodha:
         )
 
 
-def _waiting_sale(new_session, pid, quantity):
+def _waiting_sale(new_session, pid, quantity, placed_at=None):
     with new_session() as db:
         position = db.get(Position, pid)
         db.add(
@@ -467,7 +473,7 @@ def _waiting_sale(new_session, pid, quantity):
                 quantity=quantity,
                 status=OrderStatus.PENDING,
                 broker_order_id="TM100",
-                placed_at=datetime.now(UTC),
+                placed_at=placed_at or datetime.now(UTC),
             )
         )
         db.commit()
@@ -532,3 +538,106 @@ def test_a_fill_is_not_booked_on_a_position_closed_since_it_was_read(new_session
             other.commit()
         _book_fills(db, orders, 20)
     assert _sales(new_session, real_holding)[2] == []
+
+
+def test_a_real_sell_and_a_buy_of_the_same_stock_wait_for_each_other(
+    new_session, real_holding, ready, monkeypatch
+):
+    locked = []
+
+    def owned(symbol, db):
+        with new_session() as buyer:  # what the buy does first (_lock_strategy), without waiting
+            strategy = select(Strategy.id).where(Strategy.name == "real_trading").with_for_update(nowait=True)
+            with pytest.raises(OperationalError):
+                buyer.execute(strategy)
+            locked.append(True)
+        return 1_000
+
+    monkeypatch.setattr(kite_broker, "owned_quantity", owned)
+    with new_session() as db:
+        real_orders.sell(db, db.get(Position, real_holding), None)
+    assert locked == [True]
+
+
+def _when_told(monkeypatch, word, action):
+    """Run `action` once, while the message containing `word` is being sent."""
+    done = []
+
+    def send(message, *a, **k):
+        if word in message and not done:
+            done.append(True)
+            action()
+        return True
+
+    monkeypatch.setattr(execution.notifier, "send_sync", send)
+    return done
+
+
+def _claim(new_session, pid):
+    with new_session() as db:
+        assert execution._claim_exit(db, db.get(Position, pid))
+
+
+def test_a_seller_that_finishes_late_leaves_the_next_sellers_claim(
+    new_session, real_holding, ready, monkeypatch
+):
+    """The first real sell is booked, and a second seller has claimed the rest, before it returns."""
+
+    def meanwhile():
+        with new_session() as job:
+            _book_fills(job, _old_orders(job, real_holding)[1], 10)
+        _claim(new_session, real_holding)
+
+    done = _when_told(monkeypatch, "Real SELL sent", meanwhile)
+    with new_session() as db:
+        real_orders.sell(db, db.get(Position, real_holding), 10)
+    position, _, trades = _sales(new_session, real_holding)
+    assert (done, position.quantity, len(trades)) == ([True], 10, 1)
+    assert position.exit_in_progress_at is not None
+
+
+def test_booking_a_part_sale_leaves_the_next_sellers_claim(new_session, real_holding, monkeypatch):
+    _waiting_sale(new_session, real_holding, 10)
+    with new_session() as db:  # the claim of the sale being booked ran out while it waited
+        db.get(Position, real_holding).exit_in_progress_at = datetime.now(UTC) - timedelta(minutes=6)
+        db.commit()
+    done = _when_told(monkeypatch, "", lambda: _claim(new_session, real_holding))
+    with new_session() as job:
+        _book_fills(job, _old_orders(job, real_holding)[1], 10)
+    assert done and _sales(new_session, real_holding)[0].exit_in_progress_at is not None
+
+
+def test_a_sale_can_be_recorded_over_an_order_left_waiting_since_yesterday(new_session, real_holding, ready):
+    """Zerodha never confirmed it. The owner may record the sale, but the app never sells the shares again."""
+    _waiting_sale(new_session, real_holding, 20, placed_at=datetime.now(UTC) - timedelta(days=1))
+    with new_session() as db:
+        with pytest.raises(real_orders.RealOrderRefused):
+            real_orders.sell(db, db.get(Position, real_holding), None)
+        with pytest.raises(execution.AlreadySelling):
+            _close(db, real_holding)
+        _record(db, real_holding)
+        # A late answer from Zerodha does not book it again.
+        _book_fills(db, _old_orders(db, real_holding)[1], 20)
+    position, _, trades = _sales(new_session, real_holding)
+    assert ready[0] == [] and position.status == PositionStatus.CLOSED and len(trades) == 1
+
+
+def test_a_sale_is_not_recorded_over_an_order_waiting_since_today(new_session, real_holding):
+    _waiting_sale(new_session, real_holding, 20)
+    with new_session() as db, pytest.raises(execution.AlreadySelling):
+        _record(db, real_holding)
+    assert _sales(new_session, real_holding)[2] == []
+
+
+def test_shares_bought_during_a_sale_stay_open(new_session, losing_position, monkeypatch):
+    def buy_ten_more():
+        with new_session() as db:
+            position = db.get(Position, losing_position)
+            position.quantity = position.initial_quantity = 30
+            db.commit()
+
+    _during_first_sale(monkeypatch, buy_ten_more)
+    _run(new_session, _check, losing_position)
+    position, sells, trades = _sales(new_session, losing_position)
+    assert ([s.quantity for s in sells], [t.quantity for t in trades]) == ([20], [20])
+    assert (position.status, position.quantity) == (PositionStatus.OPEN, 10)

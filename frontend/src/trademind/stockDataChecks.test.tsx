@@ -156,7 +156,7 @@ describe('profile states for a member (D24)', () => {
   })
   it('score unavailable is said plainly, never shown as zero', () => {
     const out = withStates({ ...base, score: 'unavailable' }, mc('eligible'))
-    expect(out).toContain('No 5-day score is on file for this stock.')
+    expect(out).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
     expect(out).not.toContain('A 5-day score is on file.')
   })
   it('stale and missing prices are told apart', () => {
@@ -187,7 +187,7 @@ describe('profile states for a member (D24)', () => {
     const out = draw(d)
     expect(out).not.toContain('intel-data-checks')
     expect(out).toContain('This stock is not covered.')
-    expect(out).toContain('No 5-day score is on file for this stock.')
+    expect(out).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
     expect(out).toContain('no prices on file')
   })
   it('the not-covered words are the ones already used, once (the data check and the state do not repeat each other)', () => {
@@ -204,7 +204,7 @@ describe('profile states for a member (D24)', () => {
     const none = { ...base, score: 'unavailable' as const }
     const gap = { code: 'too_little_history', text: 'Not enough price history yet. The model needs about a year of daily prices for a stock.' }
     const out = renderToString(<ProfileStates states={none} scoreGap={gap} />).replace(/<!-- -->/g, '')
-    expect(out).toContain('No 5-day score is on file for this stock.')
+    expect(out).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
     expect(out).toContain('data-testid="state-score-gap"')
     expect(out).toContain(gap.text)
     for (const g of [null, undefined]) expect(renderToString(<ProfileStates states={none} scoreGap={g} />)).not.toContain('state-score-gap')
@@ -240,7 +240,7 @@ describe('profile states for a member (D24)', () => {
       for (const hidden of ['64', 'saved 5-day score', '25 Nov 2026', gap.text]) expect(out).not.toContain(hidden)
     })
     it('an entry without a number is not a score, for either reader', () => {
-      for (const who of ['owner', 'member'] as const) expect(withSaved(who, null)).toContain('No 5-day score is on file for this stock.')
+      for (const who of ['owner', 'member'] as const) expect(withSaved(who, null)).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
     })
   })
   it('the fresh line shows the date of the latest price', () => {

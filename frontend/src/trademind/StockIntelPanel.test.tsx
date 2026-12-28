@@ -164,7 +164,7 @@ describe('stock details panel', () => {
     const read = vi.spyOn(api, 'stockIntelligence').mockResolvedValue({ ...detail, audience: 'member' as const })
     const res = await fetchIntelDetail('TCS', 4242)
     expect(resolve).not.toHaveBeenCalled()
-    expect(read).toHaveBeenCalledWith(4242, { days: 30, limit: 30 })
+    expect(read).toHaveBeenCalledWith(4242, { days: 30, limit: 120 })
     expect(res).toEqual({ state: 'ok', data: expect.objectContaining({ audience: 'member' }) })
     // no id known (the old path): the resolve call is still made
     await fetchIntelDetail('TCS')

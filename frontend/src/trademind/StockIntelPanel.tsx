@@ -19,7 +19,7 @@ import type {
 import { EVIDENCE_TEXT, INTEL_HORIZONS, LIFECYCLE_TEXT, horizonTitle, isNotAvailable, provenanceLines, recordBadge } from './intelLabels'
 import { ScoreChart } from './ScoreChart'
 import { scorePoints } from './scoreText'
-import { newestSavedScore, ProfileStates, StockDataChecks } from './StockDataChecks'
+import { newestSavedScore, ProfileStates, RECORD_SESSIONS, StockDataChecks } from './StockDataChecks'
 import { StockProfileContext } from './StockProfileContext'
 import { CorporateActionsBlock, FlowsBlock } from './StockProfileFlows'
 
@@ -40,6 +40,11 @@ export async function fetchIntelCollection(
   }
 }
 
+// Entries per list: the server's most, as in the dated list on the Research history tab. A shorter read could miss a saved
+// score that the dated list shows (#1252). The chart still draws the newest 30.
+const READ_ITEMS = 120
+const CHART_ITEMS = 30
+
 /** Resolve the symbol, then read the bounded detail. Two requests for one stock page. A page that already holds the
  *  stock's permanent id (from the brain's decision, which members can read) passes it, and the resolve call (a
  *  route members cannot use) is skipped. */
@@ -49,7 +54,7 @@ export async function fetchIntelDetail(
 ): Promise<IntelResult<StockIntelligenceDetail> | null> {
   try {
     const security_id = knownSecurityId ?? (await api.stockIntelligenceResolve(symbol)).security_id
-    return { state: 'ok', data: await api.stockIntelligence(security_id, { days: 30, limit: 30 }) }
+    return { state: 'ok', data: await api.stockIntelligence(security_id, { days: RECORD_SESSIONS, limit: READ_ITEMS }) }
   } catch (err) {
     if (isNotAvailable(err)) return { state: 'unavailable' }
     if ((err as { status?: unknown } | null)?.status === 404) return null
@@ -97,6 +102,7 @@ function RecordLines({ r }: { r: IntelRecord }) {
 const sentence = (label: string) => (/[.!?]$/.test(label.trim()) ? label.trim() : `${label.trim()}.`)
 
 function HorizonSection({ h, d, owner }: { h: IntelHorizon; d: IntelHorizonDetail | undefined; owner: boolean }) {
+  const cut = d?.truncated || [d?.score_history, d?.brain_history, d?.record_history].some((l) => (l?.length ?? 0) > CHART_ITEMS)
   return (
     <section data-testid={`intel-h${h}`} style={{ margin: '0.7rem 0' }}>
       <h4 style={{ margin: 0 }}>{horizonTitle(h)} view</h4>
@@ -115,11 +121,11 @@ function HorizonSection({ h, d, owner }: { h: IntelHorizon; d: IntelHorizonDetai
           <RecordLines r={d.latest} />
           <ScoreChart
             horizonLabel={horizonTitle(h)}
-            scores={d.score_history ?? []}
-            brain={d.brain_history}
+            scores={(d.score_history ?? []).slice(0, CHART_ITEMS)}
+            brain={d.brain_history?.slice(0, CHART_ITEMS)}
             brainShown={owner}
           />
-          {d.truncated && <p className="tm-dim">Only the most recent days are shown.</p>}
+          {cut && <p className="tm-dim">Only the most recent days are shown.</p>}
         </>
       )}
       {d?.brain_latest && (

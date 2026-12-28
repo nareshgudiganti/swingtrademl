@@ -179,7 +179,7 @@ test.describe('Stock page, New look: what is on file (flow 1)', () => {
     })
     await openStock(page)
 
-    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock.')
+    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock in the last 30 trading days.')
     await expect(page.getByTestId('state-freshness')).toHaveText('There are no prices on file for this stock.')
     await expect(page.getByTestId('dq-na')).toHaveText('Price data quality: Not available.')
     await expect(page.getByTestId('elig-na')).toHaveText('Would the brain consider it: Not available.')
@@ -233,7 +233,7 @@ test.describe('Stock page, New look: what is on file (flow 1)', () => {
     await openStock(page)
 
     await expect(page.getByTestId('intel-data-checks-member').getByTestId('elig')).toHaveText('This stock is not covered.')
-    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock.')
+    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock in the last 30 trading days.')
   })
 
   test('a stock with no decision in tonight’s run: says so, and still shows what is on file', async ({ page }) => {
@@ -256,7 +256,7 @@ test.describe('Stock page, New look: what is on file (flow 1)', () => {
     await openStock(page, 'TATAPOWER')
 
     await expect(page.getByText('The brain made no decision for this stock today, so there is nothing to show.')).toBeVisible()
-    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock.')
+    await expect(page.getByTestId('state-score')).toHaveText('No 5-day score is on file for this stock in the last 30 trading days.')
     await expect(page.getByTestId('state-freshness')).toHaveText('Prices are up to date (latest: 16 Oct).')
   })
 

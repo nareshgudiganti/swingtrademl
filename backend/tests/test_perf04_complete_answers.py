@@ -1,4 +1,4 @@
-# ruff: noqa: E501  (long plain-English test text)
+# ruff: noqa: E501, F811  (long plain-English test text; pytest fixtures imported by name)
 """PERF-04 (TM-069): an Observatory answer is complete or it is an error; a database read that was cut off is never sent
 as a successful answer. The spot check reads only the decisions it checks."""
 
@@ -10,11 +10,15 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import event, select, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services import paper_forward_positions as positions
+from swing_trade_ml.services import stock_intelligence
 from swing_trade_ml.services.brain_observatory import db as obs_db
 from swing_trade_ml.services.brain_observatory import outcomes, pack, queries, spot_check
+from test_ec_position_history import BASE, OWNER, RUN, fwd, sim, world  # noqa: F401 - fixtures
 
 API_KEY = {"X-API-Key": "test-api-key"}
 URL = "/api/v1/brain/observatory"
@@ -123,3 +127,37 @@ def test_the_spot_check_loads_only_the_decisions_it_checks(db_session):
 
 def test_the_spot_check_of_an_empty_month_is_empty(db_session):
     assert spot_check.pick(db_session, date(2020, 1, 1), date(2020, 1, 31)) == []
+
+
+@pytest.fixture()
+def position_page(fwd, monkeypatch):
+    """One paper position's history page, answered by the real read-only session on the test's own data."""
+    from swing_trade_ml.main import app
+
+    db = fwd["db"]
+    app.dependency_overrides.pop(obs_db.get_readonly_db, None)
+    monkeypatch.setattr(
+        obs_db,
+        "SessionLocal",
+        lambda: Session(bind=db.connection(), join_transaction_mode="create_savepoint"),
+    )
+    p = positions.positions(db, RUN)["positions"][0]
+    url = f"{BASE}/forward/{RUN}/positions/{p['portfolio']}/{p['security_id']}?opened_on={p['opened_on']}"
+    return lambda: fwd["client"].get(url, headers=OWNER)
+
+
+def test_a_position_page_whose_scores_were_cut_off_is_a_busy_answer(position_page, monkeypatch):
+    """It used to answer 200 with every model and Brain score missing (review of #1258)."""
+    assert position_page().status_code == 200
+    monkeypatch.setattr(obs_db, "STATEMENT_TIMEOUT", "500ms")
+    monkeypatch.setattr(stock_intelligence, "detail", _slow)
+    assert position_page().status_code == 503
+
+
+def test_a_position_page_still_shows_when_the_scores_have_another_fault(position_page, monkeypatch):
+    def broken(*_a, **_k):
+        raise ValueError("a bad stored score")
+
+    monkeypatch.setattr(stock_intelligence, "detail", broken)
+    r = position_page()
+    assert r.status_code == 200 and r.json()["profile_read"] is False

@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import trial_seal
 from swing_trade_ml.services.brain_observatory import baselines, defs, queries
+from swing_trade_ml.services.brain_observatory.db import was_cut_off
 from swing_trade_ml.services.brain_observatory.redact import redact_text
 from swing_trade_ml.services.brain_observatory.schedule import day_window, run_day
 from swing_trade_ml.services.research_validity import RULE, runs_validity, validity_of
@@ -200,7 +201,9 @@ def _journal(
             journal = build_journal(sessions, bars, {}, index_bars=index_bars)
             journal["gate"] = gate(journal)
             return journal, ctx, None
-    except Exception as exc:  # noqa: BLE001 — shown to the owner as 'not available', never hidden
+    except Exception as exc:  # shown to the owner as 'not available', never hidden
+        if was_cut_off(exc):  # not a fault in the data: the same request can succeed a moment later
+            raise
         return None, ctx, redact_text(f"{type(exc).__name__}: {exc}")
 
 

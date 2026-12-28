@@ -289,17 +289,30 @@ def job_check_exits() -> None:
     """Enforce stops and targets intraday, not just at the daily scan.
 
     First, at any hour, sales that a restart cut off are finished: such a position is not checked otherwise.
-    A failure there never stops the check itself."""
+    A failure there never stops the check itself, and everything about it is told after the check."""
+    messages, failed = [], None
     try:
         from swing_trade_ml.services import unfinished_sales
 
         with session_scope() as db:
-            unfinished_sales.finish(db)
+            messages = unfinished_sales.finish(db)
     except Exception as exc:  # noqa: BLE001
-        _report_error("check_exits", exc)
+        failed = exc
 
-    if not ingestion.is_market_open():
-        return
+    if ingestion.is_market_open():
+        _check_exits()
+
+    if failed is not None:
+        _report_error("check_exits", failed)
+    if messages:
+        try:
+            with session_scope() as db:
+                unfinished_sales.tell(db, messages)
+        except Exception as exc:  # noqa: BLE001
+            _report_error("check_exits", exc)
+
+
+def _check_exits() -> None:
     try:
         from swing_trade_ml.services.execution import check_exits
 

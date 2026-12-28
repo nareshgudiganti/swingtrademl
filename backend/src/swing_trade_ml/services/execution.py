@@ -2048,12 +2048,16 @@ def _symbol_for(db: Session, order: Order) -> str:
     return instrument.tradingsymbol if instrument is not None else f"instrument {order.instrument_id}"
 
 
-def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> None:
+def _finish_reconciled_order(db: Session, order: Order, result: OrderResult, send_sale=None) -> None:
     """An order just reached COMPLETE that placement couldn't finish
     synchronously — do the part it deferred: create the Position for an
     entry, close it for a full exit, or record the slice sold for a partial
     (scale-out) exit while leaving it open. Idempotent — safe to call again
-    if a later tick somehow sees the same transition twice."""
+    if a later tick somehow sees the same transition twice.
+
+    `send_sale(text, event)` takes the message about a sale instead of the
+    notifier, for a caller that must not wait for it."""
+    send_sale = send_sale or notifier.send_sync
     instrument = db.get(Instrument, order.instrument_id)
     if instrument is None:
         log.error("execution.reconcile.instrument_missing", order_id=order.id)
@@ -2160,8 +2164,11 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
         if already_recorded is not None:
             return
 
-        # Saved together with the booking below, so another seller's later claim is never cleared.
-        position.exit_in_progress_at = None
+        # Saved together with the booking below. A claim taken after this order was placed is another
+        # seller's, whose own sale is under way: it stays (#1234).
+        claimed_at = position.exit_in_progress_at
+        if claimed_at is not None and claimed_at <= order.placed_at:
+            position.exit_in_progress_at = None
 
         if filled_qty < position.quantity:
             # A partial exit order. The only thing that places one is the
@@ -2181,7 +2188,7 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
                 symbol=instrument.tradingsymbol, order_id=order.id, price=fill_price,
                 qty=filled_qty, remaining=position.quantity,
             )
-            notifier.send_sync(
+            send_sale(
                 _partial_exit_message(
                     instrument, trade, position, partial_reason, order.mode, _book(position)
                 ),
@@ -2205,7 +2212,7 @@ def _finish_reconciled_order(db: Session, order: Order, result: OrderResult) -> 
             symbol=instrument.tradingsymbol, order_id=order.id, price=fill_price,
             reason=str(exit_reason),
         )
-        notifier.send_sync(_exit_message(instrument, trade, exit_reason, order.mode, _book(position)), "fill")
+        send_sale(_exit_message(instrument, trade, exit_reason, order.mode, _book(position)), "fill")
 
 
 def _fail_reconciled_order(db: Session, order: Order, result: OrderResult) -> None:

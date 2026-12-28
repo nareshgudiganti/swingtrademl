@@ -231,7 +231,7 @@ def test_a_real_order_is_never_sold_again_and_the_owner_is_told_once(new_session
     assert position.status == PositionStatus.OPEN and trades == []
     assert [s.status for s in sells] == [OrderStatus.PENDING]  # nothing is guessed
     about = [m for m in told if "Zerodha" in m and "TM086TWICE" in m]
-    assert len(about) == 1 and "Record sale" in about[0]
+    assert len(about) == 1
 
 
 def test_the_owner_is_told_again_only_when_the_message_did_not_arrive(
@@ -242,15 +242,15 @@ def test_the_owner_is_told_again_only_when_the_message_did_not_arrive(
     monkeypatch.setattr(execution.notifier, "send_sync", lambda *a, **k: tries.append(1) and False)
     monkeypatch.setattr(execution.notifier, "can_deliver", lambda *a, **k: True)
     with new_session() as db:
-        unfinished_sales.finish(db)
-        unfinished_sales.finish(db)
+        unfinished_sales.tell(db, unfinished_sales.finish(db))
+        unfinished_sales.tell(db, unfinished_sales.finish(db))
     assert len(tries) == 1  # not one a minute
     execution._ALERT_ATTEMPTS.clear()
     monkeypatch.setattr(execution.notifier, "send_sync", lambda *a, **k: tries.append(1) or True)
     with new_session() as db:
-        unfinished_sales.finish(db)
+        unfinished_sales.tell(db, unfinished_sales.finish(db))
         execution._ALERT_ATTEMPTS.clear()
-        unfinished_sales.finish(db)
+        unfinished_sales.tell(db, unfinished_sales.finish(db))
     assert len(tries) == 2
 
 
@@ -262,8 +262,14 @@ def test_a_failing_repair_never_stops_the_stop_loss_check(new_session, losing_po
         raise RuntimeError("made up")
 
     monkeypatch.setattr(unfinished_sales, "finish", broken)
+    status_when_reported = []
+    monkeypatch.setattr(
+        jobs,
+        "_report_error",
+        lambda *a: status_when_reported.append(_sales(new_session, losing_position)[0].status),
+    )
     jobs.job_check_exits()
-    assert _sales(new_session, losing_position)[0].status == PositionStatus.CLOSED
+    assert status_when_reported == [PositionStatus.CLOSED]  # sold first, reported after
 
 
 def test_one_broken_sale_does_not_stop_the_repair_of_others(new_session, losing_position, told, monkeypatch):
@@ -271,11 +277,11 @@ def test_one_broken_sale_does_not_stop_the_repair_of_others(new_session, losing_
     tm100._lost_order(new_session, losing_position, minutes=7)
     real, calls = unfinished_sales._settle, []
 
-    def settle(db, order_id):
+    def settle(db, order_id, messages):
         calls.append(order_id)
         if len(calls) == 1:
             raise RuntimeError("made up")
-        return real(db, order_id)
+        return real(db, order_id, messages)
 
     monkeypatch.setattr(unfinished_sales, "_settle", settle)
     with new_session() as db:

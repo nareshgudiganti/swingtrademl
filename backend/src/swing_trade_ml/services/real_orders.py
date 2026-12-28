@@ -14,7 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from kiteconnect.exceptions import KiteException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import market_session
@@ -183,7 +183,13 @@ def status(db: Session, strategy: Strategy | None) -> dict[str, Any]:
         rows = db.execute(
             select(Order, Instrument.tradingsymbol)
             .join(Instrument, Instrument.id == Order.instrument_id)
-            .where(Order.strategy_id == strategy.id, Order.status.in_(_WAITING))
+            # Not a sale that a restart cut off: nothing will finish it, and listed here it would switch off
+            # the button that records it. `_waiting` above still refuses a second real sale (#1234).
+            .where(
+                Order.strategy_id == strategy.id,
+                Order.status.in_(_WAITING),
+                not_(and_(Order.transaction_type == TransactionType.SELL, execution._is_lost_order())),
+            )
             .order_by(Order.placed_at)
         ).all()
         waiting = [

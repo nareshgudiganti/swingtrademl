@@ -4,12 +4,12 @@ import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { ApiError } from '../api/client'
+import { ApiError, api } from '../api/client'
 import type { BrainRun } from '../api/types'
 import type { StockIntelligenceDetail } from '../api/stockIntelligence'
 import type { EvidenceTimelineData, TimelineEvent } from './evidenceTimeline'
 import { LOOK_KEY } from './look'
-import type { IntelResult } from './StockIntelPanel'
+import { fetchIntelDetail, IntelDetailView, type IntelResult } from './StockIntelPanel'
 import { ResearchHistoryView, type HistoryQuery } from './StockResearchHistory'
 import { ACTIONABLE } from './recommendationFixtures'
 import TradeMindApp from './TradeMindApp'
@@ -146,8 +146,60 @@ describe('a saved score without a research record', () => {
   it('an entry without a number is passed over, and is not a score', () => {
     expect(view(listed, unscored([saved('2026-10-16', null, 2), saved('2026-10-15', 0.58)]))).toContain('from 15 Oct 2026: 58 out of 100')
     const none = view(listed, unscored([saved('2026-10-16', null)]))
-    expect(none).toContain('No 5-day score is on file for this stock.')
+    expect(none).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
     expect(none).toContain(gap.text)
+  })
+})
+
+// TM-102 (#1252): the dated list reads up to 120 saved entries, so the checks must look as far back as it does.
+describe('an older saved score behind many entries without a number', () => {
+  const entry = (id: number, session_date: string, score: number | null) => ({
+    source: 'score_ledger', ledger_source: 'v1_scan', provenance: { table: 'score_ledger', id }, session_date,
+    horizon_days: 5, score, status: 'scored', revision: 1, actionable: false, label: 'A recorded score: not advice.',
+  })
+  const entries = [...Array.from({ length: 35 }, (_, i) => entry(100 - i, '2026-10-16', null)), entry(1, '2026-09-21', 0.58)]
+  /** The real read, against a server that keeps to the limit it is asked for. */
+  const read = async (audience: 'owner' | 'member', all = entries) => {
+    const spy = vi.spyOn(api, 'stockIntelligence').mockImplementation(async (_id, opts) => {
+      const found = detailData({
+        audience,
+        states: { resolved: 'yes', coverage: 'covered', score: 'unavailable', freshness: 'fresh' },
+        horizons: { '5': { ...horizon(5, 'recorded'), latest: { session_date: '2026-10-16', score: null, label: 'Demo', evidence_status: 'unvalidated', provenance: {}, model: {} }, score_history: all.slice(0, opts?.limit ?? 60), truncated: all.length > (opts?.limit ?? 60) } },
+        corporate_actions: undefined,
+      })
+      return (found as { data: StockIntelligenceDetail }).data
+    })
+    const res = await fetchIntelDetail('DEMO', 4242)
+    spy.mockRestore()
+    return res as { state: 'ok'; data: StockIntelligenceDetail }
+  }
+  const box = (d: StockIntelligenceDetail) => text(renderToString(<IntelDetailView detail={d} />))
+
+  it('the tab and the stock page box both name that score and its date', async () => {
+    const res = await read('owner')
+    for (const html of [view(ok(timelineData([event('2026-09-21')])), ok(res)), box(res.data)]) {
+      expect(html).toContain('A saved 5-day score is on file from 21 Sept 2026: 58 out of 100')
+      expect(html).not.toContain('No 5-day score is on file')
+    }
+  })
+
+  it('a member is told nothing false and nothing new', async () => {
+    const html = box((await read('member')).data)
+    expect(html).toContain('This stock’s research record has no 5-day score.')
+    for (const hidden of ['No 5-day score is on file', '58 out of 100', '21 Sept 2026']) expect(html).not.toContain(hidden)
+  })
+
+  it('the score chart in the box still draws the newest 30 entries only, and says so', async () => {
+    const html = box((await read('owner', [...Array.from({ length: 30 }, (_, i) => entry(100 - i, '2026-10-16', 0.6)), entry(1, '2026-10-12', 0.58)])).data)
+    expect(html.split('data-testid="score-day"').length - 1).toBe(1)
+    expect(html).toContain('Only the most recent days are shown.')
+  })
+
+  it('with no score in the period, the sentence speaks for the period only', async () => {
+    const res = await read('owner', entries.slice(0, 35))
+    for (const html of [view(ok(timelineData([])), ok(res)), box(res.data)]) {
+      expect(html).toContain('No 5-day score is on file for this stock in the last 30 trading days.')
+    }
   })
 })
 

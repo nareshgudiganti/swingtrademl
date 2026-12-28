@@ -149,6 +149,9 @@ function freshnessText(f: IntelProfileStates['freshness'], latestBar: string | n
   return 'There are no prices on file for this stock.'
 }
 
+/** How many trading days the stock's record is read for (the server's own default). The no-score line names it. */
+export const RECORD_SESSIONS = 30
+
 /** The newest saved 5-day score (the server lists them newest first); an entry without a number is not a score. */
 export function newestSavedScore(stock: StockIntelligenceDetail) {
   const s = stock.horizons['5']?.score_history?.find((x) => x.score != null)
@@ -193,7 +196,7 @@ export function ProfileStates({
             ? 'This stock’s research record has no 5-day score.'
               : savedScore
                 ? `A saved 5-day score is on file from ${savedScore.day}: ${scorePoints(savedScore.score)} out of 100 (a ranking number, not a chance of profit).`
-                : 'No 5-day score is on file for this stock.'}
+                : `No 5-day score is on file for this stock in the last ${RECORD_SESSIONS} trading days.`}
         {noScore && scoreGap?.text && (
           <span className="tm-dim" data-testid="state-score-gap"> {scoreGap.text}</span>
         )}

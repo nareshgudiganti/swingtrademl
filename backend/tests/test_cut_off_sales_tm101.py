@@ -453,7 +453,10 @@ def test_the_message_does_not_lead_to_recording_shares_that_are_still_held(
         monkeypatch.setattr(
             execution, "REAL_TRADING_STRATEGY_NAME", db.get(Position, losing_position).strategy.name
         )
-        db.scalars(select(Order).where(Order.position_id == losing_position)).one().quantity = sold
+        sale = select(Order).where(
+            Order.position_id == losing_position, Order.transaction_type == TransactionType.SELL
+        )
+        db.scalars(sale).one().quantity = sold
         db.commit()
     jobs.job_check_exits()
     [message] = [m for m in told if "Zerodha" in m]

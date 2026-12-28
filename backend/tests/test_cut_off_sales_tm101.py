@@ -8,6 +8,7 @@ as when the process ends. The restart is the real job the worker runs first. Mad
 from __future__ import annotations
 
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -419,9 +420,9 @@ def test_the_real_money_message_never_leads_to_a_second_sale(
     assert f"{placed.day} {placed:%b}" in message and "today" not in message
     assert "still waiting" in message and "do not sell again" in message and "cancel it first" in message
     assert message.index("do not sell again") < message.index("You can sell them")
-    # The button exists only on My Holdings, where the app never sells and its alert goes on.
+    # The button exists only on My Holdings, where the app never sells.
     assert ("“I sold this”" in message) == my_holdings
-    assert ("stop-loss alert for this stock still works" in message) == my_holdings
+    assert "still works" not in message  # its alert is sent once, and not while exits are switched off
     assert ("the stop-loss is not working" in message) != my_holdings
 
 
@@ -437,3 +438,58 @@ def test_a_cut_off_real_sale_does_not_switch_off_the_button_that_records_it(new_
             position = db.get(Position, losing_position)
             assert len(real_orders.status(db, position.strategy)["waiting"]) == listed
             assert real_orders._waiting(db, position.strategy_id, position.instrument_id)
+
+
+# ------------------------------------------------------ the three findings on that repair --
+
+
+@pytest.mark.parametrize("sold", [5, 20], ids=["part", "all"])
+def test_the_message_does_not_lead_to_recording_shares_that_are_still_held(
+    new_session, losing_position, told, monkeypatch, sold
+):
+    """“I sold this” records the whole holding of 20 as sold, whatever the cut-off order was for."""
+    tm100._lost_order(new_session, losing_position, minutes=6, mode="live")
+    with new_session() as db:
+        monkeypatch.setattr(
+            execution, "REAL_TRADING_STRATEGY_NAME", db.get(Position, losing_position).strategy.name
+        )
+        db.scalars(select(Order).where(Order.position_id == losing_position)).one().quantity = sold
+        db.commit()
+    jobs.job_check_exits()
+    [message] = [m for m in told if "Zerodha" in m]
+    assert f"the sale of {sold} shares" in message
+    assert "only if you hold none of them any more" in message
+    assert "records all 20 shares as sold" in message
+    assert message.count("I sold this") == 1  # no second, unguarded advice to press it
+
+
+def test_many_locked_sales_together_do_not_hold_up_the_stop_loss_check(new_session, losing_position, told):
+    for _ in range(25):  # 200 ms each would be 5 seconds
+        tm100._lost_order(new_session, losing_position, minutes=6)
+    with new_session() as holder, new_session() as db:
+        holder.execute(select(Order.id).where(Order.position_id == losing_position).with_for_update())
+        started = time.monotonic()
+        unfinished_sales.finish(db)
+        took = time.monotonic() - started
+        holder.rollback()
+    assert took < 3
+    for _ in range(10):
+        jobs.job_check_exits()
+    _, sells, _ = _sales(new_session, losing_position)
+    assert [s.status for s in sells].count(OrderStatus.REJECTED) == 25  # none is forgotten
+
+
+@pytest.mark.parametrize("mode", ["paper", "live"])
+def test_a_run_sends_only_a_few_messages_and_the_next_runs_send_the_rest(
+    new_session, losing_position, told, mode
+):
+    """With Telegram hanging, more would take longer than the minute until the next stop-loss check."""
+    for _ in range(5):
+        tm100._lost_order(new_session, losing_position, minutes=6, mode=mode)
+    _price(new_session, losing_position, 1000)  # above the stop: the check itself sends nothing
+    sent = []
+    for _ in range(4):
+        told.clear()
+        jobs.job_check_exits()
+        sent.append(len(told))
+    assert sent == [2, 2, 1, 0]

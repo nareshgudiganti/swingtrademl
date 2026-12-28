@@ -7,7 +7,9 @@ as when the process ends. The restart is the real job the worker runs first. Mad
 
 from __future__ import annotations
 
-from datetime import timedelta
+import threading
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -16,8 +18,8 @@ import test_sell_once_tm100 as tm100
 from swing_trade_ml.brokers.paper import PaperBroker
 from swing_trade_ml.core.enums import ExitReason, OrderStatus, PositionStatus, TransactionType
 from swing_trade_ml.db.models.market import Quote
-from swing_trade_ml.db.models.trading import Order, Position
-from swing_trade_ml.services import execution, ingestion, unfinished_sales
+from swing_trade_ml.db.models.trading import Order, Position, Strategy
+from swing_trade_ml.services import execution, ingestion, real_orders, unfinished_sales
 from swing_trade_ml.workers import jobs
 
 new_session = tm100.new_session
@@ -292,3 +294,140 @@ def test_the_repair_also_runs_while_the_market_is_closed(new_session, losing_pos
     jobs.job_check_exits()
     assert len(_sales(new_session, losing_position)[2]) == 1
     assert len(_sales(new_session, losing_position)[1]) == 1
+
+
+# ---------------------------------------------------- the three findings of the Codex audit --
+
+
+def _scale_out(new_session, pid):
+    """The next check sells half of the shares."""
+    with new_session() as db:
+        db.get(Position, pid).strategy.params = {"scale_out_at_pct": 0.05, "scale_out_fraction": 0.5}
+        db.commit()
+    _price(new_session, pid, 1060)
+
+
+@pytest.mark.parametrize("model", [Order, Position, Strategy], ids=["order", "position", "strategy"])
+def test_the_repair_does_not_wait_for_a_locked_row(new_session, losing_position, told, monkeypatch, model):
+    """It runs before the stop-loss check of every stock. The locked sale is finished by a later run."""
+    _cut_off(new_session, monkeypatch, "before the position is closed", pid=losing_position)
+    _minutes_later(new_session, losing_position)
+    position, sells, _ = _sales(new_session, losing_position)
+    row = {Order: sells[0].id, Position: position.id, Strategy: position.strategy_id}[model]
+
+    def repair():
+        with new_session() as db:
+            unfinished_sales.finish(db)
+
+    thread = threading.Thread(target=repair)
+    with new_session() as holder:
+        holder.execute(select(model.id).where(model.id == row).with_for_update())
+        thread.start()
+        thread.join(5)
+        waited = thread.is_alive()
+        holder.rollback()
+    thread.join(20)
+    assert not waited and _sales(new_session, losing_position)[2] == []
+
+    repair()
+    assert len(_sales(new_session, losing_position)[2]) == 1
+
+
+@pytest.mark.parametrize("kind", ["booked", "given up", "real money"])
+def test_the_stop_loss_check_does_not_wait_for_the_messages_of_the_repair(
+    new_session, losing_position, monkeypatch, told, kind
+):
+    if kind == "real money":
+        tm100._lost_order(new_session, losing_position, minutes=6, mode="live")
+    else:
+        step = "before the position is closed" if kind == "booked" else "before the broker answers"
+        _cut_off(new_session, monkeypatch, step, pid=losing_position)
+        _minutes_later(new_session, losing_position)
+    _price(new_session, losing_position, 1000)  # above the stop: the check itself sends nothing
+    happened, check = [], execution.check_exits
+    monkeypatch.setattr(execution, "check_exits", lambda db: happened.append("check") or check(db))
+    monkeypatch.setattr(execution.notifier, "send_sync", lambda *a, **k: happened.append("message") or True)
+    jobs.job_check_exits()
+    assert happened == ["check", "message"]
+
+
+def test_the_messages_are_sent_when_the_check_fails_or_the_market_is_closed(
+    new_session, losing_position, told, monkeypatch
+):
+    def broken(db):
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(execution, "check_exits", broken)
+    for market_open in (True, False):
+        tm100._lost_order(new_session, losing_position, minutes=6)
+        monkeypatch.setattr(ingestion, "is_market_open", lambda *a, is_open=market_open, **k: is_open)
+        told.clear()
+        jobs.job_check_exits()
+        assert len([m for m in told if "did not finish" in m]) == 1
+
+
+def test_no_message_says_still_protected_about_shares_the_check_has_just_sold(
+    new_session, losing_position, told, monkeypatch
+):
+    _cut_off(new_session, monkeypatch, "before the broker answers", pid=losing_position)
+    _minutes_later(new_session, losing_position)
+    jobs.job_check_exits()
+    assert _sales(new_session, losing_position)[0].status == PositionStatus.CLOSED
+    assert len(told) == 1 and "did not finish" not in told[0]
+
+
+@pytest.mark.parametrize("newer", [True, False], ids=["another seller's", "its own"])
+def test_booking_an_old_half_sale_clears_only_its_own_claim(
+    new_session, losing_position, told, monkeypatch, newer
+):
+    _scale_out(new_session, losing_position)
+    with monkeypatch.context() as m, new_session() as db:
+        m.setattr(execution, "_finalize_partial_close", _killed)
+        with pytest.raises(Killed):
+            execution.check_exits(db)
+    _minutes_later(new_session, losing_position)
+    claim = datetime.now(UTC)
+    if newer:
+        with new_session() as db:
+            db.get(Position, losing_position).exit_in_progress_at = claim
+            db.commit()
+    jobs.job_check_exits()
+    position, sells, trades = _sales(new_session, losing_position)
+    assert (position.quantity, len(sells), [t.quantity for t in trades]) == (10, 1, [10])
+    assert position.exit_in_progress_at == (claim if newer else None)
+
+
+@pytest.mark.parametrize("my_holdings", [True, False], ids=["my holdings", "the bot's own"])
+def test_the_real_money_message_never_leads_to_a_second_sale(
+    new_session, losing_position, told, monkeypatch, my_holdings
+):
+    """The first order may still be waiting at Zerodha, and it may be from an earlier day."""
+    if my_holdings:
+        with new_session() as db:
+            name = db.get(Position, losing_position).strategy.name
+        monkeypatch.setattr(execution, "REAL_TRADING_STRATEGY_NAME", name)
+    tm100._lost_order(new_session, losing_position, minutes=3 * 24 * 60, mode="live")
+    jobs.job_check_exits()
+    [message] = [m for m in told if "Zerodha" in m]
+    placed = _sales(new_session, losing_position)[1][0].placed_at.astimezone(ZoneInfo("Asia/Kolkata"))
+    assert f"{placed.day} {placed:%b}" in message and "today" not in message
+    assert "still waiting" in message and "do not sell again" in message and "cancel it first" in message
+    assert message.index("do not sell again") < message.index("You can sell them")
+    # The button exists only on My Holdings, where the app never sells and its alert goes on.
+    assert ("“I sold this”" in message) == my_holdings
+    assert ("stop-loss alert for this stock still works" in message) == my_holdings
+    assert ("the stop-loss is not working" in message) != my_holdings
+
+
+def test_a_cut_off_real_sale_does_not_switch_off_the_button_that_records_it(new_session, losing_position):
+    """My Holdings switches both buttons off for a stock listed as waiting. A second sale is still refused."""
+    for minutes, listed in ((1, 1), (6, 0)):
+        with new_session() as db:
+            for order in db.scalars(select(Order).where(Order.position_id == losing_position)):
+                db.delete(order)
+            db.commit()
+        tm100._lost_order(new_session, losing_position, minutes=minutes, mode="live")
+        with new_session() as db:
+            position = db.get(Position, losing_position)
+            assert len(real_orders.status(db, position.strategy)["waiting"]) == listed
+            assert real_orders._waiting(db, position.strategy_id, position.instrument_id)

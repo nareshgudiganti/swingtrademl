@@ -48,6 +48,7 @@ REVIEWED = {
     "services/lane_slots.py::RULES_VIEW": "registered providers (code)",
     "services/lane_slots.py::CANDIDATES_VIEW": "registered providers (code)",
     "services/market_context.py::_CACHE": "market inputs of one run; the reason text is added per reader",
+    "services/unfinished_sales.py::_unsent": "unsent alerts to the owner, by order; for the exit job only",
     "services/why_mismatch_alert.py::_sent": "which alerts went out",
 }
 _CONTAINERS = {"dict", "OrderedDict", "defaultdict", "set", "list", "deque", "TTLCache", "LRUCache"}

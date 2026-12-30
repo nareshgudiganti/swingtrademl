@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -268,28 +268,13 @@ def _raw_score_of(d) -> float | None:
 
 def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs], list[date]]:
     """Idea decisions of live nightly runs in [start, end] (IST days); a later run of the same day wins."""
-    from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+    from swing_trade_ml.db.models.brain import BrainDecision
+    from swing_trade_ml.services import brain_runs
     from swing_trade_ml.services.brain_score_trail import model_from_reasons
 
-    lo = datetime.combine(start, time(0, 0), tzinfo=IST)
-    hi = datetime.combine(end + timedelta(days=1), time(0, 0), tzinfo=IST)
-    runs = db.execute(
-        select(BrainRun)
-        .where(
-            BrainRun.kind == "nightly",
-            BrainRun.live.is_(True),
-            BrainRun.status == "done",
-            BrainRun.book == book,
-            BrainRun.as_of >= lo,
-            BrainRun.as_of < hi,
-        )
-        .order_by(BrainRun.started_at.asc())
-    ).scalars()
-    latest: dict[date, BrainRun] = {}
-    for r in runs:
-        latest[r.as_of.astimezone(IST).date()] = r
+    latest = brain_runs.by_day(db, start, end, book)
     obs: list[Obs] = []
-    for day, run in sorted(latest.items()):
+    for day, run in latest.items():
         decisions = db.execute(
             select(BrainDecision).where(BrainDecision.run_id == run.id, BrainDecision.kind == "idea")
         ).scalars()
@@ -317,7 +302,7 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                     why=tuple(str(x) for x in (d.reasons or []) if isinstance(x, str)),
                 )
             )
-    return obs, sorted(latest)
+    return obs, list(latest)
 
 
 def groww_user_ids(db, principal) -> list[int]:

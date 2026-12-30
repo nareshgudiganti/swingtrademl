@@ -20,6 +20,7 @@ from swing_trade_ml.core.strategy_policy import outside_tester_book
 from swing_trade_ml.db.models.feeds import UpcomingEvent
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import PortfolioSnapshot, Position, Strategy, Trade
+from swing_trade_ml.services import brain_runs
 from swing_trade_ml.services.brain_golive.compare import NEEDED_FINISHED, finished_brain_ideas
 from swing_trade_ml.services.costs import compute_charges
 from swing_trade_ml.services.portfolio import (
@@ -358,19 +359,7 @@ def _company(db: Session, inst: Instrument) -> dict:
 def latest_nightly(db: Session):
     """The latest finished LIVE nightly run of the PAPER book (any date). Replays, why-runs,
     intraday runs, failed runs and any other book never count (as `strategies.brain.todays_run`)."""
-    from swing_trade_ml.db.models.brain import BrainRun
-
-    return db.scalars(
-        select(BrainRun)
-        .where(
-            BrainRun.kind == "nightly",
-            BrainRun.status == "done",
-            BrainRun.live.is_(True),
-            BrainRun.book == TradingMode.PAPER,
-        )
-        .order_by(BrainRun.as_of.desc(), BrainRun.started_at.desc())
-        .limit(1)
-    ).first()
+    return brain_runs.newest(db, TradingMode.PAPER)
 
 
 _latest_nightly = latest_nightly

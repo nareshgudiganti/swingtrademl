@@ -13,14 +13,20 @@ never as the raw number, because the raw model score is a ranking and not a chan
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status, why_not_trade
+from swing_trade_ml.services import (
+    brain_runs,
+    holding_privacy,
+    public_verdict,
+    recommendation_status,
+    why_not_trade,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -33,34 +39,17 @@ def ist_day(when: datetime) -> date:
     return when.astimezone(IST).date()
 
 
-def _live_nightly():
-    """Finished live nightly runs only (as strategies/brain.py::todays_run counts them)."""
-    return select(BrainRun).where(
-        BrainRun.kind == "nightly",
-        BrainRun.live.is_(True),
-        BrainRun.status == "done",
-    )
-
-
 def is_live_nightly(run: BrainRun) -> bool:
     return run.kind == "nightly" and bool(run.live) and run.status == "done"
 
 
 def latest_live_nightly(db: Session, book: str) -> BrainRun | None:
-    return db.execute(
-        _live_nightly().where(BrainRun.book == book).order_by(BrainRun.started_at.desc()).limit(1)
-    ).scalar_one_or_none()
+    return brain_runs.newest(db, book)
 
 
 def previous_live_nightly(db: Session, run: BrainRun) -> BrainRun | None:
     """The newest finished live nightly run of the same book made on an earlier IST day."""
-    day_start = datetime.combine(ist_day(run.as_of), time(0, 0), tzinfo=IST)
-    return db.execute(
-        _live_nightly()
-        .where(BrainRun.book == run.book, BrainRun.as_of < day_start)
-        .order_by(BrainRun.as_of.desc(), BrainRun.started_at.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    return brain_runs.previous(db, run)
 
 
 def _ranks(ideas: list[BrainDecision]) -> dict[str, tuple[int, int, str | None]]:

@@ -238,9 +238,18 @@ export interface IntelMarketContext {
   status: 'available' | 'no_run'
   run_id: number | null
   run_date: string | null
+  /** When the nightly run was made (IST, ISO). Absent on an older server. */
+  run_at?: string | null
   mode: 'NORMAL' | 'DEFENSIVE' | 'NO_NEW_TRADES' | null
   reason: string | null
   inputs_status?: 'available' | 'unavailable'
+  /** A newer daytime check whose market mode is stricter than the night's; null when there is none. */
+  stricter_daytime_check?: {
+    run_id: number | string
+    run_at: string
+    mode: 'DEFENSIVE' | 'NO_NEW_TRADES'
+    reason: string | null
+  } | null
   [key: string]: unknown
 }
 

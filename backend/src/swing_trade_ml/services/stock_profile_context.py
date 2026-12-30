@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
@@ -26,6 +27,7 @@ log = get_logger(__name__)
 
 #: "Top sectors" when the sector gate is off (gate off = 0): the owner's 9 Oct "top 5 sectors" decision.
 DEFAULT_TOP_SECTORS = 5
+STRICTNESS: dict[str | None, int] = {"NORMAL": 0, "DEFENSIVE": 1, "NO_NEW_TRADES": 2}
 NO_SECTOR_NOTE = "This stock has no sector in the brain's sector map, so it has no sector strength rank."
 NOT_RANKED_NOTE = (
     "The latest run has no strength rank for this sector (too little history, or the sector module was off)."
@@ -44,16 +46,47 @@ def _run_date(run: BrainRun) -> str:
     return run.as_of.astimezone(IST).date().isoformat()
 
 
+def _run_at(run: BrainRun) -> str:
+    return run.as_of.astimezone(IST).isoformat(timespec="minutes")
+
+
+def _reason(run: BrainRun, owner: bool) -> str | None:
+    if not owner and public_verdict.is_owner_pause(run.banner_headline):
+        return public_verdict.PUBLIC_PAUSE_LINE  # the owner's typed pause text is the owner's
+    return run.banner_headline
+
+
+def _stricter_daytime_check(
+    db: Session, night: BrainRun, now: datetime, owner: bool
+) -> dict[str, Any] | None:
+    """The newest daytime or "why" run of the paper book after `night`, only when its market mode is stricter. The
+    mood above is the nightly one, as on every screen, so this keeps the page's daytime warning. It decides nothing."""
+    run = db.scalars(
+        select(BrainRun)
+        .where(
+            BrainRun.kind != "nightly",
+            BrainRun.live.is_(True),
+            BrainRun.status == "done",
+            BrainRun.book == "paper",
+            BrainRun.finished_at <= now,
+            BrainRun.started_at > night.started_at,
+        )
+        .order_by(*brain_runs.NEWEST_FIRST)
+        .limit(1)
+    ).first()
+    if run is None or STRICTNESS.get(run.banner_mode, 0) <= STRICTNESS.get(night.banner_mode, 0):
+        return None
+    return {"run_id": run.id, "run_at": _run_at(run), "mode": run.banner_mode, "reason": _reason(run, owner)}
+
+
 def _market(db: Session, run: BrainRun, owner: bool) -> dict[str, Any]:
-    reason = run.banner_headline
-    if not owner and public_verdict.is_owner_pause(reason):
-        reason = public_verdict.PUBLIC_PAUSE_LINE  # the owner's typed pause text is the owner's
     out: dict[str, Any] = {
         "status": "available",
         "run_id": run.id,
         "run_date": _run_date(run),
+        "run_at": _run_at(run),
         "mode": run.banner_mode,
-        "reason": reason,
+        "reason": _reason(run, owner),
     }
     try:
         with db.begin_nested():
@@ -149,6 +182,8 @@ def context_for(
                 "reason": None,
                 "run_id": None,
                 "run_date": None,
+                "run_at": None,
+                "stricter_daytime_check": None,
             },
             "sector": {
                 "status": "no_run",
@@ -158,4 +193,9 @@ def context_for(
                 "run_id": None,
             },
         }
-    return {"market_context": _market(db, run, owner), "sector": _sector(run, symbol)}
+    market = _market(db, run, owner)
+    # A past view shows the night as it stood; only the current view carries a newer daytime warning.
+    market["stricter_daytime_check"] = (
+        _stricter_daytime_check(db, run, now, owner) if known_by is None else None
+    )
+    return {"market_context": market, "sector": _sector(run, symbol)}

@@ -12,7 +12,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
-from swing_trade_ml.services import brain_runs, brain_score_trail, no_score_reason, stock_profile_context
+from swing_trade_ml.services import (
+    brain_runs,
+    brain_score_trail,
+    no_score_reason,
+    public_verdict,
+    stock_profile_context,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 D = datetime(2039, 3, 10, 15, 50, tzinfo=IST)  # a Thursday
@@ -140,3 +146,91 @@ def test_the_score_line_has_only_nights(db_session, other):
 def test_a_point_sits_on_the_day_the_night_was_made_for(db_session):
     _run(db_session, "FULL", as_of=D.replace(hour=23, minute=58), started=D + timedelta(hours=9))
     assert list(brain_score_trail._decision_points(db_session, STOCK, 5)) == ["2039-03-10"]
+
+
+# ------------------------------------------------ the label, and a stricter daytime check is not hidden
+def _mood(db, *, owner=True, now=LATER, **kw):
+    return stock_profile_context.context_for(db, STOCK, now=now, owner=owner, **kw)["market_context"]
+
+
+def _set_mode(db, run_id, mode, reason=None):
+    run = db.get(BrainRun, run_id)
+    run.banner_mode, run.banner_headline = mode, reason or run_id
+    db.flush()
+
+
+def test_the_mood_says_when_the_night_was_run(db_session, monkeypatch):
+    _run(db_session, "FULL")
+    assert _mood(db_session)["run_at"] == "2039-03-10T15:50+05:30"
+
+    def boom(*a):
+        raise RuntimeError("feed down")
+
+    monkeypatch.setattr(stock_profile_context.market_context, "market_context", boom)
+    assert _mood(db_session)["run_at"] == "2039-03-10T15:50+05:30"  # not lost with the extra inputs
+
+
+@pytest.mark.parametrize("owner", [True, False])
+@pytest.mark.parametrize("kind", ["intraday", "why"])
+@pytest.mark.parametrize(
+    ("night", "day", "warns"),
+    [
+        ("NORMAL", "DEFENSIVE", True),
+        ("NORMAL", "NO_NEW_TRADES", True),
+        ("DEFENSIVE", "NO_NEW_TRADES", True),
+        ("DEFENSIVE", "DEFENSIVE", False),
+        ("NO_NEW_TRADES", "DEFENSIVE", False),
+        ("DEFENSIVE", "NORMAL", False),
+        ("NORMAL", None, False),
+        (None, "DEFENSIVE", True),
+    ],
+)
+def test_a_newer_stricter_daytime_check_is_shown_beside_the_night(db_session, night, day, warns, kind, owner):
+    _run(db_session, "FULL")
+    _run(db_session, "NEW", kind=kind, as_of=MORNING)
+    _set_mode(db_session, "FULL", night)
+    _set_mode(db_session, "NEW", day)
+    got = _mood(db_session, owner=owner)
+    assert (got["run_id"], got["mode"]) == ("FULL", night)
+    expected = {"run_id": "NEW", "run_at": "2039-03-11T09:50+05:30", "mode": day, "reason": "NEW"}
+    assert got["stricter_daytime_check"] == (expected if warns else None)
+
+
+def test_only_the_newest_daytime_check_after_the_night_counts(db_session):
+    _run(db_session, "BEFORE", kind="intraday", as_of=D - timedelta(hours=1))
+    _run(db_session, "FULL")
+    assert _mood(db_session)["stricter_daytime_check"] is None  # made before the night
+    _run(db_session, "STRICT", kind="intraday", as_of=MORNING)
+    assert _mood(db_session)["stricter_daytime_check"]["run_id"] == "STRICT"
+    _run(db_session, "CALM", kind="intraday", as_of=MORNING + timedelta(minutes=15))
+    _set_mode(db_session, "CALM", "NORMAL")
+    assert _mood(db_session)["stricter_daytime_check"] is None  # it has passed, as the page showed before
+
+
+@pytest.mark.parametrize(
+    "other",
+    [{"book": "live"}, {"live": False}, {"status": "failed"}, {"status": "running"}],
+    ids=["live book", "replay", "failed", "running"],
+)
+def test_no_other_run_gives_a_daytime_warning(db_session, other):
+    _run(db_session, "FULL")
+    _run(db_session, "NEW", kind="intraday", as_of=MORNING, **other)
+    assert _mood(db_session)["stricter_daytime_check"] is None
+
+
+def test_a_past_view_or_an_earlier_read_time_has_no_later_warning(db_session):
+    _run(db_session, "FULL")
+    _run(db_session, "NEW", kind="intraday", as_of=MORNING)
+    assert _mood(db_session, known_by=LATER, book="paper")["stricter_daytime_check"] is None
+    assert _mood(db_session, now=D + timedelta(hours=1))["stricter_daytime_check"] is None
+
+
+def test_the_owners_pause_text_stays_private_in_the_daytime_warning(db_session):
+    typed = "Owner paused new buys: my broker is moving my account, ring Sam."
+    _run(db_session, "FULL")
+    _run(db_session, "NEW", kind="intraday", as_of=MORNING)
+    _set_mode(db_session, "NEW", "NO_NEW_TRADES", typed)
+    assert _mood(db_session, owner=True)["stricter_daytime_check"]["reason"] == typed
+    member = _mood(db_session, owner=False)
+    assert member["stricter_daytime_check"]["reason"] == public_verdict.PUBLIC_PAUSE_LINE
+    assert "Sam" not in str(member)

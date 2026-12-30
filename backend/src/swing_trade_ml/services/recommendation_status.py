@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from swing_trade_ml.brain.horizons.guard import horizon_refusal
-from swing_trade_ml.brain.horizons.policy import policy_for_rule, policy_refusal, same_rule
+from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES, policy_for_rule, policy_refusal, same_rule
 from swing_trade_ml.core import research_config
 from swing_trade_ml.core.research_config import ValidatedModel
 
@@ -163,6 +163,42 @@ def find_validated(
         ):
             return e
     return None
+
+
+def approved_plan(horizon: int | None) -> dict[str, Any]:
+    """The approved rule of one horizon as `find_validated_for_model` takes it; all None when there is none."""
+    policy = DEFAULT_POLICIES.get(horizon) if horizon is not None else None
+    if policy is None or not policy.approved:
+        return {"policy_code": None, "target_pct": None, "stop_pct": None}
+    return {"policy_code": policy.code, "target_pct": policy.target_pct, "stop_pct": policy.stop_pct}
+
+
+def find_validated_for_model(
+    entries: Iterable[ValidatedModel],
+    model: Any,
+    *,
+    horizon: int,
+    policy_code: str | None,
+    target_pct: float | None,
+    stop_pct: float | None,
+) -> ValidatedModel | None:
+    """`find_validated` for a registry row and the plan stored with its score (V3-E-05). None as well when the plan
+    is not recorded or is not the rule the model was trained on."""
+    if policy_code is None or target_pct is None:
+        return None
+    if not (same_rule(target_pct, model.target_return_pct) and same_rule(stop_pct, model.stop_return_pct)):
+        return None
+    return find_validated(
+        entries,
+        model_name=model.name,
+        model_version=model.version,
+        model_id=model.id,
+        label_kind=model.label_kind,
+        horizon=horizon,
+        target_pct=target_pct,
+        stop_pct=stop_pct,
+        policy_code=policy_code,
+    )
 
 
 def classify(

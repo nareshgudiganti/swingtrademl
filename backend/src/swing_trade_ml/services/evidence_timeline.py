@@ -136,6 +136,7 @@ def timeline(
     if found is None:
         return None
     start, end = found["window"]["since"], found["window"]["until"]
+    past = si._Evidence(db, set(), historical=True)  # a past view: nothing of today is read
     truncated = False
     events: list[dict[str, Any]] = []
     for horizon, block in found["horizons"].items():
@@ -155,7 +156,7 @@ def timeline(
             )
             rows = si._visible_scores(rows, owner)  # as in `detail`: Brain scores are owner-only
             truncated = truncated or len(rows) > si.MAX_LIST_ITEMS
-            scores = [si._ledger_item(r) for r in rows[-si.MAX_LIST_ITEMS :]]
+            scores = [si._ledger_item(r, past, end) for r in rows[-si.MAX_LIST_ITEMS :]]
         for item in scores:
             kind = "score_corrected" if as_known_at is not None and item["revision"] > 1 else "score"
             events.append(_from_item(item, kind, _score_text(item, kind)))

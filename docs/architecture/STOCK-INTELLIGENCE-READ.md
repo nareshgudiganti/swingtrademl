@@ -14,8 +14,26 @@ Who may call: the route is not in `core/plans.py` `ROUTE_RULES`, so today only t
 everyone else gets 403, no credentials 401. The service also protects itself: `include_research` is true only for the
 owner. Without it 10D and 15D, any `research_only` row, every Brain assessment and the Brain case-memory count are not
 returned, and asking for a research horizon is a 403. A decision word, reason and plan are shown to a non-owner only when
-the evidence for that model is `available`. Every item carries `actionable` (true only for `available` evidence on a
-non-research record) and a plain-English `label`.
+that model is on the owner-approved validated list (`core/research_config.py`, empty today). Every item carries
+`actionable` and a plain-English `label`. `actionable` is true only for a 5-day, non-research TRADE record that is not
+expired and whose model is on that list. Past-test results on file (`evidence_status`) decide nothing.
+
+## The facts on every score: contract version 1 (V3-E-05)
+
+Every record, ledger score and Brain assessment carries `score_facts`, built by `services/score_contract.py`:
+
+| Field | Meaning |
+|---|---|
+| `contract_version` | 1. New fields are added beside the old ones; removing or changing one needs version 2, and version 1 keeps working until every screen has moved |
+| `model_id`, `horizon_days`, `score_date` | As stored with the score |
+| `source` | `horizon_record`, `score_ledger:<its source>` or `brain_horizon_decision` |
+| `freshness` | `state` (`current`, `older`, `expired` = older than its own horizon, `unknown`) and `age_sessions` |
+| `validation_status` | `validated` or `not_validated`, with `validation_reason_code` and `validation_reason` |
+| `unknown` | The names of facts that are not recorded. They are sent as null, and the score is `not_validated` |
+
+`validated` needs an entry in the list for exactly this model, version, horizon, target, stop and policy, and the model's
+own score (a Brain row of the ledger, a combined score or an unfamiliar source is not). A ledger score has no plan beside
+it, so it is judged on its horizon's approved rule. A view of a past time never uses today's list (`NOT_AS_OF`).
 
 ## Where each category comes from
 
@@ -44,7 +62,7 @@ non-research record) and a plain-English `label`.
 
 ## Limitations (also returned in every answer)
 
-- Validation status is computed on read, not stored.
+- Validation status is computed on read from the validated-model list, not stored.
 - No outcome is stored for research records; the lifecycle result is derived from candles. Brain outcomes are the stored
   `brain_horizon_outcomes` rows.
 - The Brain's session date is derived from its run time by its own entry rule.

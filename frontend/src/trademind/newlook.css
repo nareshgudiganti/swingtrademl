@@ -79,6 +79,12 @@
   padding: 0.1rem 0.55rem;
 }
 
+.tmn-practice-real {
+  color: #854d0e;
+  background: #fef3c7;
+  border-color: #f0d58a;
+}
+
 .tmn-nav {
   display: grid;
   gap: 0.15rem;

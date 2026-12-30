@@ -197,7 +197,7 @@ export default function GrowwTracker() {
         </div>
       )}
 
-      <p className="tm-dim tmn-small">Paper trading only. Nothing here places an order.</p>
+      <p className="tm-dim tmn-small">These are your real Groww shares, not practice trades. Nothing here places an order.</p>
 
       {/* Only the Groww owner (the server sends the groww key) gets the tabs: the routes behind them are owner only. */}
       {data?.groww && (

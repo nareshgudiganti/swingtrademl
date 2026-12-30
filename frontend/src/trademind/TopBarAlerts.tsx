@@ -137,7 +137,8 @@ export function TopBarAlertsView({ stage, alerts, seenId, onOpen, initiallyOpen 
 }
 
 /** Owner's top bar: asks the server, shows only what it answered. */
-export default function TopBarAlerts() {
+/** `showStage`: false on the real-money pages, where the bot's "Practice" stage would read as this page's money. */
+export default function TopBarAlerts({ showStage = true }: { showStage?: boolean }) {
   // Same key as the Go-live page, so both always show the same stage. No retries: a refusal just hides the chip.
   const stage = useQuery({ queryKey: ['brainStage'], queryFn: api.brainStage, retry: false })
   const alerts = useQuery({
@@ -151,7 +152,7 @@ export default function TopBarAlerts() {
 
   return (
     <TopBarAlertsView
-      stage={stage.isError ? undefined : stage.data}
+      stage={stage.isError || !showStage ? undefined : stage.data}
       alerts={alerts.isError ? undefined : list}
       seenId={seenId}
       onOpen={() => {

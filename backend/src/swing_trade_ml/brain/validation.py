@@ -28,6 +28,7 @@ from swing_trade_ml.brain import service
 from swing_trade_ml.brain.module import REGISTRY
 from swing_trade_ml.brain.replay_week import ReplayDayResult, format_counts
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services import brain_runs
 from swing_trade_ml.services.research_validity import (
     DIAGNOSTIC_ONLY,
     RULE,
@@ -327,6 +328,7 @@ def compare_why_to_stored(
 
 
 def latest_nightly(db: Session, book: str) -> BrainRun | None:
+    """For check_why_integrity only, which also checks a replayed day. Reports use services/brain_runs."""
     return (
         db.query(BrainRun)
         .filter(BrainRun.kind == "nightly", BrainRun.book == book, BrainRun.status == "done")
@@ -420,9 +422,9 @@ def stored_why_integrity(
     chosen by a fixed hash of the run id and symbol (the same every time, different from day to
     day), and the newest WHY answer for each is compared with `compare_why_to_stored` (same word,
     trace not empty, real module ids)."""
-    run = latest_nightly(db, book)
-    if run is None or not run.live:
-        return run, []
+    run = brain_runs.newest(db, book)
+    if run is None:
+        return None, []
     day = run.as_of.astimezone(_IST).date()
     end = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=_IST)
     stored = {d.symbol: d for d in service.decisions_for(db, run.id) if d.kind == "idea"}

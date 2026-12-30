@@ -27,9 +27,9 @@ from swing_trade_ml.core.market_session import (
     last_closed_trading_day,
     trading_days_between,
 )
-from swing_trade_ml.db.models.brain import BrainRun, BrainWeeklyHealth
+from swing_trade_ml.db.models.brain import BrainWeeklyHealth
 from swing_trade_ml.ml.backup import RUN_RECORD, read_run_record
-from swing_trade_ml.services import nightly_interrupted
+from swing_trade_ml.services import brain_runs, nightly_interrupted
 
 log = get_logger(__name__)
 
@@ -138,7 +138,7 @@ def check_modules_ran(db: Session) -> dict:
     fails the check; a dropped trial (shadow) module is a warning."""
     from swing_trade_ml.brain import service
 
-    run = service.latest_run(db, "nightly")
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     if run is None:
         return _check("Modules ran", True, "No finished nightly run yet.", "info")
     day = _day(_ist_date(run.as_of))
@@ -169,12 +169,7 @@ def check_progress(stage: dict) -> dict:
 
 
 def check_banner(db: Session) -> dict:
-    run = db.execute(
-        select(BrainRun)
-        .where(BrainRun.kind == "nightly", BrainRun.status == "done", BrainRun.live.is_(True))
-        .order_by(BrainRun.started_at.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     if run is None or not run.banner_mode:
         return _check("Banner", True, "No banner yet (no finished nightly run).", "info")
     return _check("Banner", True, f"Banner is {run.banner_mode.replace('_', ' ')}.", "info")

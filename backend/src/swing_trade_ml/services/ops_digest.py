@@ -68,8 +68,8 @@ def _private_strategy_ids(db: Session) -> set[int]:
 
 
 def _brain_section(db: Session, day: date) -> dict[str, Any]:
-    from swing_trade_ml.brain.service import decisions_for, latest_run
-    from swing_trade_ml.services import recommendation_status
+    from swing_trade_ml.brain.service import decisions_for
+    from swing_trade_ml.services import brain_runs, recommendation_status
     from swing_trade_ml.services.brain_golive import stage
 
     lo, hi = _day_bounds(day)
@@ -80,7 +80,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
             .order_by(BrainRun.started_at)
         ).scalars()
     )
-    run = latest_run(db)
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     out: dict[str, Any] = {
         "enabled": settings.BRAIN_ENABLED,
         "stage": stage.current_stage(db),
@@ -95,10 +95,12 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
             for r in todays
         ],
         "failed_runs_today": sum(1 for r in todays if r.status not in ("done", "running", "queued")),
+        # A finished run of any kind today proves that the brain works, also before the nightly run is due.
+        "finished_run_today": any(r.status == "done" for r in todays),
         "latest_run": None,
     }
     if run is None:
-        out["note"] = "The brain has no finished run yet."
+        out["note"] = "The brain has no finished nightly run yet."
         return out
     decisions = decisions_for(db, run.id)
     ideas = [d for d in decisions if d.kind == "idea"]
@@ -448,7 +450,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
     latest = brain.get("latest_run")
     if brain.get("nightly_interrupted"):
         attention.append(brain["nightly_interrupted"])
-    if latest and not latest["is_today"] and market_session.is_trading_day(day):
+    if latest and not brain["finished_run_today"] and market_session.is_trading_day(day):
         attention.append("The brain's latest finished run is not from today.")
     if "error" not in jobs:
         if not jobs["worker_alive"]:

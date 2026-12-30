@@ -65,9 +65,10 @@ def _intended(db: Session) -> dict[str, dict[str, Any]]:
 
 def _brain_nightly(db: Session) -> dict[str, Any] | None:
     """The newest live nightly run: ideas it decided versus ideas that carry a model score."""
-    from swing_trade_ml.brain import service
+    from swing_trade_ml.core.config import settings
+    from swing_trade_ml.services import brain_runs
 
-    run = service.latest_run(db, "nightly")
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     if run is None:
         return None
     ideas, with_score = db.execute(

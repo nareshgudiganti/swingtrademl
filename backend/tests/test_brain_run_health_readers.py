@@ -1,0 +1,162 @@
+"""V3-D-03 slice 3a: the daily check, the weekly check, the interrupted-night label, the coverage report, the
+digest and the "why" check all read the same night: the newest finished live nightly run of the practice book.
+
+Fictional data on days in 2039, newer than anything else in the test database.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from swing_trade_ml.brain import validation
+from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.services import (
+    brain_daily_check,
+    brain_runs,
+    brain_weekly_health,
+    nightly_interrupted,
+    ops_digest,
+    scoring_coverage,
+)
+
+IST = ZoneInfo("Asia/Kolkata")
+D = datetime(2039, 3, 10, 15, 50, tzinfo=IST)  # a Thursday
+NEXT = D + timedelta(days=1)
+
+
+def _run(db, run_id, *, kind="nightly", live=True, book="paper", as_of=D, started=None, words=("WATCH",)):
+    started = started or as_of
+    db.add(
+        BrainRun(
+            id=run_id,
+            kind=kind,
+            live=live,
+            status="done",
+            book=book,
+            as_of=as_of,
+            started_at=started,
+            finished_at=started + timedelta(minutes=5),
+            banner_mode=run_id,
+            modules={},
+            trace=[],
+            quality={},
+            context={},
+        )
+    )
+    db.flush()
+    for i, word in enumerate(words):
+        db.add(BrainDecision(run_id=run_id, symbol=f"ZZ{i}", kind="idea", word=word, reasons=["x"]))
+    db.flush()
+
+
+OTHERS = {
+    "a night of the live book": lambda db: _run(db, "NEW", book="live", as_of=NEXT),
+    "a replay made the next morning": lambda db: _run(
+        db, "NEW", live=False, as_of=D.replace(hour=23, minute=59), started=D + timedelta(hours=18)
+    ),
+    "a why question the next morning": lambda db: _run(
+        db, "NEW", kind="why", as_of=D + timedelta(hours=18), words=("TRADE",)
+    ),
+    "a daytime holdings check": lambda db: _run(
+        db, "NEW", kind="intraday", as_of=D + timedelta(hours=18), words=()
+    ),
+}
+
+READERS = {
+    "daily check": lambda db, tmp: brain_daily_check.compute(db, NEXT, backup_dir=tmp)["run"]["run_id"],
+    "weekly banner": lambda db, tmp: (
+        brain_weekly_health.check_banner(db)["detail"].removeprefix("Banner is ").rstrip(".")
+    ),
+    "coverage": lambda db, tmp: scoring_coverage._brain_nightly(db)["run_id"],
+    "digest": lambda db, tmp: ops_digest._brain_section(db, NEXT.date())["latest_run"]["id"],
+    "why check": lambda db, tmp: validation.stored_why_integrity(db, book="paper")[0].id,
+}
+
+
+@pytest.mark.parametrize("reader", READERS)
+@pytest.mark.parametrize("other", OTHERS)
+def test_no_other_run_takes_the_place_of_the_night(db_session, tmp_path, other, reader):
+    _run(db_session, "FULL")
+    OTHERS[other](db_session)
+    assert READERS[reader](db_session, str(tmp_path)) == "FULL"
+
+
+@pytest.mark.parametrize("other", OTHERS)
+def test_the_checks_that_name_a_day_name_the_day_of_the_night(db_session, other):
+    _run(db_session, "FULL")
+    OTHERS[other](db_session)
+    assert "10 Mar" in brain_weekly_health.check_modules_ran(db_session)["detail"]
+    assert nightly_interrupted.finished_day(db_session) == D.date()
+
+
+def test_the_score_check_looks_at_the_scores_of_the_night(db_session, monkeypatch):
+    from swing_trade_ml.services.identity import intelligence_reads
+
+    asked = []
+    monkeypatch.setattr(
+        intelligence_reads, "decided_horizons_for_run", lambda db, run_id: asked.append(run_id) or {}
+    )
+    _run(db_session, "FULL")
+    _run(db_session, "NEW", book="live", as_of=NEXT)
+    brain_daily_check.check_score_consistency(db_session, NEXT)
+    assert asked == ["FULL"]
+
+
+def test_a_night_that_ends_after_midnight_belongs_to_the_day_it_was_made_for(db_session):
+    """Otherwise it would hide that the NEXT day's run was cut off."""
+    _run(db_session, "FULL", as_of=D.replace(hour=23, minute=58))
+    assert db_session.get(BrainRun, "FULL").finished_at.astimezone(IST).date() == NEXT.date()
+    assert nightly_interrupted.finished_day(db_session) == D.date()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"as_of": D - timedelta(hours=2)},  # an earlier run of the same day
+        {"as_of": D - timedelta(hours=20), "book": "live"},  # the other book
+    ],
+    ids=["same day", "live book"],
+)
+def test_flips_are_counted_from_the_night_before(db_session, extra):
+    _run(db_session, "PREV", as_of=D - timedelta(days=1))
+    _run(db_session, "EXTRA", **extra)
+    _run(db_session, "FULL")
+    flips = brain_daily_check.decision_flips(db_session, db_session.get(BrainRun, "FULL"))
+    assert flips["since_run"] == "PREV"
+
+
+# ------------------------------------------------------------ the digest's other lines
+NOT_TODAY = "The brain's latest finished run is not from today."
+
+
+def test_the_digest_still_lists_every_run_of_the_day(db_session):
+    _run(db_session, "FULL")
+    _run(db_session, "WHY", kind="why", as_of=NEXT.replace(hour=10))
+    _run(db_session, "DAYTIME", kind="intraday", as_of=NEXT.replace(hour=11), words=())
+    brain = ops_digest._brain_section(db_session, NEXT.date())
+    assert [r["kind"] for r in brain["runs_today"]] == ["why", "intraday"]
+    assert brain["latest_run"]["is_today"] is False
+
+
+@pytest.mark.parametrize("daytime_run", [True, False])
+def test_the_not_from_today_warning_comes_exactly_when_it_did_before(db_session, daytime_run):
+    """Before 15:50 last night's ideas are the right ones to show. A finished run today, of any kind, proves
+    that the brain works, so showing last night's ideas must not start a warning every morning."""
+    _run(db_session, "FULL")
+    if daytime_run:
+        _run(db_session, "DAYTIME", kind="intraday", as_of=NEXT.replace(hour=11), words=())
+    digest = ops_digest.build_digest(db_session, NEXT.replace(hour=12))
+    assert (NOT_TODAY in digest["needs_attention"]) is (not daytime_run)
+
+
+def test_the_why_check_still_works_the_morning_after_a_replay(db_session):
+    """It used to pick the replay and compare nothing."""
+    _run(db_session, "FULL")
+    _run(db_session, "WHY", kind="why", as_of=D + timedelta(minutes=30), words=("TRADE",))
+    OTHERS["a replay made the next morning"](db_session)
+    run, found = validation.stored_why_integrity(db_session, book="paper")
+    assert run.id == brain_runs.newest(db_session, "paper").id == "FULL"
+    assert [r.symbol for r in found] == ["ZZ0"]

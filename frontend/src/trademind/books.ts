@@ -50,7 +50,24 @@ const BOOKS: { to: string; book: Book }[] = [
   },
 ]
 
-/** The book a Portfolio screen shows, or undefined for any other screen. */
-export function bookOf(path: string): Book | undefined {
+/** The book a Portfolio screen shows, or undefined for any other screen. `showsTestTrades`: this viewer's Portfolio
+ *  page opens the manual test trades instead of the bot's paper overview (new look: owner and testers). */
+export function bookOf(path: string, showsTestTrades = false): Book | undefined {
+  if (showsTestTrades && matches(path, '/trademind/portfolio')) path = '/trademind/testing'
   return BOOKS.find((b) => matches(path, b.to))?.book
+}
+
+export type MoneyLabel = { text: string; title: string; real: boolean }
+
+const PRACTICE: MoneyLabel = { text: 'Practice · paper money', title: 'Everything here is paper trading', real: false }
+
+/** The new look's money badge beside the menu. The two pages that show real shares must never be called practice. */
+export function moneyLabel(path: string): MoneyLabel {
+  if (matches(path, '/trademind/holdings')) {
+    return { text: 'Real money', title: 'This page shows the real Zerodha account', real: true }
+  }
+  if (matches(path, '/trademind/groww-tracker')) {
+    return { text: 'Your real Groww shares', title: 'Shares bought in Groww with real money. This app places no Groww orders.', real: true }
+  }
+  return PRACTICE
 }

@@ -14,6 +14,7 @@ from swing_trade_ml.brain import score_evidence
 from swing_trade_ml.db.models.brain import BrainDecision
 from swing_trade_ml.services import past_test_label as words
 from swing_trade_ml.services import research_validity as rv
+from swing_trade_ml.services import score_contract
 from swing_trade_ml.services import stock_intelligence as si
 from swing_trade_ml.services.brain_observatory import score_bands
 from test_brain_score_evidence import _rows
@@ -86,6 +87,8 @@ def test_only_the_development_table_is_labelled_not_the_live_results(db_session)
 
 
 class _Stub:
+    """Quotes past-test evidence; the model is not on the validated list (it is empty)."""
+
     def __init__(self, status: str) -> None:
         self.status = status
 
@@ -94,6 +97,18 @@ class _Stub:
 
     def role(self, model_id):
         return None
+
+    def validation(self, row, *, score_source, plan=True):
+        return score_contract.validate(
+            None,
+            model_name=row.model_name,
+            model_version=row.model_version,
+            horizon_days=row.horizon_days,
+            score_source=score_source,
+            policy_code=row.policy_code,
+            target_pct=row.target_pct,
+            stop_pct=row.stop_pct,
+        )
 
 
 def _record(status: str, owner: bool) -> dict:
@@ -144,14 +159,15 @@ def _brain(status: str | None) -> dict:
         evidence_status=status,
         outcome=None,
     )
-    return si._brain_item(a, date(2026, 12, 1))
+    return si._brain_item(a, _Stub(status), date(2026, 12, 1))
 
 
 def test_a_record_quoting_measured_evidence_is_labelled_for_owner_and_member():
     for owner in (True, False):
         item = _record("available", owner)
         assert {k: item[k] for k in LABEL} == LABEL
-        assert item["evidence_status"] == "available" and item["actionable"] is True
+        assert item["evidence_status"] == "available"
+        assert item["actionable"] is False  # V3-E-05: only the validated list decides
     assert {k: _brain("available")[k] for k in LABEL} == LABEL
 
 

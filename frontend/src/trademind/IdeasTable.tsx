@@ -7,7 +7,7 @@ import type { BrainDecision } from '../api/types'
 import { CapFlag } from './cap'
 import { whereItStopped } from './discoverRules'
 import { shownWord } from './live'
-import { isActionable, EXPERIMENT_LABEL, experimentNote, isExperiment } from './recommendation'
+import { isActionable, experimentNote, isExperiment, isExperimentTrade, RESEARCH_ONLY } from './recommendation'
 import { decisionScore, scorePoints, SCORE_HINT } from './scoreText'
 import { SortTh, useSort, type Sorter } from './sort'
 import { WordTag } from './term'
@@ -139,12 +139,12 @@ function IdeaRow({
         </Link>
       </td>
       <td>
-        {d.kind === 'idea' && isExperiment(d) ? (
-          <span className="tm-dim tmn-small" style={{ display: 'block', width: 130, whiteSpace: 'normal' }} data-testid="experiment-tag" title={experimentNote(d).reason}>
-            {EXPERIMENT_LABEL}
+        {/* An unapproved TRADE is never shown as a buy: it gets the research label alone. The cautious words stay. */}
+        {!isExperimentTrade(d) && <WordTag word={shownWord(d)} />}
+        {d.kind === 'idea' && isExperiment(d) && (
+          <span className="tm-dim tmn-small tmn-w2-sub" data-testid="experiment-tag" title={experimentNote(d).reason}>
+            {RESEARCH_ONLY}
           </span>
-        ) : (
-          <WordTag word={shownWord(d)} />
         )}
       </td>
       <td title={SCORE_HINT}>

@@ -12,10 +12,13 @@ import { usePlan } from '../../lib/plan'
 import { formatDateTime } from '../../lib/format'
 import AlertHealthCard from '../AlertHealthCard'
 import { useMarketSession } from '../live'
+import { StaleNotice, useOnline } from '../PageState'
 import { istToday, pricesAge } from '../pricesAge'
+import { clockText, staleSince, type QueryLike } from '../stateRules'
 import { adminStatusRows, type StatusTone } from '../wave3Rules'
 import '../newlook-w3.css'
 
+type Read = QueryLike & { dataUpdatedAt: number }
 type Switch = { id: string; title: string; note: string; value: string; tone: StatusTone }
 
 export default function AdminHome() {
@@ -33,6 +36,30 @@ export default function AdminHome() {
     enabled: canSeeRealAccount,
     retry: false,
   })
+
+  // An old answer stays on screen when a refresh fails, so say when it was read and never leave it green.
+  const online = useOnline()
+  const stale = (...qs: Read[]) => qs.filter((q) => staleSince(q, online) != null)
+  const isStale = (...qs: Read[]) => stale(...qs).length > 0
+  const oldest = (...qs: Read[]) => stale(...qs).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt)[0]
+  const oldRead = oldest(status, market, jobs, health, stage, safety, limits, realOrders)
+  const oldSwitch = oldest(safety, status, limits, realOrders)
+  const staleRow: Record<string, boolean> = {
+    mode: isStale(status),
+    'real-orders': isStale(status),
+    zerodha: isStale(status),
+    prices: isStale(market),
+    jobs: isStale(jobs, status),
+    brain: isStale(stage, health),
+  }
+  const staleSwitch: Record<string, boolean> = {
+    entries: isStale(safety),
+    exits: isStale(safety),
+    'real-orders': isStale(realOrders),
+    tester: isStale(status),
+    drawdown: isStale(limits),
+    sector: isStale(limits),
+  }
 
   const m = market.data
   const age = m
@@ -128,6 +155,7 @@ export default function AdminHome() {
         </h2>
         <p className="tm-dim">Is everything running, and which safety switches are on.</p>
       </div>
+      {oldRead && <StaleNotice q={oldRead} />}
 
       <div className="tmn-row-2">
         <section className="tmn-card" aria-label="System status" data-testid="admin-status">
@@ -143,7 +171,7 @@ export default function AdminHome() {
                 {r.label}
                 {r.note && <span className="tmn-small tm-dim tmw3-block">{r.note}</span>}
               </span>
-              <span className={`tmw3-badge tmw3-badge-${r.tone}`}>{r.value}</span>
+              <span className={`tmw3-badge tmw3-badge-${staleRow[r.id] ? 'grey' : r.tone}`}>{r.value}</span>
             </div>
           ))}
         </section>
@@ -151,7 +179,7 @@ export default function AdminHome() {
         <section className="tmn-card" aria-label="Safety switches" data-testid="admin-switches">
           <div className="tmn-card-head">
             <span className="tmn-card-title">Safety switches</span>
-            <span className="tmn-small tm-dim">Live state, read only here</span>
+            <span className="tmn-small tm-dim">{oldSwitch ? `Not live: read at ${clockText(oldSwitch.dataUpdatedAt)}` : 'Live state, read only here'}</span>
           </div>
           {switches.length === 0 && <p className="tm-dim">Could not read the safety switches right now.</p>}
           {switches.map((s) => (
@@ -160,7 +188,7 @@ export default function AdminHome() {
                 <b>{s.title}</b>
                 <span className="tmn-small tm-dim tmw3-block">{s.note}</span>
               </span>
-              <span className={`tmw3-badge tmw3-badge-${s.tone}`}>{s.value}</span>
+              <span className={`tmw3-badge tmw3-badge-${staleSwitch[s.id] ? 'grey' : s.tone}`}>{s.value}</span>
             </div>
           ))}
           <div className="tmw3-actions">

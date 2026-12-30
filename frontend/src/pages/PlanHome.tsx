@@ -229,10 +229,11 @@ export default function PlanHome() {
             ? 'Every pick comes from our Large Cap model, which looks only at bigger, steadier companies.'
             : 'Picks come from our Large, Mid and Small Cap models.'}{' '}
           After the market closes each weekday, the model studies each stock's recent price and trading
-          volume and estimates how likely it is to rise to its target before it falls to its stop-loss.
+          volume and gives it a score from 0 to 100. The score ranks stocks against each other. It is not a
+          chance of making a profit.
         </p>
         <p className="muted" style={{ marginBottom: 0 }}>
-          It only says buy when that chance is high enough, and asks for more when the overall market is
+          It only says buy when the score is high enough, and asks for more when the overall market is
           falling. Every past pick is kept on record, wins and losses alike.
         </p>
       </div>

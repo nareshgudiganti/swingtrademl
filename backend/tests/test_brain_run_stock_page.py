@@ -234,3 +234,20 @@ def test_the_owners_pause_text_stays_private_in_the_daytime_warning(db_session):
     member = _mood(db_session, owner=False)
     assert member["stricter_daytime_check"]["reason"] == public_verdict.PUBLIC_PAUSE_LINE
     assert "Sam" not in str(member)
+
+
+def test_a_check_made_while_the_night_was_still_running_counts_as_newer(db_session):
+    """A run started by the scheduler is stored when it ends, so its `started_at` is late. What counts is the
+    time each run was made for."""
+    _run(db_session, "FULL", started=D + timedelta(minutes=5))
+    _run(db_session, "NEW", kind="why", as_of=D + timedelta(minutes=2), started=D + timedelta(minutes=3))
+    assert _mood(db_session)["stricter_daytime_check"]["run_id"] == "NEW"
+
+
+@pytest.mark.parametrize(("mode", "warns"), [("DEFENSIVE", True), ("NORMAL", False)])
+def test_without_any_night_a_strict_daytime_check_is_still_shown(db_session, mode, warns):
+    _run(db_session, "NEW", kind="intraday", as_of=MORNING)
+    _set_mode(db_session, "NEW", mode)
+    got = _mood(db_session)
+    assert (got["status"], got["mode"]) == ("no_run", None)
+    assert (got["stricter_daytime_check"] is not None) is warns

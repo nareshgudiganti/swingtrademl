@@ -57,24 +57,23 @@ def _reason(run: BrainRun, owner: bool) -> str | None:
 
 
 def _stricter_daytime_check(
-    db: Session, night: BrainRun, now: datetime, owner: bool
+    db: Session, night: BrainRun | None, now: datetime, owner: bool
 ) -> dict[str, Any] | None:
     """The newest daytime or "why" run of the paper book after `night`, only when its market mode is stricter. The
-    mood above is the nightly one, as on every screen, so this keeps the page's daytime warning. It decides nothing."""
-    run = db.scalars(
-        select(BrainRun)
-        .where(
-            BrainRun.kind != "nightly",
-            BrainRun.live.is_(True),
-            BrainRun.status == "done",
-            BrainRun.book == "paper",
-            BrainRun.finished_at <= now,
-            BrainRun.started_at > night.started_at,
-        )
-        .order_by(*brain_runs.NEWEST_FIRST)
-        .limit(1)
-    ).first()
-    if run is None or STRICTNESS.get(run.banner_mode, 0) <= STRICTNESS.get(night.banner_mode, 0):
+    mood above is the nightly one, as on every screen, so this keeps the page's daytime warning. It decides nothing.
+    Runs are compared by `as_of`: a scheduled run is stored when it ends, so its `started_at` is late."""
+    query = select(BrainRun).where(
+        BrainRun.kind != "nightly",
+        BrainRun.live.is_(True),
+        BrainRun.status == "done",
+        BrainRun.book == "paper",
+        BrainRun.finished_at <= now,
+    )
+    if night is not None:
+        query = query.where(BrainRun.as_of > night.as_of)
+    run = db.scalars(query.order_by(BrainRun.as_of.desc(), BrainRun.id.desc()).limit(1)).first()
+    night_mode = night.banner_mode if night is not None else None
+    if run is None or STRICTNESS.get(run.banner_mode, 0) <= STRICTNESS.get(night_mode, 0):
         return None
     return {"run_id": run.id, "run_at": _run_at(run), "mode": run.banner_mode, "reason": _reason(run, owner)}
 
@@ -174,6 +173,8 @@ def context_for(
 ) -> dict[str, Any]:
     """{market_context, sector} as of the newest night finished by `now` (E2: by `known_by`, of `book`)."""
     run = _latest_run(db, now, known_by=known_by, book=book)
+    # A past view shows the night as it stood; only the current view carries a newer daytime warning.
+    warning = _stricter_daytime_check(db, run, now, owner) if known_by is None else None
     if run is None:
         return {
             "market_context": {
@@ -183,7 +184,7 @@ def context_for(
                 "run_id": None,
                 "run_date": None,
                 "run_at": None,
-                "stricter_daytime_check": None,
+                "stricter_daytime_check": warning,
             },
             "sector": {
                 "status": "no_run",
@@ -193,9 +194,5 @@ def context_for(
                 "run_id": None,
             },
         }
-    market = _market(db, run, owner)
-    # A past view shows the night as it stood; only the current view carries a newer daytime warning.
-    market["stricter_daytime_check"] = (
-        _stricter_daytime_check(db, run, now, owner) if known_by is None else None
-    )
+    market = {**_market(db, run, owner), "stricter_daytime_check": warning}
     return {"market_context": market, "sector": _sector(run, symbol)}

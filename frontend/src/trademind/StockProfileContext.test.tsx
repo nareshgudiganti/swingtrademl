@@ -8,8 +8,8 @@ const clean = (s: string) => s.replace(/<!-- -->/g, '')
 describe('stock profile market and sector lines', () => {
   const night = { status: 'available' as const, run_id: 1, run_date: '2026-12-09', run_at: '2026-12-09T15:50+05:30' }
   it('says it is the last nightly Brain decision, with its date and time, never the live market', () => {
-    const t = marketLine({ ...night, mode: 'DEFENSIVE', reason: 'Fewer than half of stocks are above their 50-day average.' })
-    expect(t).toBe('Market mood at the last nightly Brain decision (9 Dec 2026, 3:50 pm IST): careful, because fewer than half of stocks are above their 50-day average. This is not the live market.')
+    const t = marketLine({ ...night, mode: 'DEFENSIVE', reason: 'NIFTY fell 3% today — a crash day, so no new buys.' })
+    expect(t).toBe('Market mood at the last nightly Brain decision (9 Dec 2026, 3:50 pm IST): careful. The Brain said then: “NIFTY fell 3% today — a crash day, so no new buys.” This is not the live market.')
     for (const mode of ['NORMAL', 'DEFENSIVE', 'NO_NEW_TRADES'] as const) {
       const line = marketLine({ ...night, mode, reason: null })
       expect(line).not.toMatch(/today|right now/i)
@@ -27,9 +27,9 @@ describe('stock profile market and sector lines', () => {
   it('a stricter daytime check is its own warning line, with its own date and time', () => {
     const check = { run_id: 2, run_at: '2026-12-10T13:45+05:30', mode: 'NO_NEW_TRADES' as const, reason: 'The market fell sharply.' }
     const html = clean(renderToString(<StockProfileContext market={{ ...night, mode: 'NORMAL', reason: null, stricter_daytime_check: check }} sector={undefined} />))
-    expect(html).toContain('A newer daytime check (10 Dec 2026, 1:45 pm IST) was stricter: new buys are paused, because the market fell sharply.')
+    expect(html).toContain('A newer Brain check (10 Dec 2026, 1:45 pm IST) was stricter: new buys are paused. The Brain said then: “The market fell sharply.”')
     expect(html).toContain('last nightly Brain decision (9 Dec 2026, 3:50 pm IST): normal')
-    expect(clean(renderToString(<StockProfileContext market={{ ...night, mode: 'NORMAL', reason: null }} sector={undefined} />))).not.toContain('daytime')
+    expect(clean(renderToString(<StockProfileContext market={{ ...night, mode: 'NORMAL', reason: null }} sector={undefined} />))).not.toContain('newer Brain check')
   })
   it('ranked strong sector, ranked weak sector, no sector, not ranked', () => {
     const base = { sector: 'NIFTY BANK', name: 'Banks', of_total: 12, rotation: 'leading' as const }

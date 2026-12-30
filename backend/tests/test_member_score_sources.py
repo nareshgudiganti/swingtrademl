@@ -147,6 +147,21 @@ def test_the_context_comes_from_the_paper_book_for_a_member_and_for_the_owner(db
     assert listed["sector"]["run_id"] == paper_run
 
 
+def test_the_route_gives_a_member_the_daytime_warning_without_owner_text(api, db_session, models, member):
+    _, sid = _world(db_session, models)
+    typed = "Owner paused new buys: my broker is moving my account, ring Sam."
+    later = datetime(D3.year, D3.month, D3.day, 17, 0, tzinfo=NOW.tzinfo)
+    check = BrainRun(id="day-check", kind="intraday", as_of=later, book="paper", live=True, status="done")
+    check.started_at = check.finished_at = later
+    check.banner_mode, check.banner_headline = "NO_NEW_TRADES", typed
+    db_session.add(check)
+    db_session.flush()
+    r = api.get(f"{STOCK}/{sid}", headers=member)
+    warning = r.json()["market_context"]["stricter_daytime_check"]
+    assert warning["run_id"] == "day-check" and warning["mode"] == "NO_NEW_TRADES"
+    assert "Sam" not in r.text
+
+
 def test_the_owner_still_sees_the_brain_rows(api, db_session, models, owner):
     _, sid, run_id = _live_book_run(db_session, models)
 

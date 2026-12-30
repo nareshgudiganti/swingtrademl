@@ -16,14 +16,11 @@ const dateTime = (iso: string) => {
 
 const MODE_WORD = { NORMAL: 'normal', DEFENSIVE: 'careful', NO_NEW_TRADES: 'new buys are paused' } as const
 
-const trim = (s: string) => {
-  const t = s.trim().replace(/[.!?]+$/, '')
-  // "Fewer than..." reads on after "because"; leave acronyms such as "FII" alone.
-  return /^[A-Z][a-z]/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t
+/** The stored reason is quoted as it was written: it can say "today", which was the day of that run. */
+const saidThen = (reason: string | null) => {
+  const r = reason?.trim()
+  return r ? ` The Brain said then: “${/[.!?]$/.test(r) ? r : `${r}.`}”` : ''
 }
-
-const because = (mode: string, reason: string | null) =>
-  reason && reason.trim() ? (mode === 'NORMAL' ? `, ${trim(reason)}` : `, because ${trim(reason)}`) : ''
 
 /** The mood of the last nightly run, always with its date and time: it is not the live market. */
 export function marketLine(m: IntelMarketContext | null | undefined): string {
@@ -32,14 +29,14 @@ export function marketLine(m: IntelMarketContext | null | undefined): string {
   const when = m.run_at ? dateTime(m.run_at) : m.run_date ? shortDate(m.run_date) : 'date not available'
   const label = `Market mood at the last nightly Brain decision (${when})`
   if (!m.mode) return `${label}: not recorded.`
-  return `${label}: ${MODE_WORD[m.mode] ?? 'not available'}${because(m.mode, m.reason)}. This is not the live market.`
+  return `${label}: ${MODE_WORD[m.mode] ?? 'not available'}.${saidThen(m.reason)} This is not the live market.`
 }
 
-/** A newer daytime check that was stricter than the night. Null when there is none. */
+/** A newer daytime or "why" check that was stricter than the night. Null when there is none. */
 export function daytimeWarning(m: IntelMarketContext | null | undefined): string | null {
   const c = m?.stricter_daytime_check
   if (!c) return null
-  return `A newer daytime check (${dateTime(c.run_at)}) was stricter: ${MODE_WORD[c.mode] ?? 'not available'}${because(c.mode, c.reason)}.`
+  return `A newer Brain check (${dateTime(c.run_at)}) was stricter: ${MODE_WORD[c.mode] ?? 'not available'}.${saidThen(c.reason)}`
 }
 
 const ROTATION = { leading: 'leading', improving: 'improving', weakening: 'weakening', lagging: 'lagging' } as const

@@ -6,6 +6,8 @@ import type { BrainDecision, IdeaRecommendation } from '../api/types'
 type Rec = { kind?: string; recommendation?: IdeaRecommendation | null }
 
 export const EXPERIMENT_LABEL = 'Research experiment: not a recommendation'
+/** The short form, shown beside a WATCH / WAIT / AVOID word (or alone in place of an unapproved TRADE). */
+export const RESEARCH_ONLY = 'Research only'
 const UNKNOWN_REASON = 'This idea has not been checked against an approved model, so it is not a recommendation.'
 
 /** A holding is tracked, not recommended: it is never gated. */

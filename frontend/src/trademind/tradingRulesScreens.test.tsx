@@ -58,6 +58,7 @@ function render(path: string, owner: boolean, days = 15): string {
   store.set(LOOK_KEY, 'new')
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['plan'], { can_see_real_account: false, unrestricted: owner, can_manage_plans: owner, features: ['trademind'] })
+  client.setQueryData(['me'], { id: 1, username: 'u', role: owner ? 'owner' : 'member', is_superuser: owner })
   client.setQueryData(['myWatchlistTracker'], tracker(days))
   return renderToString(
     <QueryClientProvider client={client}>

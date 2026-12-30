@@ -91,6 +91,7 @@ function render(path: string, owner: boolean, seed: (c: QueryClient) => void = (
   store.set(LOOK_KEY, 'new')
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['plan'], { can_see_real_account: owner, unrestricted: owner, features: [] })
+  client.setQueryData(['me'], { id: 1, username: 'u', role: owner ? 'owner' : 'member', is_superuser: owner })
   client.setQueryData(['brainLatest', 'nightly'], RUN)
   seed(client)
   return renderToString(

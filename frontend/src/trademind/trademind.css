@@ -314,7 +314,7 @@
   font-weight: 600;
   font-size: 0.8rem;
   color: #fff;
-  background: linear-gradient(180deg, #3b7bff, #2252d6);
+  background: linear-gradient(180deg, #2f6be8, #2252d6);
   box-shadow: 0 0 0 1px rgba(120, 160, 255, 0.4), 0 0 18px rgba(59, 123, 255, 0.45);
   text-decoration: none;
   display: inline-flex;
@@ -332,9 +332,15 @@
   color: var(--tm-text);
 }
 
+/* `.tm button` above gives every button the page's text colour, which is dark in the new look: solid buttons need
+   white. Outline buttons keep their own colour. */
+.tm button.tm-btn:not(.tm-btn-ghost) {
+  color: #fff;
+}
+
 /* Sells, stops or cannot be undone. */
 .tm-btn-danger {
-  background: linear-gradient(180deg, #ff5c77, #d63a55);
+  background: linear-gradient(180deg, #d0344f, #b82842);
   box-shadow: 0 0 0 1px rgba(255, 120, 140, 0.45), 0 0 18px rgba(255, 77, 106, 0.4);
 }
 

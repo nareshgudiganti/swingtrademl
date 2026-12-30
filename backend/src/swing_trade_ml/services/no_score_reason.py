@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.core import bar_freshness as bf
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
+from swing_trade_ml.services import brain_runs
 
 TOO_LITTLE_HISTORY = "too_little_history"
 MISSING_INPUT = "missing_input"
@@ -104,23 +105,10 @@ def _model_is_active(db: Session) -> bool:
     return get_active_model(db, SCORING_MODEL_NAME) is not None
 
 
-def _is_latest_live_run(db: Session, run: BrainRun) -> bool:
-    """The model registry is read as it is NOW, so it can speak only for the newest live run."""
-    if not run.live:
-        return False
-    newest = db.execute(
-        select(BrainRun.id)
-        .where(BrainRun.live.is_(True))
-        .order_by(BrainRun.as_of.desc(), BrainRun.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
-    return newest == run.id
-
-
 def code_from_bars(
     count: int, newest: datetime | None, as_of: datetime, *, model_active: bool | None
 ) -> dict[str, str]:
-    """The reason the stored bars (and, for the newest live run, the registry) prove, else `unknown`.
+    """The reason the stored bars (and, for a run that is still current, the registry) prove, else `unknown`.
 
     A stale newest bar is only an `observed` fact: predict.py does not skip on staleness, so an old bar does
     not prove why there is no score. `model_active` None = the registry cannot speak for this run."""
@@ -157,7 +145,8 @@ def for_decisions(
             pending.append(symbol)
     if pending:
         facts = bar_facts(db, pending, run.as_of)
-        model_active = _model_is_active(db) if _is_latest_live_run(db, run) else None
+        # The model registry is read as it is NOW, so it can speak only for a run that is still current.
+        model_active = _model_is_active(db) if brain_runs.is_current(db, run) else None
         for symbol in pending:
             count, newest = facts.get(symbol.upper(), (0, None))
             out[symbol] = code_from_bars(count, newest, run.as_of, model_active=model_active)

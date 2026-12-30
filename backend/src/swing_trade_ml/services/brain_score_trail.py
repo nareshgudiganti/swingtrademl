@@ -92,13 +92,13 @@ def _ledger_points(
 def _decision_points(
     db: Session, symbol: str, limit: int, as_known_at: datetime | None = None
 ) -> dict[str, tuple[str, float, str | None]]:
-    """day -> (run id, score, model) from the brain's stored decisions: the newest finished live run of each IST
-    day. Only the fallback for days the ledger has no row for yet."""
+    """day -> (run id, score, model) from the brain's stored decisions: the newest live paper night with a score
+    for this stock, per day it was made for. Only the fallback for days the ledger has no row for yet."""
     stood = [BrainRun.status == "done"]
     if as_known_at is not None:  # only runs finished by then; one superseded later still stood then
         stood = [BrainRun.status.in_(("done", "superseded")), BrainRun.finished_at <= as_known_at]
     rows = db.execute(
-        select(BrainDecision.run_id, BrainDecision.confidence, BrainDecision.reasons, BrainRun.started_at)
+        select(BrainDecision.run_id, BrainDecision.confidence, BrainDecision.reasons, BrainRun.as_of)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
         .where(
             BrainDecision.symbol == symbol,
@@ -106,13 +106,15 @@ def _decision_points(
             BrainDecision.confidence.is_not(None),
             *stood,
             BrainRun.live.is_(True),
+            BrainRun.kind == "nightly",
+            BrainRun.book == "paper",
         )
-        .order_by(BrainRun.started_at.desc())
+        .order_by(BrainRun.started_at.desc(), BrainRun.id.desc())
         .limit(limit * 6)  # headroom: several runs can share one day
     ).all()
     by_day: dict[str, tuple[str, float, str | None]] = {}
-    for run_id, confidence, reasons, started_at in rows:
-        day = started_at.astimezone(IST).date().isoformat()
+    for run_id, confidence, reasons, as_of in rows:
+        day = as_of.astimezone(IST).date().isoformat()
         if day not in by_day:  # newest first, so the first row of a day is its latest run
             by_day[day] = (run_id, confidence, model_from_reasons(reasons))
         if len(by_day) >= limit:

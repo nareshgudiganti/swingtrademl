@@ -122,8 +122,8 @@ def test_a_member_stock_read_keeps_to_member_visible_rows_after_a_live_book_run(
             assert private not in r.text, private
 
 
-def test_a_member_context_comes_from_the_paper_book_and_the_owner_view_is_as_before(db_session, models):
-    """Market mode and sector: a newer live-book run answers the owner, never anyone else."""
+def test_the_context_comes_from_the_paper_book_for_a_member_and_for_the_owner(db_session, models):
+    """Market mode and sector: a newer live-book run answers nobody here."""
     _, sid = _world(db_session, models)
     paper_run = si.detail(db_session, sid, now=NOW)["market_context"]["run_id"]
     assert paper_run.startswith("s4-run-")  # the paper run of `_world`
@@ -142,9 +142,9 @@ def test_a_member_context_comes_from_the_paper_book_and_the_owner_view_is_as_bef
     assert listed["sector"]["run_id"] == paper_run
 
     owner_read = si.detail(db_session, sid, now=NOW, include_research=True)
-    assert owner_read["market_context"]["run_id"] == live.id
+    assert owner_read["market_context"]["run_id"] == paper_run  # V3-D-03: the same night on every screen
     [listed] = si.collection(db_session, now=NOW, include_research=True, security_ids=[sid])["stocks"]
-    assert listed["sector"]["run_id"] == live.id
+    assert listed["sector"]["run_id"] == paper_run
 
 
 def test_the_owner_still_sees_the_brain_rows(api, db_session, models, owner):

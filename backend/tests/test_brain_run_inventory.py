@@ -25,10 +25,10 @@ from swing_trade_ml.services import (
     beginner_views,
     brain_changes,
     brain_daily_check,
+    brain_runs,
     brain_score_trail,
     brain_weekly_health,
     idea_report,
-    no_score_reason,
     position_evidence,
     risk,
     run_summary,
@@ -48,8 +48,8 @@ STOCK, OTHER = "ZZPROBE", "ZZOTHER"
 # ------------------------------------------------------------------------------------------- the list of places
 TRADING = "trading: keeps its own copy, compared by a test"
 MOVE_SAME = "moves in slice 2, no figure may change"
-MOVED = "moved in slice 3a: takes the shared answer"
-MOVE_DIFF = "moves in slice 3b or 4a, after the owner has seen the changed figures"
+MOVED = "moved in slice 3a or 3b: takes the shared answer"
+MOVE_DIFF = "moves in slice 4a, after the owner has seen the changed figures"
 
 #: "module:function" -> what happens to it. Anything else is the reason why the place keeps its own rule.
 PLACES: dict[str, str] = {
@@ -69,9 +69,9 @@ PLACES: dict[str, str] = {
     "services.scoring_coverage:_brain_nightly": MOVED,
     "services.ops_digest:_brain_section": MOVED,
     "brain.validation:latest_nightly": "for check_why_integrity only, which also checks a replayed day",
-    "services.stock_profile_context:_latest_run": MOVE_DIFF,
-    "services.no_score_reason:_is_latest_live_run": MOVE_DIFF,
-    "services.brain_score_trail:_decision_points": MOVE_DIFF,
+    "services.stock_profile_context:_latest_run": MOVED,
+    "services.no_score_reason:for_decisions": MOVED,
+    "services.brain_score_trail:_decision_points": "per stock: the newest night that scored it; same kind of run and same day",
     "services.brain_changes:_ranks": MOVE_DIFF,
     "services.what_would_change:model_ranks": MOVE_DIFF,
     "services.run_summary:rank_fields": MOVE_DIFF,
@@ -162,9 +162,8 @@ def _answers(db) -> dict:
         "service.latest_run any kind": _id(service.latest_run(db)),
         "validation": _id(validation.stored_why_integrity(db, book="paper")[0]),
         "weekly banner": brain_weekly_health.check_banner(db)["detail"].removeprefix("Banner is ").rstrip("."),
-        "no_score_reason": ",".join(r.id for r in runs if no_score_reason._is_latest_live_run(db, r)) or None,
-        "profile owner": _id(stock_profile_context._latest_run(db, now, owner=True)),
-        "profile member": _id(stock_profile_context._latest_run(db, now, owner=False)),
+        "no_score_reason": ",".join(r.id for r in runs if (r.kind, r.book) == ("nightly", "paper") and brain_runs.is_current(db, r)),
+        "stock profile": _id(stock_profile_context._latest_run(db, now)),
         "score trail": {day: point[0] for day, point in trail.items()},
         "position_evidence": position_evidence._entry_decision(db, bought, STOCK, None).get("score"),
     }  # fmt: skip
@@ -195,7 +194,7 @@ SITUATIONS = {
 EVERY_READER_BUT_TRAIL = {
     "trading: todays_run", "trading: brain_banner", "trading: approvals", "beginner_views", "brain_changes",
     "service.latest_run nightly", "service.latest_run any kind", "validation", "weekly banner",
-    "no_score_reason", "profile owner", "profile member",
+    "no_score_reason", "stock profile",
 }  # fmt: skip
 
 #: situation -> the readers that take the NEW run. Every other reader takes FULL.
@@ -204,20 +203,18 @@ DIFFERENT: dict[str, set[str]] = {
     "a second full night replaces the first": EVERY_READER_BUT_TRAIL,
     "a replay of the day, made the next morning": set(),
     "a night of the live book": {
-        "service.latest_run nightly", "service.latest_run any kind", "no_score_reason", "profile owner",
+        "service.latest_run nightly", "service.latest_run any kind",
     },
-    "the newest run is queued": {"no_score_reason"},
-    "the newest run is running": {"no_score_reason"},
-    "the newest run failed": {"no_score_reason"},
-    "a why question the next morning": {"service.latest_run any kind", "no_score_reason", "profile owner", "profile member"},
-    "a daytime holdings check the next day": {"service.latest_run any kind", "no_score_reason", "profile owner", "profile member"},
+    "the newest run is queued": set(),
+    "the newest run is running": set(),
+    "the newest run failed": set(),
+    "a why question the next morning": {"service.latest_run any kind"},
+    "a daytime holdings check the next day": {"service.latest_run any kind"},
     "a night for one named stock": EVERY_READER_BUT_TRAIL,
 }  # fmt: skip
 
 TRAIL = {
     "a second full night replaces the first": {"2039-03-10": "NEW"},
-    "a night of the live book": {"2039-03-10": "NEW"},
-    "a why question the next morning": {"2039-03-11": "NEW", "2039-03-10": "FULL"},
     "a night for one named stock": {"2039-03-10": "NEW"},
 }
 
@@ -233,12 +230,11 @@ def test_which_run_each_reader_takes(db_session, situation):
 
 
 def test_a_run_that_crosses_midnight_belongs_to_the_day_it_was_made_for(db_session):
-    """Only the score trail uses the day the run was started or stored; the others use `as_of`."""
     _run(db_session, "FULL", as_of=D.replace(hour=23, minute=58), started=_later(hours=8, minutes=15))
     assert brain_strategy.todays_run(db_session, DAY, "paper").id == "FULL"
     assert brain_strategy.todays_run(db_session, DAY + timedelta(days=1), "paper") is None
     assert idea_report.load_observations(db_session, DAY, DAY, "paper")[1] == [DAY]
-    assert list(brain_score_trail._decision_points(db_session, STOCK, 5)) == ["2039-03-11"]
+    assert list(brain_score_trail._decision_points(db_session, STOCK, 5)) == ["2039-03-10"]
 
 
 def test_the_night_to_compare_with(db_session):

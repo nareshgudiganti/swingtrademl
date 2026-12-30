@@ -10,8 +10,9 @@ sources (horizon records, the score ledger, the Brain's per-horizon assessments)
 one horizon is never answered with another horizon's row.
 
 Who sees what (`include_research`, true only for the owner): 10D and 15D, any `research_only` row, every Brain
-assessment and every ledger score outside MEMBER_SCORE_SOURCES (Brain scores among them) are owner-only. Everything whose measured evidence is not `available` is labelled non-actionable, and a
-non-owner is not shown its decision word at all.
+assessment and every ledger score outside MEMBER_SCORE_SOURCES (Brain scores among them) are owner-only. Everything
+whose model is not on the owner-approved validated list is labelled non-actionable, and a non-owner is not shown its
+decision word at all. Past-test results on file (`evidence_status`) are information and decide nothing (V3-E-05).
 """
 
 from __future__ import annotations
@@ -33,7 +34,7 @@ from swing_trade_ml.core.market_session import (
 )
 from swing_trade_ml.db.models.market import Candle
 from swing_trade_ml.db.models.ml import MLModel
-from swing_trade_ml.services import horizon_records, research_lifecycle
+from swing_trade_ml.services import horizon_records, research_lifecycle, score_contract
 from swing_trade_ml.services.identity import intelligence_reads, ledger
 from swing_trade_ml.services.past_test_label import past_test_label
 
@@ -43,6 +44,9 @@ MAX_HISTORY_SESSIONS = 120  # the widest history window, in market sessions
 DEFAULT_HISTORY_SESSIONS = 30
 # The score ledger sources anyone but the owner may read. An allow list: a source not named here is owner-only.
 MEMBER_SCORE_SOURCES = frozenset({"v1_scan", "tracker", "catch_up", "backfill"})
+# The ledger sources that hold a model's own score. An allow list: a Brain row may be a combined score, and a source
+# not named here is not known to be the model's own.
+MODEL_SCORE_SOURCES = MEMBER_SCORE_SOURCES | {"prediction"}
 MAX_LIST_ITEMS = 120  # items per list in a detail answer (newest first; `truncated` says when more exist)
 MAX_PAGE = 200  # stocks per page in a collection answer
 RECENT_DAYS = 30  # a collection with no session asked for looks at records of this many calendar days
@@ -97,17 +101,18 @@ def _past_test(evidence_status: str) -> dict[str, str]:
     return past_test_label() if evidence_status == "available" else {}
 
 
-def _label(research_only: bool, evidence_status: str) -> str:
+def _label(research_only: bool, validated: bool) -> str:
     if research_only:
         return "Research only: not a recommendation."
-    if evidence_status != "available":
+    if not validated:
         return "Not validated: not advice."
-    return "Measured evidence is on file for this model."
+    return "Validated model: on the owner-approved list."
 
 
 class _Evidence:
     """Evidence status per (model, horizon): computed on read from the registered model and the evidence file (the
-    same rule as brain/score_evidence.py). Models are read once, in one statement."""
+    same rule as brain/score_evidence.py). Models are read once, in one statement. Also answers whether a score is
+    validated (services/score_contract.py), from the same registered models."""
 
     def __init__(self, db: Session, model_ids: set[int], *, historical: bool = False) -> None:
         # E2: today's registry and evidence file say nothing about a past time, so a historical view never reads them.
@@ -122,6 +127,27 @@ class _Evidence:
         """The registered model's role (final, prod, ...): which lane of the pipeline it belongs to."""
         model = self._models.get(model_id) if model_id is not None else None
         return None if model is None else model.model_role  # a historical view has no models loaded: None
+
+    def validation(
+        self, row: Any, *, score_source: str | None, plan: bool = True
+    ) -> score_contract.Validation:
+        """`plan` False: the row stores no plan (a ledger score), so its horizon's approved rule is used."""
+        if self._historical:
+            return score_contract.PAST_VIEW
+        if row.score is None:
+            return score_contract.MISSING_SCORE
+        stored = {
+            "model_name": row.model_name,
+            "model_version": row.model_version,
+            "horizon_days": row.horizon_days,
+            "score_source": score_source,
+        }
+        model = self._models.get(row.model_id) if row.model_id is not None else None
+        if not plan:
+            return score_contract.validate_score_only(model, **stored)
+        return score_contract.validate(
+            model, **stored, policy_code=row.policy_code, target_pct=row.target_pct, stop_pct=row.stop_pct
+        )
 
     def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:
         key = (model_id, horizon)
@@ -153,11 +179,27 @@ def _age_sessions(row: Any, as_of: date) -> int:
     return trading_days_between(row.session_date, as_of) if row.session_date < as_of else 0
 
 
+def _facts(row: Any, source: str, as_of: date, validation: score_contract.Validation) -> dict[str, Any]:
+    return score_contract.score_facts(
+        model_id=row.model_id,
+        horizon_days=row.horizon_days,
+        score_date=row.session_date,
+        source=source,
+        as_of=as_of,
+        validation=validation,
+    )
+
+
 def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, as_of: date) -> dict[str, Any]:
     ev = evidence.of(row.model_id, row.horizon_days)
     age = _age_sessions(row, as_of)
-    actionable = ev["status"] == "available" and not row.research_only
-    shown = owner or actionable
+    stale = age > row.horizon_days
+    # V3-E-05: one proof rule. Only the validated list decides; `evidence_status` below is information.
+    facts = _facts(row, "horizon_record", as_of, evidence.validation(row, score_source="model"))
+    validated = facts["validation_status"] == score_contract.VALIDATED
+    product = not row.research_only and row.horizon_days in PRODUCT_HORIZONS
+    actionable = validated and product and not stale and row.decision == "TRADE"
+    shown = owner or (validated and product)
     item: dict[str, Any] = {
         "source": "horizon_record",
         "provenance": {
@@ -180,7 +222,7 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         # window is over (a 15-day record is live for 15 sessions, a 5-day one for 5). A screen must not call a
         # stale record a recommendation.
         "age_sessions": age,
-        "stale": age > row.horizon_days,
+        "stale": stale,
         "horizon_days": row.horizon_days,
         "decision": row.decision if shown else None,
         "decision_hidden": not shown,
@@ -202,7 +244,8 @@ def _record_item(row: Any, evidence: _Evidence, life: Any | None, owner: bool, a
         "evidence_reason": ev["reason"],
         **_past_test(ev["status"]),
         "actionable": actionable,
-        "label": _label(row.research_only, ev["status"]),
+        "label": _label(not product, validated),
+        "score_facts": facts,
     }
     if life is not None:
         item["lifecycle"] = _life(life)
@@ -231,7 +274,8 @@ def _visible_scores(rows: Iterable[Any], include_research: bool) -> list[Any]:
     return [r for r in rows if include_research or r.source in MEMBER_SCORE_SOURCES]
 
 
-def _ledger_item(row: Any) -> dict[str, Any]:
+def _ledger_item(row: Any, evidence: _Evidence, as_of: date) -> dict[str, Any]:
+    origin = "model" if row.source in MODEL_SCORE_SOURCES else None
     return {
         "source": "score_ledger",
         "ledger_source": row.source,
@@ -253,10 +297,16 @@ def _ledger_item(row: Any) -> dict[str, Any]:
         "note": row.note,
         "actionable": False,
         "label": "A recorded score: not advice.",
+        "score_facts": _facts(
+            row,
+            f"score_ledger:{row.source}",
+            as_of,
+            evidence.validation(row, score_source=origin, plan=False),
+        ),
     }
 
 
-def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str, Any]:
+def _brain_item(a: intelligence_reads.BrainAssessment, evidence: _Evidence, as_of: date) -> dict[str, Any]:
     age = _age_sessions(a, as_of)
     return {
         "source": "brain_horizon_decision",
@@ -284,6 +334,9 @@ def _brain_item(a: intelligence_reads.BrainAssessment, as_of: date) -> dict[str,
         "outcome_source": intelligence_reads.BRAIN_OUTCOME_TABLE if a.outcome else None,
         "actionable": False,
         "label": "The Brain's assessment for this horizon: owner view, not a recommendation.",
+        "score_facts": _facts(
+            a, "brain_horizon_decision", as_of, evidence.validation(a, score_source=a.score_source)
+        ),
     }
 
 
@@ -349,7 +402,7 @@ def _identity(ref: Any, today_ref: Any | None = None) -> dict[str, Any]:
 
 
 LIMITATIONS = [
-    "Validation status is computed on read from the registered model and the evidence file; it is not stored.",
+    "Validation status is computed on read from the owner-approved list of validated models; it is not stored. Past-test results on file never make a score validated.",
     "No outcome is stored for research records: a lifecycle result is derived on read from daily candles.",
     "The Brain's session date is derived from its run time by its own entry rule; a Brain assessment is read, never re-scored.",
     "Classic bot signals and strategies are not part of this read; each item names the store it came from.",
@@ -488,7 +541,17 @@ def detail(
         if include_research and not historical
         else {}
     )
-    evidence = _Evidence(db, {r.model_id for r in rows if r.model_id is not None}, historical=historical)
+    ledger_rows = {
+        h: _visible_scores(
+            ledger.history(
+                db, security_id, view="latest", horizon_days=h, since=start, until=end, written_by=known_by
+            ),
+            include_research,
+        )
+        for h in hs
+    }
+    scored = [*rows, *brain, *brain_latest, *(r for found in ledger_rows.values() for r in found)]
+    evidence = _Evidence(db, {r.model_id for r in scored if r.model_id is not None}, historical=historical)
 
     out_h: dict[str, Any] = {}
     for h in hs:
@@ -501,14 +564,9 @@ def detail(
             ],
             limit,
         )
-        ledger_rows = ledger.history(
-            db, security_id, view="latest", horizon_days=h, since=start, until=end, written_by=known_by
-        )
-        scores, more_ledger = _newest_first(
-            [_ledger_item(r) for r in _visible_scores(ledger_rows, include_research)], limit
-        )
+        scores, more_ledger = _newest_first([_ledger_item(r, evidence, as_of) for r in ledger_rows[h]], limit)
         brain_items, more_brain = _newest_first(
-            [_brain_item(a, as_of) for a in brain if a.horizon_days == h], limit
+            [_brain_item(a, evidence, as_of) for a in brain if a.horizon_days == h], limit
         )
         latest_brain = max(
             (a for a in brain_latest if a.horizon_days == h),
@@ -534,7 +592,9 @@ def detail(
                 f"No {h}-day record exists for this stock. Another horizon's record is never used instead."
             )
         if include_research:
-            block["brain_latest"] = None if latest_brain is None else _brain_item(latest_brain, as_of)
+            block["brain_latest"] = (
+                None if latest_brain is None else _brain_item(latest_brain, evidence, as_of)
+            )
             block["brain_history"] = brain_items
             block["outcomes"]["brain"] = [i for i in brain_items if i["outcome"] is not None]
             block["case_memory"] = {
@@ -621,7 +681,12 @@ def detail(
         out["as_known_at"] = {
             "known_at": known_by.astimezone(IST).isoformat(),
             "book": book,
-            "not_as_of": ["evidence_status", "model.role", "case_memory.count"],
+            "not_as_of": [
+                "evidence_status",
+                "model.role",
+                "case_memory.count",
+                "score_facts.validation_status",
+            ],
             "note": HISTORICAL_NOTE,
         }
     return out
@@ -699,7 +764,6 @@ def collection(
     total = len(ids)
     page = ids[offset : offset + limit]
 
-    evidence = _Evidence(db, {newest[(s, h)].model_id for s in page for h in hs if (s, h) in newest})
     refs = intelligence_reads.refs_for(db, page, as_of)
     today_refs = intelligence_reads.refs_for(db, page, now.astimezone(IST).date())
     fresh = _freshness(db, page, as_of)
@@ -723,6 +787,8 @@ def collection(
         if include_research and page
         else []
     )
+    shown = [newest[(s, h)] for s in page for h in hs if (s, h) in newest]
+    evidence = _Evidence(db, {r.model_id for r in [*shown, *scores, *brain]})
     stocks = []
     for sid in page:
         per_h: dict[str, Any] = {}
@@ -735,12 +801,16 @@ def collection(
                 "latest": None
                 if row is None
                 else _record_item(row, evidence, lives.get(row.id), include_research, as_of),
-                "scores": [_ledger_item(r) for r in scores if r.security_id == sid and r.horizon_days == h],
+                "scores": [
+                    _ledger_item(r, evidence, as_of)
+                    for r in scores
+                    if r.security_id == sid and r.horizon_days == h
+                ],
             }
             if include_research:
                 mine = [a for a in brain if a.security_id == sid and a.horizon_days == h]
                 last = max(mine, key=lambda a: (a.session_date, a.decision_id), default=None)
-                entry["brain_latest"] = None if last is None else _brain_item(last, as_of)
+                entry["brain_latest"] = None if last is None else _brain_item(last, evidence, as_of)
             per_h[str(h)] = entry
         stocks.append(
             {

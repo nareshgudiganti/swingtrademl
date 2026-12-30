@@ -119,7 +119,7 @@ export default function TradeMindApp({ ownerConsole = false }: TradeMindAppProps
 }
 
 /** What both shells show around the pages: the menu for this viewer, the Paper/Real strip, the brain chip. */
-export function useShell(ownerConsole: boolean) {
+export function useShell(ownerConsole: boolean, look: Look = 'classic') {
   const status = useBrainStatus()
   const latest = useLatestRun()
   // Only the account named in REAL_ACCOUNT_USERS may see the real Zerodha tab (the server enforces it too).
@@ -127,10 +127,9 @@ export function useShell(ownerConsole: boolean) {
   // members, so they do not get the box (the server would refuse it anyway).
   const { canSeeRealAccount, seesAll } = usePlan()
   const location = useLocation()
-  const book = bookOf(location.pathname)
   // Also read for everyone on a Portfolio screen, so the Paper strip can warn a non-owner if the server is ever not
   // in paper mode. Everything else that uses it stays owner-only (each use checks ownerConsole).
-  const broker = useQuery({ queryKey: ['status'], queryFn: api.status, enabled: ownerConsole || book != null })
+  const broker = useQuery({ queryKey: ['status'], queryFn: api.status, enabled: ownerConsole || bookOf(location.pathname) != null })
   // tr3: manual practice buys are for the owner or a tester only (the server checks the role too).
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, enabled: !ownerConsole })
   const manualTest = ownerConsole || me.data?.role === 'tester'
@@ -142,6 +141,8 @@ export function useShell(ownerConsole: boolean) {
   // The row under the bar lists only pages this account can open.
   // Testing is left out of the row while paper testing is off; its URL is still routed (see the testing Route).
   const testingOn = broker.data?.paper_tester_enabled !== false
+  // In the new look, Portfolio opens the test trades for the owner and testers (PortfolioRoute): the strip says so.
+  const book = bookOf(location.pathname, look === 'new' && manualTest && testingOn)
   const pages = visiblePages(section, ownerConsole, { testingOn, realAccount: canSeeRealAccount, manualTest, assistant })
   // One strip per Portfolio screen this viewer may open (a non-owner on an owner-only URL is being redirected, so
   // no Real strip flashes first). Testing is always paper money, so it never gets the real-money warning.
@@ -327,6 +328,15 @@ function ManualTestRoute({ ownerConsole }: { ownerConsole: boolean }) {
   return me.isLoading ? null : <Navigate to="/trademind" replace />
 }
 
+/** New look: Portfolio opens the manual test trades for the owner (while testing is on) and for a tester, whose
+ *  account may read only that book. Everyone else gets the bot's paper overview. */
+function PortfolioRoute({ ownerConsole, testingOff }: { ownerConsole: boolean; testingOff: boolean }) {
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, enabled: !ownerConsole })
+  if (!ownerConsole && me.isLoading) return <PageLoading />
+  const testTrades = (ownerConsole || me.data?.role === 'tester') && !testingOff
+  return testTrades ? <PaperPositions owner={ownerConsole} /> : <PortfolioNew owner={ownerConsole} />
+}
+
 /** The page routes, shared by both looks. Only Today differs: the new look opens the answer-first Today. */
 export function TradeMindRoutes({
   ownerConsole,
@@ -366,10 +376,10 @@ export function TradeMindRoutes({
           path="stock/:symbol/analysis"
           element={look === 'new' ? <StockAnalysis owner={ownerConsole} /> : <StockDetail />}
         />
-        {/* New look, owner: Portfolio is the Open positions screen. Everyone else keeps the paper overview. */}
+        {/* New look, owner and testers: the Open positions screen. Everyone else keeps the paper overview. */}
         <Route
           path="portfolio"
-          element={look === 'new' ? ownerConsole && !testingOff ? <PaperPositions /> : <PortfolioNew owner={ownerConsole} /> : <Portfolio />}
+          element={look === 'new' ? <PortfolioRoute ownerConsole={ownerConsole} testingOff={testingOff} /> : <Portfolio />}
         />
         {/* The old paper overview, still reachable by URL for the owner. */}
         <Route path="overview" element={look === 'new' ? <PortfolioNew owner={ownerConsole} /> : <Navigate to="/trademind/portfolio" replace />} />
@@ -379,7 +389,8 @@ export function TradeMindRoutes({
           path="testing"
           element={
             !ownerConsole ? (
-              <Navigate to="/trademind/positions" replace />
+              // New look: Portfolio shows a tester the same test trades.
+              <Navigate to={look === 'new' ? '/trademind/portfolio' : '/trademind/positions'} replace />
             ) : testingOff ? (
               <div className="tm-page tm-grid">
                 <Card glow title="Testing is switched off" sub="Paper testing is not turned on for this server.">
@@ -390,7 +401,7 @@ export function TradeMindRoutes({
                 </Card>
               </div>
             ) : (
-              <PaperPositions />
+              <PaperPositions owner />
             )
           }
         />

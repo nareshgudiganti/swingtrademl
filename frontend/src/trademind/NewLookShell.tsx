@@ -11,6 +11,7 @@ import './newlook.css'
 import './newlook-tracker.css'
 import { logOut } from './AccountMenu'
 import AlertHealthBanner from './AlertHealthBanner'
+import { moneyLabel } from './books'
 import StockSearch from './beginner/StockSearch'
 import { api } from '../api/client'
 import { classicLookEnabled, useLook } from './look'
@@ -45,12 +46,13 @@ const NAV_ICON: Record<NavId, ReactNode> = {
 export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }) {
   const [, setLook] = useLook()
   const location = useLocation()
-  const { canSeeRealAccount, manualTest, assistant, seesAll, book, broker, testingOn, showBook, paperButNotPaper, chip } = useShell(ownerConsole)
+  const { canSeeRealAccount, manualTest, assistant, seesAll, book, broker, testingOn, showBook, paperButNotPaper, chip } = useShell(ownerConsole, 'new')
   const [trackerOn] = useTrackerTab()
   const items = visibleNav(ownerConsole, { trackerOn })
   // The badge on Groww Tracker: how many followed stocks need a look today. Shares the page's cached query.
   const tracker = useQuery({ queryKey: ['myWatchlistTracker'], queryFn: api.myWatchlistTracker, enabled: trackerOn, retry: false, staleTime: 60_000 })
   const trackerBadge = needsActionCount(tracker.data?.items)
+  const money = moneyLabel(location.pathname)
   const active = activeNav(location.pathname, ownerConsole)
   const opts = { testingOn, realAccount: canSeeRealAccount, manualTest, assistant }
   const activePages = navPages(active, ownerConsole, opts)
@@ -62,8 +64,8 @@ export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }
           <span className="tm-logo-mark" />
           TradeMind
         </Link>
-        <span className="tmn-practice" title="Everything here is paper trading">
-          Practice · paper money
+        <span className={`tmn-practice ${money.real ? 'tmn-practice-real' : ''}`} title={money.title}>
+          {money.text}
         </span>
         <nav className="tmn-nav" aria-label="Main menu">
           {items.map((item) => {
@@ -133,7 +135,7 @@ export default function NewLookShell({ ownerConsole }: { ownerConsole: boolean }
                 {broker.data.broker_authenticated ? 'Zerodha connected' : 'Zerodha: not logged in'}
               </Link>
             )}
-            {ownerConsole && <TopBarAlerts />}
+            {ownerConsole && <TopBarAlerts showStage={!money.real} />}
             <span className={`tm-status-chip ${chip.ok ? 'tm-status-chip-ok' : ''}`} title={chip.title} data-testid="brain-chip">
               {chip.label}
             </span>

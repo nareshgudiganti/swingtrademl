@@ -37,7 +37,8 @@ function money(n: number) {
   return `₹${inr(Math.abs(n), 0)}`
 }
 
-export default function PaperPositions() {
+/** `owner`: also show the idea report, which the server gives only to the owner. */
+export default function PaperPositions({ owner }: { owner: boolean }) {
   const queryClient = useQueryClient()
   const [period, setPeriod] = useState<Period>('day')
   const summary = useQuery({ queryKey: ['testerSummary'], queryFn: api.testerSummary })
@@ -149,7 +150,7 @@ export default function PaperPositions() {
 
   return (
     <div className="tm-page tm-grid">
-      <Card glow title="Open positions" sub="Your manual paper trades.">
+      <Card glow title="Open positions" sub="Manual practice trades in the shared test account. Not real money.">
         <StaleNotice q={positions} />
         {positionsState !== 'ready' && positionsState !== 'empty' && (
           <PageState kind={positionsState} what="your test positions" error={positions.error} onRetry={positions.refetch} />
@@ -213,7 +214,7 @@ export default function PaperPositions() {
       {rows.length > 0 && <ActToday rows={rows} onPick={(id) => { setSelectedId(id); setFilter('all'); setPanelOpen(true) }} />}
 
       <div className={`op-main ${selected && panelOpen ? '' : 'op-main-wide'}`}>
-        <Card title={`Your positions (${rows.length})`}>
+        <Card title={`Test positions (${rows.length})`}>
           {close.isError && <p className="tm-dim">Could not sell that position.</p>}
           {positionsState === 'empty' && (
             <>
@@ -349,7 +350,7 @@ export default function PaperPositions() {
         </Card>
       )}
 
-      <IdeaReports />
+      {owner && <IdeaReports />}
 
       <Card title="Closed trades">
         <div className="tm-toolbar" style={{ marginBottom: '0.6rem' }}>

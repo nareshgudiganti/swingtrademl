@@ -44,8 +44,8 @@ router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_
 
 
 @router.get("/digest")
-def digest(db: DbSession) -> dict[str, Any]:
-    return ops_digest.build_digest(db)
+def digest(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict[str, Any]:
+    return ops_digest.build_digest(db, owner=principal.is_owner)
 
 
 @router.get("/data-freshness")

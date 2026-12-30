@@ -29,7 +29,13 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status, watchlist_identity
+from swing_trade_ml.services import (
+    brain_score_privacy,
+    holding_privacy,
+    public_verdict,
+    recommendation_status,
+    watchlist_identity,
+)
 from swing_trade_ml.services import watchlist_tracker as tracker
 from swing_trade_ml.services.groww import recommendation
 from swing_trade_ml.services.identity.intelligence_reads import instrument_ids_for
@@ -58,7 +64,7 @@ def _published(run: BrainRun | None) -> str | None:
 
 
 def _decision_evidence(
-    db: Session, decision: BrainDecision, run: BrainRun | None, research_experiment: bool
+    db: Session, decision: BrainDecision, run: BrainRun | None, research_experiment: bool, owner: bool = False
 ) -> dict[str, Any]:
     # A saved list is read by any account: show only what a non-owner may see (no account figures).
     public = public_verdict.public_fields(
@@ -76,7 +82,7 @@ def _decision_evidence(
         "run_id": decision.run_id,
         "published_at": _published(run),
         "word": public["word"],
-        "score": decision.confidence,
+        "score": decision.confidence if owner else None,
         "plan": {
             "entry_low": decision.entry_low,
             "entry_high": decision.entry_high,
@@ -84,19 +90,23 @@ def _decision_evidence(
             "stop": decision.stop,
             "horizon_days": decision.horizon_days,
         },
-        "reasons": list(public["reasons"])[:2],
+        "reasons": (
+            list(public["reasons"]) if owner else brain_score_privacy.public_lines(public["reasons"])
+        )[:2],
         "research_experiment": research_experiment,
     }
 
 
-def _signal_evidence(signal: Signal) -> dict[str, Any]:
+def _signal_evidence(signal: Signal, owner: bool = False) -> dict[str, Any]:
     return {
         "signal_id": signal.id,
         "published_at": signal.created_at.astimezone(market_session.IST).isoformat()
         if signal.created_at
         else None,
         "type": str(getattr(signal.signal_type, "value", signal.signal_type)),
-        "score": signal.confidence,
+        "score": signal.confidence
+        if owner or not brain_score_privacy.is_brain_strategy(signal.strategy)
+        else None,
         "plan": {
             "price": signal.price,
             "target": signal.take_profit,
@@ -106,7 +116,9 @@ def _signal_evidence(signal: Signal) -> dict[str, Any]:
     }
 
 
-def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, dict[str, Any]]:
+def evidence_for_rows(
+    db: Session, rows: list[UserWatchlistItem], *, owner: bool = False
+) -> dict[int, dict[str, Any]]:
     """The advice that was out before each save, kept as stored then (row id -> evidence). A row that already
     carries a link uses it; others look for the latest TRADE idea or BUY signal in the 5 trading days up to the
     save. Few reads however many rows: the unlinked rows' search, then one read each for the linked decisions,
@@ -147,8 +159,8 @@ def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, d
             experiment = recommendation_status.classify_in_run(decision, run).status == (
                 recommendation_status.RESEARCH_EXPERIMENT
             )
-            brain = _decision_evidence(db, decision, run, experiment)
-        signal_out = _signal_evidence(signal) if signal is not None else None
+            brain = _decision_evidence(db, decision, run, experiment, owner)
+        signal_out = _signal_evidence(signal, owner) if signal is not None else None
         out[r.id] = {
             "found": brain is not None or signal_out is not None,
             "reason": None
@@ -160,8 +172,8 @@ def evidence_for_rows(db: Session, rows: list[UserWatchlistItem]) -> dict[int, d
     return out
 
 
-def evidence_at_save(db: Session, row: UserWatchlistItem) -> dict[str, Any]:
-    return evidence_for_rows(db, [row])[row.id]
+def evidence_at_save(db: Session, row: UserWatchlistItem, *, owner: bool = False) -> dict[str, Any]:
+    return evidence_for_rows(db, [row], owner=owner)[row.id]
 
 
 def _closes(db: Session, instrument_ids: set[int], since: date) -> dict[int, list[tuple[date, float]]]:
@@ -178,7 +190,9 @@ def _closes(db: Session, instrument_ids: set[int], since: date) -> dict[int, lis
     return out
 
 
-def build(db: Session, user_id: int, now: datetime | None = None) -> dict[str, Any]:
+def build(
+    db: Session, user_id: int, now: datetime | None = None, *, owner: bool = False
+) -> dict[str, Any]:
     now = now or datetime.now(market_session.IST)
     last_closed = market_session.last_closed_trading_day(now)
     rows = list(
@@ -212,7 +226,7 @@ def build(db: Session, user_id: int, now: datetime | None = None) -> dict[str, A
     candles = _closes(db, {i for ids in inst_of.values() for i in ids}, since)
     names = watchlist_identity.names_for(db, rows)
 
-    evidence = evidence_for_rows(db, rows)
+    evidence = evidence_for_rows(db, rows, owner=owner)
     items = []
     for r in rows:
         series = sorted({d: c for i in inst_of[r.id] for d, c in candles.get(i, [])}.items())

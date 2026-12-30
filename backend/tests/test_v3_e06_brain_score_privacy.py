@@ -1,0 +1,484 @@
+# ruff: noqa: E501 (plain-English test text)
+"""V3-E-06 pull request 0: the Brain's scores reach the owner only, never any other account.
+
+Every place that can hold a Brain score is filled with a number that appears nowhere else. Every GET route of the
+app is then read as Free, Plus, Pro and Tester, with the plans switch on and off, and no answer may carry one of
+those numbers: not as a value, not as a percentage, not inside a sentence, not as a place in the day's ranking.
+The owner reads the same world and still gets them, so an empty answer cannot pass for a private one.
+Fictional stocks only.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from identity_fixtures import instrument
+from swing_trade_ml.api.v1.endpoints import signals as signals_api
+from swing_trade_ml.brain import score_wording
+from swing_trade_ml.core.config import settings
+from swing_trade_ml.core.enums import PositionStatus
+from swing_trade_ml.core.market_session import last_closed_trading_day, previous_trading_day
+from swing_trade_ml.core.security import create_access_token
+from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.session import User
+from swing_trade_ml.db.models.trading import Position, PositionScore, Signal, Strategy, Trade
+from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
+from swing_trade_ml.services import brain_score_privacy, trial_seal
+from swing_trade_ml.services.identity import ledger, writer
+from swing_trade_ml.services.plans import set_plans_enabled
+from test_permissions_review import _routes
+
+IST = ZoneInfo("Asia/Kolkata")
+API = "/api/v1"
+API_KEY = {"X-API-Key": "test-api-key"}
+
+IDEA, IDEA_BEFORE, HELD = 0.7391, 0.6287, 0.5873
+AT_ENTRY, AT_LAST, TRAIL = 0.8123, 0.8127, 0.4519
+CLOSED, SIGNAL, BUY_LEVEL = 0.9137, 0.6871, 0.8317
+SECRETS = (IDEA, IDEA_BEFORE, HELD, AT_ENTRY, AT_LAST, TRAIL, CLOSED, SIGNAL, BUY_LEVEL)
+RANK_KEYS = {"rank", "rank_shared", "model_rank", "score_kind", "honest_score", "buy_level"}
+
+ROLES = [
+    ("member", "free", True),
+    ("member", "free", False),
+    ("member", "plus", True),
+    ("member", "plus", False),
+    ("member", "pro", True),
+    ("member", "pro", False),
+    ("tester", "free", True),
+    ("tester", "free", False),
+]
+
+
+@pytest.fixture(autouse=True)
+def _brain_on(monkeypatch):
+    monkeypatch.setattr(trial_seal, "SEALED", False)
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+
+
+def _login(db, name, role, plan="free"):
+    user = User(username=name, hashed_password="x", is_active=True, role=role, plan=plan)
+    db.add(user)
+    db.flush()
+    token = create_access_token(user.username, {"uid": user.id, "tv": 0})
+    return user, {"Authorization": f"Bearer {token}"}
+
+
+def _strategy(db, name, kind):
+    s = Strategy(name=name, strategy_type=kind, mode="paper", is_active=True, params={}, execution_mode="advisory", owner_private=False)
+    db.add(s)
+    db.flush()
+    return s
+
+
+def _run(db, run_id, day: date | None, kind="nightly"):
+    as_of = datetime.combine(day, time(16, 0), tzinfo=IST) if day else datetime.now(UTC)
+    run = BrainRun(id=run_id, kind=kind, book="paper", live=True, status="done", as_of=as_of, started_at=as_of, finished_at=as_of, banner_mode="NORMAL")
+    db.add(run)
+    db.flush()
+    return run
+
+
+def _decide(db, run, symbol, score, *, kind="idea", word="WATCH", reasons=None):
+    d = BrainDecision(
+        run_id=run.id, symbol=symbol, kind=kind, word=word, confidence=score, score_source="model",
+        model_version="v3e06", horizon_days=15, prediction_horizon_days=5, entry_low=100.0, entry_high=101.0,
+        target=108.0, stop=96.0, qty=3,
+        reasons=reasons or [
+            score_wording.below_buy_level(score, BUY_LEVEL),
+            f"The signals are weak or disagree (confidence {score:.2f}).",
+            "In an up-trend.",
+        ],
+        evidence_text=f"The model scores this stock {score * 100:.0f} out of 100 against a buy level of {BUY_LEVEL * 100:.0f}. Buy near 100.",
+    )  # fmt: skip
+    db.add(d)
+    db.flush()
+    return d
+
+
+def _signal(db, strategy, inst, decision, kind="BUY"):
+    db.add(
+        Signal(
+            strategy_id=strategy.id, instrument_id=inst.id, signal_type=kind, mode="paper", price=100.0,
+            confidence=SIGNAL, stop_loss=96.0, take_profit=108.0, horizon_days=15,
+            reason=f"The model scores this stock {SIGNAL * 100:.0f} out of 100 against a buy level of {BUY_LEVEL * 100:.0f}.",
+            features={"brain_decision_id": decision.id, "brain_word": "TRADE", "probability": SIGNAL},
+            generated_at=datetime.now(UTC) - timedelta(hours=1),
+        )
+    )  # fmt: skip
+    db.flush()
+
+
+class World:
+    pass
+
+
+@pytest.fixture()
+def world(db_session):
+    db = db_session
+    w = World()
+    today = last_closed_trading_day(datetime.now(UTC))
+    before = previous_trading_day(today)
+    w.day = before
+    w.inst = {s: instrument(db, s) for s in ("PVIDEA", "PVOTHER", "PVHELD", "PVSOLD")}
+    w.sid = writer.ensure_for_instrument(db, w.inst["PVIDEA"])
+    writer.ensure_for_instrument(db, w.inst["PVHELD"])
+    w.brain = _strategy(db, "pv_brain", "brain")
+
+    old, new = _run(db, "pv-before", before), _run(db, "pv-now", today)
+    _decide(db, old, "PVIDEA", IDEA_BEFORE)
+    _decide(db, old, "PVHELD", HELD, word="TRADE")
+    w.idea = _decide(db, new, "PVIDEA", IDEA)
+    _decide(db, new, "PVOTHER", IDEA_BEFORE, word="WAIT")
+    _decide(db, new, "PVHELD", HELD, kind="holding", word="HOLD")
+    _decide(db, _run(db, "pv-why", None, "why"), "PVIDEA", IDEA)
+    for run in (old, new):
+        ledger.append_from_brain_run(db, run.id)
+
+    entry_at = datetime.combine(today, time(9, 30), tzinfo=IST)
+    held = Position(
+        strategy_id=w.brain.id, instrument_id=w.inst["PVHELD"].id, mode="paper", quantity=10, entry_price=100.0,
+        current_price=101.0, stop_loss=96.0, take_profit=108.0, entry_at=entry_at, status=PositionStatus.OPEN,
+        entry_confidence=AT_ENTRY, last_confidence=AT_LAST,
+    )  # fmt: skip
+    sold = Position(
+        strategy_id=w.brain.id, instrument_id=w.inst["PVSOLD"].id, mode="paper", quantity=0, entry_price=100.0,
+        entry_at=entry_at, status=PositionStatus.CLOSED, exit_at=datetime.now(UTC), exit_price=104.0,
+        entry_confidence=CLOSED, last_confidence=CLOSED,
+    )  # fmt: skip
+    db.add_all([held, sold])
+    db.flush()
+    w.held = held
+    db.add(PositionScore(position_id=held.id, as_of=today, score=TRAIL, band="easing", model_version="brain:model"))
+    db.add(
+        Trade(
+            position_id=sold.id, strategy_id=w.brain.id, instrument_id=w.inst["PVSOLD"].id, symbol="PVSOLD",
+            mode="paper", quantity=10, entry_price=100.0, exit_price=104.0, entry_at=entry_at,
+            exit_at=datetime.now(UTC), holding_days=1, gross_pnl=40.0, charges=2.0, net_pnl=38.0, return_pct=0.04,
+            exit_reason="TAKE_PROFIT", is_win=True,
+        )
+    )  # fmt: skip
+    _signal(db, w.brain, w.inst["PVIDEA"], w.idea)
+    db.commit()
+    return w
+
+
+def _save_idea(db, user, w):
+    """A person's own saved copy of the Brain's idea (the link the app stores when an idea is saved)."""
+    db.add(
+        UserWatchlistItem(
+            user_id=user.id, symbol="PVIDEA", added_at=datetime.now(UTC), source="manual",
+            rec_brain_decision_id=w.idea.id,
+        )
+    )  # fmt: skip
+    db.commit()
+
+
+_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?")
+_WORDS = re.compile(
+    "|".join(rf"(?<![\d.]){re.escape(t)}(?!\d)" for s in SECRETS for t in (f"{s}", f"{s:.2f}", f"{s * 100:.0f}", f"{s * 100:.1f}"))
+)
+
+
+def _leaks(value, path="") -> list[str]:
+    """Where a planted score, or a place in the ranking it gives, appears in an answer."""
+    if path.endswith(".server_disk"):
+        return []  # this computer's own disk figures
+    if isinstance(value, dict):
+        out = []
+        for k, v in value.items():
+            if k in RANK_KEYS and v not in (None, {}, []) and v != {"value": None, "source": None}:
+                out.append(f"{path}.{k}={v}")
+            out += _leaks(v, f"{path}.{k}")
+        return out
+    if isinstance(value, list):
+        return [x for i, v in enumerate(value) for x in _leaks(v, f"{path}[{i}]")]
+    if isinstance(value, bool) or value is None:
+        return []
+    if isinstance(value, (int, float)):
+        hit = any(abs(value - s) < 6e-5 or abs(value - s * 100) < 6e-3 for s in SECRETS)
+        whole = any(value == round(s * 100) for s in SECRETS) and re.search(r"score|confid|chance|points|value|said", path)
+        return [f"{path}={value}"] if hit or whole else []
+    found = _WORDS.search(_STAMP.sub("", str(value)))
+    return [f"{path}={value!r}"] if found else []
+
+
+def _reads(w) -> list[str]:
+    """Every GET route of the app, filled in with this world's ids, plus the views the plan gate looks at."""
+    fill = {
+        "symbol": "PVIDEA", "run_id": "pv-now", "security_id": str(w.sid), "strategy_id": str(w.brain.id),
+        "decision_id": str(w.idea.id), "position_id": str(w.held.id),
+    }  # fmt: skip
+    urls = [
+        re.sub(r"\{([^}:]+)[^}]*\}", lambda m: fill.get(m[1], "1"), path)
+        for method, path in _routes()
+        if method == "GET" and "backup" not in path
+    ]
+    return [
+        *urls,
+        "/portfolio/positions/detailed?book=bot",
+        "/portfolio/positions/detailed?book=tester",
+        "/portfolio/trades?book=bot&all_time=true",
+        "/portfolio/trades?book=tester&all_time=true",
+        "/portfolio/paper-report?book=bot",
+        "/portfolio/paper-report.csv?book=bot",
+        "/portfolio/summary?book=bot",
+        "/brain/runs/pv-before",
+        "/brain/runs/latest?kind=nightly",
+        f"/brain/why/PVIDEA?on={w.day.isoformat()}",
+        "/brain/score-trail/PVHELD",
+        "/brain/track/PVHELD",
+        "/brain/changes?run_id=pv-now",
+        "/signals?days=60",
+        "/signals/latest?symbol=PVIDEA",
+        "/signals/top-picks?min_confidence=0.5",
+        "/beginner/stock/PVHELD",
+    ]
+
+
+def _body(r):
+    try:
+        return r.json()
+    except ValueError:
+        return r.text
+
+
+def test_the_owner_still_gets_every_brain_score(client, db_session, world):
+    """The control: the same world does carry the numbers, and the owner's answers are unchanged."""
+    user, owner = _login(db_session, "pv-owner", "owner")
+    _save_idea(db_session, user, world)
+    for url in (
+        "/portfolio/positions/detailed?book=bot",
+        "/portfolio/trades?book=bot&all_time=true",
+        "/brain/runs/latest?kind=nightly",
+        "/brain/runs/pv-now",
+        "/brain/why/PVIDEA",
+        f"/brain/why/PVIDEA?on={world.day.isoformat()}",
+        "/brain/changes",
+        "/brain/score-trail/PVIDEA",
+        "/brain/shadow-test",
+        "/signals",
+        "/signals/latest?symbol=PVIDEA",
+        "/signals/track-record",
+        f"/strategies/{world.brain.id}/signals",
+        "/me/watchlist/outcomes",
+    ):
+        r = client.get(API + url, headers=owner)
+        assert r.status_code == 200, (url, r.status_code, r.text[:200])
+        assert _leaks(r.json()), f"{url}: the planted score is not there, so the privacy test would prove nothing"
+
+
+@pytest.mark.parametrize(("role", "plan", "plans_on"), ROLES)
+def test_no_other_account_gets_a_brain_score_from_any_route(client, db_session, world, role, plan, plans_on):
+    user, headers = _login(db_session, f"pv-{role}-{plan}-{plans_on}", role, plan)
+    _save_idea(db_session, user, world)
+    set_plans_enabled(db_session, plans_on)
+    screen = client.post(f"{API}/me/screens", headers=headers, json={"name": "Watch", "spec": {"word": "WATCH", "horizon": "15d"}})
+    urls = _reads(world)
+    if screen.status_code in (200, 201):
+        urls.append(f"/me/screens/{screen.json()['id']}/digest")
+    found, answered = {}, 0
+    for url in urls:
+        r = client.get(API + url, headers=headers)
+        if r.status_code != 200:
+            continue
+        answered += 1
+        if leaks := _leaks(_body(r)):
+            found[url] = leaks[:4]
+    assert answered >= 6
+    assert not found, "\n".join(f"{u}: {x}" for u, x in found.items())
+
+
+# ── the parts a sweep cannot see: order, search by threshold, copied text ─────────────────────────────────────
+
+
+@pytest.mark.parametrize("path", ["/signals/picks", "/signals/buy-list"])
+def test_the_place_in_a_list_says_nothing_about_the_brain_score(client, db_session, world, path, monkeypatch):
+    """These lists are sorted by score. For a tester the Brain's rows come last, by symbol, without a score.
+    Brain rows reach these lists only once an idea is a validated recommendation, so that check is answered yes."""
+    monkeypatch.setattr(signals_api, "_brain_not_actionable", lambda *a: False)
+    _signal(db_session, world.brain, world.inst["PVOTHER"], world.idea)
+    row = db_session.query(Signal).filter_by(instrument_id=world.inst["PVOTHER"].id).one()
+    first = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
+    first.confidence, row.confidence = 0.4021, SIGNAL
+    plain = _strategy(db_session, "pv_plain", "ml_swing")
+    db_session.add(
+        Signal(
+            strategy_id=plain.id, instrument_id=world.inst["PVSOLD"].id, signal_type="BUY", mode="paper", price=100.0,
+            confidence=0.2, stop_loss=96.0, take_profit=108.0, reason="plain", features={},
+            generated_at=datetime.now(UTC) - timedelta(hours=1),
+        )
+    )  # fmt: skip
+    db_session.commit()
+    _, owner = _login(db_session, "pv-list-owner", "owner")
+    _, tester = _login(db_session, "pv-list-tester", "tester")
+    set_plans_enabled(db_session, False)
+    mine = client.get(API + path, headers=owner).json()
+    theirs = client.get(API + path, headers=tester).json()
+    assert [r["symbol"] for r in mine][:2] == ["PVOTHER", "PVIDEA"], mine
+    assert [r["symbol"] for r in theirs] == ["PVSOLD", "PVIDEA", "PVOTHER"], theirs
+    assert [r["confidence"] for r in theirs] == [0.2, None, None]
+
+
+def test_the_brain_score_cannot_be_found_by_trying_thresholds(client, db_session, world, monkeypatch):
+    monkeypatch.setattr(signals_api, "_brain_not_actionable", lambda *a: False)
+    _, owner = _login(db_session, "pv-top-owner", "owner")
+    _, tester = _login(db_session, "pv-top-tester", "tester")
+    set_plans_enabled(db_session, False)
+    url = f"{API}/signals/top-picks?min_confidence="
+    assert "PVIDEA" in client.get(url + "0.68", headers=owner).text
+    for level in ("0.5", "0.68", "0.69"):
+        r = client.get(url + level, headers=tester)
+        assert (r.status_code, r.json()) == (200, [])
+
+
+def test_a_brain_position_shows_no_score_and_no_advice_made_from_it(client, db_session, world):
+    """The score fell from 90 to 20: the owner's advice says so, a Pro member's is worked out without it."""
+    world.held.entry_confidence, world.held.last_confidence = 0.90, 0.20
+    world.held.confidence_alert_sent_at = datetime.now(UTC)
+    db_session.commit()
+    _, owner = _login(db_session, "pv-pos-owner", "owner")
+    _, pro = _login(db_session, "pv-pos-pro", "member", "pro")
+    set_plans_enabled(db_session, True)
+    url = f"{API}/portfolio/positions/detailed?book=bot"
+
+    def row(headers):
+        r = client.get(url, headers=headers)
+        assert r.status_code == 200, r.text
+        return next(p for p in r.json() if p["symbol"] == "PVHELD")
+
+    mine, theirs = row(owner), row(pro)
+    assert (mine["entry_confidence"], mine["last_confidence"]) == (0.90, 0.20)
+    for key in ("entry_confidence", "last_confidence", "score_band", "entry_decision", "score_now", "score_change"):
+        assert theirs[key] is None, key
+    assert theirs["score_trail"] == []
+    world.held.entry_confidence, world.held.last_confidence = 0.60, 0.95
+    world.held.confidence_alert_sent_at = None
+    db_session.commit()
+    assert row(pro) | {"current_price": None} == theirs | {"current_price": None}, "the answer changed with the score"
+
+
+def test_nothing_a_member_reads_from_the_brain_changes_with_the_score(client, db_session, world):
+    """Same ideas, other scores: a Pro member's answers must be the same, order included."""
+    _, pro = _login(db_session, "pv-same", "member", "pro")
+    set_plans_enabled(db_session, True)
+    urls = ("/brain/runs/pv-now", "/brain/why/PVIDEA", "/brain/changes", "/beginner/stock/PVIDEA", "/today")
+
+    def answers():
+        out = {}
+        for u in urls:
+            r = client.get(API + u, headers=pro)
+            if r.status_code == 200:
+                out[u] = r.json()
+        return out
+
+    before = answers()
+    assert {"/brain/runs/pv-now", "/brain/why/PVIDEA", "/brain/changes"} <= set(before)
+    for d in db_session.query(BrainDecision):
+        d.confidence = 0.99 - d.confidence
+    db_session.commit()
+    after = answers()
+    for u in before:
+        assert before[u] == after[u], u
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        (score_wording.below_buy_level(0.42, 0.6), brain_score_privacy.BELOW_LEVEL_LINE),
+        ("The signals are weak or disagree (confidence 0.42).", brain_score_privacy.WEAK_SIGNALS_LINE),
+        ("The model scores this stock 74 out of 100. Buy near 100.", "Buy near 100."),
+        ("In an up-trend.", "In an up-trend."),
+        ("Target 108, stop 96.", "Target 108, stop 96."),
+        ("Price data quality score 0.9 is fine.", "Price data quality score 0.9 is fine."),
+        ("Confidence 0.42", None),
+        (None, None),
+    ],
+)
+def test_the_text_rule(line, shown):
+    assert brain_score_privacy.public_line(line) == shown
+
+
+# ── the independent review's findings: service keys, calibrated evidence, check text ──────────────────────────
+
+
+@pytest.mark.parametrize("scope", ["read_ops", "read_all", "read_status"])
+def test_a_service_key_gets_no_brain_score_from_any_route(client, db_session, world, scope):
+    from swing_trade_ml.services import service_keys
+
+    _, raw = service_keys.create_key(db_session, name=f"pv-{scope}", scope=scope, created_by="test")
+    db_session.commit()
+    set_plans_enabled(db_session, False)
+    found, answered = {}, 0
+    for url in _reads(world):
+        r = client.get(API + url, headers={"X-API-Key": raw})
+        if r.status_code != 200:
+            continue
+        answered += 1
+        if leaks := _leaks(_body(r)):
+            found[url] = leaks[:4]
+    assert answered >= 3
+    assert not found, "\n".join(f"{u}: {x}" for u, x in found.items())
+
+
+def test_the_ops_digest_order_says_nothing_about_the_score(client, db_session, world):
+    from swing_trade_ml.services import ops_digest
+
+    _decide(db_session, db_session.get(BrainRun, "pv-why"), "PVZED", 0.97)  # the newest run
+    db_session.commit()
+    mine = ops_digest.build_digest(db_session, owner=True)["brain"]["latest_run"]["top_ideas"]
+    theirs = ops_digest.build_digest(db_session)["brain"]["latest_run"]["top_ideas"]
+    assert [i["symbol"] for i in mine][:2] == ["PVZED", "PVIDEA"]
+    assert [i["symbol"] for i in theirs][:2] == ["PVIDEA", "PVZED"]
+    assert mine[0]["confidence"] == 0.97 and theirs[0]["confidence"] is None
+
+
+def test_only_the_owner_reads_the_trial_journal(client, db_session, world):
+    from swing_trade_ml.services import service_keys
+
+    _, raw = service_keys.create_key(db_session, name="pv-journal", scope="read_all", created_by="test")
+    db_session.commit()
+    url = f"{API}/brain/trial-journal?from={world.day.isoformat()}"
+    assert client.get(url, headers={"X-API-Key": raw}).status_code == 403
+    _, owner = _login(db_session, "pv-journal-owner", "owner")
+    assert client.get(url, headers=owner).status_code == 200
+
+
+def test_the_calibrated_evidence_is_dropped_whole():
+    """Its expected result and its measured band both lead back to the score."""
+    from swing_trade_ml.brain.modules.m06_reason.module import _bucket_line
+
+    bucket = {"low": 0.6, "high": 0.65, "mean_p": 0.62, "actual": 0.57, "n": 140}
+    honest = _bucket_line({"chosen": "x", "candidates": {"x": {"calibration": [bucket]}}}, 0.62)
+    assert "60%" in honest
+    head = "Calibrated chance of +8% before -4%: 62%. Expected result after costs: +0.63 R per trade (1 R = the 4% risked)."
+    for text in (
+        f"{head} {honest}",
+        honest,
+        f"{head} Combined score 71%; on unseen months scores like it came true about 62% of the time.",
+        "This is a ranking, not a probability.",
+    ):
+        assert brain_score_privacy.public_line(text) is None, text
+    similar = "Similar cases: 40 · reached +8% first in 55%. Expected result after costs +0.20 R per trade (1 R = the 4% risked)."
+    assert brain_score_privacy.public_line(similar) == similar, "past cases are not the stock's own score"
+
+
+def test_the_daily_check_names_a_disagreement_without_the_figures():
+    from swing_trade_ml.services.brain_daily_check import CONSISTENCY_CHECK
+
+    bad = {
+        "name": CONSISTENCY_CHECK, "ok": False, "severity": "warn", "symbols": ["PVIDEA"],
+        "detail": "Scores disagree. PVIDEA 5D ledger_vs_trail: ledger 0.7391 but the score line shows 0.6287.",
+    }  # fmt: skip
+    other = {"name": "Prices", "ok": True, "detail": "497 of 500 stocks have a price."}
+    sets = {"brain_trade": {"picked": 2}, "brain_top5": {"picked": 5}, "brain_over_80": {"picked": 3}}
+    record = {"status": "warn", "checks": [bad, other], "trial": {"sets": sets}}
+    shown = brain_score_privacy.public_daily_check(record)
+    assert not _leaks(shown)
+    assert shown["checks"][0]["ok"] is False and shown["checks"][1] == other
+    assert shown["trial"]["sets"] == {"brain_trade": {"picked": 2}} and len(record["trial"]["sets"]) == 3
+    assert "0.7391" in record["checks"][0]["detail"], "the stored record is not changed"

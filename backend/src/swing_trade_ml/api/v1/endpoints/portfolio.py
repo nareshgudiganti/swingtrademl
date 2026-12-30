@@ -50,6 +50,7 @@ from swing_trade_ml.schemas import (
 )
 from swing_trade_ml.services import (
     brain_position_score,
+    brain_score_privacy,
     held_read,
     position_policy,
     position_state,
@@ -167,7 +168,7 @@ def list_positions(
     open_only: bool = True,
     limit: int = Query(100, le=1000),
     mode: str | None = None,
-) -> list[Position]:
+) -> list[Position | PositionOut]:
     """Pass `mode=live` to see real (advisory) positions instead of the
     broker's current default — e.g. paper-simulated ones."""
     stmt = (
@@ -182,7 +183,17 @@ def list_positions(
     stmt = _scope_to_book(
         stmt, Position.strategy_id, book_for(principal, "tester" if principal.is_tester else "all")
     )
-    return list(db.execute(stmt).scalars().all())
+    rows = list(db.execute(stmt).scalars().all())
+    if principal.is_owner:
+        return rows
+    # V3-E-06: a Brain position's score is the owner's only. A copy, so the stored row is never touched.
+    no_score = {"entry_confidence": None, "last_confidence": None}
+    return [
+        PositionOut.model_validate(p).model_copy(update=no_score)
+        if brain_score_privacy.is_brain_strategy(p.strategy)
+        else p
+        for p in rows
+    ]
 
 
 @router.get("/positions/detailed", response_model=list[dict])
@@ -328,14 +339,20 @@ def detailed_positions(
         # override it — same lookup _check_confidence_decay() uses.
         exit_confidence = exit_confidence_for(position.strategy)
         is_brain = is_staged(position.strategy)
+        # V3-E-06: the Brain's score, its history and its decision at entry are the owner's only. The advice
+        # words below are then worked out without a score, so they cannot say which way it moved.
+        private = is_brain and not principal.is_owner
+        entry_score = None if private else position.entry_confidence
+        last_score = None if private else position.last_confidence
+        trail = [] if private else trails.get(position.id, [])
         brain_band = None
         if is_brain:
-            _, brain_band = brain_position_score.latest_for(trails.get(position.id, []), exit_confidence)
+            _, brain_band = brain_position_score.latest_for(trail, exit_confidence)
         action_code, action_label = position_action(
-            position.entry_confidence,
-            position.last_confidence,
+            entry_score,
+            last_score,
             # Delivered flag, or the same weakening the warning is about (a failed send hides nothing, #480).
-            alert_sent=position.confidence_alert_sent_at is not None
+            alert_sent=(position.confidence_alert_sent_at is not None and not private)
             or (
                 # a brain score is a ranking, not a probability: no derived warning (the sweep skips it too)
                 not is_brain
@@ -399,10 +416,10 @@ def detailed_positions(
                 "strategy_name": position.strategy.name if position.strategy else None,
                 "cap_tier": _position_cap_tier(db, position),
                 "sector": _position_sector(symbol),
-                "entry_confidence": position.entry_confidence,
-                "last_confidence": position.last_confidence,
+                "entry_confidence": entry_score,
+                "last_confidence": last_score,
                 # Day-by-day score history (oldest first); days with no scan are absent.
-                "score_trail": trails.get(position.id, []),
+                "score_trail": trail,
                 # A brain position's last_confidence is just its entry number, so its
                 # badge comes from the newest day on the trail (None when there is none).
                 "score_band": brain_band if is_brain else (
@@ -412,8 +429,8 @@ def detailed_positions(
                 ),
                 "score_from_trail": is_brain,
                 # What the brain stored when it chose this stock (never re-scored), and today's ledger score.
-                "entry_decision": entry_decisions[position.id],
-                **score_now[position.id],
+                "entry_decision": None if private else entry_decisions[position.id],
+                **(position_evidence.no_score_now() if private else score_now[position.id]),
                 "horizon_days": horizon_days,
                 "action_code": action_code,
                 "action_label": action_label,
@@ -1175,6 +1192,12 @@ def list_trades(
 
     result = []
     for trade, position, strategy in triples:
+        # V3-E-06: the score a Brain trade was opened and held on is the owner's only.
+        private = not principal.is_owner and (
+            brain_score_privacy.is_brain_strategy(strategy)
+            or (position is not None and brain_score_privacy.is_brain_strategy(position.strategy))
+        )
+        scored = None if private else position
         result.append(
             {
                 "id": trade.id,
@@ -1198,8 +1221,8 @@ def list_trades(
                 "is_win": trade.is_win,
                 "stop_loss": position.stop_loss if position else None,
                 "take_profit": position.take_profit if position else None,
-                "entry_confidence": position.entry_confidence if position else None,
-                "last_confidence": position.last_confidence if position else None,
+                "entry_confidence": scored.entry_confidence if scored else None,
+                "last_confidence": scored.last_confidence if scored else None,
                 "strategy_name": strategy.name if strategy else None,
                 "cap_tier": (
                     cap_tier(strategy.params.get("model_name") if strategy.params else None)

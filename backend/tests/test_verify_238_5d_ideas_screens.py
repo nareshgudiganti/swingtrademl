@@ -132,12 +132,14 @@ def test_the_score_line_on_stock_detail_is_the_score_of_the_same_decision_and_na
     assert trail[-1]["date"] == world["run"].started_at.astimezone(IST).date().isoformat()
 
 
-def test_a_plan_member_is_shown_the_same_score_horizon_levels_word_and_first_reason(client, world):
-    """The Pro member's view (`public_verdict`) keeps everything above and only takes the account's size away."""
+def test_a_plan_member_is_shown_the_same_horizon_levels_word_and_first_reason_without_the_score(client, world):
+    """The Pro member's view (`public_verdict`) keeps everything above except the account's size and, since V3-E-06,
+    the Brain's score, which is the owner's only."""
     member = _pro_member(world["db"])
     shown = _idea(_get(client, "/brain/runs/latest?kind=nightly", member).json())
     owner = _idea(_get(client, "/brain/runs/latest?kind=nightly").json())
-    assert _facts(shown) == _facts(owner) and shown["id"] == owner["id"]
+    assert shown["confidence"] is None and owner["confidence"] == 0.84
+    assert _facts(shown)[1:] == _facts(owner)[1:] and shown["id"] == owner["id"]
     # #697: a research experiment carries no quantity for anyone.
     assert shown["qty"] is None and owner["qty"] is None
 

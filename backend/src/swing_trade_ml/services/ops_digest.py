@@ -30,7 +30,7 @@ from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
-from swing_trade_ml.services import nightly_interrupted, source_freshness, trial_seal
+from swing_trade_ml.services import brain_score_privacy, nightly_interrupted, source_freshness, trial_seal
 from swing_trade_ml.workers.job_runs import OTHER_NOTE  # noqa: F401 - re-exported for the bundle
 
 log = get_logger(__name__)
@@ -67,7 +67,7 @@ def _private_strategy_ids(db: Session) -> set[int]:
     return set(rows)
 
 
-def _brain_section(db: Session, day: date) -> dict[str, Any]:
+def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.brain.service import decisions_for, latest_run
     from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.services.brain_golive import stage
@@ -104,8 +104,14 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
     ideas = [d for d in decisions if d.kind == "idea"]
     holdings = [d for d in decisions if d.kind == "holding"]
     by_word = Counter(d.word for d in ideas)
+    # V3-E-06: only the owner's list is in score order; a service key's is in symbol order.
     ranked = sorted(
-        ideas, key=lambda d: (WORDS.index(d.word) if d.word in WORDS else 9, -(d.confidence or 0.0))
+        ideas,
+        key=lambda d: (
+            WORDS.index(d.word) if d.word in WORDS else 9,
+            -(d.confidence or 0.0) if owner else 0.0,
+            d.symbol,
+        ),
     )
     status_of = {d.id: recommendation_status.classify_in_run(d, run) for d in ranked[:TOP_IDEAS]}
     out["latest_run"] = {
@@ -123,12 +129,14 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
             {
                 "symbol": d.symbol,
                 "word": d.word,
-                "confidence": d.confidence,
+                "confidence": d.confidence if owner else None,
                 "entry_low": d.entry_low,
                 "entry_high": d.entry_high,
                 "target": d.target,
                 "stop": d.stop,
-                "why": (d.reasons[0] if d.reasons else None),
+                "why": next(
+                    iter(d.reasons or [] if owner else brain_score_privacy.public_lines(d.reasons)), None
+                ),
                 # #697: a research experiment is labelled, never offered as a buy idea.
                 **recommendation_status.contract_fields(d, status_of[d.id]),
             }
@@ -138,7 +146,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
     return out
 
 
-def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
+def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.services import recommendation_status
     from swing_trade_ml.workers import heartbeat
 
@@ -147,7 +155,7 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
     rows = [
         r
         for r in db.execute(
-            select(Signal, Strategy.name, Instrument.tradingsymbol)
+            select(Signal, Strategy, Instrument.tradingsymbol)
             .join(Strategy, Strategy.id == Signal.strategy_id)
             .join(Instrument, Instrument.id == Signal.instrument_id)
             .where(Signal.generated_at >= lo, Signal.generated_at < hi)
@@ -155,14 +163,19 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
         if r[0].strategy_id not in hidden
     ]
     by_strategy: dict[str, Counter] = {}
-    for sig, name, _sym in rows:
-        by_strategy.setdefault(name, Counter())[sig.signal_type] += 1
+    for sig, strategy, _sym in rows:
+        by_strategy.setdefault(strategy.name, Counter())[sig.signal_type] += 1
     cache: dict = {}
     buys = []
     for r in sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0)):
         status = recommendation_status.classify_signal(db, r[0].features, cache)
         if status is None or status.actionable:  # #697: a research experiment is never listed as a buy
             buys.append(r)
+    private = {r[0].id for r in buys if not owner and brain_score_privacy.is_brain_strategy(r[1])}
+    # V3-E-06: the Brain's own rows go last, by symbol, so their place says nothing about their score.
+    buys = [r for r in buys if r[0].id not in private] + sorted(
+        (r for r in buys if r[0].id in private), key=lambda r: (r[2], r[0].id)
+    )
     return {
         "signals_today": len(rows),
         "by_strategy": {k: dict(v) for k, v in sorted(by_strategy.items())},
@@ -170,13 +183,18 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
         "top_buy_signals": [
             {
                 "symbol": sym,
-                "strategy": name,
-                "confidence": sig.confidence,
+                "strategy": strategy.name,
+                "confidence": None if sig.id in private else sig.confidence,
                 "price": sig.price,
                 "executed": sig.was_executed,
-                "blocked_because": (sig.rejection_reason or "")[:160] or None,
+                "blocked_because": (
+                    (brain_score_privacy.public_line(sig.rejection_reason) or "")
+                    if sig.id in private
+                    else (sig.rejection_reason or "")
+                )[:160]
+                or None,
             }
-            for sig, name, sym in buys[:TOP_IDEAS]
+            for sig, strategy, sym in buys[:TOP_IDEAS]
         ],
         "last_scan_result": heartbeat.read_last_scan(),
     }
@@ -423,12 +441,13 @@ def _nightly_interrupted(db: Session, now: datetime) -> str | None:
     return nightly_interrupted.text(why, expected) if why else None
 
 
-def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
+def build_digest(db: Session, now: datetime | None = None, *, owner: bool = False) -> dict[str, Any]:
+    """`owner`: False (a service key, or a caller that does not say) leaves out the Brain's scores."""
     now = now or datetime.now(UTC)
     now_ist = now.astimezone(IST)
     day = now_ist.date()
     session = market_session.session(now_ist)
-    brain = _safe("brain", _brain_section, db, day)
+    brain = _safe("brain", _brain_section, db, day, owner)
     if "error" not in brain:
         interrupted = _safe("brain nightly", _nightly_interrupted, db, now)
         brain["nightly_interrupted"] = interrupted if isinstance(interrupted, str) else None
@@ -487,7 +506,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
             "note": "This digest never contains profit, loss, returns or outcomes of any idea or position.",
         },
         "brain": brain,
-        "v1_scan": _safe("v1_scan", _v1_scan_section, db, day),
+        "v1_scan": _safe("v1_scan", _v1_scan_section, db, day, owner),
         "trading_paper": _safe("trading_paper", _trading_section, db, day),
         "scheduler": jobs,
         "data_freshness": fresh,

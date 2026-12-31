@@ -11,21 +11,32 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from swing_trade_ml.api.deps import DbSession
+from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep
 from swing_trade_ml.brokers import get_broker
 from swing_trade_ml.core.enums import OrderStatus
-from swing_trade_ml.db.models.trading import Order
+from swing_trade_ml.db.models.trading import Order, Strategy
 from swing_trade_ml.schemas import MessageResponse, OrderOut
+from swing_trade_ml.services import brain_score_privacy
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+def _shown(db: DbSession, principal: Principal, order: Order) -> OrderOut:
+    """A day's Brain signals are saved best score first, so their ids are the owner's only (V3-E-06)."""
+    out = OrderOut.model_validate(order)
+    strategy = db.get(Strategy, order.strategy_id) if order.strategy_id is not None else None
+    if not principal.is_owner and brain_score_privacy.is_brain_strategy(strategy):
+        out.signal_id = None
+    return out
 
 
 @router.get("", response_model=list[OrderOut])
 def list_orders(
     db: DbSession,
+    principal: PrincipalDep,
     order_status: str | None = Query(None, alias="status"),
     limit: int = Query(100, le=1000),
-) -> list[Order]:
+) -> list[OrderOut]:
     stmt = (
         select(Order)
         .where(Order.mode == get_broker().mode)
@@ -34,15 +45,15 @@ def list_orders(
     )
     if order_status:
         stmt = stmt.where(Order.status == order_status.upper())
-    return list(db.execute(stmt).scalars().all())
+    return [_shown(db, principal, o) for o in db.execute(stmt).scalars()]
 
 
 @router.get("/{order_id}", response_model=OrderOut)
-def get_order(order_id: int, db: DbSession) -> Order:
+def get_order(order_id: int, db: DbSession, principal: PrincipalDep) -> OrderOut:
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
-    return order
+    return _shown(db, principal, order)
 
 
 @router.post("/{order_id}/cancel", response_model=MessageResponse)

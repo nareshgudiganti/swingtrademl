@@ -53,8 +53,13 @@ _CALIBRATED = re.compile(r"Calibrated chance of|Combined score \d|months no mode
 _PICKED_BY_SCORE = re.compile(r"^(?:Slots are full; your weakest holding is|A stronger idea is waiting)\b", re.IGNORECASE)
 # How a dropped module is worded (brain/runner.py): what follows is the failure's own text.
 _FAILURE_TEXT = re.compile(r"\b(bad output|error): .*", re.DOTALL)
-#: Checks whose state says which side of the buy level a score is on.
-SCORE_CHECKS = frozenset({"model_opinion"})
+# The stored check names the stocks that lost to better-scored ones (services/brain_daily_check.py::check_why_answers).
+_LOST_TO_STRONGER = re.compile(r"\s*Not compared: [^()]*\([^()]*stronger ideas[^()]*\)\.?")
+# A practice signal past the day's one counted slot (services/execution.py::_mark_beyond_slot).
+_SLOT_TO_STRONGER = re.compile(r"\ba stronger idea already took today's counted slot")
+SLOT_TAKEN = "today's counted slot was already taken"
+#: Checks whose state says which side of the buy level a score is on (the risk gate skips an idea below it).
+SCORE_CHECKS = frozenset({"model_opinion", "risk_gate"})
 _ORPHAN = re.compile(r"^(?:This|It) is a ranking, not a (?:probability|chance)\.?$", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
@@ -63,7 +68,7 @@ def public_line(line: Any) -> str | None:
     """One stored sentence or paragraph without any score, or None when nothing is left of it."""
     if not isinstance(line, str):
         return None
-    text = line.strip()
+    text = _SLOT_TO_STRONGER.sub(SLOT_TAKEN, line.strip())
     if _BELOW_LEVEL.match(text):
         return BELOW_LEVEL_LINE
     if _WEAK_SIGNALS.match(text):
@@ -170,6 +175,10 @@ def _public_modules(dropped: Iterable[Mapping[str, Any]] | None) -> list[dict[st
     return [{**d, "reason": public_failure(d.get("reason"))} for d in dropped or []]
 
 
+def _public_detail(text: str | None) -> str | None:
+    return public_failure(_LOST_TO_STRONGER.sub("", text)) if text else text
+
+
 def public_trace(trace: Iterable[Any] | None) -> list[Any]:
     """A run's steps for the owner's read-only key: what ran and how it ended, without failure texts."""
     return [{**e, "reason": public_failure(e.get("reason"))} if isinstance(e, dict) else e for e in trace or []]
@@ -191,14 +200,14 @@ def public_learning(report: dict[str, Any]) -> dict[str, Any]:
 
 def public_daily_check(record: dict[str, Any]) -> dict[str, Any]:
     """A stored daily or weekly check without the scores its score comparison quotes: it still says that they disagree, and
-    for which stocks. The trial's counts lose the two sets picked by score (how many scored 80 or more). Every
+    for which stocks. Stocks that lost to stronger ones are not named. The trial's counts lose the two sets picked by score (how many scored 80 or more). Every
     other check is health and counts, and is unchanged. A copy."""
     from swing_trade_ml.services.brain_daily_check import CONSISTENCY_CHECK
 
     checks = [
         {**c, "detail": SCORES_DISAGREE}
         if c.get("name") == CONSISTENCY_CHECK and str(c.get("detail")).startswith("Scores disagree")
-        else {**c, "detail": public_failure(c.get("detail"))}
+        else {**c, "detail": _public_detail(c.get("detail"))}
         for c in record.get("checks") or []
     ]
     out = {**record, "checks": checks}

@@ -25,7 +25,7 @@ from swing_trade_ml.core.market_session import last_closed_trading_day, previous
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models.brain import BrainDailyCheck, BrainDecision, BrainRun, BrainWeeklyHealth
 from swing_trade_ml.db.models.session import User
-from swing_trade_ml.db.models.trading import Position, PositionScore, Signal, Strategy, Trade
+from swing_trade_ml.db.models.trading import Order, Position, PositionScore, Signal, Strategy, Trade
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.main import app
 from swing_trade_ml.services import brain_score_privacy, public_verdict, trial_seal
@@ -698,3 +698,121 @@ def test_the_ops_digest_keeps_the_owners_pause_reason_and_failure_text_private(c
     assert PAUSE_REASON in mine["newer_daytime_run"]["market_banner"]["headline"] and PAUSE_REASON not in str(theirs)
     assert str(IDEA) in str(mine["runs_today"]) and str(IDEA) not in str(theirs["runs_today"])
     assert theirs["newer_daytime_run"]["market_banner"]["headline"] == "New buys are paused."
+
+
+# ── the last review's findings: stocks named as weaker, count of checks, orders, direct cover ─────────────────
+
+
+def test_the_stored_check_does_not_name_stocks_that_lost_to_stronger_ones(client, db_session, world):
+    """The text is made by the real check, so a change of its wording fails here."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from swing_trade_ml.brain import validation
+    from swing_trade_ml.services import brain_daily_check
+
+    weaker = SimpleNamespace(symbol="PVOTHER", comparable=False, ok=False, problems=[])
+    same = SimpleNamespace(symbol="PVHELD", comparable=True, ok=True, problems=[])
+    differs = SimpleNamespace(symbol="PVHELD", comparable=True, ok=False, problems=["WHY says WAIT"])
+    for results in ([weaker], [weaker, same], [weaker, differs]):
+        with patch.object(validation, "stored_why_integrity", return_value=(object(), results)):
+            row = brain_daily_check.check_why_answers(db_session)
+        assert "PVOTHER" in row["detail"] and "stronger" in row["detail"]
+        shown = brain_score_privacy.public_daily_check({"checks": [row]})["checks"][0]
+        assert "PVOTHER" not in str(shown) and "stronger" not in shown["detail"], shown
+        assert shown["detail"], "the rest of the check stays"
+        assert ("PVHELD" in shown["detail"]) == (len(results) == 2)
+
+
+def test_the_stored_check_counts_no_check_that_follows_the_score():
+    counts = {"model_opinion": {"BLOCK": 2}, "risk_gate": {"SKIPPED": 2}, "data_quality": {"PASS": 3}}
+    record = {"checks": [], "run": {"check_counts": counts}}
+    assert brain_score_privacy.public_daily_check(record)["run"]["check_counts"] == {"data_quality": {"PASS": 3}}
+    assert len(record["run"]["check_counts"]) == 3, "the stored record is not changed"
+
+
+def test_a_signal_past_the_daily_slot_does_not_say_that_another_was_stronger(db_session, world):
+    from swing_trade_ml.services import execution
+
+    signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
+    execution._mark_beyond_slot(signal, "ONE_PER_DAY")
+    assert "stronger" in signal.rejection_reason
+    shown = brain_score_privacy.public_line(signal.rejection_reason)
+    assert shown.startswith(execution.BEYOND_SLOT_PREFIX) and "stronger" not in shown
+
+
+def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
+    """The ids of a day's Brain signals follow their scores. The rest of the order is unchanged."""
+    signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
+    plain = _strategy(db_session, "pv_order_plain", "ml_swing")
+    orders = [
+        Order(
+            signal_id=signal.id, strategy_id=s.id, instrument_id=world.inst["PVIDEA"].id, mode="paper",
+            transaction_type="BUY", quantity=1, placed_at=datetime.now(UTC),
+        )
+        for s in (world.brain, plain)
+    ]  # fmt: skip
+    db_session.add_all(orders)
+    db_session.commit()
+    brains, plains = (o.id for o in orders)
+    _, owner = _login(db_session, "pv-order-owner", "owner")
+    _, tester = _login(db_session, "pv-order-tester", "tester")
+    set_plans_enabled(db_session, False)
+
+    def read(who):
+        listed = {o["id"]: o for o in client.get(f"{API}/orders", headers=who).json()}
+        assert listed[brains] == client.get(f"{API}/orders/{brains}", headers=who).json()
+        return listed
+
+    mine, theirs = read(owner), read(tester)
+    assert mine[brains]["signal_id"] == mine[plains]["signal_id"] == signal.id
+    assert theirs[brains] == {**mine[brains], "signal_id": None}
+    assert theirs[plains] == mine[plains]
+
+
+def test_a_saved_brain_signal_gives_its_day_only(db_session, world):
+    from swing_trade_ml.services import saved_idea_outcomes
+
+    signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
+    signal.created_at = datetime(2026, 12, 30, 19, 7, 5, tzinfo=IST)
+    mine = saved_idea_outcomes._signal_evidence(signal, owner=True)
+    theirs = saved_idea_outcomes._signal_evidence(signal)
+    assert (mine["signal_id"], mine["score"]) == (signal.id, SIGNAL) and "19:07:05" in mine["published_at"]
+    hidden = {"signal_id": None, "score": None, "published_at": "2026-12-30T00:00:00+05:30"}
+    assert theirs == {**mine, **hidden}
+
+
+def test_the_stage_answer_hides_a_failures_own_text(client, db_session, world, monkeypatch):
+    from swing_trade_ml.api.v1.endpoints import brain_golive
+
+    text = f"DataError: confidence {IDEA}"
+    monkeypatch.setattr(brain_golive.stage, "stage_overview", lambda db: {"stage": "shadow", "trial": {"error": text}})
+    _, owner = _login(db_session, "pv-stage-owner", "owner")
+    _, tester = _login(db_session, "pv-stage-tester", "tester")
+    set_plans_enabled(db_session, False)
+    assert client.get(f"{API}/brain/stage", headers=owner).json()["trial"]["error"] == text
+    r = client.get(f"{API}/brain/stage", headers=tester)
+    assert r.status_code == 403 or r.json()["trial"]["error"] == brain_score_privacy.RUN_FAILED
+
+
+def test_only_the_owner_reads_the_alert_preview(client, db_session, world):
+    from swing_trade_ml.services import service_keys
+
+    _, raw = service_keys.create_key(db_session, name="pv-preview", scope="read_all", created_by="test")
+    db_session.commit()
+    url = f"{API}/brain/runs/pv-now/alerts"
+    assert client.get(url, headers={"X-API-Key": raw}).status_code == 403
+    _, owner = _login(db_session, "pv-preview-owner", "owner")
+    assert client.get(url, headers=owner).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/signals/picks", "/signals/buy-list"])
+def test_a_list_gives_the_day_of_a_brain_signal_not_its_time(client, db_session, world, path, monkeypatch):
+    monkeypatch.setattr(signals_api, "_brain_not_actionable", lambda *a: False)
+    _, tester = _login(db_session, "pv-time-tester", "tester")
+    set_plans_enabled(db_session, False)
+    rows = [r for r in client.get(API + path, headers=tester).json() if r["symbol"] == "PVIDEA"]
+    assert rows
+    for row in rows:
+        at = datetime.fromisoformat(row["generated_at"]).astimezone(IST)
+        assert at.time() == time(0, 0)

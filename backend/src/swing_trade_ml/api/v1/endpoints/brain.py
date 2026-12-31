@@ -136,7 +136,7 @@ def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | Non
 
 # The account safety check is about the owner's test portfolio, never shown to a customer.
 # The model opinion check says which side of the buy level a stock's score is on (V3-E-06).
-_OWNER_ONLY_CHECKS = frozenset({"risk_gate"}) | brain_score_privacy.SCORE_CHECKS
+_OWNER_ONLY_CHECKS = brain_score_privacy.SCORE_CHECKS
 
 
 def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:

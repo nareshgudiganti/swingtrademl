@@ -132,7 +132,7 @@ function MarketBody() {
           </ul>
           {situation && situation.label !== 'unlabelled' && (
             <p className="tmn-small tm-dim">
-              The brain names today&apos;s market: {situation.label}
+              The Brain named that market: {situation.label}
               {situation.is_unknown ? ' (never seen before)' : ''}.
             </p>
           )}

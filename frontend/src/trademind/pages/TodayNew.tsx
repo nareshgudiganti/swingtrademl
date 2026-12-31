@@ -83,12 +83,12 @@ function Answer({ owner }: { owner: boolean }) {
         <div className="tmn-market-word">
           <Tag tone={tone}>{mode ? MARKET_LABEL[mode] : 'Unknown'}</Tag>
         </div>
+        <DaytimeWarning check={run.stricter_daytime_check} />
         <p className="tm-dim">{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
         {moodReason(run) && <p className="tm-dim tmn-small" data-testid="banner-reason">{moodReason(run)}</p>}
         <p className="tmn-small tm-faint">
           <MoodWhen run={run} />
         </p>
-        <DaytimeWarning check={run.stricter_daytime_check} />
       </section>
 
       <div className={`tmn-tiles ${owner ? 'tmn-tiles-4' : ''}`} data-testid="today-tiles">

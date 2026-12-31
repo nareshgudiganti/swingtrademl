@@ -350,7 +350,7 @@ export function SwingPicksList({ run, win, onWin }: { run: BrainRun; win: Horizo
                   <tr>
                     <td colSpan={12} className="tm-dim" style={{ textAlign: 'center', padding: '1.5rem' }}>
                       {picks.length === 0
-                        ? `No TRADE or WATCH idea in the latest run${run.banner.mode === 'NO_NEW_TRADES' ? ' — the market mode says no new buys today.' : '.'}`
+                        ? `No TRADE or WATCH idea in the latest run${run.banner.mode === 'NO_NEW_TRADES' ? ' — new buys were paused at that decision.' : '.'}`
                         : 'No pick matches these filters.'}
                     </td>
                   </tr>

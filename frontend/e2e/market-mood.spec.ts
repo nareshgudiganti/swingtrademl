@@ -25,7 +25,7 @@ for (const look of ['new', 'classic']) {
         await expect(page.getByText('This is not the live market.').first()).toBeVisible()
         await expect(page.getByText(WARNING)).toHaveCount(1)
         await expect(page.getByText(WARNING)).toBeVisible()
-        await expect(page.getByText(/market today|this risky/i)).toHaveCount(0)
+        await expect(page.getByText(/market today|today['’]s market|situation today|no new buys today|this risky/i)).toHaveCount(0)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
         if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${look}-${path.split('/').pop()}-${width}.png` })
       })

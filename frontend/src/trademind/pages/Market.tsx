@@ -73,7 +73,7 @@ function MarketBody() {
               {situation.evidence.length > 0 ? ` — ${situation.evidence.join('; ')}` : ''}
             </p>
           ) : (
-            <p className="tm-dim">The brain did not recognise a named market situation today.</p>
+            <p className="tm-dim">The Brain did not recognise a named market situation in that run.</p>
           )}
         </Card>
 

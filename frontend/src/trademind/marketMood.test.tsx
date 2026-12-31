@@ -66,6 +66,33 @@ describe.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])('%s', (name) => 
   })
 })
 
+// Every line of a page that speaks of the market must be about that decision, also when the run is old.
+const CURRENT_WORDS = /today's market|situation today|no new buys today/i
+const situation = { scope: 'market', subject: 'market', label: 'steady uptrend', is_unknown: false, evidence: [] }
+
+describe.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])('%s: no other line calls that mood today', (name) => {
+  it.each([
+    ['a named situation', { situations: [situation] }],
+    ['no named situation', { situations: [] }],
+    ['a night with new buys paused and no ideas', { banner: { mode: 'NO_NEW_TRADES', headline: null } }],
+  ])('%s', (_what, change) => {
+    expect(render(name, { ...run, ...change } as unknown as BrainRun)).not.toMatch(CURRENT_WORDS)
+  })
+})
+
+it('the named situation and the pause are told as part of that decision', () => {
+  const named = { ...run, situations: [situation] } as unknown as BrainRun
+  expect(render('Market, new look', named)).toContain('The Brain named that market: steady uptrend.')
+  expect(render('Market, classic look', run)).toContain('The Brain did not recognise a named market situation in that run.')
+  const paused = { ...run, banner: { mode: 'NO_NEW_TRADES', headline: null } } as unknown as BrainRun
+  expect(render('Today, classic look', paused)).toContain('No TRADE or WATCH idea in the latest run — new buys were paused at that decision.')
+})
+
+it("on the new Today the newer warning comes straight after the night's mood, before the older reason", () => {
+  const t = render('Today, new look', warned)
+  expect(t.indexOf('A newer Brain check')).toBeLessThan(t.indexOf('The Brain said then: “NIFTY fell 3% today.”'))
+})
+
 describe('the shared words', () => {
   it('a time is India time; a day without a time stays a day', () => {
     expect(dateTimeIst('2026-12-09T19:00:00Z')).toBe('10 Dec 2026, 12:30 am IST')

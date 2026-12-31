@@ -333,8 +333,8 @@
 }
 
 /* `.tm button` above gives every button the page's text colour, which is dark in the new look: solid buttons need
-   white. Outline buttons keep their own colour. */
-.tm button.tm-btn:not(.tm-btn-ghost) {
+   white. Outline buttons and the filter buttons (`.op-chip`, white until chosen) keep their own colour. */
+.tm button.tm-btn:not(.tm-btn-ghost, .op-chip) {
   color: #fff;
 }
 

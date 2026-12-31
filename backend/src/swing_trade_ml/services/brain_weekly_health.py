@@ -373,9 +373,12 @@ def _risk_rules(db: Session) -> dict:
 def _health_checks(service, db: Session, expected: date, now: datetime) -> list[dict]:
     from swing_trade_ml.services import source_freshness
 
-    health = service.health(db)
-    last_ok = health.get("last_nightly_ok")
-    why = nightly_interrupted.current(expected, finished_day=_ist_date(last_ok) if last_ok else None, now=now)
+    # The night of the book the app runs with, like the other checks: `health` reads the nights of every book.
+    night = brain_runs.newest(db, settings.TRADING_MODE)
+    health = {**service.health(db), "last_nightly_ok": night.as_of if night else None}
+    why = nightly_interrupted.current(
+        expected, finished_day=brain_runs.run_day(night) if night else None, now=now
+    )
     return [
         check_last_nightly(health, expected, why),
         check_failed_runs(health),

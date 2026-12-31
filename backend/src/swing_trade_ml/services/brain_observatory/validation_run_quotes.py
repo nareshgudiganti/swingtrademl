@@ -1,11 +1,11 @@
-# ruff: noqa: E501 (quotes are kept whole so they can be found in their documents)
+# ruff: noqa: E501, RUF001 (quotes are kept whole so they can be found in their documents)
 """Reviewed quotes for the past test runs view (V2-M05-T05): facts a report states in its prose.
 
 `validation_runs` reads some fields from a run's data file; the rest is written in sentences. Each entry here is
 (part, file, quote). `part` is a lineage id or "missing", "errors" or "limitations". The quote is copied from the file
 (bold and code marks and line breaks may be left out) and is checked every time it is read: one that is no longer in
 its file is shown as a problem. Changed only by a reviewed commit. A limitation or a correction may contain a figure;
-never quote a result as a finding, or a verdict.
+never quote a result or a verdict here: those are in `validation_run_register`.
 """
 
 _B = "docs/brain/"
@@ -33,6 +33,17 @@ _RETRAIN = _E + "retrain_real_question_20261008.md"
 _CAL = _E + "real_question_calibrated_models_20261009.md"
 _WEAK = _E + "weakness_experiment_2026-10-12.md"
 _INPUT = _E + "input_and_regime_spike_2026-10-12.md"
+_A = "docs/model-audit/"
+_R219 = _A + "2026-11-25-219-results.md"
+_D1A = _A + "2026-12-03-d1a-results.md"
+_R220 = _A + "2026-12-04-220-per-pattern-breakdown.md"
+_SEP = _E + "early_2026_09/"
+_EARLY = _SEP + "2026-09-15-ablation-results-recovered.md"
+_BARRIER = _SEP + "2026-09-15-barrier-model-retrain.md"
+_DELIV = _SEP + "2026-09-21-delivery-ablation.md"
+_SYSTEM = _SEP + "2026-09-21-system-replay.md"
+_VOL = _SEP + "2026-09-21-volatility-label-experiment.md"
+_NOTES = _B + "BUILD_NOTES.md"
 
 _WF_COSTS = ("costs", "15 trading days, costs and slippage included.")
 _F13 = "Cost model and baselines are decent but miss size-dependent slippage, the live trailing stop, tax, and a NIFTY buy-and-hold baseline."
@@ -284,5 +295,138 @@ QUOTES: dict[str, list[tuple[str, str, str]]] = {
             _INPUT,
             "Cautions: 69 days in the best bucket, overlapping outcomes, and one market cycle.",
         ),
+    ],
+    "large-cap-219": [
+        (
+            "period",
+            _R219,
+            "W_FULL: secondary, walk-forward from 2024-01-01 (signals 2024-01-01 to 2026-08-27, 11 runs of 60)",
+        ),
+        ("rule", _R219, "per trade under the +2% / −4% / 5-session rule after costs"),
+        ("protocol", _R219, "Pre-registration: 2026-11-25-219-preregistration.md;"),
+        (
+            "data",
+            _R219,
+            "W_M2: primary, model 2's held-out period (signals 2025-10-28 to 2026-07-21, 3 runs of 60)",
+        ),
+        ("data", _R219, "fixed list of 52 of today's large caps, survivors by construction"),
+        (
+            "costs",
+            _R219,
+            "10 bps per side, taxes, Rs 15.93 per sell (~44 bps round trip); stress (+30 bps per side, charges x2) reported only",
+        ),
+        (
+            "commit",
+            _R219,
+            "from commit 4ca29e55 (pre-registration pushed in that commit, before any training).",
+        ),
+    ],
+    "mid-small-d1a": [
+        (
+            "period",
+            _D1A,
+            "walk-forward from 2024-01-01, signals 2024-01-01 to 2026-08-27, 11 runs; 97,422 pool trades",
+        ),
+        ("rule", _D1A, "the +2% / -4% rule needs a hit rate of roughly 77% / 79% to break even"),
+        ("protocol", _D1A, "the pre-registration 2026-12-03-d1a-preregistration.md"),
+        ("data", _D1A, "fixed lists of 148 mid and 102 small caps from today's local strategy lists"),
+        ("costs", _D1A, "slippage 10 / 20 / 25 bps per side large / mid / small, taxes, Rs 15.93 per sell"),
+        ("commit", _D1A, "(read-only session, SELECT only) from commit 04359a8d"),
+    ],
+    "patterns-220": [
+        ("period", _R220, "(primary: 3 runs, 180 signal days, signals 2025-10-28 to 2026-07-21)"),
+        ("model", _R220, "C1 = model 2 as served (W_M2 only; in-sample in W_FULL, not used there)."),
+        ("rule", _R220, "reference trade rule (+2% / -4% / 5 sessions, h05_rules.simulate_trade)"),
+        ("data", _R220, "the fixed 52 large caps, survivors by construction"),
+        ("costs", _R220, "Same 52 large caps, calendar, costs (~44 bps)"),
+        (
+            "missing",
+            _R220,
+            "Breakout, base and breakdown: 0 to 8 days and 0 to 12 picks in A, and 0 to 2 days in B.",
+        ),
+        (
+            "limitations",
+            _R220,
+            'W_M2 has only 180 signal days (3 runs); C1 is "held out, not blind" (as in #219).',
+        ),
+    ],
+    "early-inputs": [
+        (
+            "rule",
+            _EARLY,
+            'scored on the old "was the close higher at the horizon" question, not "+X% before −Y%".',
+        ),
+        ("data", _EARLY, "same 47-symbol large-cap universe, same label (5-day horizon, +2% threshold)"),
+        ("missing", _EARLY, "Three of the seven .joblib files are no longer on disk;"),
+        ("missing", _EARLY, "no marketonly-alone variant for mid-cap"),
+        (
+            "limitations",
+            _EARLY,
+            "Whether the same features help under the barrier label — untested; the ablation was never re-run after 1.2.",
+        ),
+    ],
+    "first-barrier-model": [
+        (
+            "model",
+            _BARRIER,
+            "swing_classifier_barrier, swing_classifier_midcap_barrier, swing_classifier_smallcap_barrier",
+        ),
+        ("rule", _BARRIER, "(+8% before −4%, within 15 trading days)"),
+        ("data", _BARRIER, "399,321 daily candles, 324 instruments, Aug 2021–Sep 2026"),
+        ("limitations", _BARRIER, "Does not answer: whether it beats the endpoint models it shadows."),
+    ],
+    "delivery-inputs": [
+        ("period", _DELIV, "Rows restricted to those with delivery history (Sep 2022 - Aug 2026)"),
+        ("rule", _DELIV, "barrier-label model (+8% before -4%, 15 trading days)"),
+        ("data", _DELIV, "Universe: each tier's production symbol list."),
+        (
+            "missing",
+            _DELIV,
+            "Bulk/block deals and FII/DII: no history yet (NSE publishes only the latest day)",
+        ),
+    ],
+    "strategy-replay": [
+        (
+            "period",
+            _SYSTEM,
+            "5 expanding walk-forward windows (about 8 months each, May 2023 - Aug 2026)",
+        ),
+        ("model", _SYSTEM, "train LightGBM only on data that ended before the window (label-purged)"),
+        ("rule", _SYSTEM, "+8% / -4% levels, exit on confidence <= 0.35, account-size limits"),
+        ("costs", _SYSTEM, "Stress case: 35 bps slippage instead of 5 (standing in for next-open gaps)."),
+        ("limitations", _SYSTEM, "Survivorship: the symbol lists are today's production watchlists."),
+        (
+            "limitations",
+            _SYSTEM,
+            "Sector cap, cash floor and regime-based deployable percentage are not replayed. 5 windows only.",
+        ),
+    ],
+    "volatility-stops": [
+        ("rule", _VOL, "Target is always 2 x stop."),
+        ("costs", _VOL, "estimated round-trip costs (~0.32% incl. slippage and the flat depository fee)"),
+        (
+            "limitations",
+            _VOL,
+            '"Top 5% of the fold" uses the fold\'s own score distribution; live trading uses a fixed confidence threshold. Mild look-ahead in the cut-off choice.',
+        ),
+        (
+            "limitations",
+            _VOL,
+            "Only 5 folds over ~4 years; fold results vary a lot (individual folds are negative).",
+        ),
+    ],
+    "market-labels": [
+        ("period", _NOTES, "by market label (Aug 2021–Sep 2026)"),
+        ("rule", _NOTES, "Watch-list stocks, +8% before −4% in 15 trading days, by market label"),
+    ],
+    "similar-cases": [
+        ("data", _NOTES, "46 months, 46,109 stock-days, walk-forward (only cases known before each month)"),
+        ("limitations", _NOTES, "the keys are too coarse to tell stocks apart."),
+    ],
+    "chart-setups": [
+        ("rule", _NOTES, "5 years of watch-list stocks, +8% before −4% in 15 trading days"),
+    ],
+    "delivery-rule": [
+        ("rule", _NOTES, "5 years of watch-list stocks, +8% before −4% in 15 trading days"),
     ],
 }

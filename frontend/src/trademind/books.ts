@@ -61,13 +61,17 @@ export type MoneyLabel = { text: string; title: string; real: boolean }
 
 const PRACTICE: MoneyLabel = { text: 'Practice · paper money', title: 'Everything here is paper trading', real: false }
 
-/** The new look's money badge beside the menu. The two pages that show real shares must never be called practice. */
-export function moneyLabel(path: string): MoneyLabel {
+/** The new look's money badge beside the menu. A page that shows real shares must never be called practice, and
+ *  followed stocks must never be called real shares: only a connected Groww account (`growwConnected`, the server's
+ *  `groww` key) holds shares really bought there. Until that is known the badge claims neither. */
+export function moneyLabel(path: string, growwConnected = false): MoneyLabel {
   if (matches(path, '/trademind/holdings')) {
     return { text: 'Real money', title: 'This page shows the real Zerodha account', real: true }
   }
   if (matches(path, '/trademind/groww-tracker')) {
-    return { text: 'Your real Groww shares', title: 'Shares bought in Groww with real money. This app places no Groww orders.', real: true }
+    return growwConnected
+      ? { text: 'Your real Groww shares', title: 'Shares bought in Groww with real money. This app places no Groww orders.', real: true }
+      : { text: 'Stocks you follow', title: 'Stocks saved to your list. This page places no orders.', real: false }
   }
   return PRACTICE
 }

@@ -135,8 +135,12 @@ def signal_calibration(
     mode: str | None = "paper",
     strategy_id: int | None = None,
     since: datetime | None = None,
+    brain: bool = True,
 ) -> CalibrationReport:
-    """Calibration of scored signals. Only a target hit is a win: a stop is a
+    """`brain`: False leaves the Brain's signals out. The mean of a group of one is that signal's own score,
+    and the Brain's scores are the owner's only (V3-E-06).
+
+    Calibration of scored signals. Only a target hit is a win: a stop is a
     loss, and so is an expiry, because the question the confidence answers is
     whether the target is reached before the stop within the horizon."""
     stmt = select(Signal.confidence, Signal.outcome, Signal.outcome_pct).where(
@@ -149,6 +153,10 @@ def signal_calibration(
         stmt = stmt.where(Signal.strategy_id == strategy_id)
     if since is not None:
         stmt = stmt.where(Signal.generated_at >= since)
+    if not brain:
+        from swing_trade_ml.services import brain_score_privacy
+
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
 
     from swing_trade_ml.services import trial_seal
 

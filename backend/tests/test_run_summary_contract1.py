@@ -110,7 +110,9 @@ def test_a_run_endpoint_serves_the_new_fields_for_owner_and_member(db_session):
         assert set(out["idea_counts"]) == {"TRADE", "WATCH", "WAIT", "AVOID"}
         assert out["idea_counts"]["WATCH"] == 1
         assert isinstance(out["run_age_sessions"], int)
-        assert _by_symbol(out)["HELDBK"]["model_rank"] == {"rank": 1, "of": 1, "above_buy_level": 1}
+    # V3-E-06: the rank comes from the Brain's score, which is the owner's only
+    assert _by_symbol(owner)["HELDBK"]["model_rank"] == {"rank": 1, "of": 1, "above_buy_level": 1}
+    assert _by_symbol(member)["HELDBK"]["model_rank"] is None
     assert owner["held_back"] == {"total": 1, "top_reason": {"text": "not enough free cash", "count": 1}}
     # the account's own limits are the owner's: a member gets null (unknown), never a 0 and never the reason text
     assert member["held_back"] is None

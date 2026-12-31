@@ -30,7 +30,7 @@ from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.brain import BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Order, Position, Signal, Strategy
-from swing_trade_ml.services import nightly_interrupted, source_freshness, trial_seal
+from swing_trade_ml.services import brain_score_privacy, nightly_interrupted, source_freshness, trial_seal
 from swing_trade_ml.workers.job_runs import OTHER_NOTE  # noqa: F401 - re-exported for the bundle
 
 log = get_logger(__name__)
@@ -67,7 +67,41 @@ def _private_strategy_ids(db: Session) -> set[int]:
     return set(rows)
 
 
-def _newer_daytime_run(db: Session, night: BrainRun | None) -> dict[str, Any] | None:
+def _banner(run: BrainRun, owner: bool) -> dict[str, Any]:
+    """The market banner. The owner's own typed pause reason is theirs only, as on the Brain's own routes."""
+    from swing_trade_ml.services import public_verdict
+
+    headline = run.banner_headline
+    if not owner and public_verdict.is_owner_pause(headline):
+        headline = public_verdict.PUBLIC_PAUSE_LINE
+    return {"mode": run.banner_mode, "headline": headline}
+
+
+def _public_reasons(reasons: list[str] | None) -> list[str]:
+    """A decision's reasons as members get them: no account figures, typed pause reason or score."""
+    from swing_trade_ml.services import public_verdict
+
+    return brain_score_privacy.public_lines(public_verdict.scrub_reasons(reasons or []))
+
+
+def _last_scan(owner: bool) -> dict[str, Any] | None:
+    """The last scan. The risk check's sentences are the owner's; others get which limit and how often."""
+    from swing_trade_ml.workers import heartbeat
+
+    scan = heartbeat.read_last_scan()
+    if owner or not scan or not scan.get("blocked"):
+        return scan
+    return {**scan, "blocked": [{**b, "reason": None} for b in scan["blocked"]]}
+
+
+def _refusal(text: str | None, owner: bool) -> str | None:
+    """Why a signal was not bought. The reason the owner typed for a pause is theirs only."""
+    from swing_trade_ml.services import public_verdict
+
+    return text if owner else public_verdict.without_pause_reason(text)
+
+
+def _newer_daytime_run(db: Session, night: BrainRun | None, owner: bool = False) -> dict[str, Any] | None:
     """The newest finished daytime or "why" run made after `night`, with its own market mode and holding
     answers: the ideas are the night's, and this keeps a later warning in the digest. Compared by `as_of`:
     `started_at` can be the moment a run was stored."""
@@ -88,15 +122,16 @@ def _newer_daytime_run(db: Session, night: BrainRun | None) -> dict[str, Any] | 
         "id": run.id,
         "kind": run.kind,
         "as_of": _iso_ist(run.as_of),
-        "market_banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "market_banner": _banner(run, owner),
         "holdings_by_word": dict(Counter(d.word for d in decisions_for(db, run.id) if d.kind == "holding")),
     }
 
 
-def _brain_section(db: Session, day: date) -> dict[str, Any]:
+def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.brain.service import decisions_for
     from swing_trade_ml.services import brain_runs, recommendation_status
     from swing_trade_ml.services.brain_golive import stage
+    from swing_trade_ml.services.brain_score_privacy import public_error
 
     lo, hi = _day_bounds(day)
     todays = list(
@@ -116,7 +151,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
                 "status": r.status,
                 "started_at": _iso_ist(r.started_at),
                 "finished_at": _iso_ist(r.finished_at),
-                "error": (r.error or "")[:200] or None,
+                "error": (r.error or "")[:200] or None if owner else public_error(r.error),
             }
             for r in todays
         ],
@@ -124,7 +159,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
         # A finished run of any kind today proves that the brain works, also before the nightly run is due.
         "finished_run_today": any(r.status == "done" for r in todays),
         "latest_run": None,
-        "newer_daytime_run": _newer_daytime_run(db, run),
+        "newer_daytime_run": _newer_daytime_run(db, run, owner),
     }
     if run is None:
         out["note"] = "The brain has no finished nightly run yet."
@@ -133,8 +168,14 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
     ideas = [d for d in decisions if d.kind == "idea"]
     holdings = [d for d in decisions if d.kind == "holding"]
     by_word = Counter(d.word for d in ideas)
+    # V3-E-06: only the owner's list is in score order; a service key's is in symbol order.
     ranked = sorted(
-        ideas, key=lambda d: (WORDS.index(d.word) if d.word in WORDS else 9, -(d.confidence or 0.0))
+        ideas,
+        key=lambda d: (
+            WORDS.index(d.word) if d.word in WORDS else 9,
+            -(d.confidence or 0.0) if owner else 0.0,
+            d.symbol,
+        ),
     )
     status_of = {d.id: recommendation_status.classify_in_run(d, run) for d in ranked[:TOP_IDEAS]}
     out["latest_run"] = {
@@ -143,7 +184,7 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
         "as_of": _iso_ist(run.as_of),
         "finished_at": _iso_ist(run.finished_at or run.started_at),
         "is_today": lo <= _aware(run.started_at) < hi,
-        "market_banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "market_banner": _banner(run, owner),
         "stocks_scanned": len(ideas),
         "ideas_by_word": {w: by_word.get(w, 0) for w in WORDS},
         "holdings_by_word": dict(Counter(d.word for d in holdings)),
@@ -152,12 +193,12 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
             {
                 "symbol": d.symbol,
                 "word": d.word,
-                "confidence": d.confidence,
+                "confidence": d.confidence if owner else None,
                 "entry_low": d.entry_low,
                 "entry_high": d.entry_high,
                 "target": d.target,
                 "stop": d.stop,
-                "why": (d.reasons[0] if d.reasons else None),
+                "why": next(iter(d.reasons or [] if owner else _public_reasons(d.reasons)), None),
                 # #697: a research experiment is labelled, never offered as a buy idea.
                 **recommendation_status.contract_fields(d, status_of[d.id]),
             }
@@ -167,16 +208,15 @@ def _brain_section(db: Session, day: date) -> dict[str, Any]:
     return out
 
 
-def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
+def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.services import recommendation_status
-    from swing_trade_ml.workers import heartbeat
 
     lo, hi = _day_bounds(day)
     hidden = _private_strategy_ids(db)
     rows = [
         r
         for r in db.execute(
-            select(Signal, Strategy.name, Instrument.tradingsymbol)
+            select(Signal, Strategy, Instrument.tradingsymbol)
             .join(Strategy, Strategy.id == Signal.strategy_id)
             .join(Instrument, Instrument.id == Signal.instrument_id)
             .where(Signal.generated_at >= lo, Signal.generated_at < hi)
@@ -184,14 +224,19 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
         if r[0].strategy_id not in hidden
     ]
     by_strategy: dict[str, Counter] = {}
-    for sig, name, _sym in rows:
-        by_strategy.setdefault(name, Counter())[sig.signal_type] += 1
+    for sig, strategy, _sym in rows:
+        by_strategy.setdefault(strategy.name, Counter())[sig.signal_type] += 1
     cache: dict = {}
     buys = []
     for r in sorted((r for r in rows if r[0].signal_type == "BUY"), key=lambda r: -(r[0].confidence or 0.0)):
         status = recommendation_status.classify_signal(db, r[0].features, cache)
         if status is None or status.actionable:  # #697: a research experiment is never listed as a buy
             buys.append(r)
+    private = {r[0].id for r in buys if not owner and brain_score_privacy.is_brain_strategy(r[1])}
+    # V3-E-06: the Brain's own rows go last, by symbol, so their place says nothing about their score.
+    buys = [r for r in buys if r[0].id not in private] + sorted(
+        (r for r in buys if r[0].id in private), key=lambda r: (r[2], r[0].id)
+    )
     return {
         "signals_today": len(rows),
         "by_strategy": {k: dict(v) for k, v in sorted(by_strategy.items())},
@@ -199,15 +244,18 @@ def _v1_scan_section(db: Session, day: date) -> dict[str, Any]:
         "top_buy_signals": [
             {
                 "symbol": sym,
-                "strategy": name,
-                "confidence": sig.confidence,
+                "strategy": strategy.name,
+                "confidence": None if sig.id in private else sig.confidence,
                 "price": sig.price,
                 "executed": sig.was_executed,
-                "blocked_because": (sig.rejection_reason or "")[:160] or None,
+                # The Brain's ideas are tried best score first, so who was turned away is the ranking too.
+                "blocked_because": None
+                if sig.id in private
+                else (_refusal(sig.rejection_reason, owner) or "")[:160] or None,
             }
-            for sig, name, sym in buys[:TOP_IDEAS]
+            for sig, strategy, sym in buys[:TOP_IDEAS]
         ],
-        "last_scan_result": heartbeat.read_last_scan(),
+        "last_scan_result": _last_scan(owner),
     }
 
 
@@ -452,12 +500,13 @@ def _nightly_interrupted(db: Session, now: datetime) -> str | None:
     return nightly_interrupted.text(why, expected) if why else None
 
 
-def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
+def build_digest(db: Session, now: datetime | None = None, *, owner: bool = False) -> dict[str, Any]:
+    """`owner`: False (a service key, or a caller that does not say) leaves out the Brain's scores."""
     now = now or datetime.now(UTC)
     now_ist = now.astimezone(IST)
     day = now_ist.date()
     session = market_session.session(now_ist)
-    brain = _safe("brain", _brain_section, db, day)
+    brain = _safe("brain", _brain_section, db, day, owner)
     if "error" not in brain:
         interrupted = _safe("brain nightly", _nightly_interrupted, db, now)
         brain["nightly_interrupted"] = interrupted if isinstance(interrupted, str) else None
@@ -517,7 +566,7 @@ def build_digest(db: Session, now: datetime | None = None) -> dict[str, Any]:
             "note": "This digest never contains profit, loss, returns or outcomes of any idea or position.",
         },
         "brain": brain,
-        "v1_scan": _safe("v1_scan", _v1_scan_section, db, day),
+        "v1_scan": _safe("v1_scan", _v1_scan_section, db, day, owner),
         "trading_paper": _safe("trading_paper", _trading_section, db, day),
         "scheduler": jobs,
         "data_freshness": fresh,

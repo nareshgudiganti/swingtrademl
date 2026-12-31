@@ -127,6 +127,18 @@ def _trail_for(db: Session, position: Position, symbol: str) -> list[dict[str, A
     return stock_trail(db, position.instrument_id, limit=TRAIL_LIMIT)
 
 
+def no_score_now() -> dict[str, Any]:
+    """The `score_now` fields when there is no score to show (none stored, or not this reader's to see)."""
+    return {
+        "score_now": None,
+        "score_now_session": None,
+        "score_now_model": None,
+        "score_change": None,
+        "score_prev_session": None,
+        "score_change_state": "no_score",
+    }
+
+
 def score_now_for(db: Session, rows: Iterable[tuple[Position, str]]) -> dict[int, dict[str, Any]]:
     """position id -> today's score and its change, read from the same trail the stock page draws.
 
@@ -138,14 +150,7 @@ def score_now_for(db: Session, rows: Iterable[tuple[Position, str]]) -> dict[int
     for position, symbol in rows:
         trail = [p for p in _trail_for(db, position, symbol) if p.get("score") is not None]
         if not trail:
-            out[position.id] = {
-                "score_now": None,
-                "score_now_session": None,
-                "score_now_model": None,
-                "score_change": None,
-                "score_prev_session": None,
-                "score_change_state": "no_score",
-            }
+            out[position.id] = no_score_now()
             continue
         now = trail[-1]
         change = change_from_trail(trail)  # the one rule (score_change.py), shared with the stock page

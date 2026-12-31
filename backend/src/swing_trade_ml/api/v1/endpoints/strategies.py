@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 
-from swing_trade_ml.api.deps import DbSession, Principal, get_principal
+from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, get_principal
 from swing_trade_ml.brokers import get_broker
 from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.core.logging import get_logger
@@ -30,7 +30,7 @@ from swing_trade_ml.schemas import (
     StrategyTypeInfo,
     StrategyUpdate,
 )
-from swing_trade_ml.services import engine, recommendation_status
+from swing_trade_ml.services import brain_score_privacy, engine, public_verdict, recommendation_status
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.strategies import STRATEGY_REGISTRY
@@ -388,10 +388,12 @@ def scan_all(interval: str = "day") -> ScanResponse:
 
 @router.get("/{strategy_id}/signals", response_model=list[SignalOut])
 def strategy_signals(
-    strategy_id: int, db: DbSession, limit: int = Query(100, le=500)
+    strategy_id: int, db: DbSession, principal: PrincipalDep, limit: int = Query(100, le=500)
 ) -> list[dict]:
     """Symbol-resolved so a caller (e.g. the Suggestions page, which groups
     by cap-tier strategy) never needs a second round-trip to name a row."""
+    if not principal.is_owner and brain_score_privacy.is_brain_strategy(db.get(Strategy, strategy_id)):
+        return []  # V3-E-06: the Brain's rows are saved best score first, so even their order tells
     rows = db.execute(
         select(Signal, Instrument.tradingsymbol, Instrument.name)
         .join(Instrument, Instrument.id == Signal.instrument_id)
@@ -418,7 +420,9 @@ def strategy_signals(
             "reason": signal.reason,
             **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": signal.rejection_reason
+            if principal.is_owner
+            else public_verdict.without_pause_reason(signal.rejection_reason),
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
             # #536 provenance already stored on the row; None = not recorded (never guessed).

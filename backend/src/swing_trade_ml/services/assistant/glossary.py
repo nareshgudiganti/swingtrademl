@@ -48,7 +48,7 @@ TERMS: dict[str, tuple[str, str]] = {
     "DEFENSIVE": ("Careful", "The market looks shaky. At most two new ideas, each at half the usual size."),
     "NO_NEW_TRADES": (
         "No new trades",
-        "No new buys today — for example the market is too risky, the data is not reliable, or buying was paused. Stocks you hold are still watched and sold as usual.",
+        "No new buys — for example the market is too risky, the data is not reliable, or buying was paused. Stocks you hold are still watched and sold as usual.",
     ),
     "stop_loss": (
         "Stop-loss",

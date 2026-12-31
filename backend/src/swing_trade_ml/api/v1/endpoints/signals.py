@@ -15,7 +15,7 @@ from swing_trade_ml.core.market_session import IST, last_closed_trading_day, pre
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position, Signal, Strategy, Trade
 from swing_trade_ml.schemas import SignalOut
-from swing_trade_ml.services import brain_score_privacy, recommendation_status, trial_seal
+from swing_trade_ml.services import brain_score_privacy, public_verdict, recommendation_status, trial_seal
 from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.services.plans import history_cutoff, owner_private_strategy_ids, strategy_visible
 from swing_trade_ml.strategies.brain import BLOCKED_BY_RISK_KEY
@@ -46,6 +46,13 @@ def _brain_not_actionable(db, sig: Signal, cache: dict) -> bool:
 def _score_private(principal: Principal, strategy: Strategy | None) -> bool:
     """True when this row carries the Brain's own score and the caller is not the owner (V3-E-06)."""
     return not principal.is_owner and brain_score_privacy.is_brain_strategy(strategy)
+
+
+def _refusal(principal: Principal, sig: Signal) -> str | None:
+    """Why the signal was not bought. The reason the owner typed for a pause is theirs only."""
+    if principal.is_owner:
+        return sig.rejection_reason
+    return public_verdict.without_pause_reason(sig.rejection_reason)
 
 
 def _shown(principal: Principal, strategy: Strategy | None, out: dict) -> dict:
@@ -106,7 +113,7 @@ def list_signals(
             "reason": signal.reason,
             **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": _refusal(principal, signal),
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
             # #536 provenance already stored on the row; None = not recorded (never guessed).
@@ -176,7 +183,7 @@ def latest_actionable(
             "reason": signal.reason,
             "executed": signal.was_executed,
             "advisory_only": signal.advisory_only,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": _refusal(principal, signal),
             "generated_at": signal.generated_at,
         }
         for signal, symbol, name in rows

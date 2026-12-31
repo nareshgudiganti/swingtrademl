@@ -934,3 +934,63 @@ def test_a_member_is_not_told_which_of_two_similar_stocks_was_judged_first(clien
         assert mine.status_code == theirs.status_code == 200, url
         assert note in mine.text and "up-trend" in theirs.text, url
         assert "Judged after" not in theirs.text and "moved closely" not in theirs.text, url
+
+
+def _refused_while_paused(db, w, monkeypatch):
+    """A version 1 BUY refused by the real risk check while the owner has paused buying, and one refused otherwise."""
+    from swing_trade_ml.services import risk, system_state
+
+    monkeypatch.setattr(system_state, "is_entries_halted", lambda db: True)
+    monkeypatch.setattr(system_state, "get_state", lambda db: type("S", (), {"halt_reason": PAUSE_REASON})())
+    verdict = risk.check_entry(
+        db=db, mode="paper", instrument_id=w.inst["PVIDEA"].id, price=100.0, stop_loss=96.0,
+        portfolio_value=1e6, available_cash=1e6, strategy=None,
+    )  # fmt: skip
+    assert PAUSE_REASON in verdict.reason
+    plain = _strategy(db, "swing_v1_paused", "ml_swing")
+    for symbol, why in (("PVIDEA", verdict.reason), ("PVOTHER", "Sector is full.")):
+        _signal(db, plain, w.inst[symbol], w.idea)
+        row = db.query(Signal).filter_by(strategy_id=plain.id, instrument_id=w.inst[symbol].id).one()
+        row.rejection_reason, row.features, row.reason, row.generated_at = why, {}, "plain", datetime.now(UTC)
+    db.commit()
+    return plain, verdict.reason
+
+
+def test_a_refused_buy_does_not_quote_the_owners_pause_reason(client, db_session, world, monkeypatch):
+    from swing_trade_ml.services import ops_digest
+
+    plain, full = _refused_while_paused(db_session, world, monkeypatch)
+    _, owner = _login(db_session, "pv-refused-owner", "owner")
+    _, tester = _login(db_session, "pv-refused-tester", "tester")
+    set_plans_enabled(db_session, False)
+
+    def notes(rows, key="rejection_reason"):
+        return {r.get("tradingsymbol") or r["symbol"]: r[key] for r in rows if r.get("strategy_id", plain.id) == plain.id}
+
+    for path in ("/signals", "/signals/latest", f"/strategies/{plain.id}/signals"):
+        mine, theirs = (client.get(API + path, headers=h) for h in (owner, tester))
+        assert mine.status_code == theirs.status_code == 200, path
+        assert full in mine.text and PAUSE_REASON not in theirs.text, path
+        shown = notes(theirs.json())
+        assert (shown["PVIDEA"], shown["PVOTHER"]) == (public_verdict.PUBLIC_PAUSE_LINE, "Sector is full."), path
+
+    def digest(is_owner):
+        rows = ops_digest.build_digest(db_session, owner=is_owner)["v1_scan"]["top_buy_signals"]
+        return {r["symbol"]: r["blocked_because"] for r in rows if r["strategy"] == plain.name}
+
+    assert digest(True) == {"PVIDEA": full, "PVOTHER": "Sector is full."}
+    assert digest(False) == {"PVIDEA": public_verdict.PUBLIC_PAUSE_LINE, "PVOTHER": "Sector is full."}
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        (PAUSED, public_verdict.PUBLIC_PAUSE_LINE),
+        ("New buys are paused: gone. Back on 5 Jan. Existing positions still sell normally.", public_verdict.PUBLIC_PAUSE_LINE),
+        (f"Blocked by a risk limit (practice evidence only): {PAUSED}", f"Blocked by a risk limit (practice evidence only): {public_verdict.PUBLIC_PAUSE_LINE}"),
+        ("Sector is full.", "Sector is full."),
+        (None, None),
+    ],
+)
+def test_the_pause_rule(text, shown):
+    assert public_verdict.without_pause_reason(text) == shown

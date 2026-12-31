@@ -169,6 +169,15 @@ OWNER_PAUSE_MARK = "Owner paused new buys"
 PUBLIC_PAUSE_LINE = "New buys are paused."
 
 
+#: How the risk check words a pause (services/risk.py): what follows holds the typed text, up to the end.
+_RISK_PAUSE = re.compile(r"New buys are paused\b.*", re.DOTALL)
+
+
+def without_pause_reason(text: str | None) -> str | None:
+    """A stored refusal for a non-owner: a pause says only that buying is paused. Other text is kept."""
+    return _RISK_PAUSE.sub(PUBLIC_PAUSE_LINE, text) if text else text
+
+
 def is_owner_pause(reason: Any) -> bool:
     return isinstance(reason, str) and OWNER_PAUSE_MARK in reason
 

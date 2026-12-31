@@ -30,7 +30,7 @@ from swing_trade_ml.schemas import (
     StrategyTypeInfo,
     StrategyUpdate,
 )
-from swing_trade_ml.services import brain_score_privacy, engine, recommendation_status
+from swing_trade_ml.services import brain_score_privacy, engine, public_verdict, recommendation_status
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.strategies import STRATEGY_REGISTRY
@@ -420,7 +420,9 @@ def strategy_signals(
             "reason": signal.reason,
             **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": signal.rejection_reason
+            if principal.is_owner
+            else public_verdict.without_pause_reason(signal.rejection_reason),
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
             # #536 provenance already stored on the row; None = not recorded (never guessed).

@@ -94,6 +94,13 @@ def _last_scan(owner: bool) -> dict[str, Any] | None:
     return {**scan, "blocked": [{**b, "reason": None} for b in scan["blocked"]]}
 
 
+def _refusal(text: str | None, owner: bool) -> str | None:
+    """Why a signal was not bought. The reason the owner typed for a pause is theirs only."""
+    from swing_trade_ml.services import public_verdict
+
+    return text if owner else public_verdict.without_pause_reason(text)
+
+
 def _newer_daytime_run(db: Session, night: BrainRun | None, owner: bool = False) -> dict[str, Any] | None:
     """The newest finished daytime or "why" run made after `night`, with its own market mode and holding
     answers: the ideas are the night's, and this keeps a later warning in the digest. Compared by `as_of`:
@@ -242,7 +249,9 @@ def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, A
                 "price": sig.price,
                 "executed": sig.was_executed,
                 # The Brain's ideas are tried best score first, so who was turned away is the ranking too.
-                "blocked_because": None if sig.id in private else (sig.rejection_reason or "")[:160] or None,
+                "blocked_because": None
+                if sig.id in private
+                else (_refusal(sig.rejection_reason, owner) or "")[:160] or None,
             }
             for sig, strategy, sym in buys[:TOP_IDEAS]
         ],

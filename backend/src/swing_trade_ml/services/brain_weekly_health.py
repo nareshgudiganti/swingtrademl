@@ -27,9 +27,9 @@ from swing_trade_ml.core.market_session import (
     last_closed_trading_day,
     trading_days_between,
 )
-from swing_trade_ml.db.models.brain import BrainRun, BrainWeeklyHealth
+from swing_trade_ml.db.models.brain import BrainWeeklyHealth
 from swing_trade_ml.ml.backup import RUN_RECORD, read_run_record
-from swing_trade_ml.services import nightly_interrupted
+from swing_trade_ml.services import brain_runs, nightly_interrupted
 
 log = get_logger(__name__)
 
@@ -138,7 +138,7 @@ def check_modules_ran(db: Session) -> dict:
     fails the check; a dropped trial (shadow) module is a warning."""
     from swing_trade_ml.brain import service
 
-    run = service.latest_run(db, "nightly")
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     if run is None:
         return _check("Modules ran", True, "No finished nightly run yet.", "info")
     day = _day(_ist_date(run.as_of))
@@ -169,12 +169,7 @@ def check_progress(stage: dict) -> dict:
 
 
 def check_banner(db: Session) -> dict:
-    run = db.execute(
-        select(BrainRun)
-        .where(BrainRun.kind == "nightly", BrainRun.status == "done", BrainRun.live.is_(True))
-        .order_by(BrainRun.started_at.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     if run is None or not run.banner_mode:
         return _check("Banner", True, "No banner yet (no finished nightly run).", "info")
     return _check("Banner", True, f"Banner is {run.banner_mode.replace('_', ' ')}.", "info")
@@ -378,9 +373,12 @@ def _risk_rules(db: Session) -> dict:
 def _health_checks(service, db: Session, expected: date, now: datetime) -> list[dict]:
     from swing_trade_ml.services import source_freshness
 
-    health = service.health(db)
-    last_ok = health.get("last_nightly_ok")
-    why = nightly_interrupted.current(expected, finished_day=_ist_date(last_ok) if last_ok else None, now=now)
+    # The night of the book the app runs with, like the other checks: `health` reads the nights of every book.
+    night = brain_runs.newest(db, settings.TRADING_MODE)
+    health = {**service.health(db), "last_nightly_ok": night.as_of if night else None}
+    why = nightly_interrupted.current(
+        expected, finished_day=brain_runs.run_day(night) if night else None, now=now
+    )
     return [
         check_last_nightly(health, expected, why),
         check_failed_runs(health),

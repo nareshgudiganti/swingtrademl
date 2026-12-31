@@ -428,13 +428,15 @@ def test_a_service_key_gets_no_brain_score_from_any_route(client, db_session, wo
 def test_the_ops_digest_order_says_nothing_about_the_score(client, db_session, world):
     from swing_trade_ml.services import ops_digest
 
-    _decide(db_session, db_session.get(BrainRun, "pv-why"), "PVZED", 0.97)  # the newest run
+    _decide(db_session, db_session.get(BrainRun, "pv-now"), "PVZED", 0.97)
     db_session.commit()
     mine = ops_digest.build_digest(db_session, owner=True)["brain"]["latest_run"]["top_ideas"]
     theirs = ops_digest.build_digest(db_session)["brain"]["latest_run"]["top_ideas"]
     assert [i["symbol"] for i in mine][:2] == ["PVZED", "PVIDEA"]
     assert [i["symbol"] for i in theirs][:2] == ["PVIDEA", "PVZED"]
     assert mine[0]["confidence"] == 0.97 and theirs[0]["confidence"] is None
+    later = ops_digest.build_digest(db_session)["brain"]["newer_daytime_run"]  # the "why" run after the night
+    assert set(later) == {"id", "kind", "as_of", "market_banner", "holdings_by_word"}
 
 
 def test_only_the_owner_reads_the_trial_journal(client, db_session, world):
@@ -482,3 +484,66 @@ def test_the_daily_check_names_a_disagreement_without_the_figures():
     assert shown["checks"][0]["ok"] is False and shown["checks"][1] == other
     assert shown["trial"]["sets"] == {"brain_trade": {"picked": 2}} and len(record["trial"]["sets"]) == 3
     assert "0.7391" in record["checks"][0]["detail"], "the stored record is not changed"
+
+
+def _shuffle_scores(db, w):
+    """Give every stored Brain score another value and another order; nothing else moves."""
+    for d in db.query(BrainDecision):
+        d.confidence = round(1.3 - d.confidence, 4)
+        d.reasons = [
+            score_wording.below_buy_level(d.confidence, BUY_LEVEL),
+            f"The signals are weak or disagree (confidence {d.confidence:.2f}).",
+            "In an up-trend.",
+        ]
+        d.evidence_text = f"The model scores this stock {d.confidence * 100:.0f} out of 100 against a buy level of 83. Buy near 100."
+    for p in db.query(Position).filter_by(strategy_id=w.brain.id):
+        p.entry_confidence, p.last_confidence = 0.91, 0.12
+    for t in db.query(PositionScore):
+        t.score = 0.13
+    for sig in db.query(Signal).filter_by(strategy_id=w.brain.id):
+        sig.confidence = round(1.3 - sig.confidence, 4)
+        sig.features = {**sig.features, "probability": sig.confidence}
+        sig.reason = f"The model scores this stock {sig.confidence * 100:.0f} out of 100 against a buy level of 83."
+    db.commit()
+
+
+@pytest.mark.parametrize(
+    ("role", "plan", "plans_on"),
+    [("member", "free", True), ("member", "pro", True), ("tester", "free", True), ("tester", "free", False)],
+)
+def test_no_answer_changes_when_the_brain_scores_change(client, db_session, world, role, plan, plans_on):
+    """The indirect check, on every GET route: if a score moved a word, an order, a count or a colour, the answer
+    would change with it. Routes whose answer changes by itself between two equal reads (clocks, load) are compared
+    without those parts."""
+    _signal(db_session, world.brain, world.inst["PVOTHER"], world.idea)
+    db_session.query(Signal).filter_by(instrument_id=world.inst["PVOTHER"].id).one().confidence = 0.4021
+    user, headers = _login(db_session, f"pv-inv-{role}-{plan}-{plans_on}", role, plan)
+    _save_idea(db_session, user, world)
+    set_plans_enabled(db_session, plans_on)
+
+    def flat(value, path=""):
+        if isinstance(value, dict):
+            return {k2: v2 for k, v in value.items() for k2, v2 in flat(v, f"{path}.{k}").items()}
+        if isinstance(value, list):
+            return {k2: v2 for i, v in enumerate(value) for k2, v2 in flat(v, f"{path}[{i}]").items()}
+        return {path: value}
+
+    def answers():
+        out = {}
+        for url in _reads(world):
+            r = client.get(API + url, headers=headers)
+            out[url] = (r.status_code, flat(_body(r)))
+        return out
+
+    first, again = answers(), answers()
+    _shuffle_scores(db_session, world)
+    moved = answers()
+    changed = {}
+    for url, (code, body) in again.items():
+        noisy = {k for k in body.keys() | first[url][1].keys() if body.get(k) != first[url][1].get(k)}
+        now = moved[url][1]
+        diff = [k for k in body.keys() | now.keys() if k not in noisy and body.get(k) != now.get(k)]
+        diff = [k for k in diff if not _STAMP.fullmatch(str(now.get(k)))]
+        if diff or code != moved[url][0]:
+            changed[url] = [(k, body.get(k), now.get(k)) for k in diff[:4]]
+    assert not changed, "\n".join(f"{u}: {x}" for u, x in changed.items())

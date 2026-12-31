@@ -67,9 +67,35 @@ def _private_strategy_ids(db: Session) -> set[int]:
     return set(rows)
 
 
+def _newer_daytime_run(db: Session, night: BrainRun | None) -> dict[str, Any] | None:
+    """The newest finished daytime or "why" run made after `night`, with its own market mode and holding
+    answers: the ideas are the night's, and this keeps a later warning in the digest. Compared by `as_of`:
+    `started_at` can be the moment a run was stored."""
+    from swing_trade_ml.brain.service import decisions_for
+
+    query = select(BrainRun).where(
+        BrainRun.kind != "nightly",
+        BrainRun.live.is_(True),
+        BrainRun.status == "done",
+        BrainRun.book == settings.TRADING_MODE,
+    )
+    if night is not None:
+        query = query.where(BrainRun.as_of > night.as_of)
+    run = db.scalars(query.order_by(BrainRun.as_of.desc(), BrainRun.id.desc()).limit(1)).first()
+    if run is None:
+        return None
+    return {
+        "id": run.id,
+        "kind": run.kind,
+        "as_of": _iso_ist(run.as_of),
+        "market_banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "holdings_by_word": dict(Counter(d.word for d in decisions_for(db, run.id) if d.kind == "holding")),
+    }
+
+
 def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
-    from swing_trade_ml.brain.service import decisions_for, latest_run
-    from swing_trade_ml.services import recommendation_status
+    from swing_trade_ml.brain.service import decisions_for
+    from swing_trade_ml.services import brain_runs, recommendation_status
     from swing_trade_ml.services.brain_golive import stage
 
     lo, hi = _day_bounds(day)
@@ -80,7 +106,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
             .order_by(BrainRun.started_at)
         ).scalars()
     )
-    run = latest_run(db)
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     out: dict[str, Any] = {
         "enabled": settings.BRAIN_ENABLED,
         "stage": stage.current_stage(db),
@@ -95,10 +121,13 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
             for r in todays
         ],
         "failed_runs_today": sum(1 for r in todays if r.status not in ("done", "running", "queued")),
+        # A finished run of any kind today proves that the brain works, also before the nightly run is due.
+        "finished_run_today": any(r.status == "done" for r in todays),
         "latest_run": None,
+        "newer_daytime_run": _newer_daytime_run(db, run),
     }
     if run is None:
-        out["note"] = "The brain has no finished run yet."
+        out["note"] = "The brain has no finished nightly run yet."
         return out
     decisions = decisions_for(db, run.id)
     ideas = [d for d in decisions if d.kind == "idea"]
@@ -467,7 +496,8 @@ def build_digest(db: Session, now: datetime | None = None, *, owner: bool = Fals
     latest = brain.get("latest_run")
     if brain.get("nightly_interrupted"):
         attention.append(brain["nightly_interrupted"])
-    if latest and not latest["is_today"] and market_session.is_trading_day(day):
+    any_run = latest or brain.get("newer_daytime_run")
+    if any_run and not brain["finished_run_today"] and market_session.is_trading_day(day):
         attention.append("The brain's latest finished run is not from today.")
     if "error" not in jobs:
         if not jobs["worker_alive"]:

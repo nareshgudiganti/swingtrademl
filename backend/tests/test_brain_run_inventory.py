@@ -48,7 +48,8 @@ STOCK, OTHER = "ZZPROBE", "ZZOTHER"
 # ------------------------------------------------------------------------------------------- the list of places
 TRADING = "trading: keeps its own copy, compared by a test"
 MOVE_SAME = "moves in slice 2, no figure may change"
-MOVE_DIFF = "moves in slice 3a, 3b or 4a, after the owner has seen the changed figures"
+MOVED = "moved in slice 3a: takes the shared answer"
+MOVE_DIFF = "moves in slice 3b or 4a, after the owner has seen the changed figures"
 
 #: "module:function" -> what happens to it. Anything else is the reason why the place keeps its own rule.
 PLACES: dict[str, str] = {
@@ -59,15 +60,15 @@ PLACES: dict[str, str] = {
     "services.brain_changes:latest_live_nightly": MOVE_SAME,
     "services.brain_changes:previous_live_nightly": MOVE_SAME,
     "services.idea_report:load_observations": MOVE_SAME,
-    "services.brain_daily_check:_previous_nightly": MOVE_DIFF,
-    "services.brain_daily_check:check_score_consistency": MOVE_DIFF,
-    "services.brain_daily_check:compute": MOVE_DIFF,
-    "services.brain_weekly_health:check_banner": MOVE_DIFF,
-    "services.brain_weekly_health:check_modules_ran": MOVE_DIFF,
-    "services.nightly_interrupted:finished_day": MOVE_DIFF,
-    "services.scoring_coverage:_brain_nightly": MOVE_DIFF,
-    "services.ops_digest:_brain_section": MOVE_DIFF,
-    "brain.validation:latest_nightly": MOVE_DIFF,
+    "services.brain_daily_check:decision_flips": MOVED,
+    "services.brain_daily_check:check_score_consistency": MOVED,
+    "services.brain_daily_check:compute": MOVED,
+    "services.brain_weekly_health:check_banner": MOVED,
+    "services.brain_weekly_health:check_modules_ran": MOVED,
+    "services.nightly_interrupted:finished_day": MOVED,
+    "services.scoring_coverage:_brain_nightly": MOVED,
+    "services.ops_digest:_brain_section": MOVED,
+    "brain.validation:latest_nightly": "for check_why_integrity only, which also checks a replayed day",
     "services.stock_profile_context:_latest_run": MOVE_DIFF,
     "services.no_score_reason:_is_latest_live_run": MOVE_DIFF,
     "services.brain_score_trail:_decision_points": MOVE_DIFF,
@@ -88,7 +89,7 @@ PLACES: dict[str, str] = {
     "services.brain_golive.pause_rules:_nightly_statuses": "must see failed runs",
     "services.run_health:database_evidence": "must see failed runs",
     "api.v1.endpoints.brain:_recent_why_run": "looks for 'why' runs",
-    "brain.validation:stored_why_integrity": "looks for 'why' runs",
+    "brain.validation:stored_why_integrity": MOVED,
     "services.position_evidence:_entry_decision": "the night before a purchase, limited by the entry time",
     "services.brain_observatory.queries:runs_between": "shows every run",
     "services.brain_observatory.queries:runs_on": "shows every run",
@@ -159,7 +160,7 @@ def _answers(db) -> dict:
         "brain_changes": _id(brain_changes.latest_live_nightly(db, "paper")),
         "service.latest_run nightly": _id(service.latest_run(db, "nightly")),
         "service.latest_run any kind": _id(service.latest_run(db)),
-        "validation": _id(validation.latest_nightly(db, "paper")),
+        "validation": _id(validation.stored_why_integrity(db, book="paper")[0]),
         "weekly banner": brain_weekly_health.check_banner(db)["detail"].removeprefix("Banner is ").rstrip("."),
         "no_score_reason": ",".join(r.id for r in runs if no_score_reason._is_latest_live_run(db, r)) or None,
         "profile owner": _id(stock_profile_context._latest_run(db, now, owner=True)),
@@ -201,9 +202,9 @@ EVERY_READER_BUT_TRAIL = {
 DIFFERENT: dict[str, set[str]] = {
     "one night": set(),
     "a second full night replaces the first": EVERY_READER_BUT_TRAIL,
-    "a replay of the day, made the next morning": {"validation"},
+    "a replay of the day, made the next morning": set(),
     "a night of the live book": {
-        "service.latest_run nightly", "service.latest_run any kind", "weekly banner", "no_score_reason", "profile owner",
+        "service.latest_run nightly", "service.latest_run any kind", "no_score_reason", "profile owner",
     },
     "the newest run is queued": {"no_score_reason"},
     "the newest run is running": {"no_score_reason"},
@@ -241,13 +242,13 @@ def test_a_run_that_crosses_midnight_belongs_to_the_day_it_was_made_for(db_sessi
 
 
 def test_the_night_to_compare_with(db_session):
-    """The daily check also accepts an earlier run of the same day; the changes page never does."""
+    """An earlier run of the same day is never the night before."""
     _run(db_session, "PREV", as_of=D - timedelta(days=1))
     _run(db_session, "SAMEDAY", as_of=D - timedelta(hours=2))
     _run(db_session, "FULL")
     run = db_session.get(BrainRun, "FULL")
     assert brain_changes.previous_live_nightly(db_session, run).id == "PREV"
-    assert brain_daily_check._previous_nightly(db_session, run).id == "SAMEDAY"
+    assert brain_daily_check.decision_flips(db_session, run)["since_run"] == "PREV"
 
 
 def test_the_night_to_compare_with_in_the_other_book(db_session):
@@ -256,7 +257,7 @@ def test_the_night_to_compare_with_in_the_other_book(db_session):
     _run(db_session, "FULL")
     run = db_session.get(BrainRun, "FULL")
     assert brain_changes.previous_live_nightly(db_session, run).id == "PREV"
-    assert brain_daily_check._previous_nightly(db_session, run).id == "PREVLIVE"
+    assert brain_daily_check.decision_flips(db_session, run)["since_run"] == "PREV"
 
 
 def test_day_by_day_evidence_when_a_full_and_a_named_night_both_stand(db_session):

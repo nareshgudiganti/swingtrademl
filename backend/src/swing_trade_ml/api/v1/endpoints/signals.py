@@ -80,6 +80,8 @@ def list_signals(
         .order_by(Signal.generated_at.desc())
         .limit(limit)
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     if signal_type:
         stmt = stmt.where(Signal.signal_type == signal_type.upper())
     if executed_only:
@@ -88,7 +90,7 @@ def list_signals(
     found = db.execute(stmt).all()
     stock_ids = security_for_instruments(db, {r[0].instrument_id for r in found})  # INT-02, additive
     return [
-        _shown(principal, signal.strategy, {
+        {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
             "instrument_id": signal.instrument_id,
@@ -112,7 +114,7 @@ def list_signals(
             "model_version": signal.model_version,
             "run_id": signal.run_id,
             "horizon_days": signal.horizon_days,
-        })
+        }
         for signal, tradingsymbol, name in found
     ]
 
@@ -144,6 +146,8 @@ def latest_actionable(
         )
         .order_by(Signal.generated_at.desc())
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     if symbol:
         stmt = stmt.where(Instrument.tradingsymbol == symbol.strip().upper())
         limit = max(limit, 200)
@@ -157,7 +161,7 @@ def latest_actionable(
     # INT-02: the permanent stock id of each row's instrument, one bulk read (additive).
     stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})
     return [
-        _shown(principal, signal.strategy, {
+        {
             "id": signal.id,
             "symbol": symbol,
             "security_id": stock_ids.get(signal.instrument_id),
@@ -174,7 +178,7 @@ def latest_actionable(
             "advisory_only": signal.advisory_only,
             "rejection_reason": signal.rejection_reason,
             "generated_at": signal.generated_at,
-        })
+        }
         for signal, symbol, name in rows
     ]
 
@@ -510,6 +514,8 @@ def track_record(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) 
         .where(Signal.stop_loss.isnot(None), Signal.take_profit.isnot(None))
         .order_by(Signal.generated_at.desc())
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     cutoff = history_cutoff(access)
     if cutoff is not None:
         stmt = stmt.where(Signal.generated_at >= cutoff)
@@ -546,7 +552,7 @@ def track_record(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) 
         if sealed:
             current_price, trade_row = None, None
 
-        out.append(_shown(principal, strategy, {
+        out.append({
             "signal_id": sig.id,
             "symbol": symbol,
             "name": name,
@@ -573,5 +579,5 @@ def track_record(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) 
             "sealed": sealed,
             # #697: a Brain signal says whether it is a recommendation or a research experiment.
             "recommendation": _status_dict(db, sig, cache),
-        }))
+        })
     return out

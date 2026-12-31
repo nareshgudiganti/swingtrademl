@@ -135,7 +135,8 @@ def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | Non
 
 
 # The account safety check is about the owner's test portfolio, never shown to a customer.
-_OWNER_ONLY_CHECKS = frozenset({"risk_gate"})
+# The model opinion check says which side of the buy level a stock's score is on (V3-E-06).
+_OWNER_ONLY_CHECKS = frozenset({"risk_gate"}) | brain_score_privacy.SCORE_CHECKS
 
 
 def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:
@@ -289,7 +290,7 @@ def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
         "started_at": run.started_at,
         "ms": run.ms,
         "status": run.status,
-        "error": run.error,
+        "error": run.error if owner else brain_score_privacy.public_error(run.error),
         "progress": run.progress,
         "banner": _banner_out(run, owner),
         "counts": dict(Counter(d.word for d in decisions)),
@@ -325,7 +326,7 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
         "sectors": (run.context or {}).get("sectors", []),
         "situations": (run.context or {}).get("situations", []),
         "portfolio": (run.context or {}).get("portfolio", {}) if owner else {},
-        "error": run.error,
+        "error": run.error if owner else brain_score_privacy.public_error(run.error),
         "run_id": run.id,
         "kind": run.kind,
         "as_of": run.as_of,
@@ -502,8 +503,10 @@ def overrule(
 
 
 @router.get("/health")
-def health(db: DbSession) -> dict:
+def health(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     out = service.health(db)
+    if not principal.is_owner:
+        out = brain_score_privacy.public_health(out)
     # Read only: whether the strongest-sector gate is on (0 = off). Added here, not in brain/service.py.
     top_n = int(settings.BRAIN_SECTOR_GATE_TOP_N)
     out["sector_gate"] = {"top_n": top_n, "on": top_n > 0}
@@ -511,11 +514,12 @@ def health(db: DbSession) -> dict:
 
 
 @router.get("/weekly-health")
-def weekly_health(db: DbSession) -> dict:
+def weekly_health(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     """The last Saturday health check, as stored by the weekly job."""
     from swing_trade_ml.services import brain_weekly_health
 
-    return brain_weekly_health.latest_result(db)
+    out = brain_weekly_health.latest_result(db)
+    return out if principal.is_owner else brain_score_privacy.public_daily_check(out)
 
 
 @router.get("/data-quality/{symbol}")
@@ -708,7 +712,7 @@ def recent_alerts(db: DbSession, limit: int = Query(20, ge=1, le=50)) -> list[di
 
 @router.get("/runs/{run_id}/alerts")
 def alert_preview(
-    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]
+    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(require_owner)]
 ) -> dict:
     """What this run would tell the owner on Telegram (nothing is sent)."""
     readable_run(db, principal, run_id)
@@ -724,7 +728,8 @@ def alert_send(run_id: str, db: DbSession, principal: Annotated[Principal, Depen
 @router.get("/runs/{run_id}/trace")
 def run_trace(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     run = readable_run(db, principal, run_id)
-    return {"run_id": run.id, "trace": run.trace}
+    trace = run.trace if principal.is_owner else brain_score_privacy.public_trace(run.trace)
+    return {"run_id": run.id, "trace": trace}
 
 
 def _nightly_word(db, symbol: str, book: str, owner: bool) -> dict | None:

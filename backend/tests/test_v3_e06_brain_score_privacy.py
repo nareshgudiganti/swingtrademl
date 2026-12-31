@@ -23,11 +23,14 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.core.market_session import last_closed_trading_day, previous_trading_day
 from swing_trade_ml.core.security import create_access_token
-from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.brain import BrainDailyCheck, BrainDecision, BrainRun, BrainWeeklyHealth
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.models.trading import Position, PositionScore, Signal, Strategy, Trade
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import brain_score_privacy, trial_seal
+from swing_trade_ml.main import app
+from swing_trade_ml.services import brain_score_privacy, public_verdict, trial_seal
+from swing_trade_ml.services.brain_daily_check import CONSISTENCY_CHECK
+from swing_trade_ml.services.brain_observatory.db import get_readonly_db
 from swing_trade_ml.services.identity import ledger, writer
 from swing_trade_ml.services.plans import set_plans_enabled
 from test_permissions_review import _routes
@@ -40,6 +43,7 @@ IDEA, IDEA_BEFORE, HELD = 0.7391, 0.6287, 0.5873
 AT_ENTRY, AT_LAST, TRAIL = 0.8123, 0.8127, 0.4519
 CLOSED, SIGNAL, BUY_LEVEL = 0.9137, 0.6871, 0.8317
 SECRETS = (IDEA, IDEA_BEFORE, HELD, AT_ENTRY, AT_LAST, TRAIL, CLOSED, SIGNAL, BUY_LEVEL)
+PAUSE_REASON = "family reasons"
 RANK_KEYS = {"rank", "rank_shared", "model_rank", "score_kind", "honest_score", "buy_level"}
 
 ROLES = [
@@ -55,9 +59,13 @@ ROLES = [
 
 
 @pytest.fixture(autouse=True)
-def _brain_on(monkeypatch):
+def _brain_on(monkeypatch, db_session):
+    # Some routes read through a second, read-only connection: it must see this test's rows, or they answer empty.
+    app.dependency_overrides[get_readonly_db] = lambda: db_session
     monkeypatch.setattr(trial_seal, "SEALED", False)
     monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    yield
+    app.dependency_overrides.pop(get_readonly_db, None)
 
 
 def _login(db, name, role, plan="free"):
@@ -76,7 +84,7 @@ def _strategy(db, name, kind):
 
 
 def _run(db, run_id, day: date | None, kind="nightly"):
-    as_of = datetime.combine(day, time(16, 0), tzinfo=IST) if day else datetime.now(UTC)
+    as_of = datetime.combine(day, time(15, 35), tzinfo=IST) if day else datetime.now(UTC)
     run = BrainRun(id=run_id, kind=kind, book="paper", live=True, status="done", as_of=as_of, started_at=as_of, finished_at=as_of, banner_mode="NORMAL")
     db.add(run)
     db.flush()
@@ -163,8 +171,38 @@ def world(db_session):
         )
     )  # fmt: skip
     _signal(db, w.brain, w.inst["PVIDEA"], w.idea)
+    _finished_and_failed(db, w, new, today)
     db.commit()
     return w
+
+
+def _finished_and_failed(db, w, night, today):
+    """What the first sweep did not have: a finished Brain signal (averages over one row), a failed run whose
+    database error quotes the values it was saving, dropped modules, saved checks, and stored health checks."""
+    _signal(db, w.brain, w.inst["PVSOLD"], w.idea)
+    done = db.query(Signal).filter_by(instrument_id=w.inst["PVSOLD"].id).one()
+    done.confidence, done.outcome, done.outcome_pct, done.outcome_at = CLOSED, "TARGET_HIT", 0.04, datetime.now(UTC)
+    w.failed = _run(db, "pv-failed", None, "intraday")
+    w.failed.status = "failed"
+    pause = db.get(BrainRun, "pv-why")
+    pause.banner_mode, pause.banner_headline = "NO_NEW_TRADES", f"{public_verdict.OWNER_PAUSE_MARK}: {PAUSE_REASON}"
+    w.failed.started_at = datetime.now(UTC) + timedelta(seconds=5)
+    w.failed.error = f"IntegrityError: INSERT INTO brain_decisions [parameters: {{'symbol': 'PVIDEA', 'confidence': {IDEA}}}]"
+    dropped = f"bad output: PVIDEA confidence {IDEA} is not allowed"
+    night.trace = [{"module_id": "M12", "status": "fallback", "reason": dropped, "step": "x"}]
+    night.modules = {"M12": "on"}
+    for d in db.query(BrainDecision).filter_by(run_id=night.id):
+        d.checks = [
+            {"check": "model_opinion", "state": "BLOCK", "required": True},
+            {"check": "data_quality", "state": "PASS", "required": True},
+        ]
+    checks = [
+        {"name": "Modules ran", "ok": False, "level": "fail", "detail": f"Dropped: M12 (on): {dropped}."},
+        {"name": CONSISTENCY_CHECK, "ok": False, "level": "warn", "detail": f"Scores disagree. PVIDEA 5D: ledger {IDEA} but the score line shows {IDEA_BEFORE}."},
+    ]
+    run = {"run_id": night.id, "modules_dropped": [{"module": "M12", "mode": "on", "reason": dropped}], "check_counts": {"model_opinion": {"PASS": 1, "BLOCK": 2}, "data_quality": {"PASS": 3}}}
+    db.add(BrainDailyCheck(day=today, status="check", checks=checks, run=run, intraday={"dropped": [{"module": "M12", "reason": dropped, "runs": 1}]}))
+    db.add(BrainWeeklyHealth(status="fail", checks=checks[:1]))
 
 
 def _save_idea(db, user, w):
@@ -237,6 +275,14 @@ def _reads(w) -> list[str]:
         "/signals/latest?symbol=PVIDEA",
         "/signals/top-picks?min_confidence=0.5",
         "/beginner/stock/PVHELD",
+        "/brain/runs/pv-failed",
+        f"/ml/calibration?strategy_id={w.brain.id}",
+        f"/ml/calibration?strategy_id={w.brain.id}&since={w.day.isoformat()}T00:00:00Z",
+        "/ml/calibration?source=predictions",
+        "/compare?symbols=PVIDEA,PVHELD",
+        "/me/watchlist/search?q=PV",
+        "/ml/predictions/accuracy/horizon?horizon_days=5",
+        "/market-data/ltp?symbols=PVIDEA",
     ]
 
 
@@ -266,6 +312,13 @@ def test_the_owner_still_gets_every_brain_score(client, db_session, world):
         "/signals/track-record",
         f"/strategies/{world.brain.id}/signals",
         "/me/watchlist/outcomes",
+        "/ml/calibration",
+        "/brain/health",
+        "/brain/runs/pv-failed",
+        "/brain/daily-checks/latest",
+        "/brain/weekly-health",
+        "/beginner/stock/PVIDEA",
+        "/ops/digest",
     ):
         r = client.get(API + url, headers=owner)
         assert r.status_code == 200, (url, r.status_code, r.text[:200])
@@ -305,6 +358,7 @@ def test_the_place_in_a_list_says_nothing_about_the_brain_score(client, db_sessi
     row = db_session.query(Signal).filter_by(instrument_id=world.inst["PVOTHER"].id).one()
     first = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
     first.confidence, row.confidence = 0.4021, SIGNAL
+    db_session.query(Signal).filter_by(instrument_id=world.inst["PVSOLD"].id).delete()  # the finished one
     plain = _strategy(db_session, "pv_plain", "ml_swing")
     db_session.add(
         Signal(
@@ -366,7 +420,7 @@ def test_nothing_a_member_reads_from_the_brain_changes_with_the_score(client, db
     """Same ideas, other scores: a Pro member's answers must be the same, order included."""
     _, pro = _login(db_session, "pv-same", "member", "pro")
     set_plans_enabled(db_session, True)
-    urls = ("/brain/runs/pv-now", "/brain/why/PVIDEA", "/brain/changes", "/beginner/stock/PVIDEA", "/today")
+    urls = ("/brain/runs/pv-now", "/brain/why/PVIDEA", "/brain/changes", "/beginner/stock/PVIDEA")
 
     def answers():
         out = {}
@@ -396,6 +450,7 @@ def test_nothing_a_member_reads_from_the_brain_changes_with_the_score(client, db
         ("Target 108, stop 96.", "Target 108, stop 96."),
         ("Price data quality score 0.9 is fine.", "Price data quality score 0.9 is fine."),
         ("Confidence 0.42", None),
+        ("Slots are full; your weakest holding is PVHELD.", None),
         (None, None),
     ],
 )
@@ -470,8 +525,6 @@ def test_the_calibrated_evidence_is_dropped_whole():
 
 
 def test_the_daily_check_names_a_disagreement_without_the_figures():
-    from swing_trade_ml.services.brain_daily_check import CONSISTENCY_CHECK
-
     bad = {
         "name": CONSISTENCY_CHECK, "ok": False, "severity": "warn", "symbols": ["PVIDEA"],
         "detail": "Scores disagree. PVIDEA 5D ledger_vs_trail: ledger 0.7391 but the score line shows 0.6287.",
@@ -547,3 +600,101 @@ def test_no_answer_changes_when_the_brain_scores_change(client, db_session, worl
         if diff or code != moved[url][0]:
             changed[url] = [(k, body.get(k), now.get(k)) for k in diff[:4]]
     assert not changed, "\n".join(f"{u}: {x}" for u, x in changed.items())
+
+
+def test_a_signed_out_caller_gets_no_brain_score(client, db_session, world):
+    for url in _reads(world):
+        r = client.get(API + url)
+        assert not _leaks(_body(r)), url
+
+
+#: Reads that answer neither 200 nor "not allowed" in this world, and why that hides nothing.
+NOTHING_TO_READ = {
+    "/account/deletion": "billing and account features are off here",
+    "/account/export": "billing and account features are off here",
+    "/admin/users/1/grants": "switched off; an admin route",
+    "/billing/me": "billing is off",
+    "/billing/plans": "billing is off",
+    "/auth/google/callback": "sign-in step",
+    "/auth/google/login": "sign-in step",
+    "/auth/kite/callback": "sign-in step",
+    "/auth/kite/login": "sign-in step",
+    "/compare": "read again with its parameters",
+    "/market-data/ltp": "read again with its parameters",
+    "/me/watchlist/search": "read again with its parameters",
+    "/ml/predictions/accuracy/horizon": "read again with its parameters",
+    "/market-data/quote/PVIDEA": "a live price only",
+    "/ml/predictions/accuracy/horizon?horizon_days=5": "no version 1 model here",
+    "/me/screens/1": "no saved screen; the sweep above makes one",
+    "/me/screens/1/digest": "no saved screen; the sweep above makes one",
+    "/ml/models/active": "no version 1 model here",
+    "/ml/models/1": "no version 1 model here",
+    "/orders/1": "no order here",
+}
+
+
+def test_every_read_is_really_read_or_explained(client, db_session, world):
+    """A sweep that skips a route proves nothing about it: each one answers, refuses, or is named above."""
+    _, tester = _login(db_session, "pv-cover", "tester")
+    set_plans_enabled(db_session, False)
+    skipped = {}
+    for url in _reads(world):
+        code = client.get(API + url, headers=tester).status_code
+        if code not in (200, 401, 403):
+            skipped[url] = code
+    assert set(skipped) <= set(NOTHING_TO_READ), {u: c for u, c in skipped.items() if u not in NOTHING_TO_READ}
+
+
+def test_an_average_never_covers_a_brain_signal_for_anyone_but_the_owner(client, db_session, world):
+    """The mean of a group of one is that signal's score. The Brain's rows are left out, not hidden in a total."""
+    _, owner = _login(db_session, "pv-cal-owner", "owner")
+    _, tester = _login(db_session, "pv-cal-tester", "tester")
+    set_plans_enabled(db_session, False)
+    for url in (f"{API}/ml/calibration?strategy_id={world.brain.id}", f"{API}/ml/calibration"):
+        mine, theirs = client.get(url, headers=owner).json(), client.get(url, headers=tester).json()
+        assert mine["total_scored"] == 1 and mine["brier_score"] is not None
+        assert theirs["total_scored"] == 0 and theirs["brier_score"] is None
+
+
+def test_failure_text_and_the_score_check_are_the_owners_only(client, db_session, world):
+    _, owner = _login(db_session, "pv-err-owner", "owner")
+    _, pro = _login(db_session, "pv-err-pro", "member", "pro")
+    set_plans_enabled(db_session, True)
+
+    def read(url, who):
+        r = client.get(API + url, headers=who)
+        assert r.status_code == 200, (url, r.text[:200])
+        return r.json()
+
+    assert str(IDEA) in read("/brain/health", owner)["last_run"]["error"]
+    health = read("/brain/health", pro)
+    assert health["last_run"]["error"] == brain_score_privacy.RUN_FAILED
+    assert health["modules_dropped"][0]["reason"] == "bad output"
+    assert read("/brain/runs/pv-failed", pro)["error"] == brain_score_privacy.RUN_FAILED
+    assert read("/brain/runs/pv-now", pro)["error"] is None
+
+    def checks(who):
+        return {c["check"] for d in read("/brain/runs/pv-now", who)["decisions"] for c in d["checks"] or []}
+
+    assert checks(owner) == {"model_opinion", "data_quality"}
+    assert checks(pro) == {"data_quality"}, "pass or block says which side of the buy level the score is on"
+
+
+def test_a_list_of_signals_never_holds_the_brains_rows_for_anyone_but_the_owner(client, db_session, world):
+    """The Brain's signals are saved best score first: their order, id and time are the ranking itself."""
+    _, owner = _login(db_session, "pv-rows-owner", "owner")
+    _, tester = _login(db_session, "pv-rows-tester", "tester")
+    set_plans_enabled(db_session, False)
+    for path in ("/signals", "/signals/latest?symbol=PVIDEA", "/signals/track-record", f"/strategies/{world.brain.id}/signals"):
+        assert "PVIDEA" in client.get(API + path, headers=owner).text, path
+        assert client.get(API + path, headers=tester).json() == [], path
+
+
+def test_the_ops_digest_keeps_the_owners_pause_reason_and_failure_text_private(client, db_session, world):
+    from swing_trade_ml.services import ops_digest
+
+    mine = ops_digest.build_digest(db_session, owner=True)["brain"]
+    theirs = ops_digest.build_digest(db_session)["brain"]
+    assert PAUSE_REASON in mine["newer_daytime_run"]["market_banner"]["headline"] and PAUSE_REASON not in str(theirs)
+    assert str(IDEA) in str(mine["runs_today"]) and str(IDEA) not in str(theirs["runs_today"])
+    assert theirs["newer_daytime_run"]["market_banner"]["headline"] == "New buys are paused."

@@ -98,15 +98,15 @@ def _decision_evidence(
 
 
 def _signal_evidence(signal: Signal, owner: bool = False) -> dict[str, Any]:
+    private = not owner and brain_score_privacy.is_brain_strategy(signal.strategy)
+    at = signal.created_at.astimezone(market_session.IST) if signal.created_at else None
+    if private and at is not None:
+        at = brain_score_privacy.signal_day(at)
     return {
-        "signal_id": signal.id,
-        "published_at": signal.created_at.astimezone(market_session.IST).isoformat()
-        if signal.created_at
-        else None,
+        "signal_id": None if private else signal.id,
+        "published_at": at.isoformat() if at else None,
         "type": str(getattr(signal.signal_type, "value", signal.signal_type)),
-        "score": signal.confidence
-        if owner or not brain_score_privacy.is_brain_strategy(signal.strategy)
-        else None,
+        "score": None if private else signal.confidence,
         "plan": {
             "price": signal.price,
             "target": signal.take_profit,

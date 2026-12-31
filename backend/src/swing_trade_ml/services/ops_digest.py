@@ -67,7 +67,17 @@ def _private_strategy_ids(db: Session) -> set[int]:
     return set(rows)
 
 
-def _newer_daytime_run(db: Session, night: BrainRun | None) -> dict[str, Any] | None:
+def _banner(run: BrainRun, owner: bool) -> dict[str, Any]:
+    """The market banner. The owner's own typed pause reason is theirs only, as on the Brain's own routes."""
+    from swing_trade_ml.services import public_verdict
+
+    headline = run.banner_headline
+    if not owner and public_verdict.is_owner_pause(headline):
+        headline = public_verdict.PUBLIC_PAUSE_LINE
+    return {"mode": run.banner_mode, "headline": headline}
+
+
+def _newer_daytime_run(db: Session, night: BrainRun | None, owner: bool = False) -> dict[str, Any] | None:
     """The newest finished daytime or "why" run made after `night`, with its own market mode and holding
     answers: the ideas are the night's, and this keeps a later warning in the digest. Compared by `as_of`:
     `started_at` can be the moment a run was stored."""
@@ -88,7 +98,7 @@ def _newer_daytime_run(db: Session, night: BrainRun | None) -> dict[str, Any] | 
         "id": run.id,
         "kind": run.kind,
         "as_of": _iso_ist(run.as_of),
-        "market_banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "market_banner": _banner(run, owner),
         "holdings_by_word": dict(Counter(d.word for d in decisions_for(db, run.id) if d.kind == "holding")),
     }
 
@@ -116,7 +126,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
                 "status": r.status,
                 "started_at": _iso_ist(r.started_at),
                 "finished_at": _iso_ist(r.finished_at),
-                "error": (r.error or "")[:200] or None,
+                "error": (r.error or "")[:200] or None if owner else brain_score_privacy.public_error(r.error),
             }
             for r in todays
         ],
@@ -124,7 +134,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
         # A finished run of any kind today proves that the brain works, also before the nightly run is due.
         "finished_run_today": any(r.status == "done" for r in todays),
         "latest_run": None,
-        "newer_daytime_run": _newer_daytime_run(db, run),
+        "newer_daytime_run": _newer_daytime_run(db, run, owner),
     }
     if run is None:
         out["note"] = "The brain has no finished nightly run yet."
@@ -149,7 +159,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
         "as_of": _iso_ist(run.as_of),
         "finished_at": _iso_ist(run.finished_at or run.started_at),
         "is_today": lo <= _aware(run.started_at) < hi,
-        "market_banner": {"mode": run.banner_mode, "headline": run.banner_headline},
+        "market_banner": _banner(run, owner),
         "stocks_scanned": len(ideas),
         "ideas_by_word": {w: by_word.get(w, 0) for w in WORDS},
         "holdings_by_word": dict(Counter(d.word for d in holdings)),

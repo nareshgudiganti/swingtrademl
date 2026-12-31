@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, actor_name, require_owner
 from swing_trade_ml.api.v1.endpoints.brain import _brain_switched_on
 from swing_trade_ml.db.models.brain_golive import BrainApproval
+from swing_trade_ml.services import brain_score_privacy
 from swing_trade_ml.services.brain_golive import approvals, compare, stage
 
 router = APIRouter(prefix="/brain", tags=["brain"], dependencies=[Depends(_brain_switched_on)])
@@ -66,8 +67,12 @@ class StageChange(BaseModel):
 
 
 @router.get("/stage")
-def get_stage(db: DbSession) -> dict:
-    return stage.stage_overview(db)
+def get_stage(db: DbSession, principal: PrincipalDep) -> dict:
+    out = stage.stage_overview(db)
+    if not principal.is_owner and isinstance(out.get("trial"), dict) and out["trial"].get("error"):
+        # V3-E-06: a failure's own text can quote stored values.
+        out["trial"] = {**out["trial"], "error": brain_score_privacy.public_error(out["trial"]["error"])}
+    return out
 
 
 @router.put("/stage")

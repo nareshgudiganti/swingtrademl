@@ -392,6 +392,8 @@ def strategy_signals(
 ) -> list[dict]:
     """Symbol-resolved so a caller (e.g. the Suggestions page, which groups
     by cap-tier strategy) never needs a second round-trip to name a row."""
+    if not principal.is_owner and brain_score_privacy.is_brain_strategy(db.get(Strategy, strategy_id)):
+        return []  # V3-E-06: the Brain's rows are saved best score first, so even their order tells
     rows = db.execute(
         select(Signal, Instrument.tradingsymbol, Instrument.name)
         .join(Instrument, Instrument.id == Signal.instrument_id)
@@ -401,9 +403,7 @@ def strategy_signals(
     ).all()
     cache: dict = {}
     stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
-    # V3-E-06: the Brain's own score is the owner's only.
-    hide = not principal.is_owner and brain_score_privacy.is_brain_strategy(db.get(Strategy, strategy_id))
-    out = [
+    return [
         {
             "id": signal.id,
             "strategy_id": signal.strategy_id,
@@ -431,4 +431,3 @@ def strategy_signals(
         }
         for signal, tradingsymbol, name in rows
     ]
-    return [brain_score_privacy.public_signal(o) for o in out] if hide else out

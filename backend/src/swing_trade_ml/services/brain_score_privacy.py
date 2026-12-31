@@ -6,7 +6,9 @@ non-owner keeps the Brain's word, its plan and its number-free reasons. They nev
 
 - the score itself, its measured record, its history, or the buy level it is held against;
 - a place in the ranking the scores give (it says how one stock's score compares with the others);
-- a sentence that quotes any of those.
+- a sentence that quotes any of those;
+- the order or the exact time of the Brain's signals (they are saved best score first), an average that covers
+  them, or the raw text of a failure (a database error quotes the values it was saving).
 
 Not covered, on purpose: scores of the version 1 models and the per-horizon model records. Those are separate
 numbers with their own access rules (`stock_intelligence.MEMBER_SCORE_SOURCES`, `plans.strategy_visible`).
@@ -18,14 +20,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from swing_trade_ml.core.strategy_policy import is_staged
+from sqlalchemy import select
+
+from swing_trade_ml.core.strategy_policy import STAGED_TYPES, is_staged
 
 #: Said in place of a missing score, so a screen never claims that the model gave none.
 NOT_SHOWN: dict[str, str] = {"code": "owner_only", "text": "The Brain's score is not shown on this account."}
 NO_BUY_LEVEL: dict[str, None] = {"value": None, "source": None}
 BELOW_LEVEL_LINE = "Its score is below the Brain's buy level."
+RUN_FAILED = "The run failed. The details are shown to the owner only."
 SCORES_DISAGREE = "Some scores do not agree between places. The figures are shown to the owner only."
 WEAK_SIGNALS_LINE = "The signals are weak or disagree."
 
@@ -42,6 +49,12 @@ _DATA_QUALITY = re.compile(r"\bquality score\b", re.IGNORECASE)  # how good the 
 # The calibrated evidence (brain M06 and M08) states the chance, the result expected from it and how the model did
 # near that chance. Each part leads back to the score, so a text holding any of them is left out whole.
 _CALIBRATED = re.compile(r"Calibrated chance of|Combined score \d|months no model had seen", re.IGNORECASE)
+# The Brain writes these on the best-scored waiting idea and on the holding it would replace.
+_PICKED_BY_SCORE = re.compile(r"^(?:Slots are full; your weakest holding is|A stronger idea is waiting)\b", re.IGNORECASE)
+# How a dropped module is worded (brain/runner.py): what follows is the failure's own text.
+_FAILURE_TEXT = re.compile(r"\b(bad output|error): .*", re.DOTALL)
+#: Checks whose state says which side of the buy level a score is on.
+SCORE_CHECKS = frozenset({"model_opinion"})
 _ORPHAN = re.compile(r"^(?:This|It) is a ranking, not a (?:probability|chance)\.?$", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
@@ -55,7 +68,7 @@ def public_line(line: Any) -> str | None:
         return BELOW_LEVEL_LINE
     if _WEAK_SIGNALS.match(text):
         return WEAK_SIGNALS_LINE
-    if _CALIBRATED.search(text):
+    if _CALIBRATED.search(text) or _PICKED_BY_SCORE.match(text):
         return None
     kept = [
         s
@@ -125,6 +138,48 @@ def public_signal(out: dict[str, Any]) -> dict[str, Any]:
     for key in ("reason", "rejection_reason"):
         if key in out:
             out[key] = public_line(out[key])
+    if out.get("generated_at") is not None:
+        out["generated_at"] = signal_day(out["generated_at"])
+    return out
+
+
+def signal_day(at: datetime) -> datetime:
+    """The day of a Brain signal (Indian midnight). A day's signals are saved best score first, so their exact
+    times, like their ids, are the ranking."""
+    return at.astimezone(ZoneInfo("Asia/Kolkata")).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def not_brain(strategy_id_column: Any) -> Any:
+    """SQL condition: rows of the Brain strategy left out."""
+    from swing_trade_ml.db.models.trading import Strategy
+
+    return strategy_id_column.not_in(select(Strategy.id).where(Strategy.strategy_type.in_(STAGED_TYPES)))
+
+
+def public_error(error: str | None) -> str | None:
+    """A failed run's stored error, for anyone but the owner: that it failed, never the text."""
+    return RUN_FAILED if error else error
+
+
+def public_failure(text: str | None) -> str | None:
+    """A dropped module's reason, or a sentence holding one: the kind of failure stays, its own text goes."""
+    return _FAILURE_TEXT.sub(r"\1", text) if text else text
+
+
+def _public_modules(dropped: Iterable[Mapping[str, Any]] | None) -> list[dict[str, Any]]:
+    return [{**d, "reason": public_failure(d.get("reason"))} for d in dropped or []]
+
+
+def public_trace(trace: Iterable[Any] | None) -> list[Any]:
+    """A run's steps for the owner's read-only key: what ran and how it ended, without failure texts."""
+    return [{**e, "reason": public_failure(e.get("reason"))} if isinstance(e, dict) else e for e in trace or []]
+
+
+def public_health(out: dict[str, Any]) -> dict[str, Any]:
+    """The Brain health answer without failure texts. Mutates and returns `out`, which is built per request."""
+    if out.get("last_run"):
+        out["last_run"]["error"] = public_error(out["last_run"].get("error"))
+    out["modules_dropped"] = _public_modules(out.get("modules_dropped"))
     return out
 
 
@@ -135,16 +190,26 @@ def public_learning(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def public_daily_check(record: dict[str, Any]) -> dict[str, Any]:
-    """A stored daily check without the scores its score comparison quotes: it still says that they disagree, and
+    """A stored daily or weekly check without the scores its score comparison quotes: it still says that they disagree, and
     for which stocks. The trial's counts lose the two sets picked by score (how many scored 80 or more). Every
     other check is health and counts, and is unchanged. A copy."""
     from swing_trade_ml.services.brain_daily_check import CONSISTENCY_CHECK
 
     checks = [
-        {**c, "detail": SCORES_DISAGREE} if c.get("name") == CONSISTENCY_CHECK and not c.get("ok") else c
+        {**c, "detail": SCORES_DISAGREE}
+        if c.get("name") == CONSISTENCY_CHECK and str(c.get("detail")).startswith("Scores disagree")
+        else {**c, "detail": public_failure(c.get("detail"))}
         for c in record.get("checks") or []
     ]
     out = {**record, "checks": checks}
+    if isinstance(run := record.get("run"), dict):
+        out["run"] = {**run}
+        if "modules_dropped" in run:
+            out["run"]["modules_dropped"] = _public_modules(run["modules_dropped"])
+        if isinstance(counts := run.get("check_counts"), dict):
+            out["run"]["check_counts"] = {k: v for k, v in counts.items() if k not in SCORE_CHECKS}
+    if isinstance(intraday := record.get("intraday"), dict) and "dropped" in intraday:
+        out["intraday"] = {**intraday, "dropped": _public_modules(intraday["dropped"])}
     trial = record.get("trial")
     if isinstance(trial, dict) and isinstance(trial.get("sets"), dict):
         out["trial"] = {**trial, "sets": {k: v for k, v in trial["sets"].items() if k not in SCORE_PICKED_SETS}}
@@ -154,12 +219,20 @@ def public_daily_check(record: dict[str, Any]) -> dict[str, Any]:
 __all__ = [
     "BELOW_LEVEL_LINE",
     "NOT_SHOWN",
+    "RUN_FAILED",
+    "SCORE_CHECKS",
     "WEAK_SIGNALS_LINE",
     "is_brain_strategy",
+    "not_brain",
     "public_daily_check",
     "public_decision",
+    "public_error",
+    "public_failure",
+    "public_health",
     "public_learning",
     "public_line",
     "public_lines",
     "public_signal",
+    "public_trace",
+    "signal_day",
 ]

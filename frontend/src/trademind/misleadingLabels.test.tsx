@@ -33,29 +33,44 @@ const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: fa
 const wrap = (client: QueryClient, node: React.ReactNode, path = '/trademind') =>
   renderToString(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>{node}</MemoryRouter></QueryClientProvider>)
 
-function app(path: string, role: Role, status?: Record<string, unknown>): string {
+function app(path: string, role: Role, status?: Record<string, unknown>, tracker?: Record<string, unknown>): string {
   const client = newClient()
   const owner = role === 'owner'
   client.setQueryData(['me'], { id: 1, username: 'u', role, is_superuser: owner })
   client.setQueryData(['brainStage'], { stage: 'shadow', plain: 'Practice stage' })
   client.setQueryData(['plan'], { can_see_real_account: owner, unrestricted: role !== 'member', features: ['trademind'] })
   if (status) client.setQueryData(['status'], status)
+  if (tracker) client.setQueryData(['myWatchlistTracker'], tracker)
   return wrap(client, <TradeMindApp ownerConsole={owner} />, path)
 }
 const strip = (html: string) => text(/data-testid="book-strip"[\s\S]*?<\/div>/.exec(html)?.[0] ?? '')
 const badge = (html: string) => /<span class="tmn-practice[^>]*>[^<]*/.exec(html)?.[0] ?? ''
 
 describe('the money badge in the menu', () => {
-  it('says real money on My Zerodha and real shares on the Groww Tracker', () => {
+  // The server sends the `groww` key only to the person whose Groww account is connected.
+  const FOLLOWED = { as_of: null, horizon_days: 15, items: [] }
+  const SYNCED = { ...FOLLOWED, groww: { configured: true, last_success_at: null, last_run: null } }
+
+  it('says real money on My Zerodha, and real shares on the tracker of a connected Groww account', () => {
     expect(moneyLabel('/trademind/holdings')).toMatchObject({ real: true, text: 'Real money' })
-    expect(moneyLabel('/trademind/groww-tracker')).toMatchObject({ real: true, text: 'Your real Groww shares' })
+    expect(moneyLabel('/trademind/groww-tracker', true)).toMatchObject({ real: true, text: 'Your real Groww shares' })
+    expect(moneyLabel('/trademind/opportunities', true).real).toBe(false)
     for (const p of ['/trademind/holdings', '/trademind/groww-tracker']) {
-      const html = app(p, 'owner')
+      const html = app(p, 'owner', undefined, SYNCED)
       expect(html).not.toContain('data-testid="stage-chip"')
       const b = badge(html)
       expect(b).toContain('tmn-practice-real')
       expect(b).not.toMatch(/paper/i)
     }
+  })
+  it.each(['owner', 'tester', 'member'] as const)('a %s without a connected Groww account follows stocks: never "real", never "practice"', (role) => {
+    for (const tracker of [FOLLOWED, undefined]) {
+      const html = app('/trademind/groww-tracker', role, undefined, tracker)
+      expect(badge(html)).toContain('Stocks you follow')
+      expect(badge(html)).not.toContain('tmn-practice-real')
+      expect(text(html)).not.toMatch(/real Groww shares|Stocks you bought in Groww|paper trading only/i)
+    }
+    expect(text(app('/trademind/groww-tracker', role, undefined, FOLLOWED))).toContain('Nothing here places an order.')
   })
   it('still says practice money everywhere else', () => {
     for (const p of ['/trademind', '/trademind/portfolio', '/trademind/opportunities']) {

@@ -122,7 +122,7 @@ describe('the new Today', () => {
     store.set(LOOK_KEY, 'new')
     const html = render('/trademind', false, true)
     expect(html).toContain('data-testid="today-headline"')
-    expect(html).toContain('Careful market: no new trades today. 1 stock to watch, 1 holding needs a look.')
+    expect(html).toContain('No new trades: the market mood was careful at the last nightly Brain decision (22 Oct 2026). 1 stock to watch, 1 holding needs a look.')
     expect(html).not.toContain('data-page="today"') // no old Today dump under the answer
     expect(html).toContain('data-testid="safety-line"')
     expect(html).toContain('AI analysis →')
@@ -131,11 +131,12 @@ describe('the new Today', () => {
   })
 
   it('headline wording', () => {
+    const AT = '2026-12-09T10:20:00Z'
     const c = (TRADE: number, WATCH: number) => ({ TRADE, WATCH, WAIT: 0, AVOID: 0 })
-    expect(todayHeadline('NORMAL', c(2, 0), 0)).toBe('2 new buy ideas today.')
-    expect(todayHeadline('NORMAL', c(1, 3), 2)).toBe('1 new buy idea today. 3 stocks to watch, 2 holdings need a look.')
-    expect(todayHeadline('NO_NEW_TRADES', c(0, 0), 0)).toMatch(/^No new trades today: /)
-    expect(todayHeadline(null, c(0, 0), 0)).toBe('No new trades today.')
+    expect(todayHeadline('NORMAL', c(2, 0), 0, AT)).toBe('2 new buy ideas today.')
+    expect(todayHeadline('NORMAL', c(1, 3), 2, AT)).toBe('1 new buy idea today. 3 stocks to watch, 2 holdings need a look.')
+    expect(todayHeadline('NO_NEW_TRADES', c(0, 0), 0, AT)).toMatch(/^No new trades: new buys were paused at the last nightly/)
+    expect(todayHeadline(null, c(0, 0), 0, AT)).toBe('No new trades today.')
   })
 
   it('counts room-blocked ideas and gives one plain reason, never a raw score', () => {

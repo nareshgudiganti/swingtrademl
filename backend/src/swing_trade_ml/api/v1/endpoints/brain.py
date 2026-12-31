@@ -431,11 +431,17 @@ def latest(
     if kind == "nightly" and not include_replays:
         # The idea screens and Stock Detail's plain answers must show one stored decision: both read the
         # newest finished live nightly of the PAPER book (#238), whoever asks. A live-book run never wins.
+        from swing_trade_ml.services import stock_profile_context
         from swing_trade_ml.services.beginner_views import latest_nightly
 
         run = latest_nightly(db)
-    else:
-        run = service.latest_run(db, kind, include_replays)
+        if run is None:
+            raise HTTPException(404, "The brain has not run yet.")
+        require_book_access(principal, run.book)
+        # The mood on the screens is the night's; a newer, stricter daytime check is sent beside it (V3-D-03).
+        warning = stock_profile_context.stricter_daytime_check(db, run, datetime.now(UTC), principal.is_owner)
+        return {**_run_out(db, run, owner=principal.is_owner), "stricter_daytime_check": warning}
+    run = service.latest_run(db, kind, include_replays)
     if run is None:
         raise HTTPException(404, "The brain has not run yet.")
     require_book_access(principal, run.book)

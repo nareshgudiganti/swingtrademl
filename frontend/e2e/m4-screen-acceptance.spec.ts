@@ -104,11 +104,11 @@ for (const w of WIDTHS) {
 
         test('stale run: the page names the day of the run it shows', async ({ page }) => {
           await account(page, mode)
-          const old = { ...latestRunFixture, started_at: '2026-11-20T13:20:00Z', as_of: '2026-11-20', quality: { overall: { score: 0.5, fresh: false, issues: ['Prices are old.'] }, stale: ['INFY'] } }
+          const old = { ...latestRunFixture, started_at: '2026-11-20T13:20:00Z', as_of: '2026-11-20T13:20:00Z', quality: { overall: { score: 0.5, fresh: false, issues: ['Prices are old.'] }, stale: ['INFY'] } }
           await latest(page, (r) => r.fulfill(json(old)))
           await page.goto(TODAY)
           await todayReady(page)
-          await expect(page.getByText(/From the brain.s run on 20 Nov/)).toBeVisible()
+          await expect(page.getByText(/last nightly Brain decision \(20 Nov 2026, 6:50 pm IST\)/).first()).toBeVisible()
         })
 
         test('refused (403): a plain sentence, not a blank page', async ({ page }) => {

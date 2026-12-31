@@ -7,12 +7,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
-import { formatDateTime } from '../../lib/format'
 import { currentDrawdownPct } from '../live-system'
 import { marketSituation, useLatestRun } from '../live'
 import { TermIf, Term } from '../term'
 import { BrainArt, Icon, Tag } from '../ui'
-import { bannerReason } from '../bannerReason'
+import { DaytimeWarning, MoodWhen, moodReason } from '../marketMood'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 import { drawdownLine, killSwitchLine, stageLine, type SafetyLine } from './statusRules'
 
@@ -33,7 +32,7 @@ export function StatusStrip({ owner }: { owner: boolean }) {
         ) : (
           <>
             <p className="tm-dim" style={{ fontSize: '0.72rem', margin: '-0.6rem 0 0.9rem' }} data-feature="run-time">
-              From the brain's run on {formatDateTime(run.started_at)}
+              <MoodWhen run={run} />
             </p>
             <div className="tm-hero-state" data-feature="market-mode">
               <span
@@ -53,11 +52,12 @@ export function StatusStrip({ owner }: { owner: boolean }) {
                 {mode && <Tag tone={MARKET_TONE[mode] ?? 'blue'}>{MARKET_PLAIN[mode]}</Tag>}
               </div>
             </div>
-            {bannerReason(run.banner) && (
+            {moodReason(run) && (
               <p className="tm-dim" style={{ fontSize: '0.78rem', margin: '0.9rem 0 0', maxWidth: 420 }} data-feature="banner-headline" data-testid="banner-reason">
-                {bannerReason(run.banner)}
+                {moodReason(run)}
               </p>
             )}
+            <DaytimeWarning check={run.stricter_daytime_check} />
             {situation && situation.label !== 'unlabelled' && (
               <p className="tm-note" style={{ marginTop: '0.6rem' }} data-feature="market-situation">
                 Situation: {situation.label}

@@ -35,6 +35,7 @@ import { ActionPill, BrainArt, Card, CheckItem, Meter, Ring, StockLogo, Tag, inr
 import { GlowArea } from '../GlowArea'
 import { plan, planDays, stopText, targetText } from '../tradingRules'
 import { trendRegime, useMarketContext } from '../marketContext'
+import { MoodWhen } from '../marketMood'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE, wordTone } from '../vocab'
 
 const RANGES = [
@@ -407,6 +408,9 @@ function SummaryStrip({ run, picks }: { run: BrainRun; picks: BrainDecision[] })
               <Tag tone={MARKET_TONE[mode] ?? 'blue'}>{MARKET_LABEL[mode] ?? mode}</Tag>
             </TermIf>
             <p className="tm-note">{MARKET_PLAIN[mode]}</p>
+            <p className="tm-dim" style={{ fontSize: '0.72rem' }}>
+              <MoodWhen run={run} />
+            </p>
             {ctx.data && (
               <p className="tm-dim" style={{ fontSize: '0.72rem' }} data-testid="market-context-label">
                 {ctx.data.label}

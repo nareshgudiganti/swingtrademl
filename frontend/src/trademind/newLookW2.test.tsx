@@ -267,6 +267,7 @@ describe('Portfolio: money, held stocks, room and the safety net', () => {
 
   it('a non-owner sees the rules with a note that the account’s own numbers are owner-only', () => {
     const html = render('/trademind/portfolio', false)
+    expect(html).toContain('Market mood at the last nightly Brain decision (') // V3-D-03: with its day, not "today"
     expect(html).toContain('data-testid="safety-net"')
     expect(html).toContain('shown to the owner only')
     expect(html).not.toContain('Money room')

@@ -114,7 +114,7 @@ describe('Market (new look)', () => {
       c.setQueryData(['riskLimits'], { deployable_fraction: 0.1 }),
     )
     expect(html).toContain('data-page="market-new"')
-    expect(html).toContain('Careful · now')
+    expect(html).toContain('Careful · last decision')
     expect(html).toContain('Half')
     expect(html).toContain('At most 10% of the account can be invested right now')
     expect(html).not.toContain('back to Normal') // no stored condition: never guessed

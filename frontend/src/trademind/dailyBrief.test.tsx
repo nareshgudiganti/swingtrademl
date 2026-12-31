@@ -12,8 +12,10 @@ const clean = (s: string) => s.replace(/<!-- -->/g, '')
 
 describe('AI daily brief (#319 groundwork)', () => {
   it('market sentence uses the mode word and the stored reason', () => {
-    expect(marketSentence({ mode: 'DEFENSIVE', reason: 'Fewer stocks are above their 50-day average.' })).toBe('The market is careful today: Fewer stocks are above their 50-day average.')
-    expect(marketSentence({ mode: null, reason: null })).toContain('did not say')
+    expect(marketSentence({ mode: 'DEFENSIVE', reason: 'Fewer stocks are above their 50-day average.', at: '2026-12-09T10:20:00Z' })).toBe(
+      'Market mood at the last nightly Brain decision (9 Dec 2026, 3:50 pm IST): careful. The Brain said then: “Fewer stocks are above their 50-day average.” This is not the live market.',
+    )
+    expect(marketSentence({ mode: null, reason: null, at: '2026-12-09T10:20:00Z' })).toContain('not recorded')
   })
   it('ideas sentence counts ideas and those held back', () => {
     expect(ideasSentence({ ideasTotal: 252, buys: 0, heldBack: 252 })).toBe('The Brain looked at 252 ideas: 0 are worth buying today, and 252 ideas were held back by safety limits.')
@@ -38,7 +40,7 @@ describe('AI daily brief (#319 groundwork)', () => {
     expect(watchlistSentence({ changes: changes([]), watchlist: ['A'] })).toContain('No stock on your watchlist changed')
   })
   it('is exactly three sentences in the card', () => {
-    const s = dailyBrief({ mode: 'NORMAL', reason: null, ideasTotal: 2, buys: 2, heldBack: 0, changes: changes([]), watchlist: ['A'] })
+    const s = dailyBrief({ mode: 'NORMAL', reason: null, at: '2026-12-09T10:20:00Z', ideasTotal: 2, buys: 2, heldBack: 0, changes: changes([]), watchlist: ['A'] })
     expect(s).toHaveLength(3)
     expect(clean(renderToString(<DailyBriefView sentences={s} />))).toContain('Daily brief')
   })

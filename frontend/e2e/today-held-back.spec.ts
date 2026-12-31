@@ -102,7 +102,7 @@ for (const look of LOOKS) test.describe(`Today, ${look} look: every idea held ba
 
     const brief = page.getByTestId('daily-brief')
     await expect(brief).toContainText('The Brain looked at 3 ideas: 0 are worth buying today, and 2 ideas were held back by safety limits.')
-    await expect(brief).toContainText('The market is normal today')
+    await expect(brief).toContainText('Market mood at the last nightly Brain decision (16 Oct 2026, 6:00 pm IST): normal.')
   })
 
   test('owner, mixed reasons: the most common one with its count, and both sentences under See why', async ({ page }) => {

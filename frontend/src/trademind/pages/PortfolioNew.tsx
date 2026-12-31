@@ -42,7 +42,8 @@ import { inr, StockLogo, Tag } from '../ui'
 import { GlowArea } from '../GlowArea'
 import { priceUnavailableText } from '../../lib/priceUnavailable'
 import HoldingIntelLine, { useHeldIntel } from '../HoldingIntelLine'
-import { EntryDecisionLine, MarketTodayLine, WhyNotLine } from '../RunIntel'
+import { MarketMoodLine } from '../marketMood'
+import { EntryDecisionLine, WhyNotLine } from '../RunIntel'
 import '../newlook-w2.css'
 
 /** A server refusal for this account (not a failure): said once, quietly. */
@@ -233,7 +234,7 @@ function HeldTable({
         {summaryLine && <span className="tm-dim tmn-small">{summaryLine}</span>}
       </div>
       <div className="tmn-w2-pad">
-        <MarketTodayLine run={run} loaded={runSettled} />
+        <MarketMoodLine run={run} loaded={runSettled} />
       </div>
       {rows.length === 0 ? (
         <p className="tm-dim tmn-w2-empty" data-state="empty">

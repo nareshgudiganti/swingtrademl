@@ -1697,6 +1697,14 @@ export interface MarketContext {
   not_available: string[]
 }
 
+/** A daytime or "why" check made after the newest night, with a stricter market mode (services/stock_profile_context). */
+export interface BrainDaytimeCheck {
+  run_id: number | string
+  run_at: string
+  mode: 'DEFENSIVE' | 'NO_NEW_TRADES'
+  reason: string | null
+}
+
 export interface BrainBanner {
   mode: MarketMode | null
   headline: string | null
@@ -1797,6 +1805,8 @@ export interface BrainTrack {
 
 export interface BrainRun extends BrainRunSummary {
   book: string
+  /** Only on the newest nightly answer; null when no newer check was stricter. Absent on an older server. */
+  stricter_daytime_check?: BrainDaytimeCheck | null
   requested_at?: string | null
   finished_at?: string | null
   modules: Record<string, ModuleMode>

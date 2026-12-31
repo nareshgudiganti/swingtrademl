@@ -55,7 +55,7 @@ export const MARKET_LABEL: Record<string, string> = {
 export const MARKET_PLAIN: Record<string, string> = {
   NORMAL: 'New ideas are allowed at full size.',
   DEFENSIVE: 'Careful market: at most two new ideas, and each needs extra proof.',
-  NO_NEW_TRADES: 'No new buys today. Stocks you hold are still watched and sold as usual.',
+  NO_NEW_TRADES: 'No new buys. Stocks you hold are still watched and sold as usual.',
 }
 
 export const MARKET_TONE: Record<string, 'green' | 'amber' | 'red'> = {
@@ -229,7 +229,7 @@ export const GLOSSARY: Record<GlossaryKey, GlossaryEntry> = {
   NO_NEW_TRADES: {
     label: 'No new trades',
     group: 'market',
-    text: 'No new buys today — for example the market is too risky, the data is not reliable, or buying was paused. Stocks you hold are still watched and sold as usual.',
+    text: 'No new buys — for example the market is too risky, the data is not reliable, or buying was paused. Stocks you hold are still watched and sold as usual.',
   },
   stop_loss: {
     label: 'Stop-loss',
@@ -322,7 +322,7 @@ export function isGlossaryKey(k: string): k is GlossaryKey {
 export const GLOSSARY_GROUPS: { id: GlossaryGroup; title: string }[] = [
   { id: 'idea', title: 'Words for new ideas' },
   { id: 'holding', title: 'Words for stocks you hold' },
-  { id: 'market', title: 'The market today' },
+  { id: 'market', title: 'The market mood' },
   { id: 'plan', title: 'The plan for each trade' },
   { id: 'money', title: 'Money, scores and accounts' },
   { id: 'alerts', title: 'Alerts on your phone' },

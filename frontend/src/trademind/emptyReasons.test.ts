@@ -22,7 +22,8 @@ describe('noTradeReason', () => {
     const stop = noTradeReason({ mode: 'NO_NEW_TRADES', headline: 'Market fell hard.' }, 10, 0)!
     const careful = noTradeReason({ mode: 'DEFENSIVE', headline: null }, 10, 0)!
     expect(stop).toMatch(/No new trades/)
-    expect(stop).toMatch(/Market fell hard\.$/)
+    expect(stop).toMatch(/The Brain said then: “Market fell hard\.”$/)
+    expect(stop + careful).not.toMatch(/brain is in/) // the last nightly decision, not now
     expect(careful).toMatch(/Careful/)
     expect(careful).not.toEqual(stop)
   })

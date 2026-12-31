@@ -1,13 +1,10 @@
 // #390: the same stored brain answer on Portfolio and Reports as on Discover and the stock page.
-// Display only: the market mode and its reason come from the latest brain run's own banner, and the
-// "why not a TRADE" text is the server's `why_not` list read through `whyNotTrade`. Nothing is worked out
+// Display only (the market mood line is marketMood.tsx): the "why not a TRADE" text is the server's `why_not` list read through `whyNotTrade`. Nothing is worked out
 // here, and a missing answer says "not available" instead of a made-up number.
 
 import type { BrainDecision, BrainRun, PositionEntryDecision } from '../api/types'
 import { scorePoints } from './scoreText'
-import { bannerReason } from './bannerReason'
 import { finalWord } from './live'
-import { MARKET_LABEL } from './vocab'
 import { whyNotTrade } from './whyNotTrade'
 
 /** The run's idea decision for one stock: matched by the permanent id when both sides have one, else by symbol. */
@@ -27,23 +24,6 @@ export function whyNotText(run: BrainRun | undefined, symbol: string, securityId
   const d = runIdeaFor(run, symbol, securityId)
   if (!d || finalWord(d) === 'TRADE') return null
   return whyNotTrade(d).filter((i) => i.kind !== 'owner_overrule')[0]?.text ?? null
-}
-
-/** "Market today: Careful. <the brain's stored reason>". Not available when the run has no mode. */
-export function MarketTodayLine({ run, loaded }: { run: BrainRun | undefined; loaded: boolean }) {
-  const mode = run?.banner?.mode ?? null
-  if (!run || !mode) {
-    return (
-      <p className="tm-dim tmn-small" data-testid="market-today">
-        Market today: {loaded ? 'not available' : 'loading'}.
-      </p>
-    )
-  }
-  return (
-    <p className="tmn-small" data-testid="market-today">
-      <b>Market today: {MARKET_LABEL[mode] ?? mode}.</b> <span className="tm-dim">{bannerReason(run.banner)}</span>
-    </p>
-  )
 }
 
 /** One quiet line under a stock: why the brain did not make it a TRADE tonight (the server's words). */

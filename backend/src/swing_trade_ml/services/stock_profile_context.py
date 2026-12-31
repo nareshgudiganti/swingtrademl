@@ -56,11 +56,12 @@ def _reason(run: BrainRun, owner: bool) -> str | None:
     return run.banner_headline
 
 
-def _stricter_daytime_check(
+def stricter_daytime_check(
     db: Session, night: BrainRun | None, now: datetime, owner: bool
 ) -> dict[str, Any] | None:
     """The newest daytime or "why" run of the paper book after `night`, only when its market mode is stricter. The
-    mood above is the nightly one, as on every screen, so this keeps the page's daytime warning. It decides nothing.
+    mood above is the nightly one, as on every screen, so this keeps the daytime warning beside it (the stock page and
+    the newest nightly answer that Today, Market, Portfolio and Reports read). It decides nothing.
     Runs are compared by `as_of`: a scheduled run is stored when it ends, so its `started_at` is late."""
     query = select(BrainRun).where(
         BrainRun.kind != "nightly",
@@ -174,7 +175,7 @@ def context_for(
     """{market_context, sector} as of the newest night finished by `now` (E2: by `known_by`, of `book`)."""
     run = _latest_run(db, now, known_by=known_by, book=book)
     # A past view shows the night as it stood; only the current view carries a newer daytime warning.
-    warning = _stricter_daytime_check(db, run, now, owner) if known_by is None else None
+    warning = stricter_daytime_check(db, run, now, owner) if known_by is None else None
     if run is None:
         return {
             "market_context": {

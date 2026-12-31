@@ -36,6 +36,7 @@ export function DailyBrief({ run, owner }: { run: BrainRun; owner: boolean }) {
   const input: BriefInput = {
     mode: run.banner.mode,
     reason: run.banner.headline ?? null,
+    at: run.as_of,
     ideasTotal: ideas.length,
     buys: ideaCounts(run).TRADE,
     heldBack: blockedByLimits(ideas)?.total ?? 0,

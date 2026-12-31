@@ -4,6 +4,7 @@
 
 import type { BrainBanner, BrainDecision, BrainHealth } from '../api/types'
 import { formatDateTime } from '../lib/format'
+import { saidThen } from './marketMood'
 import { withoutScorePercent } from './scoreText'
 import { whyNotTrade } from './whyNotTrade'
 
@@ -25,16 +26,16 @@ export function runFailedNote(latestStartedAt: string | undefined, health: Brain
  */
 export function noTradeReason(banner: BrainBanner, ideaCount: number, tradeCount: number, experimentCount = 0): string | null {
   if (tradeCount > 0) return null
-  const headline = banner.headline ? ` ${banner.headline}` : ''
+  const headline = banner.headline ? ` ${saidThen(banner.headline)}` : ''
   // #697: stocks did pass the checks, but none of those ideas is a recommendation.
   if (experimentCount > 0 && banner.mode !== 'NO_NEW_TRADES') {
     return `No BUY ideas today: ${experimentCount === 1 ? '1 stock that passed the checks is a research experiment' : `${experimentCount} stocks that passed the checks are research experiments`}, not a recommendation.${headline}`
   }
   if (banner.mode === 'NO_NEW_TRADES') {
-    return `No BUY ideas today: the brain is in "No new trades" mode, so it is not buying anything new. Stocks you hold are still watched.${headline}`
+    return `No BUY ideas today: the brain was in "No new trades" mode at its last nightly decision, so it chose nothing new. Stocks you hold are still watched.${headline}`
   }
   if (banner.mode === 'DEFENSIVE') {
-    return `No BUY ideas today: the brain is in "Careful" mode (at most two new ideas, each needing extra proof) and no stock passed its checks.${headline}`
+    return `No BUY ideas today: the brain was in "Careful" mode at its last nightly decision (at most two new ideas, each needing extra proof) and no stock passed its checks.${headline}`
   }
   if (ideaCount === 0) return "The brain's last run had no stocks to look at, so there are no ideas."
   return "No BUY ideas today: none of the stocks passed the brain's checks. The others are listed as WATCH, WAIT or AVOID."

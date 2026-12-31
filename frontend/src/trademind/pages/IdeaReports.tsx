@@ -17,7 +17,7 @@ import { planDays, stopText, targetText } from '../tradingRules'
 import { HorizonFlags } from '../horizonFlags'
 import { latestScoreNote } from '../reportScore'
 import { useLatestRun } from '../live'
-import { MarketTodayLine } from '../RunIntel'
+import { MarketMoodLine } from '../marketMood'
 import type { IdeaRecommendation } from '../../api/types'
 
 const WORD_NAME: Record<string, string> = { TRADE: 'Passed checks', WATCH: 'Watch', WAIT: 'Wait', AVOID: 'Avoid' }
@@ -317,7 +317,7 @@ export default function IdeaReports() {
       {d && d.rows.length === 0 && (
         <PageState kind="empty" reason="No stocks match these choices in the last 60 days. Try fewer filters." />
       )}
-      <MarketTodayLine run={latest.data} loaded={!latest.isPending} />
+      <MarketMoodLine run={latest.data} loaded={!latest.isPending} />
       {d && d.rows.length > 0 && (
         <div className="tm-table-wrap" tabIndex={0} role="region" aria-label="Idea report, scroll sideways to see more">
           <table className="tm-table">

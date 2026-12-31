@@ -4,6 +4,7 @@
 import type { BrainDecision, IdeaWord, MarketMode } from '../../api/types'
 import { withoutScorePercent } from '../scoreText'
 import { finalWord, ROOM_NOTE } from '../live'
+import { lastDecision } from '../marketMood'
 import { plan, stopText, targetText } from '../tradingRules'
 import { whyNotTrade } from '../whyNotTrade'
 
@@ -14,11 +15,12 @@ export function todayHeadline(
   mode: MarketMode | null,
   counts: Record<IdeaWord, number>,
   holdingsToReview: number,
+  decidedAt: string,
 ): string {
   let first: string
   if (counts.TRADE > 0) first = `${plural(counts.TRADE, 'new buy idea', 'new buy ideas')} today.`
-  else if (mode === 'NO_NEW_TRADES') first = 'No new trades today: the brain is not buying while the market is this risky.'
-  else if (mode === 'DEFENSIVE') first = 'Careful market: no new trades today.'
+  else if (mode === 'NO_NEW_TRADES') first = `No new trades: new buys were paused at ${lastDecision(decidedAt)}.`
+  else if (mode === 'DEFENSIVE') first = `No new trades: the market mood was careful at ${lastDecision(decidedAt)}.`
   else first = 'No new trades today.'
   const rest: string[] = []
   if (counts.WATCH > 0) rest.push(`${plural(counts.WATCH, 'stock', 'stocks')} to watch`)

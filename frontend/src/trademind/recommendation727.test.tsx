@@ -46,7 +46,7 @@ describe('B2: Today counts only actionable ideas', () => {
   it('experiments and ideas with no recommendation field are not new buys', () => {
     const counts = ideaCounts(run([experiment(), noRec()]))
     expect(counts.TRADE).toBe(0)
-    expect(todayHeadline('NORMAL', counts, 0)).toBe('No new trades today.')
+    expect(todayHeadline('NORMAL', counts, 0, '2026-12-09T10:20:00Z')).toBe('No new trades today.')
     expect(ideaCounts(run([dec(), experiment()])).TRADE).toBe(1)
   })
   it('the empty reason does not claim nothing passed when experiments did', () => {

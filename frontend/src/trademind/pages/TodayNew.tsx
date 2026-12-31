@@ -12,7 +12,6 @@ import { Link } from 'react-router-dom'
 
 import { api } from '../../api/client'
 import type { BrainRun } from '../../api/types'
-import { formatDateTime } from '../../lib/format'
 import { useSymbolCaps } from '../cap'
 import { IdeasTable, useIdeaSort } from '../IdeasTable'
 import { blockedByLimitsLine, noTradeReason } from '../emptyReasons'
@@ -29,7 +28,7 @@ import { ideaCounts } from '../today/TodayIdeas'
 import { isExperimentTrade } from '../recommendation'
 import { planDays } from '../tradingRules'
 import { BrainGate, inr, Tag } from '../ui'
-import { bannerReason } from '../bannerReason'
+import { DaytimeWarning, MoodWhen, moodReason } from '../marketMood'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
 
 /** The new Today shows the top 3 ideas (owner brief: short, answer first); Discover lists every one. */
@@ -71,12 +70,12 @@ function Answer({ owner }: { owner: boolean }) {
   return (
     <>
       <p className="tmn-headline" data-testid="today-headline">
-        {todayHeadline(mode, counts, attention.length)}
+        {todayHeadline(mode, counts, attention.length, run.as_of)}
       </p>
 
-      <section className="tmn-card tmn-market" data-tone={tone} aria-label="Market status">
+      <section className="tmn-card tmn-market" data-tone={tone} aria-label="Market mood">
         <div className="tmn-card-head">
-          <span className="tmn-card-title">Market status</span>
+          <span className="tmn-card-title">Market mood</span>
           <Link className="tm-link" to="/trademind/market">
             View details
           </Link>
@@ -85,8 +84,11 @@ function Answer({ owner }: { owner: boolean }) {
           <Tag tone={tone}>{mode ? MARKET_LABEL[mode] : 'Unknown'}</Tag>
         </div>
         <p className="tm-dim">{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
-        {bannerReason(run.banner) && <p className="tm-dim tmn-small" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
-        <p className="tmn-small tm-faint">From the brain's run on {formatDateTime(run.started_at)}</p>
+        {moodReason(run) && <p className="tm-dim tmn-small" data-testid="banner-reason">{moodReason(run)}</p>}
+        <p className="tmn-small tm-faint">
+          <MoodWhen run={run} />
+        </p>
+        <DaytimeWarning check={run.stricter_daytime_check} />
       </section>
 
       <div className={`tmn-tiles ${owner ? 'tmn-tiles-4' : ''}`} data-testid="today-tiles">

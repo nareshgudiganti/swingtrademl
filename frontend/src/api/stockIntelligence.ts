@@ -2,6 +2,8 @@
 // Owner-only today (members get 403): screens must treat 403 as "not available" and keep their old view.
 // Horizons are never merged: each item says its own horizon and source. `actionable` is false for unvalidated research.
 
+import type { BrainDaytimeCheck } from './types'
+
 export type IntelHorizon = 5 | 10 | 15
 export type EvidenceStatus = 'missing' | 'insufficient' | 'unvalidated' | 'available'
 export type LifecycleState =
@@ -244,12 +246,7 @@ export interface IntelMarketContext {
   reason: string | null
   inputs_status?: 'available' | 'unavailable'
   /** A newer daytime check whose market mode is stricter than the night's; null when there is none. */
-  stricter_daytime_check?: {
-    run_id: number | string
-    run_at: string
-    mode: 'DEFENSIVE' | 'NO_NEW_TRADES'
-    reason: string | null
-  } | null
+  stricter_daytime_check?: BrainDaytimeCheck | null
   [key: string]: unknown
 }
 

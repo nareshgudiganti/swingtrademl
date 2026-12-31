@@ -3,40 +3,13 @@
 // Display only: the words come from the stored run (market_context, sector). A missing block says so; nothing is guessed.
 
 import type { IntelMarketContext, IntelSectorContext } from '../api/stockIntelligence'
-
-const shortDate = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-
-const dateTime = (iso: string) => {
-  const at = new Date(iso)
-  const day = at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })
-  const time = at.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
-  return `${day}, ${time.toLowerCase()} IST`
-}
-
-const MODE_WORD = { NORMAL: 'normal', DEFENSIVE: 'careful', NO_NEW_TRADES: 'new buys are paused' } as const
-
-/** The stored reason is quoted as it was written: it can say "today", which was the day of that run. */
-const saidThen = (reason: string | null) => {
-  const r = reason?.trim()
-  return r ? ` The Brain said then: “${/[.!?]$/.test(r) ? r : `${r}.`}”` : ''
-}
+import { DaytimeWarning, moodSentence } from './marketMood'
 
 /** The mood of the last nightly run, always with its date and time: it is not the live market. */
 export function marketLine(m: IntelMarketContext | null | undefined): string {
   if (!m) return 'Market mood: not available.'
   if (m.status === 'no_run') return 'Market mood: no nightly Brain run is on record yet.'
-  const when = m.run_at ? dateTime(m.run_at) : m.run_date ? shortDate(m.run_date) : 'date not available'
-  const label = `Market mood at the last nightly Brain decision (${when})`
-  if (!m.mode) return `${label}: not recorded.`
-  return `${label}: ${MODE_WORD[m.mode] ?? 'not available'}.${saidThen(m.reason)} This is not the live market.`
-}
-
-/** A newer daytime or "why" check that was stricter than the night. Null when there is none. */
-export function daytimeWarning(m: IntelMarketContext | null | undefined): string | null {
-  const c = m?.stricter_daytime_check
-  if (!c) return null
-  return `A newer Brain check (${dateTime(c.run_at)}) was stricter: ${MODE_WORD[c.mode] ?? 'not available'}.${saidThen(c.reason)}`
+  return moodSentence({ mode: m.mode, at: m.run_at ?? m.run_date, reason: m.reason })
 }
 
 const ROTATION = { leading: 'leading', improving: 'improving', weakening: 'weakening', lagging: 'lagging' } as const
@@ -65,11 +38,7 @@ export function StockProfileContext({
       <p style={{ margin: '0.2rem 0' }} data-testid="profile-market">
         {marketLine(market)}
       </p>
-      {daytimeWarning(market) && (
-        <p style={{ margin: '0.2rem 0' }} data-testid="profile-daytime-warning">
-          <b>{daytimeWarning(market)}</b>
-        </p>
-      )}
+      <DaytimeWarning check={market?.stricter_daytime_check} testid="profile-daytime-warning" />
       <p style={{ margin: '0.2rem 0' }} data-testid="profile-sector">
         {sectorLine(sector)}
       </p>

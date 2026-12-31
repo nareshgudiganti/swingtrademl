@@ -4,13 +4,14 @@
 
 import type { BrainChanges } from './changes'
 import { changeHeadline, ideaChange } from './changes'
-
-const MODE_WORD: Record<string, string> = { NORMAL: 'normal', DEFENSIVE: 'careful', NO_NEW_TRADES: 'paused for new buys' }
+import { moodSentence } from './marketMood'
 
 export type BriefInput = {
   mode: string | null
   /** The stored reason (banner headline), or null. */
   reason: string | null
+  /** When the run decided (its `as_of`). */
+  at: string
   /** All ideas the run listed, and the TRADE ideas that stand, and the ones the safety limits held back. */
   ideasTotal: number
   buys: number
@@ -20,12 +21,8 @@ export type BriefInput = {
   watchlist: string[] | null | undefined
 }
 
-const trim = (s: string) => s.trim().replace(/[.!?]+$/, '')
-
-export function marketSentence(i: Pick<BriefInput, 'mode' | 'reason'>): string {
-  if (!i.mode) return 'The Brain did not say what mode the market is in today.'
-  const word = MODE_WORD[i.mode] ?? 'not available'
-  return i.reason && i.reason.trim() ? `The market is ${word} today: ${trim(i.reason)}.` : `The market is ${word} today.`
+export function marketSentence(i: Pick<BriefInput, 'mode' | 'reason' | 'at'>): string {
+  return moodSentence(i)
 }
 
 export function ideasSentence(i: Pick<BriefInput, 'ideasTotal' | 'buys' | 'heldBack'>): string {

@@ -1,7 +1,6 @@
 
-import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
-import { bannerReason } from '../bannerReason'
+import { DaytimeWarning, MoodWhen, moodReason } from '../marketMood'
 import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
 import { MarketContextNote } from '../MarketContextNote'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
@@ -53,7 +52,7 @@ function MarketBody() {
           glow
           className="tm-span-2"
           title={<Term k="market_mode">Market Mode</Term>}
-          sub={`From the brain's run on ${formatDateTime(run.started_at)}`}
+          sub={<MoodWhen run={run} />}
         >
           <div className="tm-hero-state" style={{ minWidth: 200 }}>
             <div>
@@ -65,7 +64,8 @@ function MarketBody() {
               )}
             </div>
           </div>
-          {bannerReason(run.banner) && <p className="tm-note" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
+          {moodReason(run) && <p className="tm-note" data-testid="banner-reason">{moodReason(run)}</p>}
+          <DaytimeWarning check={run.stricter_daytime_check} />
           {situation && situation.label !== 'unlabelled' ? (
             <p className="tm-note">
               Situation: {situation.label}

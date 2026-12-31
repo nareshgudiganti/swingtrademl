@@ -7,11 +7,10 @@ import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../../api/client'
 import { usePlan } from '../../lib/plan'
-import { formatDateTime } from '../../lib/format'
 import { marketSituation, useEpisodes, useLatestRun } from '../live'
 import { QueryNotice } from '../PageState'
 import { BrainGate, inr } from '../ui'
-import { bannerReason } from '../bannerReason'
+import { DaytimeWarning, MoodWhen, moodReason } from '../marketMood'
 import { NOT_AVAILABLE, inputLines, trendRegime, useMarketContext } from '../marketContext'
 import { MarketContextNote } from '../MarketContextNote'
 import { MARKET_LABEL, MARKET_PLAIN, MARKET_TONE } from '../vocab'
@@ -37,7 +36,7 @@ export default function MarketNew() {
     <div className="tm-page tmw3" data-page="market-new">
       <div className="tmw3-head">
         <h2 className="tmw3-h1">Market</h2>
-        <p className="tm-dim">How the whole market looks tonight, and what that means for your money.</p>
+        <p className="tm-dim">The market mood the Brain last decided on, and what that means for your money.</p>
       </div>
       <BrainGate inline>
         <MarketBody />
@@ -63,16 +62,19 @@ function MarketBody() {
       <section className="tmn-card tmw3-mode" data-tone={tone} aria-label="Market mode" data-testid="market-mode">
         <div className="tmw3-mode-word">{mode ? MARKET_LABEL[mode] ?? mode : 'Unknown'}</div>
         <p>{(mode && MARKET_PLAIN[mode]) ?? 'The brain did not say what mode the market is in.'}</p>
-        {bannerReason(run.banner) && <p className="tm-dim" data-testid="banner-reason">{bannerReason(run.banner)}</p>}
+        {moodReason(run) && <p className="tm-dim" data-testid="banner-reason">{moodReason(run)}</p>}
         <div className="tmw3-ladder" aria-label="The three market modes">
           {LADDER.map((rung) => (
             <div key={rung.mode} className={`tmw3-rung ${rung.mode === mode ? 'on' : ''}`} data-tone={rung.tone} aria-current={rung.mode === mode ? 'step' : undefined}>
-              <b>{`${rung.label}${rung.mode === mode ? ' · now' : ''}`}</b>
+              <b>{`${rung.label}${rung.mode === mode ? ' · last decision' : ''}`}</b>
               <span className="tmn-small tm-dim">{rung.line}</span>
             </div>
           ))}
         </div>
-        <p className="tmn-small tm-faint">From the brain&apos;s run on {formatDateTime(run.started_at)}</p>
+        <p className="tmn-small tm-faint">
+          <MoodWhen run={run} />
+        </p>
+        <DaytimeWarning check={run.stricter_daytime_check} />
       </section>
 
       <div className="tmw3-facts" data-testid="market-facts">

@@ -10,7 +10,7 @@ The honest triple-barrier label is already in the code and is already the **defa
 `ml/features.py::build_label` (daily high/low, same-day target+stop = stop, last 15 rows
 dropped, horizon in trading bars), exact per-row `label_end_ts` purging in
 `ml/dataset.py::chronological_split`, and expanding-window `walk_forward` in `ml/train.py`.
-Barrier models were first trained 2026-09-15 (`docs/superpowers/research/2026-09-15-barrier-model-retrain.md`).
+Barrier models were first trained 2026-09-15 (`docs/brain/evidence/early_2026_09/2026-09-15-barrier-model-retrain.md`).
 So the prod "+2%/5d" models are simply old; the fix is to retrain and promote, not a new label.
 The prod models' endpoint-label rows are `label_kind=endpoint`.
 

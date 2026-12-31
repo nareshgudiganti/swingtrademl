@@ -4,6 +4,9 @@
 For each run: lineage, missing inputs, errors and limitations, read from the recorded report itself and linked to it.
 Nothing is computed, run or judged. What a report does not say is "not recorded". Fictional fixtures, plus checks
 against the real repository.
+
+V3-A-06: every finished test is listed with its question and what its own report concluded, as a checked quote, and a
+file under the evidence folders that belongs to no test and is not named as "not a test" fails the check.
 """
 
 from __future__ import annotations
@@ -19,7 +22,8 @@ import pytest
 from swing_trade_ml.core.config import REPO_ROOT
 from swing_trade_ml.core.security import create_access_token
 from swing_trade_ml.db.models import PlanSettings, User
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import research_journal, trial_seal
+from swing_trade_ml.services.brain_observatory import validation_run_register as reg
 from swing_trade_ml.services.brain_observatory import validation_runs as vr
 from swing_trade_ml.services.brain_observatory import validation_verdicts
 
@@ -51,8 +55,20 @@ def _as_production(monkeypatch):
     monkeypatch.setattr(trial_seal, "SEALED", False)
 
 
-def _run(rid="demo", report=JSON_REL, md=MD_REL, notes=None, quotes=()):
-    return {"id": rid, "title": "Demo run", "data": report, "doc": md, "notes": notes, "quotes": list(quotes)}
+DEMO_QUOTE = "Demo limit from the written report,"
+
+
+def _run(rid="demo", report=JSON_REL, md=MD_REL, notes=None, quotes=(), word="Failed", said=None, later=None):
+    return {
+        "id": rid,
+        "title": "Demo run",
+        "data": report,
+        "doc": md,
+        "notes": notes,
+        "quotes": list(quotes),
+        "record": ("Does the demo work?", word, [(md, q) for q in (said or [DEMO_QUOTE])]),
+        "later": later,
+    }
 
 
 def _tree(tmp_path, data=FULL, md=MD):
@@ -116,28 +132,60 @@ def test_missing_inputs_errors_and_limits_are_each_linked(tmp_path):
         assert all(i["source"] for i in run[part])
 
 
-def test_no_result_field_or_verdict_is_read_out(tmp_path):
-    out = json.dumps(vr.build_runs(_tree(tmp_path), runs=[_run()]))
+def test_only_the_reviewed_quote_of_a_result_is_read_out(tmp_path):
+    """Replaces "no result is read out" (owner, 31 Dec 2026): a result is shown, and only as a checked quote."""
+    run = _one(tmp_path)
+    assert run["question"] == "Does the demo work?"
+    assert run["result"] == run["result_label"] == "Failed"
+    assert run["result_quotes"] == [{"text": DEMO_QUOTE, "source": MD_REL, "problem": False}]
+    out = json.dumps(run)
     assert "0.123456" not in out
     assert "Demo verdict reading words" not in out and "Demo words" not in out
 
 
-def test_no_real_report_has_its_verdict_printed():
-    out = {r["id"]: json.dumps(r, ensure_ascii=False) for r in vr.build_runs(REPO_ROOT)["runs"]}
-    checked = 0
-    for run in vr.RUNS:
-        if not run["data"].endswith(".json"):
-            continue
-        data = json.loads((REPO_ROOT / run["data"]).read_text(encoding="utf-8"))
-        verdict = data.get("verdict") if isinstance(data, dict) else None
-        words = [verdict.get(k) for k in ("reading", "why")] if isinstance(verdict, dict) else []
-        if isinstance(data, dict) and isinstance(data.get("reading"), str):
-            words.append(data["reading"])
-        for sentence in (w for w in words if w):
-            checked += 1
-            assert sentence not in out[run["id"]], (run["id"], sentence)
-    assert checked >= 5
-    assert "both parts FAIL" not in out["five-day"]
+def test_a_result_whose_quote_is_gone_shows_a_problem_and_no_result(tmp_path):
+    gone = "Demo result words that are no longer in the file."
+    out = vr.build_runs(_tree(tmp_path), runs=[_run(word="Passed", said=[DEMO_QUOTE, gone])])
+    run = out["runs"][0]
+    assert run["result"] is None and run["result_label"] == "No result shown"
+    assert [q["problem"] for q in run["result_quotes"]] == [True]
+    assert MD_REL in run["result_quotes"][0]["text"]
+    assert gone not in json.dumps(run) and "Passed" not in json.dumps(run)
+    assert out["counts"]["quote_problems"] == 1
+    assert out["counts"]["no_result"] == 1 and sum(r["count"] for r in out["counts"]["results"]) == 0
+
+
+def test_a_run_without_a_reviewed_result_or_report_shows_none(tmp_path):
+    bare = {k: v for k, v in _run("not-in-the-register").items() if k != "record"}
+    assert _one(tmp_path, runs=[bare])["result"] is None
+    unreadable = _one(tmp_path / "b", data=None, md=None)
+    assert unreadable["result"] is None and unreadable["question"] is None
+
+
+def test_a_pass_names_the_later_test_that_failed(tmp_path):
+    runs = [_run("first", word="Passed", later="second"), _run("second", word="Failed")]
+    by = {r["id"]: r for r in vr.build_runs(_tree(tmp_path), runs=runs)["runs"]}
+    assert by["first"]["result_label"] == "Passed, a later test failed"
+    assert by["first"]["later_test"] == {"id": "second", "title": "Demo run", "result": "Failed"}
+    assert by["second"]["later_test"] is None
+    # The later test's quote is gone: the link stays, and no result is claimed for it.
+    runs[1] = _run("second", said=["Demo words that are not in the report."])
+    by = {r["id"]: r for r in vr.build_runs(tmp_path, runs=runs)["runs"]}
+    assert by["first"]["result_label"] == "Passed, see a later test"
+    assert by["first"]["later_test"]["result"] is None
+
+
+def test_the_counts_put_failures_first_and_leave_nobody_out(tmp_path):
+    runs = [_run(str(n), word=w) for n, w in enumerate(("Passed", "Failed", "Mixed", "Failed"))]
+    counts = vr.build_runs(_tree(tmp_path), runs=runs)["counts"]
+    assert counts["results"] == [
+        {"result": "Failed", "count": 2},
+        {"result": "Inconclusive", "count": 0},
+        {"result": "Mixed", "count": 1},
+        {"result": "Passed", "count": 1},
+        {"result": "Described only", "count": 0},
+    ]
+    assert counts["no_result"] == 0
 
 
 def test_what_the_report_does_not_say_is_not_recorded_never_guessed(tmp_path):
@@ -251,6 +299,8 @@ def test_while_the_trial_is_sealed_a_run_reaching_a_sealed_day_shows_nothing(tmp
     run = _one(tmp_path)
     assert run["state"] == "withheld" and run["note"] == trial_seal.SEALED_TEXT
     assert run["lineage"] == run["missing"] == run["errors"] == run["limitations"] == run["checks"] == []
+    assert run["question"] is None and run["result"] is None and run["result_quotes"] == []
+    assert run["source_url"] is None and run["later_test"] is None
     # A run with no readable period cannot be shown to be outside the seal.
     assert _one(tmp_path / "b", data={"a": 1}, md=None)["state"] == "withheld"
 
@@ -265,20 +315,159 @@ def test_every_catalogued_file_exists_and_none_is_sealed_lane_evidence():
             path = run.get(key)
             if path:
                 assert (REPO_ROOT / path).is_file(), path
-                assert path.startswith("docs/brain/") and not path.startswith("docs/brain/evidence/h05/"), (
-                    path
-                )
+                assert research_journal.source_path(path) == path, path
 
 
-def test_every_stored_report_is_listed_or_named_as_not_a_run():
-    """A new report under docs/brain/evidence needs a line in RUNS (or in NOT_RUNS), or the screen misses it."""
-    base = REPO_ROOT / "docs/brain/evidence"
-    listed = {r["data"] for r in vr.RUNS}
-    for path in base.rglob("*.json"):
-        rel = path.relative_to(REPO_ROOT).as_posix()
-        assert rel in listed or rel.startswith(vr.NOT_RUNS), (
-            f"{rel}: add it to validation_runs.RUNS or NOT_RUNS"
-        )
+def test_the_register_is_complete():
+    """Every report, data file and script in the evidence folders is sorted, and every test has a question, a result, a
+    quote and a source. A failure here says which file to add, and where."""
+    assert reg.problems(REPO_ROOT, vr.RUNS) == []
+
+
+def _register(tmp_path, runs=None, not_tests=None, **kw):
+    root = _tree(tmp_path)
+    return reg.problems(
+        root,
+        runs if runs is not None else [_run()],
+        not_tests={} if not_tests is None else not_tests,
+        sealed=(),
+        extra={},
+        unfinished=[],
+        **kw,
+    )
+
+
+def test_a_sorted_register_has_no_problem(tmp_path):
+    assert _register(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        "docs/brain/evidence/new_report.md",
+        "docs/model-audit/2027-01-01-new-results.md",
+        "docs/model-audit/2027-01-01-new-results.json",
+        "docs/brain/evidence/sector_prep/new_result.json",
+        "docs/brain/evidence/corporate_actions/new_result.md",
+        "docs/brain/evidence/new_result.json",
+        "docs/brain/evidence/early_2026_09/scripts/new_script.py",
+        "docs/brain/evidence/NEW.MD",
+    ],
+)
+def test_a_new_file_that_nobody_sorted_is_caught(tmp_path, new):
+    target = _tree(tmp_path) / new
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("new", encoding="utf-8")
+    found = _register(tmp_path)
+    assert len(found) == 1 and found[0].startswith(new) and "NOT_TESTS" in found[0]
+
+
+def test_a_new_name_in_the_sealed_folder_is_caught_without_opening_it(tmp_path):
+    (tmp_path / "docs/brain/evidence/h05/new_file.md").mkdir(parents=True)  # a folder: reading it would fail
+    (tmp_path / "docs/brain/evidence/h05/new_file.md/inner.json").write_text("x", encoding="utf-8")
+    found = _register(tmp_path)
+    assert len(found) == 1 and found[0].startswith("docs/brain/evidence/h05/new_file.md/inner.json")
+
+
+def test_not_a_test_needs_a_reason_and_a_file_that_exists(tmp_path):
+    other = tmp_path / "docs/brain/evidence/plan.md"
+    other.parent.mkdir(parents=True)
+    other.write_text("plan", encoding="utf-8")
+    rel = "docs/brain/evidence/plan.md"
+    assert _register(tmp_path, not_tests={"A plan, not a test.": (rel,)}) == []
+    assert any("reason" in p for p in _register(tmp_path, not_tests={" ": (rel,)}))
+    gone = "docs/brain/evidence/gone.md"
+    assert any(gone in p for p in _register(tmp_path, not_tests={"A plan, not a test.": (rel, gone)}))
+    twice = _register(tmp_path, not_tests={"A plan, not a test.": (rel, JSON_REL)})
+    assert any(JSON_REL in p for p in twice)
+
+
+@pytest.mark.parametrize(
+    "record,says",
+    [
+        (None, "question"),
+        ((" ", "Failed", [(MD_REL, DEMO_QUOTE)]), "question"),
+        (("Does the demo work?", "Failed", []), "quote"),
+        (("Does the demo work?", "Failed", [(MD_REL, "Demo limit")]), "quote"),
+        (("Does the demo work?", "Failed", [("docs/brain/evidence/gone.md", DEMO_QUOTE)]), "gone.md"),
+        (("Does the demo work?", "Failed", [("docs/other/x.md", DEMO_QUOTE)]), "docs/other/x.md"),
+        (("Does the demo work?", "Good", [(MD_REL, DEMO_QUOTE)]), "Good"),
+        (("Is the demo proven?", "Failed", [(MD_REL, DEMO_QUOTE)]), "proven"),
+        (("Is the demo Validated?", "Failed", [(MD_REL, DEMO_QUOTE)]), "proven"),
+        (("Does the demo work?", "Failed", [(MD_REL, "Demo words that are not in the report.")]), "not in"),
+    ],
+)
+def test_a_test_without_question_result_quote_or_source_is_caught(tmp_path, record, says):
+    found = _register(tmp_path, runs=[{**_run(), "record": record}])
+    assert found and all("demo" in p for p in found) and any(says in p for p in found), found
+
+
+def test_a_later_test_must_exist(tmp_path):
+    assert any("nowhere" in p for p in _register(tmp_path, runs=[_run(later="nowhere")]))
+
+
+def _real():
+    return {r["id"]: r for r in vr.build_runs(REPO_ROOT)["runs"]}
+
+
+def test_every_real_run_shows_a_question_a_result_a_quote_and_a_link():
+    runs = _real()
+    assert len(runs) == 36
+    for r in runs.values():
+        assert r["question"].endswith("?") and r["result"] in reg.RESULT_WORDS, r["id"]
+        assert r["result_quotes"] and not any(q["problem"] for q in r["result_quotes"]), r["id"]
+        base = "https://github.com/nareshgudiganti/swingtrademl/blob/main/"
+        assert r["source_url"].startswith(base), r["id"]
+        assert (REPO_ROOT / r["source_url"].removeprefix(base)).is_file(), r["id"]
+
+
+def test_the_first_15_day_pass_shows_the_later_failure():
+    first = _real()["fifteen-day-first"]
+    assert first["result_label"] == "Passed, a later test failed"
+    assert first["later_test"]["id"] == "fifteen-day-confirm" and first["later_test"]["result"] == "Failed"
+
+
+@pytest.mark.parametrize(
+    "rid,words",
+    [
+        ("five-day", "no profit"),
+        ("ten-day", "no profit"),
+        ("large-cap-219", "No candidate made money after costs"),
+        ("mid-small-d1a", "neither made money after costs"),
+        ("patterns-220", "There is no pattern"),
+    ],
+)
+def test_the_known_failures_are_listed_as_failed(rid, words):
+    run = _real()[rid]
+    assert run["result"] == "Failed"
+    assert any(words in q["text"] for q in run["result_quotes"])
+
+
+def test_tests_that_never_ran_or_still_run_have_no_result():
+    out = vr.build_runs(REPO_ROOT)
+    items = {i["id"]: i for i in out["not_finished"]}
+    assert set(items) == {
+        "phase-b",
+        "selection-lab",
+        "sector-5-day",
+        "sector-10-day",
+        "replay-v2",
+        "five-day-trial",
+    }
+    for i in items.values():
+        assert "result" not in i and "%" not in json.dumps(i) and not i["problem"], i
+    trial = items.pop("five-day-trial")
+    assert trial["status"] == "Running, results sealed"
+    assert trial["quote"] is trial["source"] is trial["source_url"] is None and "h05" not in json.dumps(trial)
+    assert {i["status"] for i in items.values()} == {"Never run"} and all(i["quote"] for i in items.values())
+    assert out["counts"]["never_run"] == 5 and out["counts"]["running"] == 1
+    assert not set(items) & {r["id"] for r in out["runs"]}
+
+
+def test_a_never_run_note_that_lost_its_quote_says_so(tmp_path):
+    items = vr.build_runs(tmp_path, runs=[])["not_finished"]
+    lost = [i for i in items if i["id"] != "five-day-trial"]
+    assert all(i["problem"] and i["quote"] is None for i in lost)
 
 
 def test_the_real_reports_are_all_readable():
@@ -312,6 +501,7 @@ def test_it_reads_no_database_and_runs_nothing():
         "swing_trade_ml.services.brain_observatory.evidence_index",
         "swing_trade_ml.services.brain_observatory.verdicts",
         "swing_trade_ml.services.brain_observatory.validation_run_quotes.QUOTES",
+        "swing_trade_ml.services.brain_observatory.validation_run_register",
     }
     assert not any(n.startswith("sqlalchemy") for n in seen)
 
@@ -402,7 +592,8 @@ def test_a_sealed_lane_file_is_never_read_however_its_path_is_written(tmp_path, 
         ],
     )
     assert "must not show" not in json.dumps(out)
-    assert next(r for r in out["runs"] if r["id"] == "demo")["state"] == "withheld"
+    sealed = next(r for r in out["runs"] if r["id"] == "demo")
+    assert sealed["state"] == "withheld" and sealed["result"] is None and sealed["source_url"] is None
 
 
 #: Facts the reports state, which the screen must show (part is a lineage id or a list of items).
@@ -465,7 +656,7 @@ def test_every_reviewed_quote_is_still_in_its_file():
     assert set(vr.QUOTES) <= ids
     for quotes in vr.QUOTES.values():
         for part, path, quote in quotes:
-            assert part in vr.PARTS and len(quote) >= 20 and path.startswith("docs/brain/"), (
+            assert part in vr.PARTS and len(quote) >= 20 and research_journal.source_path(path) == path, (
                 part,
                 path,
                 quote,

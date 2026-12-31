@@ -8,7 +8,9 @@ written in sentences are reviewed quotes (`validation_run_quotes`), each checked
 only says which files make up a run and what to call it.
 
 The screen picks facts out, so what it lacks is "not found by this screen", never "not recorded": the report may
-state it. No result or verdict field is read out, though a quoted limitation or run note can contain figures.
+state it. A run's result is what its own report concluded, shown as a reviewed quote (`validation_run_register`,
+V3-A-06) that is checked against the file when read; if the quote is gone, no result is shown. No result or verdict field
+of a data file is read out, though a quoted limitation or run note can contain figures.
 
 Read only: no database, nothing is run, scored or decided. Verdicts stay in the reviewed registry (Evidence index).
 A file in the 5-day lane's sealed evidence is never read, and while the blind trial's seal is on
@@ -25,22 +27,26 @@ from typing import Any
 
 from swing_trade_ml.ml.promotion import evidence_root
 from swing_trade_ml.services import research_journal, trial_seal
-from swing_trade_ml.services.brain_observatory import evidence_index, verdicts
+from swing_trade_ml.services.brain_observatory import evidence_index, validation_run_register, verdicts
 from swing_trade_ml.services.brain_observatory.validation_run_quotes import QUOTES
 
 _E = "docs/brain/evidence/"
+_A = "docs/model-audit/"
+_SOURCE_URL = "https://github.com/nareshgudiganti/swingtrademl/blob/main/"
+NO_RESULT = "No result shown"
 _REGISTRY = "Reviewed verdict registry (brain_observatory/validation_verdicts.py)"
 
 
 def _r(rid: str, title: str, data: str, doc: str | None = None, notes: str | None = None) -> dict:
-    """One run. `data` is its main record (.json, or .md when there is no data file), `doc` the written report."""
+    """One run. `data` is its main record (.json, or .md when there is no data file), `doc` the written report. Names are
+    under docs/brain/evidence unless they start with docs/."""
     if doc is None and data.endswith(".json"):
         doc = data[: -len(".json")] + ".md"
     return {
         "id": rid,
         "title": title,
-        "data": _E + data,
-        "doc": _E + doc.removeprefix(_E) if doc else None,
+        "data": data if data.startswith("docs/") else _E + data,
+        "doc": (doc if doc.startswith("docs/") else _E + doc) if doc else None,
         "notes": _E + notes if notes else None,
     }
 
@@ -99,24 +105,35 @@ RUNS: list[dict] = [
     _r("calibrated", "Models with adjusted scores", "real_question_calibrated_models_20261009.md"),
     _r("weakness", "Does buying after a fall help?", "weakness_experiment_2026-10-12.md"),
     _r("extra-inputs", "Extra inputs and market mood", "input_and_regime_spike_2026-10-12.md"),
+    _r("large-cap-219", "Three 5-day models for large companies", _A + "2026-11-25-219-results.json"),
+    _r("mid-small-d1a", "5-day models for mid-size and small companies", _A + "2026-12-03-d1a-results.json"),
+    _r(
+        "patterns-220",
+        "A separate model for each chart pattern",
+        _A + "2026-12-04-220-per-pattern-breakdown.json",
+    ),
+    _r(
+        "early-inputs",
+        "First models: sector and market inputs",
+        "early_2026_09/2026-09-15-ablation-results-recovered.md",
+    ),
+    _r(
+        "first-barrier-model",
+        "First model on the 15-day question",
+        "early_2026_09/2026-09-15-barrier-model-retrain.md",
+    ),
+    _r("delivery-inputs", "Delivery inputs", "early_2026_09/2026-09-21-delivery-ablation.md"),
+    _r("strategy-replay", "Replay of the whole strategy", "early_2026_09/2026-09-21-system-replay.md"),
+    _r(
+        "volatility-stops",
+        "Target and stop set by each stock's movement",
+        "early_2026_09/2026-09-21-volatility-label-experiment.md",
+    ),
+    _r("market-labels", "Market labels", "brain_rule_checks_2026-10-02.md"),
+    _r("similar-cases", "Similar past cases", "brain_rule_checks_2026-10-02.md"),
+    _r("chart-setups", "Chart setups", "brain_rule_checks_2026-10-02.md"),
+    _r("delivery-rule", "Delivery rule", "brain_rule_checks_2026-10-02.md"),
 ]
-
-#: Data files under docs/brain/evidence that are not a validation run (preparation files, checkpoints, row dumps) or
-#: may not be shown (h05 is sealed). tests/test_brain_observatory_validation_runs.py checks nothing else is left out.
-NOT_RUNS = tuple(
-    _E + p
-    for p in (
-        "h05/",
-        "sector_prep/",
-        "corporate_actions/",
-        "sl_v1/",
-        "stock_split/",
-        "lane_universe/",
-        "pit_replay/checkpoint_",
-        "score_reliability_rows.json",
-        "wait_check/judged_all_modules.json",
-    )
-)
 
 PARTS = (
     "period",
@@ -135,9 +152,9 @@ PARTS = (
 LIMITS = [
     "This shows what the screen picked out of each report. It can miss facts: the report is the record.",
     "Nothing is run again, and no fact is worked out from other facts.",
-    "It does not judge a run. Verdicts are only in the reviewed registry, shown on the Evidence index.",
+    "It does not judge a run. A result is only what that report concluded; reviewed verdicts are on the Evidence index.",
     "The list of runs is kept in code, so a new report appears after a reviewed code change.",
-    "A source is named by its file in the project's documents. It cannot be opened from this screen.",
+    "A source is named by its file in the project's documents.",
 ]
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -498,6 +515,52 @@ def _quoted(root: Path, run: dict) -> list[tuple[str, str, str, bool]]:
     return out
 
 
+def _add_result(root: Path, run: dict, out: dict) -> None:
+    """The question and the report's own conclusion. One lost quote and no result is shown."""
+    if (record := run.get("record", validation_run_register.RESULTS.get(run["id"]))) is None:
+        return
+    question, word, said = record
+    found = _quoted(root, {"quotes": [("result", path, quote) for path, quote in said]})
+    lost = [q for q in found if not q[3]]
+    out["question"] = question
+    out["result_quotes"] = [_item(words, path, not ok) for _, path, words, ok in lost or found]
+    if found and not lost:
+        out["result"] = out["result_label"] = word
+
+
+def _add_later(runs: list[dict], built: list[dict]) -> None:
+    """Beside an older run, the later test of the same idea, so that an old pass is not read alone."""
+    by_id = {r["id"]: r for r in built}
+    for run, out in zip(runs, built, strict=True):
+        later = by_id.get(run.get("later", validation_run_register.LATER.get(run["id"])))
+        if later is None or out["state"] != "ok":
+            continue
+        out["later_test"] = {"id": later["id"], "title": later["title"], "result": later["result"]}
+        if out["result"]:
+            failed = later["result"] == "Failed" and out["result"] in ("Passed", "Mixed")
+            out["result_label"] += ", a later test failed" if failed else ", see a later test"
+
+
+def _not_finished(root: Path) -> list[dict]:
+    """Planned tests that never ran, and the running trial: a status, never a result."""
+    out = []
+    for item in validation_run_register.NOT_FINISHED:
+        path, quote = item["path"], item["quote"]
+        found = path is not None and validation_run_register.quote_found(root, path, quote)
+        out.append(
+            {
+                "id": item["id"],
+                "title": item["title"],
+                "status": item["status"],
+                "quote": quote if found else None,
+                "source": path,
+                "source_url": _SOURCE_URL + path if path else None,
+                "problem": path is not None and not found,
+            }
+        )
+    return out
+
+
 def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
     path, doc, notes = run["data"], run.get("doc"), run.get("notes")
     if not path.endswith(".json"):
@@ -517,6 +580,12 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
         "errors": [],
         "limitations": [],
         "checks": [],
+        "question": None,
+        "result": None,
+        "result_label": NO_RESULT,
+        "result_quotes": [],
+        "later_test": None,
+        "source_url": None,
     }
     if research_journal.source_path(path) is None:
         out.update(state="withheld", note="This file may not be used as a source.")
@@ -552,8 +621,11 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
     if trial_seal.touches_seal(start, end):
         out.update(state="withheld", note=trial_seal.SEALED_TEXT)
         return out
+    if research_journal.source_path(doc or path) is not None:
+        out["source_url"] = _SOURCE_URL + (doc or path)
     if data is None:
         return out
+    _add_result(root, run, out)
 
     extracted = {"period": (f"{period[0][0]} to {period[0][1]}", period[1]) if period else None}
     for fid, _, read in LINEAGE:
@@ -619,8 +691,11 @@ def build_runs(root: Path | None = None, runs: list[dict] | None = None) -> dict
     """The runs for the owner, latest tested period first, undated ones last. `root` is the folder that holds docs/."""
     base = root if root is not None else evidence_root()
     journal = research_journal.build_journal(base)["entries"]
-    out = [_build(base, run, journal) for run in (RUNS if runs is None else runs)]
+    runs = RUNS if runs is None else runs
+    out = [_build(base, run, journal) for run in runs]
+    _add_later(runs, out)
     out.sort(key=lambda r: r["period_to"] or "", reverse=True)
+    unfinished = _not_finished(base)
     readable = [r for r in out if r["state"] == "ok"]
     counts = {
         "runs": len(out),
@@ -633,8 +708,16 @@ def build_runs(root: Path | None = None, runs: list[dict] | None = None) -> dict
         "quote_problems": sum(
             i["problem"]
             for r in readable
-            for part in ("lineage", "missing", "errors", "limitations")
+            for part in ("lineage", "missing", "errors", "limitations", "result_quotes")
             for i in r[part]
         ),
+        # Every run is in exactly one of these: a result word (failures first), or no result shown.
+        "results": [
+            {"result": word, "count": sum(1 for r in out if r["result"] == word)}
+            for word in validation_run_register.RESULT_WORDS
+        ],
+        "no_result": sum(1 for r in out if r["result"] is None),
+        "never_run": sum(1 for i in unfinished if i["status"] == "Never run"),
+        "running": sum(1 for i in unfinished if i["status"] != "Never run"),
     }
-    return {"runs": out, "counts": counts, "limits": list(LIMITS)}
+    return {"runs": out, "not_finished": unfinished, "counts": counts, "limits": list(LIMITS)}

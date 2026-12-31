@@ -51,7 +51,7 @@ PDFs' own status tables.
 | Label matches the trade (+8% before −4%, 15 days) | DONE | `dd1f4c4`; three barrier models trained, running as advisory shadows |
 | Walk-forward validation (5 folds, purged) | DONE | `9731251` |
 | Confidence calibration report | DONE | `1f69855`, `ml/calibration.py` |
-| Lost ablation results recovered | DONE | `docs/.../2026-09-15-ablation-results-recovered.md` |
+| Lost ablation results recovered | DONE | `docs/brain/evidence/early_2026_09/2026-09-15-ablation-results-recovered.md` |
 | Barrier models promoted over the old ones | NOT DECIDED | Waiting for shadow signals to resolve; evidence not yet in |
 | Re-run ablation on the barrier label | NOT BUILT | Old null result may not hold |
 | Exit model with its own label | NOT BUILT | Exits still read the entry model's probability |
@@ -235,7 +235,7 @@ the account owner can do.
 ### Phase 1 — Add the information edge (the main lever)
 - [x] Daily **snapshot store** for every external feed, dated on fetch (S) — tables `daily_delivery`, `block_deals`, `institutional_flows` (2026-09-21)
 - [x] NSE bhavcopy + **delivery %** loader with automatic ~400-day history backfill (2026-09-21)
-- [x] Delivery **features** tested (2026-09-21): **no improvement** — mean AUC change -0.0013, better in 5 of 15 folds. Not wired in. See `docs/superpowers/research/2026-09-21-delivery-ablation.md`
+- [x] Delivery **features** tested (2026-09-21): **no improvement** — mean AUC change -0.0013, better in 5 of 15 folds. Not wired in. See `docs/brain/evidence/early_2026_09/2026-09-21-delivery-ablation.md`
 - [x] **Bulk / block deals** loader (2026-09-21); history starts from now (NSE publishes only the latest day)
 - [ ] Bulk/block **feature**: named accumulation in the last N days (S)
 - [x] **FII / DII** daily flows loader (2026-09-21)
@@ -245,8 +245,8 @@ the account owner can do.
 - [ ] **Re-run the feature ablation on the barrier label** with the new families, walk-forward. *Keep only what moves ROC AUC or top-bucket precision by more than noise* (M)
 - Exit test: at least one new family improves walk-forward results, or we stop adding data and say so plainly.
 - **Outcome so far:** delivery % did not (see above). Bulk/block and FII/DII cannot be tested until they have months of history. The rule says stop adding price-model features and put effort into Phase 2.
-- [x] **Volatility-scaled barrier label tested** (2026-09-21): does **not** beat the fixed +8%/-4%; keep it. Side finding: the model's top 5% picks earn +0.22 to +0.28 R per trade after costs in every tier vs about 0 for unfiltered entries. See `docs/superpowers/research/2026-09-21-volatility-label-experiment.md`
-- [x] **Replay the real system** (2026-09-21): point-in-time models, production strategy and backtester on Rs 10 lakh. **Result: no edge after costs** (mean -0.1% to -0.4% per 8-month window, -1.0% to -1.4% with worse fills; SMA benchmark about 0%; holding NIFTY +6%). Not ready for real capital. See `docs/superpowers/research/2026-09-21-system-replay.md`
+- [x] **Volatility-scaled barrier label tested** (2026-09-21): does **not** beat the fixed +8%/-4%; keep it. Side finding: the model's top 5% picks earn +0.22 to +0.28 R per trade after costs in every tier vs about 0 for unfiltered entries. See `docs/brain/evidence/early_2026_09/2026-09-21-volatility-label-experiment.md`
+- [x] **Replay the real system** (2026-09-21): point-in-time models, production strategy and backtester on Rs 10 lakh. **Result: no edge after costs** (mean -0.1% to -0.4% per 8-month window, -1.0% to -1.4% with worse fills; SMA benchmark about 0%; holding NIFTY +6%). Not ready for real capital. See `docs/brain/evidence/early_2026_09/2026-09-21-system-replay.md`
 - [ ] **Find what destroys the edge** between the +0.22 R simplified test and the replay: replay with scale-out off, signal-exit off, and higher thresholds, one change at a time (M)
 
 ### Phase 2 — Playbooks and ranking

@@ -741,6 +741,30 @@ def test_a_signal_past_the_daily_slot_does_not_say_that_another_was_stronger(db_
     assert shown.startswith(execution.BEYOND_SLOT_PREFIX) and "stronger" not in shown
 
 
+def test_the_digest_does_not_say_which_brain_idea_took_the_slot(db_session, world, monkeypatch):
+    """Ideas are tried best score first: the one without a "slot taken" note would be the strongest."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.services import execution, ops_digest, recommendation_status
+
+    monkeypatch.setattr(recommendation_status, "classify_signal", lambda *a: SimpleNamespace(actionable=True))
+    _signal(db_session, world.brain, world.inst["PVOTHER"], world.idea)
+    now = datetime.now(UTC)
+    for sig in db_session.query(Signal).filter_by(strategy_id=world.brain.id):
+        sig.generated_at = now
+    second = db_session.query(Signal).filter_by(instrument_id=world.inst["PVOTHER"].id).one()
+    execution._mark_beyond_slot(second, "ONE_PER_DAY")
+    db_session.commit()
+
+    def notes(owner):
+        rows = ops_digest.build_digest(db_session, owner=owner)["v1_scan"]["top_buy_signals"]
+        return {r["symbol"]: r["blocked_because"] for r in rows}
+
+    assert "slot" in notes(True)["PVOTHER"]
+    theirs = notes(False)
+    assert {"PVIDEA", "PVOTHER"} <= set(theirs) and set(theirs.values()) == {None}
+
+
 def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
     """The ids of a day's Brain signals follow their scores. The rest of the order is unchanged."""
     signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
@@ -784,15 +808,16 @@ def test_a_saved_brain_signal_gives_its_day_only(db_session, world):
 
 def test_the_stage_answer_hides_a_failures_own_text(client, db_session, world, monkeypatch):
     from swing_trade_ml.api.v1.endpoints import brain_golive
+    from swing_trade_ml.services import service_keys
 
     text = f"DataError: confidence {IDEA}"
     monkeypatch.setattr(brain_golive.stage, "stage_overview", lambda db: {"stage": "shadow", "trial": {"error": text}})
     _, owner = _login(db_session, "pv-stage-owner", "owner")
-    _, tester = _login(db_session, "pv-stage-tester", "tester")
-    set_plans_enabled(db_session, False)
+    _, raw = service_keys.create_key(db_session, name="pv-stage", scope="read_status", created_by="test")
+    db_session.commit()
     assert client.get(f"{API}/brain/stage", headers=owner).json()["trial"]["error"] == text
-    r = client.get(f"{API}/brain/stage", headers=tester)
-    assert r.status_code == 403 or r.json()["trial"]["error"] == brain_score_privacy.RUN_FAILED
+    r = client.get(f"{API}/brain/stage", headers={"X-API-Key": raw})
+    assert (r.status_code, r.json()["trial"]["error"]) == (200, brain_score_privacy.RUN_FAILED)
 
 
 def test_only_the_owner_reads_the_alert_preview(client, db_session, world):

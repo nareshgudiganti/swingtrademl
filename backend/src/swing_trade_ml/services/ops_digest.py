@@ -107,6 +107,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
     from swing_trade_ml.brain.service import decisions_for
     from swing_trade_ml.services import brain_runs, recommendation_status
     from swing_trade_ml.services.brain_golive import stage
+    from swing_trade_ml.services.brain_score_privacy import public_error
 
     lo, hi = _day_bounds(day)
     todays = list(
@@ -126,7 +127,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
                 "status": r.status,
                 "started_at": _iso_ist(r.started_at),
                 "finished_at": _iso_ist(r.finished_at),
-                "error": (r.error or "")[:200] or None if owner else brain_score_privacy.public_error(r.error),
+                "error": (r.error or "")[:200] or None if owner else public_error(r.error),
             }
             for r in todays
         ],
@@ -226,12 +227,8 @@ def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, A
                 "confidence": None if sig.id in private else sig.confidence,
                 "price": sig.price,
                 "executed": sig.was_executed,
-                "blocked_because": (
-                    (brain_score_privacy.public_line(sig.rejection_reason) or "")
-                    if sig.id in private
-                    else (sig.rejection_reason or "")
-                )[:160]
-                or None,
+                # The Brain's ideas are tried best score first, so who was turned away is the ranking too.
+                "blocked_because": None if sig.id in private else (sig.rejection_reason or "")[:160] or None,
             }
             for sig, strategy, sym in buys[:TOP_IDEAS]
         ],

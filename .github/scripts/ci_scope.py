@@ -5,7 +5,8 @@ A plain path-to-test mapping, on purpose (no import analysis). Rules, in order:
 - a component folder: that component's tests plus the guard tests;
 - a service or endpoint with test files of the same name: those plus the guard tests;
 - frontend: the frontend jobs, plus the few backend tests that read frontend files;
-- a document no test mentions: nothing.
+- a file in an evidence folder: the check that every test report is in the register;
+- any other document no test mentions: nothing.
 Nightly and pre-deploy runs ignore all of this and run everything (`--full`).
 """
 
@@ -58,6 +59,10 @@ READS_FRONTEND = (
     "tests/test_verify_238_5d_ideas_screens.py",
     "tests/test_verify_246_data_freshness.py",
 )
+
+# Every report here must be in the register of past tests. A new one is named by no test, so the folder decides.
+EVIDENCE_FOLDERS = ("docs/brain/evidence/", "docs/model-audit/")
+EVIDENCE_REGISTER = "tests/test_brain_observatory_validation_runs.py"
 
 DEPENDENCY_FILES = {
     "backend/pyproject.toml",
@@ -121,6 +126,8 @@ def plan(paths: list[str], repo: Path, full: bool = False) -> dict:
             tests.update(READS_FRONTEND)
         elif path.endswith(".md") or path.startswith("docs/"):
             tests.update(_mentioned(repo, path))
+            if path.startswith(EVIDENCE_FOLDERS):
+                tests.add(EVIDENCE_REGISTER)
             full_backend |= path in sensitive
         elif path.startswith("backend/"):
             found = _backend_tests_for(path, repo)

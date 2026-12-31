@@ -55,6 +55,18 @@ def test_unreferenced_document_runs_nothing():
     assert p["backend"] == "none" and not p["frontend"] and not p["audit"]
 
 
+def test_a_new_file_in_an_evidence_folder_runs_the_register_check():
+    """V3-A-06: a brand-new report is named by no test, so its folder has to start the check that every one is sorted."""
+    new = "-".join(["a", "report", "no", "test", "names"])
+    for folder in ("docs/brain/evidence/", "docs/brain/evidence/sector_prep/", "docs/model-audit/"):
+        for ending in (".md", ".json", ".py"):
+            p = plan(folder + new + ending)
+            assert p["backend"] == "focused" and p["tests"] == [ci.EVIDENCE_REGISTER], folder + ending
+            assert not p["frontend"]
+    assert plan("docs/brain/" + new + ".md")["backend"] == "none"
+    assert (REPO / "backend" / ci.EVIDENCE_REGISTER).is_file()
+
+
 def test_dependency_files_turn_the_audit_on():
     for path in ("backend/pyproject.toml", "backend/constraints.txt", "frontend/package-lock.json"):
         assert plan(path)["audit"], path

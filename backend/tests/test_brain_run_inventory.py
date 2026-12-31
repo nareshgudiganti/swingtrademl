@@ -70,7 +70,7 @@ PLACES: dict[str, str] = {
     "services.ops_digest:_brain_section": MOVED,
     "brain.validation:latest_nightly": "for check_why_integrity only, which also checks a replayed day",
     "services.stock_profile_context:_latest_run": MOVED,
-    "services.stock_profile_context:_stricter_daytime_check": "looks for daytime runs: a warning beside the night",
+    "services.stock_profile_context:stricter_daytime_check": "looks for daytime runs: a warning beside the night",
     "services.no_score_reason:for_decisions": MOVED,
     "services.brain_score_trail:_decision_points": "per stock: the newest night that scored it; same kind of run and same day",
     "services.brain_changes:_ranks": MOVE_DIFF,

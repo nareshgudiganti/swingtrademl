@@ -397,6 +397,17 @@ def _plan_in_order(dec) -> bool:
     return stop < lo <= hi < target
 
 
+def _rank_in_run(db: Session, run_id: str, decision_id: int):
+    """The decision's place among all the run's ideas, the same as on the run screens (V3-D-03)."""
+    from swing_trade_ml.db.models.brain import BrainDecision
+    from swing_trade_ml.services import brain_rank
+
+    ideas = db.scalars(
+        select(BrainDecision).where(BrainDecision.run_id == run_id, BrainDecision.kind == "idea")
+    )
+    return brain_rank.ranks(ideas).get(decision_id)
+
+
 def _brief_no_score_reason(db: Session, dec, run, current: bool) -> dict | None:
     from swing_trade_ml.services import no_score_reason
 
@@ -508,6 +519,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
             )
         else:
             said = f"{shown_word}: " + ("; ".join(shown["reasons"]) or "no reasons recorded")
+        rank = _rank_in_run(db, run.id, dec.id) if owner else None
         out["q2_brain"] = {
             "answer": said,
             "available": True,
@@ -530,6 +542,7 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "horizon_days": dec.horizon_days,
                 **recommendation_status.contract_fields(dec, status),
                 "confidence": dec.confidence,
+                "rank": rank.as_dict() if rank is not None else None,
                 "honest_score": None,
                 "evidence_text": dec.evidence_text,
                 "downgraded_from": shown["downgraded_from"],

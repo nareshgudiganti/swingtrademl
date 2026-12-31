@@ -22,6 +22,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services import (
+    brain_rank,
     brain_score_privacy,
     holding_privacy,
     no_score_reason,
@@ -151,12 +152,21 @@ def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:
     ]
 
 
+def _places(db, run: BrainRun | None, decisions=None) -> dict[int, brain_rank.Rank]:
+    """The rank of every idea of the run. A "why" run looks at one stock only, so it has none: that stock
+    would always be number 1 of 1."""
+    if run is None or run.kind == "why":
+        return {}
+    return brain_rank.ranks(service.decisions_for(db, run.id) if decisions is None else decisions)
+
+
 def _decision_out(
     d: BrainDecision,
     evidence: score_evidence.Choice | None = None,
     *,
     run: BrainRun | None = None,
     rank: ModelRank | None = None,
+    place: brain_rank.Rank | None = None,
     owner: bool = True,
     db=None,
     no_score: dict[str, dict] | None = None,
@@ -189,6 +199,8 @@ def _decision_out(
         # Display only (#325 M3): what `confidence` is. "model"/"combined" = a model score; empty = another
         # opinion's conviction, which a screen must not show as a score. Stored, never derived.
         "score_source": d.score_source,
+        # Display only (V3-D-03): the idea's place among the run's ideas with the same kind of score.
+        "rank": place.as_dict() if place is not None else None,
         "honest_score": _honest_score(d, evidence),
         # Display only (#618): why there is no score (code + plain text); None when the idea has one.
         "no_score_reason": _no_score_for(d, run, db, no_score),
@@ -304,17 +316,25 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
         decisions = [d for d in decisions if d.kind != "holding"]
     evidence = _score_evidence(db, run, decisions)
     ranks = model_ranks(decisions)
+    places = _places(db, run, decisions)
     no_score = _no_score_reasons(db, run, decisions)
     # The permanent stock id of each decision's symbol on the run's own day (INT-02): one statement, additive.
     from swing_trade_ml.services.identity import intelligence_reads
 
     run_day = run.as_of.astimezone(ZoneInfo("Asia/Kolkata")).date()
     stock_ids, _ = intelligence_reads.ids_for_symbols(db, {d.symbol for d in decisions}, run_day)
-    shared = run_summary.rank_fields(decisions, ranks)  # post-release contract item 1: served, not recomputed
+    shared = run_summary.rank_fields(ranks)  # post-release contract item 1: served, not recomputed
     decisions_out = [
         {
             **_decision_out(
-                d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
+                d,
+                evidence,
+                run=run,
+                rank=ranks.get(d.id),
+                place=places.get(d.id),
+                owner=owner,
+                db=db,
+                no_score=no_score,
             ),
             "security_id": stock_ids.get(d.symbol.upper()),
             **((shared.get(d.id) if owner else None) or {"model_rank": None, "rank_shared": None}),
@@ -498,7 +518,12 @@ def overrule(
         raise HTTPException(409, str(exc)) from exc
     run = db.get(BrainRun, d.run_id)
     return _decision_out(
-        d, _score_evidence(db, run), run=run, db=db, no_score=_no_score_reasons(db, run, [d])
+        d,
+        _score_evidence(db, run),
+        run=run,
+        place=_places(db, run).get(d.id),
+        db=db,
+        no_score=_no_score_reasons(db, run, [d]),
     )
 
 
@@ -851,7 +876,8 @@ def _why_stored(db, symbol: str, day: date, book: str, owner: bool) -> dict:
         out["note"] = "The brain's run that day did not name this stock."
         return out
     out["nightly"] = {"word": brain_strategy.effective_word(d), "run_id": run.id}
-    out["decision"] = _decision_out(d, _score_evidence(db, run), run=run, owner=owner, db=db)
+    place = _places(db, run).get(d.id) if owner else None
+    out["decision"] = _decision_out(d, _score_evidence(db, run), run=run, place=place, owner=owner, db=db)
     return out
 
 

@@ -25,6 +25,7 @@ from swing_trade_ml.services import (
     beginner_views,
     brain_changes,
     brain_daily_check,
+    brain_rank,
     brain_score_trail,
     brain_weekly_health,
     idea_report,
@@ -49,7 +50,8 @@ STOCK, OTHER = "ZZPROBE", "ZZOTHER"
 TRADING = "trading: keeps its own copy, compared by a test"
 MOVE_SAME = "moves in slice 2, no figure may change"
 MOVED = "moved in slice 3a: takes the shared answer"
-MOVE_DIFF = "moves in slice 3b or 4a, after the owner has seen the changed figures"
+MOVE_DIFF = "moves in slice 3b, after the owner has seen the changed figures"
+RANKED = "moved in slice 4a: takes its places from services.brain_rank"
 
 #: "module:function" -> what happens to it. Anything else is the reason why the place keeps its own rule.
 PLACES: dict[str, str] = {
@@ -72,10 +74,9 @@ PLACES: dict[str, str] = {
     "services.stock_profile_context:_latest_run": MOVE_DIFF,
     "services.no_score_reason:_is_latest_live_run": MOVE_DIFF,
     "services.brain_score_trail:_decision_points": MOVE_DIFF,
-    "services.brain_changes:_ranks": MOVE_DIFF,
-    "services.what_would_change:model_ranks": MOVE_DIFF,
-    "services.run_summary:rank_fields": MOVE_DIFF,
-    "services.shadow_test:rank_ideas": MOVE_DIFF,
+    "services.brain_changes:ranks_by_symbol": RANKED,
+    "services.what_would_change:model_ranks": RANKED,
+    "services.run_summary:rank_fields": RANKED,
     "brain.service:latest_run": "frozen file; its readers move away from it",
     "brain.service:health": "frozen file; reports the newest run of any kind on purpose",
     "brain.service:list_runs": "lists every run",
@@ -326,31 +327,27 @@ MIXED = [
 ]  # fmt: skip
 
 
-def test_how_each_server_ranking_places_the_same_ideas():
-    """Equal scores (B, C), another kind of score (D), a number with no recorded source (E), no score (G)."""
+def test_every_server_ranking_places_the_same_ideas_the_same_way():
+    """Equal scores (B, C) share a place; another kind of score (D) is ranked apart; a number with no recorded
+    source (E) and no score (G) have no rank."""
+    shared = brain_rank.ranks(MIXED)
+    assert {k: (r.place, r.out_of, r.score_source) for k, r in shared.items()} == {
+        "A": (1, 4, "model"), "B": (2, 4, "model"), "C": (2, 4, "model"), "F": (4, 4, "model"),
+        "D": (1, 1, "combined"),
+    }  # fmt: skip
     model = what_would_change.model_ranks(MIXED)
     assert {k: (r.position, r.scored) for k, r in model.items()} == {
-        "A": (1, 4),
-        "B": (2, 4),
-        "C": (3, 4),
-        "F": (4, 4),
-    }
-    shared = run_summary.rank_fields(MIXED, model)
-    assert {k: r["rank_shared"] for k, r in shared.items()} == {"A": 1, "B": 2, "C": 2, "F": 4}
-    assert brain_changes._ranks(MIXED) == {
-        "A": (1, 4, "model"), "B": (2, 4, "model"), "C": (2, 4, "model"), "F": (4, 4, "model"),
-        "D": (1, 1, "combined"), "E": (1, 1, None),
+        "A": (1, 4), "B": (2, 4), "C": (2, 4), "F": (4, 4),
     }  # fmt: skip
-    followed = shadow_test.rank_ideas([(i.id, i.confidence) for i in MIXED if i.confidence is not None])
-    assert followed == {"E": 1, "A": 2, "D": 3, "B": 4, "C": 4, "F": 6}
+    old = run_summary.rank_fields(model)
+    assert {k: r["rank_shared"] for k, r in old.items()} == {"A": 1, "B": 2, "C": 2, "F": 4}
+    assert brain_changes.ranks_by_symbol(MIXED) == shared
 
 
 def test_no_server_ranking_depends_on_the_order_of_the_list():
     back = MIXED[::-1]
     assert what_would_change.model_ranks(back) == what_would_change.model_ranks(MIXED)
-    assert brain_changes._ranks(back) == brain_changes._ranks(MIXED)
-    pairs = [(i.id, i.confidence) for i in MIXED if i.confidence is not None]
-    assert shadow_test.rank_ideas(pairs[::-1]) == shadow_test.rank_ideas(pairs)
+    assert brain_changes.ranks_by_symbol(back) == brain_changes.ranks_by_symbol(MIXED)
 
 
 def test_a_score_of_zero_is_ranked_and_a_holding_is_not():

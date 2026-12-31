@@ -4,7 +4,8 @@ Read only and additive: it works on the decisions a run endpoint is already abou
 the one the endpoint applied) and changes nothing stored. A value that cannot be known is None, never 0.
 
 - `model_rank` (rank, of, above_buy_level) comes from `what_would_change.model_ranks`, null unless the score is the
-  raw model score. `rank_shared` is the competition rank of that same score: equal scores share a place.
+  raw model score. Equal scores share a place, so `rank_shared` is the same place. New readers use `rank`
+  (services/brain_rank.py).
 - `idea_counts` counts the final words (an owner overrule wins) of the ideas, leaving out a TRADE that is a research
   experiment (not actionable).
 - `held_back` counts ideas the brain wanted to trade but the safety limits stopped (its own downgrade from TRADE,
@@ -39,17 +40,16 @@ def without_score_percent(line: str) -> str:
     return _RAW_SCORE_PCT.sub(lambda m: f"{m[1]} {m[2]}" + (f" to {m[3]}" if m[3] else ""), line)
 
 
-def rank_fields(decisions: Iterable[Any], ranks: Mapping[Any, Any]) -> dict[Any, dict[str, Any]]:
-    """Per decision id: {model_rank, rank_shared}, both None when the idea has no comparable model score."""
-    scored = [d for d in decisions if d.id in ranks]
-    out: dict[Any, dict[str, Any]] = {}
-    for d in scored:
-        r = ranks[d.id]
-        out[d.id] = {
+def rank_fields(ranks: Mapping[Any, Any]) -> dict[Any, dict[str, Any]]:
+    """Per decision id: {model_rank, rank_shared}. A decision without a raw model score is not in the answer.
+    Both stay for the screens until they read `rank` (V3-D-03 slice 4b)."""
+    return {
+        key: {
             "model_rank": {"rank": r.position, "of": r.scored, "above_buy_level": r.above_buy_level},
-            "rank_shared": 1 + sum(1 for o in scored if float(o.confidence) > float(d.confidence)),
+            "rank_shared": r.position,
         }
-    return out
+        for key, r in ranks.items()
+    }
 
 
 def _word(d: Mapping[str, Any]) -> str | None:

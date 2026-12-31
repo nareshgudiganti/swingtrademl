@@ -28,6 +28,7 @@ from swing_trade_ml.db.models.trading import Strategy
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
 from swing_trade_ml.services import (
     brain_changes,
+    brain_rank,
     brain_score_privacy,
     holding_privacy,
     public_verdict,
@@ -55,6 +56,7 @@ _LABEL = {"TRADE": "BUY"}  # on screen the word TRADE is called BUY
 
 #: Only these columns are read: no result (outcome) column is ever selected.
 _COLUMNS = (
+    BrainDecision.id,
     BrainDecision.symbol,
     BrainDecision.kind,
     BrainDecision.word,
@@ -102,7 +104,7 @@ def _ideas(db: Session, run: BrainRun) -> dict[str, Any]:
     return {r.symbol: r for r in rows if r.kind == "idea"}
 
 
-def _side(db: Session, run: BrainRun, d: Any, rank: tuple[int, int, str | None] | None, owner: bool) -> dict:
+def _side(db: Session, run: BrainRun, d: Any, rank: brain_rank.Rank | None, owner: bool) -> dict:
     word = d.overruled_word or d.word
     reasons = list(d.reasons or [])
     downgrade = d.downgrade_reason
@@ -128,8 +130,8 @@ def _side(db: Session, run: BrainRun, d: Any, rank: tuple[int, int, str | None] 
         "word": word,
         # #697: the score's horizon, the plan's horizon and whether this is a recommendation.
         **recommendation_status.contract_fields(d, status),
-        "rank": rank[0] if rank else None,
-        "rank_of": rank[1] if rank else None,
+        "rank": rank.place if rank else None,
+        "rank_of": rank.out_of if rank else None,
         "_stored": stored,
         # Never "BUY" for a research experiment (the word is kept for compatibility, the label is honest).
         "_label": _word(word)
@@ -223,8 +225,8 @@ def digest(db: Session, spec: dict, *, user_id: int, owner: bool, book: str = "p
         return _empty(brain_changes.NO_PREVIOUS, current=brain_changes._run_ref(run))
 
     now_ideas, before_ideas = _ideas(db, run), _ideas(db, prev)
-    now_rank = brain_changes._ranks(list(now_ideas.values()))
-    before_rank = brain_changes._ranks(list(before_ideas.values()))
+    now_rank = brain_changes.ranks_by_symbol(list(now_ideas.values()))
+    before_rank = brain_changes.ranks_by_symbol(list(before_ideas.values()))
     tiers = _tiers(db) if spec["cap_tiers"] else {}
     watch: set[str] = set()
     if spec["watch_only"]:

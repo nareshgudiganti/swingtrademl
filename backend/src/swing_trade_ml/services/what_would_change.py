@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from swing_trade_ml.brain.constitution import BAD_PLAN, DATA_NOT_CHECKED, NO_RISK_GATE, NOT_APPROVED
+from swing_trade_ml.services import brain_rank
 
 UNKNOWN = "Not known from the stored record."
 RISK_PREFIX = "Good idea, but the risk check said no: "
@@ -66,17 +67,13 @@ def is_below_buy_level(reasons: Iterable[str]) -> bool:
 
 
 def model_ranks(decisions: Iterable[Any]) -> dict[Any, ModelRank]:
-    """Position of each idea's raw model score among the ideas the model scored in one run,
-    keyed by decision id. Only rows whose score is the raw model score ("model") are
-    comparable; others get no rank."""
-    scored = [
-        d
-        for d in decisions
-        if d.kind == "idea" and d.confidence is not None and getattr(d, "score_source", None) == "model"
-    ]
-    scored.sort(key=lambda d: (-float(d.confidence), d.symbol))
-    above = sum(1 for d in scored if not is_below_buy_level(d.reasons or ()))
-    return {d.id: ModelRank(i + 1, len(scored), above) for i, d in enumerate(scored)}
+    """Place of each idea's raw model score among the ideas the model scored in one run, keyed by
+    decision id (services/brain_rank.py; equal scores share a place). Only the raw model score ("model")
+    is measured against the buy level, so an idea with another kind of score is not in the answer."""
+    decisions = list(decisions)
+    places = {k: r for k, r in brain_rank.ranks(decisions).items() if r.score_source == "model"}
+    above = sum(1 for d in decisions if d.id in places and not is_below_buy_level(d.reasons or ()))
+    return {k: ModelRank(r.place, r.out_of, above) for k, r in places.items()}
 
 
 def _ordinal(n: int) -> str:

@@ -28,7 +28,7 @@ from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position
-from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services import brain_rank, recommendation_status, trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -62,20 +62,6 @@ class Idea:
     resolved_on: date | None = None
     # #697: read-time recommendation status (a dict); None = not classified, shown as a research experiment.
     recommendation: dict | None = None
-
-
-def rank_ideas(scored: list[tuple[int, float]]) -> dict[int, int]:
-    """decision id -> rank on the day. Highest score is rank 1; equal scores share a place (1, 2, 2, 4)."""
-    ordered = sorted(scored, key=lambda x: x[1], reverse=True)
-    ranks: dict[int, int] = {}
-    place = 0
-    previous: float | None = None
-    for i, (decision_id, score) in enumerate(ordered, start=1):
-        if previous is None or score != previous:
-            place = i
-            previous = score
-        ranks[decision_id] = place
-    return ranks
 
 
 def group_of(rank: int) -> str:
@@ -176,7 +162,7 @@ def verdict(finished: list[Idea], days_done: int, groups: list[dict]) -> dict:
 
 def _load_ideas(db: Session) -> list[Idea]:
     """Every ranked idea of every live nightly run still in force (superseded runs are left out so a day is
-    never counted twice)."""
+    never counted twice). An idea without a real score has no rank (services/brain_rank.py): not followed."""
     rows = db.execute(
         select(BrainDecision, BrainRun)
         .join(BrainRun, BrainRun.id == BrainDecision.run_id)
@@ -194,16 +180,17 @@ def _load_ideas(db: Session) -> list[Idea]:
         by_run.setdefault(decision.run_id, []).append((decision, run.as_of.astimezone(IST).date(), status))
     ideas: list[Idea] = []
     for members in by_run.values():
-        ranks = rank_ideas([(d.id, float(d.confidence)) for d, _, _ in members])
+        ranks = brain_rank.ranks(d for d, _, _ in members)
         for d, day, status in members:
-            if d.outcome == "noscore":  # can never be graded: not followed
+            # No real score, or it can never be graded: not followed.
+            if d.id not in ranks or d.outcome == "noscore":
                 continue
             ideas.append(
                 Idea(
                     decision_id=d.id,
                     symbol=d.symbol,
                     day=day,
-                    rank=ranks[d.id],
+                    rank=ranks[d.id].place,
                     score=float(d.confidence),
                     word=d.word,
                     outcome=d.outcome if d.outcome in ("target", "stop", "timeout") else None,

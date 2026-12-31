@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.services import (
+    brain_rank,
     brain_runs,
     brain_score_privacy,
     holding_privacy,
@@ -53,21 +54,10 @@ def previous_live_nightly(db: Session, run: BrainRun) -> BrainRun | None:
     return brain_runs.previous(db, run)
 
 
-def _ranks(ideas: list[BrainDecision]) -> dict[str, tuple[int, int, str | None]]:
-    """symbol -> (place, out of, score kind). Ranked only among ideas whose score is the same
-    kind, so a raw model score is never ranked against a calibrated one."""
-    groups: dict[str | None, list[float]] = {}
-    for d in ideas:
-        if d.confidence is not None:
-            groups.setdefault(d.score_source, []).append(d.confidence)
-    out: dict[str, tuple[int, int, str | None]] = {}
-    for d in ideas:
-        if d.confidence is None:
-            continue
-        scores = groups[d.score_source]
-        place = 1 + sum(1 for s in scores if s > d.confidence)
-        out[d.symbol] = (place, len(scores), d.score_source)
-    return out
+def ranks_by_symbol(ideas: list[BrainDecision]) -> dict[str, brain_rank.Rank]:
+    """symbol -> its rank among the ideas of one run (services/brain_rank.py)."""
+    found = brain_rank.ranks(ideas)
+    return {d.symbol: found[d.id] for d in ideas if d.id in found}
 
 
 def _by_symbol(db: Session, run: BrainRun) -> tuple[dict[str, BrainDecision], set[str]]:
@@ -83,7 +73,7 @@ def _by_symbol(db: Session, run: BrainRun) -> tuple[dict[str, BrainDecision], se
 
 def _side(
     d: BrainDecision,
-    rank: tuple[int, int, str | None] | None,
+    rank: brain_rank.Rank | None,
     *,
     db: Session | None = None,
     run: BrainRun | None = None,
@@ -101,9 +91,9 @@ def _side(
         "reasons": list(d.reasons or []),
         "downgraded_from": d.downgraded_from,
         "downgrade_reason": d.downgrade_reason,
-        "rank": rank[0] if rank else None,
-        "rank_of": rank[1] if rank else None,
-        "score_kind": rank[2] if rank else None,
+        "rank": rank.place if rank else None,
+        "rank_of": rank.out_of if rank else None,
+        "score_kind": rank.score_source if rank else None,
         # #697: the score's horizon, the plan's horizon and whether this idea is a recommendation.
         **recommendation_status.contract_fields(d, recommendation_status.classify_in_run(d, run)),
     }
@@ -170,7 +160,8 @@ def changes(db: Session, run_id: str | None = None, book: str = "paper", owner: 
 
     now_ideas, now_held = _by_symbol(db, run)
     before_ideas, _ = _by_symbol(db, prev)
-    now_rank, before_rank = _ranks(list(now_ideas.values())), _ranks(list(before_ideas.values()))
+    now_rank = ranks_by_symbol(list(now_ideas.values()))
+    before_rank = ranks_by_symbol(list(before_ideas.values()))
     rows = []
     for symbol in sorted(set(now_ideas) | set(before_ideas)):
         now, before = now_ideas.get(symbol), before_ideas.get(symbol)
@@ -247,7 +238,8 @@ def changes_between(
 
     now_ideas, now_held = _by_symbol(db, now_run)
     before_ideas, _ = _by_symbol(db, before_run)
-    now_rank, before_rank = _ranks(list(now_ideas.values())), _ranks(list(before_ideas.values()))
+    now_rank = ranks_by_symbol(list(now_ideas.values()))
+    before_rank = ranks_by_symbol(list(before_ideas.values()))
     for symbol in sorted(set(now_ideas) | set(before_ideas)):
         now, before = now_ideas.get(symbol), before_ideas.get(symbol)
         out["ideas"].append(

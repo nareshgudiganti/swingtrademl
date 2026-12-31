@@ -22,11 +22,6 @@ def idea(symbol, day, rank=1, outcome=None, ret=None, resolved=None):
 # ------------------------------------------------------------------- ranking --
 
 
-def test_highest_score_is_rank_1_and_equal_scores_share_a_place():
-    ranks = st.rank_ideas([(1, 0.95), (2, 0.90), (3, 0.90), (4, 0.80)])
-    assert ranks == {1: 1, 2: 2, 3: 2, 4: 4}
-
-
 def test_groups_are_fixed():
     assert [st.group_of(r) for r in (1, 5, 6, 20, 21, 300)] == [
         "Top 5", "Top 5", "Ranks 6-20", "Ranks 6-20", "Rank 21+", "Rank 21+",
@@ -159,7 +154,7 @@ def _run(db, run_id, day, status="done"):
 def _dec(db, run_id, symbol, score, outcome=None, ret=None, resolved=None):
     db.add(
         BrainDecision(
-            run_id=run_id, symbol=symbol, kind="idea", word="WATCH", confidence=score,
+            run_id=run_id, symbol=symbol, kind="idea", word="WATCH", confidence=score, score_source="model",
             outcome=outcome, outcome_return=ret, outcome_days=4 if outcome else None, resolved_on=resolved,
         )
     )

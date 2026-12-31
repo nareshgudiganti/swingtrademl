@@ -169,12 +169,24 @@ OWNER_PAUSE_MARK = "Owner paused new buys"
 PUBLIC_PAUSE_LINE = "New buys are paused."
 
 
+#: How a pause with a typed reason is worded (services/risk.py; brain/constitution.py). Typed text may hold
+#: several sentences, so everything up to the end goes.
+_PAUSE_TEXT = re.compile(r"(?:New buys are paused|Owner paused new buys): .*", re.DOTALL)
+#: Every refusal by the risk check holds this, also after a score (brain/score_wording.py).
+_RISK_SAID_NO = "but the risk check said no: "
+
+
+def without_pause_reason(text: str | None) -> str | None:
+    """A stored text for a non-owner: a pause says only that buying is paused. Other text is kept."""
+    return _PAUSE_TEXT.sub(PUBLIC_PAUSE_LINE, text) if text else text
+
+
 def is_owner_pause(reason: Any) -> bool:
     return isinstance(reason, str) and OWNER_PAUSE_MARK in reason
 
 
 def _is_risk_line(reason: Any) -> bool:
-    return isinstance(reason, str) and reason.strip().startswith(RISK_PREFIX)
+    return isinstance(reason, str) and _RISK_SAID_NO in reason
 
 
 def scrub_reasons(reasons: Iterable[str], shared_holdings: Any = frozenset()) -> list[str]:

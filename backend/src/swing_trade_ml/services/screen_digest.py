@@ -26,7 +26,13 @@ from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Strategy
 from swing_trade_ml.db.models.user_watchlist import UserWatchlistItem
-from swing_trade_ml.services import brain_changes, holding_privacy, public_verdict, recommendation_status
+from swing_trade_ml.services import (
+    brain_changes,
+    brain_score_privacy,
+    holding_privacy,
+    public_verdict,
+    recommendation_status,
+)
 from swing_trade_ml.services.saved_screens import normalise_spec
 
 FOOTER = (
@@ -113,7 +119,9 @@ def _side(db: Session, run: BrainRun, d: Any, rank: tuple[int, int, str | None] 
             shared_holdings=holding_privacy.lazy(db, run),
         )
         word = d.overruled_word or pub["word"]
-        reasons, downgrade = pub["reasons"], pub["downgrade_reason"]
+        reasons = brain_score_privacy.public_lines(pub["reasons"])
+        downgrade = brain_score_privacy.public_line(pub["downgrade_reason"])
+        rank = None  # a place in the ranking is the Brain's score in another form: the owner's only
     stored = _safe(downgrade) or next((s for s in (_safe(r) for r in reasons) if s), None)
     status = recommendation_status.classify_in_run(d, run)
     return {

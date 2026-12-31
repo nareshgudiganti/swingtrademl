@@ -29,6 +29,7 @@ from test_s4_stock_intelligence import D1, D2, D3, _as, _ficto, _models, _plan_m
 CUT = datetime(2026, 11, 17, 22, 0, tzinfo=IST)  # D2 (Tue), after the close; D3 not yet scanned
 EARLY = datetime(2026, 11, 17, 20, 0, tzinfo=IST)
 LATE = datetime(2026, 11, 18, 20, 0, tzinfo=IST)
+TODAY = datetime(2026, 11, 18, 22, 0, tzinfo=IST)  # D3 (Wed), after the last seeded run finished
 URL = "/api/v1/ml/stock-intelligence/{}"
 
 
@@ -108,7 +109,10 @@ def test_only_the_known_paper_nightly_run_is_shown(client, db_session, models):
     assert body["market_context"]["run_id"] == "e2-known"  # the market mode is the one known then
 
 
-def test_the_default_is_exactly_today_and_carries_no_historical_marker(client, db_session, models):
+def test_the_default_is_exactly_today_and_carries_no_historical_marker(client, db_session, models, pin_now):
+    """The default view looks back a fixed number of market sessions from now, so "now" is pinned to the fixtures' own
+    last evening: with the real clock the test went red once the seeded November runs were older than that."""
+    pin_now(si, TODAY, "detail")
     _, sid = _seed(db_session, models)
     owner = _owner(db_session)
     body = _get(client, sid, owner).json()

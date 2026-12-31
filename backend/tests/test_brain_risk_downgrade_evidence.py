@@ -129,6 +129,7 @@ def test_dashboard_feed_skips_blocked_evidence_in_the_query(db_session):
     """The feed applies a row limit in SQL, so the filter must be in SQL too —
     otherwise a day of blocked ideas would push every real signal out."""
     from brain_m18_fixtures import signal
+    from swing_trade_ml.api.deps import Principal
     from swing_trade_ml.api.v1.endpoints import signals as signals_ep
 
     strategy = brain_strategy(db_session, name="rdg-feed")
@@ -137,5 +138,5 @@ def test_dashboard_feed_skips_blocked_evidence_in_the_query(db_session):
         s = signal(db_session, strategy, instrument(db_session, f"RDGJ{n}", 921011 + n), hh=15, mm=56 + n)
         s.features = {execution.BLOCKED_BY_RISK_KEY: "DEPLOYABLE"}
     db_session.flush()
-    rows = signals_ep.latest_actionable(db_session, limit=1, symbol=None)
+    rows = signals_ep.latest_actionable(db_session, Principal(user=None, via_api_key=True), limit=1, symbol=None)
     assert [r["id"] for r in rows] == [real.id]

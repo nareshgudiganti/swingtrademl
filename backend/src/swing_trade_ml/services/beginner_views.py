@@ -418,7 +418,12 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
     """
     from swing_trade_ml.core.market_session import next_trading_day
     from swing_trade_ml.db.models.brain import BrainDecision
-    from swing_trade_ml.services import holding_privacy, public_verdict, recommendation_status
+    from swing_trade_ml.services import (
+        brain_score_privacy,
+        holding_privacy,
+        public_verdict,
+        recommendation_status,
+    )
     from swing_trade_ml.strategies.brain import effective_word, why
 
     symbol = symbol.upper()
@@ -493,6 +498,8 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 shared_holdings=holding_privacy.lazy(db, run),
             )
         )
+        if not owner:  # V3-E-06: the words without the Brain's score
+            shown["reasons"] = brain_score_privacy.public_lines(shown["reasons"])
         if dec.overruled_word:
             said = (
                 f"{shown_word} — {why(dec)} (the brain itself said {dec.word})"
@@ -533,6 +540,10 @@ def stock_brief(db: Session, symbol: str, today: date, *, owner: bool = True) ->
                 "overruled_at": dec.overruled_at if owner else None,
             },
         }
+        if not owner:
+            brain_score_privacy.public_decision(out["q2_brain"]["decision"])
+            if dec.confidence is not None:
+                out["no_score_reason"] = dict(brain_score_privacy.NOT_SHOWN)
         if dec.kind != "idea" or word != "TRADE":
             no_plan = f"The brain says {word}, so there is no buy plan"
             out["q3_plan"] = _gap(f"No buy plan — the brain says {word}", no_plan)

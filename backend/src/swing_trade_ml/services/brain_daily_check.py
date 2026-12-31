@@ -17,8 +17,9 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDailyCheck, BrainRun
-from swing_trade_ml.services import trial_seal
+from swing_trade_ml.services import brain_runs, trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 TRIAL_SETS = ("brain_trade", "brain_blocked", "brain_top5", "brain_over_80", "v1_buys", "every_stock")
@@ -276,20 +277,6 @@ FLIP_MOVE = 0.02  # a price move under 2% between the two runs counts as "hardly
 NORMAL_MAX_FLIPS: int | None = None
 
 
-def _previous_nightly(db: Session, run: BrainRun) -> BrainRun | None:
-    return db.execute(
-        select(BrainRun)
-        .where(
-            BrainRun.kind == "nightly",
-            BrainRun.live.is_(True),
-            BrainRun.status == "done",
-            BrainRun.as_of < run.as_of,
-        )
-        .order_by(BrainRun.as_of.desc())
-        .limit(1)
-    ).scalar_one_or_none()
-
-
 def _close_on_or_before(db: Session, symbol: str, day: date) -> float | None:
     from swing_trade_ml.db.models.market import Candle, Instrument
 
@@ -310,7 +297,7 @@ def decision_flips(db: Session, run: BrainRun | None) -> dict | None:
 
     if run is None:
         return None
-    prev = _previous_nightly(db, run)
+    prev = brain_runs.previous(db, run)
     if prev is None:
         return None
     before = {(d.kind, d.symbol): d.word for d in service.decisions_for(db, prev.id)}
@@ -381,10 +368,10 @@ def check_why_answers(db: Session) -> dict:
     from swing_trade_ml.services import brain_weekly_health as weekly
 
     try:
-        run, results = validation.stored_why_integrity(db)
+        run, results = validation.stored_why_integrity(db, book=settings.TRADING_MODE)
     except Exception as exc:  # noqa: BLE001 - this row must not hide the others or fail the day
         return weekly._check(WHY_CHECK, False, f"Could not check ({exc.__class__.__name__}).", "warn")
-    if run is None or not run.live:
+    if run is None:
         return weekly._check(WHY_CHECK, True, "No live nightly run to compare WHY answers with.", "info")
     compared = [r for r in results if r.comparable]
     skipped = [r.symbol for r in results if not r.comparable]
@@ -424,13 +411,13 @@ def check_score_consistency(db: Session, now: datetime) -> dict:
     an error is also a warning, never a failed day."""
     import hashlib
 
-    from swing_trade_ml.brain import service, validation
+    from swing_trade_ml.brain import validation
     from swing_trade_ml.services import brain_weekly_health as weekly
     from swing_trade_ml.services import identity, score_consistency
     from swing_trade_ml.services.identity import intelligence_reads
 
     try:
-        run = service.latest_run(db, "nightly")
+        run = brain_runs.newest(db, settings.TRADING_MODE)
         if run is None:
             return weekly._check(CONSISTENCY_CHECK, True, "No live nightly run to check scores for.", "info")
         session = run.as_of.astimezone(IST).date()
@@ -581,14 +568,13 @@ def check_model_question(models: list) -> dict:
 
 def compute(db: Session, now: datetime | None = None, backup_dir: str | None = None) -> dict:
     """Never raises for one bad part: a part that fails is recorded as a failed check."""
-    from swing_trade_ml.brain import service
     from swing_trade_ml.services import brain_weekly_health as weekly
 
     now = now or datetime.now(UTC)
     day = now.astimezone(IST).date()
     result = weekly.compute_checks(db, now, backup_dir=backup_dir)
     checks = list(result["checks"])
-    run = service.latest_run(db, "nightly")
+    run = brain_runs.newest(db, settings.TRADING_MODE)
     out = {"day": day.isoformat(), "run": _run_summary(db, run), "intraday": {}, "trial": {}}
     stability = None
     try:

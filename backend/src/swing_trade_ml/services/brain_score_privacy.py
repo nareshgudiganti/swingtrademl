@@ -55,6 +55,9 @@ _PICKED_BY_SCORE = re.compile(r"^(?:Slots are full; your weakest holding is|A st
 _FAILURE_TEXT = re.compile(r"\b(bad output|error): .*", re.DOTALL)
 # The stored check names the stocks that lost to better-scored ones (services/brain_daily_check.py::check_why_answers).
 _LOST_TO_STRONGER = re.compile(r"\s*Not compared: [^()]*\([^()]*stronger ideas[^()]*\)\.?")
+# The allocator's note on the weaker of two similar stocks (brain m07 allocator.py). Only that one carries it, so
+# any wording of it would say which stock ranked lower: it is left out whole.
+_JUDGED_AFTER = re.compile(r"\bJudged after\b")
 # A practice signal past the day's one counted slot (services/execution.py::_mark_beyond_slot).
 _SLOT_TO_STRONGER = re.compile(r"\ba stronger idea already took today's counted slot")
 SLOT_TAKEN = "today's counted slot was already taken"
@@ -73,7 +76,7 @@ def public_line(line: Any) -> str | None:
         return BELOW_LEVEL_LINE
     if _WEAK_SIGNALS.match(text):
         return WEAK_SIGNALS_LINE
-    if _CALIBRATED.search(text) or _PICKED_BY_SCORE.match(text):
+    if _CALIBRATED.search(text) or _PICKED_BY_SCORE.match(text) or _JUDGED_AFTER.search(text):
         return None
     kept = [
         s

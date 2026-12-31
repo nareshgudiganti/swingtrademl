@@ -186,7 +186,7 @@ def _finished_and_failed(db, w, night, today):
     w.failed.status = "failed"
     pause = db.get(BrainRun, "pv-why")
     pause.banner_mode, pause.banner_headline = "NO_NEW_TRADES", f"{public_verdict.OWNER_PAUSE_MARK}: {PAUSE_REASON}"
-    w.failed.started_at = datetime.now(UTC) + timedelta(seconds=5)
+    w.failed.started_at = pause.started_at + timedelta(microseconds=1)  # the newest, and still the same day
     w.failed.error = f"IntegrityError: INSERT INTO brain_decisions [parameters: {{'symbol': 'PVIDEA', 'confidence': {IDEA}}}]"
     dropped = f"bad output: PVIDEA confidence {IDEA} is not allowed"
     night.trace = [{"module_id": "M12", "status": "fallback", "reason": dropped, "step": "x"}]
@@ -769,16 +769,18 @@ def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
     """The ids of a day's Brain signals follow their scores. The rest of the order is unchanged."""
     signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
     plain = _strategy(db_session, "pv_order_plain", "ml_swing")
+    _signal(db_session, plain, world.inst["PVIDEA"], world.idea)
+    own = db_session.query(Signal).filter_by(strategy_id=plain.id).one()
     orders = [
         Order(
-            signal_id=signal.id, strategy_id=s.id, instrument_id=world.inst["PVIDEA"].id, mode="paper",
+            signal_id=sig.id, strategy_id=s.id, instrument_id=world.inst["PVIDEA"].id, mode="paper",
             transaction_type="BUY", quantity=1, placed_at=datetime.now(UTC),
         )
-        for s in (world.brain, plain)
+        for s, sig in ((world.brain, signal), (plain, own), (plain, signal))
     ]  # fmt: skip
     db_session.add_all(orders)
     db_session.commit()
-    brains, plains = (o.id for o in orders)
+    brains, plains, mixed = (o.id for o in orders)
     _, owner = _login(db_session, "pv-order-owner", "owner")
     _, tester = _login(db_session, "pv-order-tester", "tester")
     set_plans_enabled(db_session, False)
@@ -789,8 +791,10 @@ def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
         return listed
 
     mine, theirs = read(owner), read(tester)
-    assert mine[brains]["signal_id"] == mine[plains]["signal_id"] == signal.id
-    assert theirs[brains] == {**mine[brains], "signal_id": None}
+    assert mine[brains]["signal_id"] == mine[mixed]["signal_id"] == signal.id
+    assert mine[plains]["signal_id"] == own.id
+    for each in (brains, mixed):
+        assert theirs[each] == {**mine[each], "signal_id": None}
     assert theirs[plains] == mine[plains]
 
 
@@ -841,3 +845,92 @@ def test_a_list_gives_the_day_of_a_brain_signal_not_its_time(client, db_session,
     for row in rows:
         at = datetime.fromisoformat(row["generated_at"]).astimezone(IST)
         assert at.time() == time(0, 0)
+
+
+# ── the final audit's findings ────────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_hand_recorded_entry_cannot_copy_a_brain_score_to_another_strategy(client, db_session, world):
+    """A position is hidden by its own strategy: a Brain signal's score on another strategy's position would show."""
+    signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
+    plain = _strategy(db_session, "pv_hand_plain", "ml_swing")
+    _signal(db_session, plain, world.inst["PVOTHER"], world.idea)
+    own = db_session.query(Signal).filter_by(strategy_id=plain.id).one()
+    db_session.commit()
+    _, owner = _login(db_session, "pv-hand-owner", "owner")
+
+    def record(strategy, inst, signal_id):
+        body = {"strategy_id": strategy.id, "instrument_id": inst.id, "quantity": 1, "entry_price": 100.0, "signal_id": signal_id}
+        return client.post(f"{API}/portfolio/positions/manual", headers=owner, json=body)
+
+    refused = record(plain, world.inst["PVIDEA"], signal.id)
+    assert refused.status_code == 422 and "Brain" in refused.json()["detail"]
+    assert db_session.query(Position).filter_by(strategy_id=plain.id).count() == 0
+    db_session.refresh(signal)
+    assert not signal.was_executed
+    assert record(plain, world.inst["PVOTHER"], own.id).status_code == 201, "its own signal works as before"
+    assert record(world.brain, world.inst["PVIDEA"], signal.id).status_code == 201, "the Brain's own book too"
+
+
+PAUSED = f"New buys are paused: {PAUSE_REASON}. Existing positions still sell normally."
+SCAN = {"status": "complete", "blocked": [{"rule": "HALTED", "count": 3, "reason": PAUSED}, {"rule": "SECTOR", "count": 1, "reason": "Sector is full."}]}
+
+
+def test_the_digest_never_quotes_the_owners_pause_reason_or_the_ranking(db_session, world, monkeypatch):
+    from swing_trade_ml.services import ops_digest, what_would_change
+    from swing_trade_ml.workers import heartbeat
+
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
+    paused, ranked = what_would_change.RISK_PREFIX + PAUSED, what_would_change.RISK_PREFIX + "Only the 2 strongest ideas were approved."
+    world.idea.reasons = [paused]
+    other = db_session.query(BrainDecision).filter_by(run_id="pv-now", symbol="PVOTHER").one()
+    other.reasons = [ranked, "In an up-trend."]
+    db_session.commit()
+
+    def read(owner):
+        d = ops_digest.build_digest(db_session, owner=owner)
+        return {i["symbol"]: i["why"] for i in d["brain"]["latest_run"]["top_ideas"]}, d["v1_scan"]["last_scan_result"], str(d)
+
+    why, scan, _ = read(True)
+    assert (why["PVIDEA"], why["PVOTHER"], scan) == (paused, ranked, SCAN)
+    why, scan, text = read(False)
+    assert PAUSE_REASON not in text and "strongest" not in str(why)
+    assert [(b["rule"], b["count"], b["reason"]) for b in scan["blocked"]] == [("HALTED", 3, None), ("SECTOR", 1, None)]
+    assert SCAN["blocked"][0]["reason"] == PAUSED, "the stored record is not changed"
+
+
+def test_the_status_page_keeps_the_owners_pause_reason_private(client, db_session, world, monkeypatch):
+    from swing_trade_ml.api.v1.endpoints import system
+    from swing_trade_ml.services import service_keys
+
+    monkeypatch.setattr(system.heartbeat, "read_last_scan", lambda: SCAN)
+    _, owner = _login(db_session, "pv-status-owner", "owner")
+    _, raw = service_keys.create_key(db_session, name="pv-status", scope="read_status", created_by="test")
+    db_session.commit()
+    answers = [client.get(f"{API}/status", headers=h) for h in (owner, {"X-API-Key": raw})]
+    assert [r.status_code for r in answers] == [200, 200], answers[1].text
+    mine, theirs = (r.json() for r in answers)
+    assert mine["last_scan_result"] == SCAN
+    assert PAUSE_REASON not in str(theirs)
+    shown = theirs["last_scan_result"]["blocked"]
+    assert [b["reason"] for b in shown] == [public_verdict.PUBLIC_PAUSE_LINE, "Sector is full."]
+
+
+def test_a_member_is_not_told_which_of_two_similar_stocks_was_judged_first(client, db_session, world):
+    """The note is made by the real allocator. Only the weaker stock carries it, so it is left out whole."""
+    from swing_trade_ml.brain.modules.m07_risk.allocator import Candidate
+    from test_brain_m14_portfolio import _allocate
+
+    twins = [Candidate("PVOTHER", 100, 0.9, None), Candidate("PVIDEA", 100, 0.8, None)]
+    note = _allocate(twins, [("PVOTHER", "PVIDEA")], slots=5)[0]["PVIDEA"].note
+    assert note.startswith("Judged after PVOTHER")
+    world.idea.reasons = [note, "In an up-trend."]
+    db_session.commit()
+    _, owner = _login(db_session, "pv-twin-owner", "owner")
+    _, pro = _login(db_session, "pv-twin-pro", "member", "pro")
+    set_plans_enabled(db_session, True)
+    for url in ("/brain/runs/pv-now", "/brain/runs/latest?kind=nightly"):
+        mine, theirs = (client.get(API + url, headers=h) for h in (owner, pro))
+        assert mine.status_code == theirs.status_code == 200, url
+        assert note in mine.text and "up-trend" in theirs.text, url
+        assert "Judged after" not in theirs.text and "moved closely" not in theirs.text, url

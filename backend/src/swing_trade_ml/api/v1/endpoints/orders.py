@@ -14,7 +14,7 @@ from sqlalchemy import select
 from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep
 from swing_trade_ml.brokers import get_broker
 from swing_trade_ml.core.enums import OrderStatus
-from swing_trade_ml.db.models.trading import Order, Strategy
+from swing_trade_ml.db.models.trading import Order, Signal
 from swing_trade_ml.schemas import MessageResponse, OrderOut
 from swing_trade_ml.services import brain_score_privacy
 
@@ -24,9 +24,10 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 def _shown(db: DbSession, principal: Principal, order: Order) -> OrderOut:
     """A day's Brain signals are saved best score first, so their ids are the owner's only (V3-E-06)."""
     out = OrderOut.model_validate(order)
-    strategy = db.get(Strategy, order.strategy_id) if order.strategy_id is not None else None
-    if not principal.is_owner and brain_score_privacy.is_brain_strategy(strategy):
-        out.signal_id = None
+    if not principal.is_owner and order.signal_id is not None:
+        signal = db.get(Signal, order.signal_id)
+        if signal is not None and brain_score_privacy.is_brain_strategy(signal.strategy):
+            out.signal_id = None
     return out
 
 

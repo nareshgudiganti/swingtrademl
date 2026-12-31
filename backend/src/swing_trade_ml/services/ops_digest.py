@@ -77,6 +77,23 @@ def _banner(run: BrainRun, owner: bool) -> dict[str, Any]:
     return {"mode": run.banner_mode, "headline": headline}
 
 
+def _public_reasons(reasons: list[str] | None) -> list[str]:
+    """A decision's reasons as members get them: no account figures, typed pause reason or score."""
+    from swing_trade_ml.services import public_verdict
+
+    return brain_score_privacy.public_lines(public_verdict.scrub_reasons(reasons or []))
+
+
+def _last_scan(owner: bool) -> dict[str, Any] | None:
+    """The last scan. The risk check's sentences are the owner's; others get which limit and how often."""
+    from swing_trade_ml.workers import heartbeat
+
+    scan = heartbeat.read_last_scan()
+    if owner or not scan or not scan.get("blocked"):
+        return scan
+    return {**scan, "blocked": [{**b, "reason": None} for b in scan["blocked"]]}
+
+
 def _newer_daytime_run(db: Session, night: BrainRun | None, owner: bool = False) -> dict[str, Any] | None:
     """The newest finished daytime or "why" run made after `night`, with its own market mode and holding
     answers: the ideas are the night's, and this keeps a later warning in the digest. Compared by `as_of`:
@@ -174,9 +191,7 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
                 "entry_high": d.entry_high,
                 "target": d.target,
                 "stop": d.stop,
-                "why": next(
-                    iter(d.reasons or [] if owner else brain_score_privacy.public_lines(d.reasons)), None
-                ),
+                "why": next(iter(d.reasons or [] if owner else _public_reasons(d.reasons)), None),
                 # #697: a research experiment is labelled, never offered as a buy idea.
                 **recommendation_status.contract_fields(d, status_of[d.id]),
             }
@@ -188,7 +203,6 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
 
 def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.services import recommendation_status
-    from swing_trade_ml.workers import heartbeat
 
     lo, hi = _day_bounds(day)
     hidden = _private_strategy_ids(db)
@@ -232,7 +246,7 @@ def _v1_scan_section(db: Session, day: date, owner: bool = False) -> dict[str, A
             }
             for sig, strategy, sym in buys[:TOP_IDEAS]
         ],
-        "last_scan_result": heartbeat.read_last_scan(),
+        "last_scan_result": _last_scan(owner),
     }
 
 

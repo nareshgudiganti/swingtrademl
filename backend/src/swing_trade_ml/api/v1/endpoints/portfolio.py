@@ -852,6 +852,12 @@ def create_manual_position(payload: ManualEntryRequest, db: DbSession) -> Positi
         signal = db.get(Signal, payload.signal_id)
         if signal is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Signal not found")
+        if signal.strategy_id != strategy.id and brain_score_privacy.is_brain_strategy(signal.strategy):
+            # V3-E-06: the entry copies the signal's score, which is hidden only on the Brain's own positions.
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "This is a Brain signal. Record the trade under the Brain's strategy, or without the signal.",
+            )
 
     return manual_open_position(
         db,

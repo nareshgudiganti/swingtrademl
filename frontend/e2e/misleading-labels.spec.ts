@@ -1,6 +1,7 @@
 // V3-UX-01 display fixes in a real browser: solid buttons are readable, a tester's Portfolio opens their test trades
 // without a refused request, Admin stops calling old values live, and the ideas table fits a phone. Fake backend only.
 import latestRun from './fixtures/brain-latest-run.json' with { type: 'json' }
+import positions from './fixtures/positions.json' with { type: 'json' }
 import { mockApi } from './support/mockApi'
 import { expect, openPage, test } from './support/test'
 
@@ -16,6 +17,28 @@ test('solid buttons have white text, outline buttons do not', async ({ page }) =
   const ghost = page.getByRole('button', { name: 'Back to today' })
   await expect(ghost).toBeVisible()
   await expect(ghost).not.toHaveCSS('color', 'rgb(255, 255, 255)')
+})
+
+// The unselected filter buttons were white on white (review of #1268). They exist only with an open position.
+test('filter buttons with an open test trade can be read', async ({ page }) => {
+  await mockApi(page, { role: 'tester' })
+  await page.route((u) => u.pathname === '/api/v1/portfolio/positions/detailed', (r) => r.fulfill({ json: positions }))
+  await openPage(page, '/trademind/portfolio')
+  for (const [name, on] of [['All (2)', true], ['Act today', false], ['Watch (', false], ['By stock', true], ['By sector', false]] as const) {
+    const chip = page.locator('button.op-chip', { hasText: name })
+    await expect(chip).toHaveAttribute('aria-pressed', String(on))
+    await expect(chip).toHaveCSS('color', on ? 'rgb(255, 255, 255)' : 'rgb(42, 79, 214)')
+    await expect(chip).toHaveCSS('background-color', on ? 'rgb(42, 79, 214)' : 'rgb(255, 255, 255)')
+  }
+})
+
+test('a member who saved an idea is not told it is a real Groww share', async ({ page }) => {
+  await mockApi(page, { role: 'member' })
+  await page.route((u) => u.pathname === '/api/v1/me/watchlist/tracker', (r) => r.fulfill({ json: { as_of: '2026-10-16', horizon_days: 15, items: [] } }))
+  await openPage(page, '/trademind/groww-tracker')
+  await expect(page.locator('[data-page="groww-tracker"]')).toContainText('Nothing here places an order.')
+  await expect(page.locator('.tmn-practice')).toHaveText('Stocks you follow')
+  await expect(page.locator('body')).not.toContainText(/real Groww shares|Stocks you bought in Groww/)
 })
 
 test('a tester opens Portfolio and sees the test trades; nothing is refused', async ({ page }) => {

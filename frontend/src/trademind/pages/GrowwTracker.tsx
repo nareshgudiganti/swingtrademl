@@ -172,7 +172,7 @@ export default function GrowwTracker() {
         <div>
           <h2 className="gt-h1">Groww Tracker</h2>
           <p className="tm-dim gt-lead">
-            Stocks you bought in Groww. Each one is followed like an open position: how far it is
+            Stocks you follow, such as ones you bought in Groww. Each one is followed like an open position: how far it is
             from the stop and the target, how many days are done, and whether the model still likes it.
           </p>
         </div>
@@ -197,7 +197,7 @@ export default function GrowwTracker() {
         </div>
       )}
 
-      <p className="tm-dim tmn-small">These are your real Groww shares, not practice trades. Nothing here places an order.</p>
+      <p className="tm-dim tmn-small">These are the stocks on your list, not practice trades. Nothing here places an order.</p>
 
       {/* Only the Groww owner (the server sends the groww key) gets the tabs: the routes behind them are owner only. */}
       {data?.groww && (

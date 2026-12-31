@@ -22,6 +22,7 @@ from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainProposal, BrainRun
 from swing_trade_ml.db.models.market import Instrument
 from swing_trade_ml.services import (
+    brain_score_privacy,
     holding_privacy,
     no_score_reason,
     public_verdict,
@@ -134,7 +135,8 @@ def _no_score_for(d: BrainDecision, run: BrainRun | None, db, preset: dict | Non
 
 
 # The account safety check is about the owner's test portfolio, never shown to a customer.
-_OWNER_ONLY_CHECKS = frozenset({"risk_gate"})
+# The model opinion check says which side of the buy level a stock's score is on (V3-E-06).
+_OWNER_ONLY_CHECKS = brain_score_privacy.SCORE_CHECKS
 
 
 def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:
@@ -237,13 +239,13 @@ def _decision_out(
     out["overrule_reason"] = None
     out["overruled_by"] = None
     out["what_would_change"] = public_verdict.public_what_would_change(
-        public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline, rank=rank
-    )
+        public, kind=d.kind, banner_mode=banner_mode, banner_headline=banner_headline
+    )  # no rank: it comes from the score
     out["stock_verdict"] = public["word"]
     # #242: from the scrubbed fields shown, and never the owner's reason for an overrule.
     out["why_not"] = why_not_trade.why_not_trade(out, reason_private=True)
-    out["buy_level"] = buy_level_from_reasons(out.get("reasons"))  # from the lines shown, as for the owner
-    return out
+    out["buy_level"] = None
+    return brain_score_privacy.public_decision(out)  # V3-E-06: the Brain's score is the owner's only
 
 
 def can_read_book(principal: Principal, book: str | None) -> bool:
@@ -288,7 +290,7 @@ def _run_summary(db, run: BrainRun, owner: bool = False) -> dict:
         "started_at": run.started_at,
         "ms": run.ms,
         "status": run.status,
-        "error": run.error,
+        "error": run.error if owner else brain_score_privacy.public_error(run.error),
         "progress": run.progress,
         "banner": _banner_out(run, owner),
         "counts": dict(Counter(d.word for d in decisions)),
@@ -315,7 +317,7 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
                 d, evidence, run=run, rank=ranks.get(d.id), owner=owner, db=db, no_score=no_score
             ),
             "security_id": stock_ids.get(d.symbol.upper()),
-            **shared.get(d.id, {"model_rank": None, "rank_shared": None}),
+            **((shared.get(d.id) if owner else None) or {"model_rank": None, "rank_shared": None}),
         }
         for d in decisions
     ]
@@ -324,7 +326,7 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
         "sectors": (run.context or {}).get("sectors", []),
         "situations": (run.context or {}).get("situations", []),
         "portfolio": (run.context or {}).get("portfolio", {}) if owner else {},
-        "error": run.error,
+        "error": run.error if owner else brain_score_privacy.public_error(run.error),
         "run_id": run.id,
         "kind": run.kind,
         "as_of": run.as_of,
@@ -501,8 +503,10 @@ def overrule(
 
 
 @router.get("/health")
-def health(db: DbSession) -> dict:
+def health(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     out = service.health(db)
+    if not principal.is_owner:
+        out = brain_score_privacy.public_health(out)
     # Read only: whether the strongest-sector gate is on (0 = off). Added here, not in brain/service.py.
     top_n = int(settings.BRAIN_SECTOR_GATE_TOP_N)
     out["sector_gate"] = {"top_n": top_n, "on": top_n > 0}
@@ -510,11 +514,12 @@ def health(db: DbSession) -> dict:
 
 
 @router.get("/weekly-health")
-def weekly_health(db: DbSession) -> dict:
+def weekly_health(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     """The last Saturday health check, as stored by the weekly job."""
     from swing_trade_ml.services import brain_weekly_health
 
-    return brain_weekly_health.latest_result(db)
+    out = brain_weekly_health.latest_result(db)
+    return out if principal.is_owner else brain_score_privacy.public_daily_check(out)
 
 
 @router.get("/data-quality/{symbol}")
@@ -549,21 +554,26 @@ def data_quality_breakdown(
 
 
 @router.get("/daily-checks")
-def daily_checks(db: DbSession, days: int = Query(30, ge=1, le=366)) -> list[dict]:
+def daily_checks(
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+    days: int = Query(30, ge=1, le=366),
+) -> list[dict]:
     """Stored daily brain checks, newest first: health, wiring and the trial, one per trading day."""
     from swing_trade_ml.services import brain_daily_check
 
-    return brain_daily_check.recent(db, days)
+    rows = brain_daily_check.recent(db, days)
+    return rows if principal.is_owner else [brain_score_privacy.public_daily_check(r) for r in rows]
 
 
 @router.get("/daily-checks/latest")
-def daily_check_latest(db: DbSession) -> dict:
+def daily_check_latest(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     from swing_trade_ml.services import brain_daily_check
 
     row = brain_daily_check.latest(db)
     if row is None:
         raise HTTPException(404, "No daily check stored yet; the first runs at 16:20 IST on a trading day.")
-    return row
+    return row if principal.is_owner else brain_score_privacy.public_daily_check(row)
 
 
 class WhatIfIn(BaseModel):
@@ -609,7 +619,12 @@ def what_if_trade(body: WhatIfIn, db: DbSession) -> dict:
 
 
 @router.get("/score-trail/{symbol}")
-def brain_score_trail(symbol: str, db: DbSession, limit: int = Query(30, ge=1, le=90)) -> dict:
+def brain_score_trail(
+    symbol: str,
+    db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],
+    limit: int = Query(30, ge=1, le=90),
+) -> dict:
     """The brain's own score for one stock, one point per Indian day, from the same model as the stock
     page's headline. Display only. Not the cap-tier daily check (`/ml/score-trail`), which can be a
     different model for mid- and small-size stocks."""
@@ -697,7 +712,7 @@ def recent_alerts(db: DbSession, limit: int = Query(20, ge=1, le=50)) -> list[di
 
 @router.get("/runs/{run_id}/alerts")
 def alert_preview(
-    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]
+    run_id: str, db: DbSession, principal: Annotated[Principal, Depends(require_owner)]
 ) -> dict:
     """What this run would tell the owner on Telegram (nothing is sent)."""
     readable_run(db, principal, run_id)
@@ -713,7 +728,8 @@ def alert_send(run_id: str, db: DbSession, principal: Annotated[Principal, Depen
 @router.get("/runs/{run_id}/trace")
 def run_trace(run_id: str, db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
     run = readable_run(db, principal, run_id)
-    return {"run_id": run.id, "trace": run.trace}
+    trace = run.trace if principal.is_owner else brain_score_privacy.public_trace(run.trace)
+    return {"run_id": run.id, "trace": trace}
 
 
 def _nightly_word(db, symbol: str, book: str, owner: bool) -> dict | None:
@@ -780,6 +796,7 @@ def _why_symbol(db, symbol: str) -> str | None:
 @router.get("/blocked-ideas")
 def blocked_ideas(
     db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],
     days: int = Query(14, ge=1, le=60),
     book: str = Query("paper", pattern="^(paper|live)$"),
 ) -> dict:
@@ -958,13 +975,22 @@ def _learning_fingerprint(db) -> tuple:
 
 
 @router.get("/learning")
-def learning(db: DbSession, since: date | None = Query(None)) -> dict:
+def learning(
+    db: DbSession,
+    principal: Annotated[Principal, Depends(get_principal)],
+    since: date | None = Query(None),
+) -> dict:
     """The learning loop's report (M09): expected vs actual by confidence
     band, word and week, failure patterns and feature drift. Never changes
     anything by itself.
 
     Building it reads every scored idea (it took ~48 s on prod), so a finished report is kept for up to
     10 minutes and reused while the fingerprint of the scored ideas is unchanged."""
+    report = _learning_report(db, since)
+    return report if principal.is_owner else brain_score_privacy.public_learning(report)
+
+
+def _learning_report(db, since: date | None) -> dict:
     import time
 
     from swing_trade_ml.services import trial_seal
@@ -1001,7 +1027,11 @@ def _proposal_out(p: BrainProposal) -> dict:
 
 
 @router.get("/proposals")
-def proposals(db: DbSession, status: str | None = Query(None)) -> list[dict]:
+def proposals(
+    db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],
+    status: str | None = Query(None),
+) -> list[dict]:
     from swing_trade_ml.brain.modules.m09_learn import store
 
     return [_proposal_out(p) for p in store.list_proposals(db, status)]

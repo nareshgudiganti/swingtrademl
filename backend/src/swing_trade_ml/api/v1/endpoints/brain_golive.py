@@ -7,13 +7,15 @@ owner's OK). Same gate: hidden while BRAIN_ENABLED is false."""
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from swing_trade_ml.api.deps import DbSession, PrincipalDep, actor_name
+from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, actor_name, require_owner
 from swing_trade_ml.api.v1.endpoints.brain import _brain_switched_on
 from swing_trade_ml.db.models.brain_golive import BrainApproval
+from swing_trade_ml.services import brain_score_privacy
 from swing_trade_ml.services.brain_golive import approvals, compare, stage
 
 router = APIRouter(prefix="/brain", tags=["brain"], dependencies=[Depends(_brain_switched_on)])
@@ -30,6 +32,7 @@ TRIAL_MAX_DAYS = 200  # one trial is weeks long; a cap keeps one request from re
 @router.get("/trial-journal")
 def trial_journal_report(
     db: DbSession,
+    _owner: Annotated[Principal, Depends(require_owner)],  # it lists each day's best-scored stocks (V3-E-06)
     start: date = Query(..., alias="from"),
     end: date | None = Query(None, alias="to"),
 ) -> dict:
@@ -64,8 +67,12 @@ class StageChange(BaseModel):
 
 
 @router.get("/stage")
-def get_stage(db: DbSession) -> dict:
-    return stage.stage_overview(db)
+def get_stage(db: DbSession, principal: PrincipalDep) -> dict:
+    out = stage.stage_overview(db)
+    if not principal.is_owner and isinstance(out.get("trial"), dict) and out["trial"].get("error"):
+        # V3-E-06: a failure's own text can quote stored values.
+        out["trial"] = {**out["trial"], "error": brain_score_privacy.public_error(out["trial"]["error"])}
+    return out
 
 
 @router.put("/stage")

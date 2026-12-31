@@ -223,11 +223,23 @@ def test_the_evidence_at_save_keeps_the_original_plan_not_todays(db_session):
         and ev["brain"]["plan"]["horizon_days"] == 15
     )
     assert (
-        ev["brain"]["score"] == 0.71
+        ev["brain"]["score"] is None  # V3-E-06: the Brain's score is the owner's only
         and ev["brain"]["word"] == "TRADE"
         and ev["brain"]["reasons"] == ["Strong trend."]
     )
     assert after is not None and _idea_after is after  # the later idea (target 500) is not the evidence
+
+
+def test_only_the_owners_own_list_shows_the_brain_score(db_session):
+    user, _ = _as(db_session, "so-e6")
+    decision = _idea(
+        db_session, "SOOWN", datetime.combine(SAVED - timedelta(days=1), time(16, 0), tzinfo=IST)
+    )
+    _save(db_session, user, "SOOWN")
+    _stock(db_session, "SOOWN", [100] * 20)
+    for owner, score in ((True, decision.confidence), (False, None)):
+        ev = svc.build(db_session, user.id, owner=owner)["items"][0]["evidence_at_save"]
+        assert ev["brain"]["decision_id"] == decision.id and ev["brain"]["score"] == score
 
 
 def test_no_advice_at_save_says_so_instead_of_inventing_evidence(db_session):

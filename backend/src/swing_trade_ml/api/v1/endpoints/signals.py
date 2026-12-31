@@ -8,14 +8,14 @@ from fastapi import APIRouter, Query
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
-from swing_trade_ml.api.deps import DbSession, PlanAccessDep
+from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, PrincipalDep
 from swing_trade_ml.brokers import get_broker
 from swing_trade_ml.core.enums import PositionStatus
 from swing_trade_ml.core.market_session import IST, last_closed_trading_day, previous_trading_day
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Position, Signal, Strategy, Trade
 from swing_trade_ml.schemas import SignalOut
-from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services import brain_score_privacy, public_verdict, recommendation_status, trial_seal
 from swing_trade_ml.services.identity.consumers import security_for_instruments
 from swing_trade_ml.services.plans import history_cutoff, owner_private_strategy_ids, strategy_visible
 from swing_trade_ml.strategies.brain import BLOCKED_BY_RISK_KEY
@@ -43,9 +43,37 @@ def _brain_not_actionable(db, sig: Signal, cache: dict) -> bool:
     return status is not None and not status.actionable
 
 
+def _score_private(principal: Principal, strategy: Strategy | None) -> bool:
+    """True when this row carries the Brain's own score and the caller is not the owner (V3-E-06)."""
+    return not principal.is_owner and brain_score_privacy.is_brain_strategy(strategy)
+
+
+def _refusal(principal: Principal, sig: Signal) -> str | None:
+    """Why the signal was not bought. The reason the owner typed for a pause is theirs only."""
+    if principal.is_owner:
+        return sig.rejection_reason
+    return public_verdict.without_pause_reason(sig.rejection_reason)
+
+
+def _shown(principal: Principal, strategy: Strategy | None, out: dict) -> dict:
+    return brain_score_privacy.public_signal(out) if _score_private(principal, strategy) else out
+
+
+def _private_last(principal: Principal, rows: list) -> list:
+    """Rows are sorted by score. For a non-owner the Brain's rows go last, by symbol, so their place says
+    nothing about their score. Rows are (signal, symbol, name, strategy)."""
+    hidden = [r for r in rows if _score_private(principal, r[3])]
+    if not hidden:
+        return rows
+    return [r for r in rows if not _score_private(principal, r[3])] + sorted(
+        hidden, key=lambda r: (r[1], r[0].id)
+    )
+
+
 @router.get("", response_model=list[SignalOut])
 def list_signals(
     db: DbSession,
+    principal: PrincipalDep,
     signal_type: str | None = Query(None, description="BUY | SELL | HOLD | EXIT"),
     executed_only: bool = False,
     days: int = Query(30, le=365),
@@ -59,6 +87,8 @@ def list_signals(
         .order_by(Signal.generated_at.desc())
         .limit(limit)
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     if signal_type:
         stmt = stmt.where(Signal.signal_type == signal_type.upper())
     if executed_only:
@@ -83,7 +113,7 @@ def list_signals(
             "reason": signal.reason,
             **recommendation_status.signal_fields(db, signal, cache),  # quantity, features, recommendation
             "was_executed": signal.was_executed,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": _refusal(principal, signal),
             "advisory_only": signal.advisory_only,
             "generated_at": signal.generated_at,
             # #536 provenance already stored on the row; None = not recorded (never guessed).
@@ -99,6 +129,7 @@ def list_signals(
 @router.get("/latest", response_model=list[dict])
 def latest_actionable(
     db: DbSession,
+    principal: PrincipalDep,
     limit: int = Query(20, le=100),
     symbol: str | None = Query(
         None, description="Look up one symbol's full score history instead of the cross-strategy feed"
@@ -122,6 +153,8 @@ def latest_actionable(
         )
         .order_by(Signal.generated_at.desc())
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     if symbol:
         stmt = stmt.where(Instrument.tradingsymbol == symbol.strip().upper())
         limit = max(limit, 200)
@@ -150,7 +183,7 @@ def latest_actionable(
             "reason": signal.reason,
             "executed": signal.was_executed,
             "advisory_only": signal.advisory_only,
-            "rejection_reason": signal.rejection_reason,
+            "rejection_reason": _refusal(principal, signal),
             "generated_at": signal.generated_at,
         }
         for signal, symbol, name in rows
@@ -178,7 +211,7 @@ def buy_fresh_since(now: datetime) -> datetime:
 
 
 @router.get("/picks", response_model=list[dict])
-def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
+def picks(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) -> list[dict]:
     """Today's BUY picks as the caller's plan shows them: the base model
     only unless the plan has every model, the plan's company sizes, and at
     most the plan's picks per day, highest confidence first.
@@ -208,6 +241,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
         )
         .order_by(LatestSignal.confidence.desc().nullslast())
     ).all()
+    rows = _private_last(principal, list(rows))
 
     best: dict[str, dict] = {}
     cache: dict = {}
@@ -217,7 +251,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
             continue
         if symbol in best or not strategy_visible(strategy, access):
             continue
-        best[symbol] = {
+        best[symbol] = _shown(principal, strategy, {
             "symbol": symbol,
             "security_id": stock_ids.get(sig.instrument_id),
             "name": name,
@@ -230,7 +264,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "horizon_days": sig.horizon_days,
             "reason": sig.reason,
             "generated_at": sig.generated_at,
-        }
+        })
 
     out = list(best.values())
     return out[: access.picks_per_day] if access.picks_per_day else out
@@ -240,6 +274,7 @@ def picks(db: DbSession, access: PlanAccessDep) -> list[dict]:
 def top_picks(
     db: DbSession,
     access: PlanAccessDep,
+    principal: PrincipalDep,
     budget: float = Query(25_000.0, gt=0, description="Total real-money rupees to allocate"),
     max_picks: int = Query(5, ge=1, le=20),
     min_confidence: float = Query(0.70, ge=0.5, le=0.99),
@@ -312,6 +347,10 @@ def top_picks(
             continue
         if not strategy_visible(strategy, access):
             continue
+        # This list is filtered and ranked by the score itself (`min_confidence` would let a caller find it by
+        # trying values), so a Brain row is left out for anyone but the owner.
+        if _score_private(principal, strategy):
+            continue
         tier = cap_tier(strategy.params.get("model_name") if strategy.params else None)
         if tier == "smallcap" and not include_smallcap:
             continue
@@ -381,7 +420,7 @@ def top_picks(
 
 
 @router.get("/buy-list", response_model=list[dict])
-def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
+def buy_list(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) -> list[dict]:
     """Every symbol that is a fresh, still-current BUY right now — nothing else.
 
     Answers "the Signals page shows a BUY row for this stock, but is that
@@ -436,13 +475,14 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
         for r in db.execute(stmt).all()
         if not _practice_evidence(r[0]) and not _brain_not_actionable(db, r[0], cache)
     ]
+    rows = _private_last(principal, rows)
     # One row per stock: rows are ordered by confidence, so the first BUY seen for a stock is its best.
     seen: set[int] = set()
     rows = [r for r in rows if not (r[0].instrument_id in seen or seen.add(r[0].instrument_id))]
 
     stock_ids = security_for_instruments(db, {r[0].instrument_id for r in rows})  # INT-02, additive
     return [
-        {
+        _shown(principal, strategy, {
             "symbol": symbol,
             "security_id": stock_ids.get(sig.instrument_id),
             "name": name,
@@ -453,7 +493,7 @@ def buy_list(db: DbSession, access: PlanAccessDep) -> list[dict]:
             "take_profit": sig.take_profit,
             "reason": sig.reason,
             "generated_at": sig.generated_at,
-        }
+        })
         for sig, symbol, name, strategy in rows
     ]
 
@@ -464,7 +504,7 @@ def _model_score(sig: Signal) -> float | None:
 
 
 @router.get("/track-record", response_model=list[dict])
-def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
+def track_record(db: DbSession, access: PlanAccessDep, principal: PrincipalDep) -> list[dict]:
     """Every signal with a stop/target set, scored or still open — the
     honest ledger behind the Scan Results tab. Unlike /buy-list (a
     same-day shortlist), this returns full history: wins, losses, and
@@ -481,6 +521,8 @@ def track_record(db: DbSession, access: PlanAccessDep) -> list[dict]:
         .where(Signal.stop_loss.isnot(None), Signal.take_profit.isnot(None))
         .order_by(Signal.generated_at.desc())
     )
+    if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
+        stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
     cutoff = history_cutoff(access)
     if cutoff is not None:
         stmt = stmt.where(Signal.generated_at >= cutoff)

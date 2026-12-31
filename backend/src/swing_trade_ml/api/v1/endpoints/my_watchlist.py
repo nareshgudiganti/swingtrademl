@@ -403,12 +403,12 @@ def _review_out(review) -> dict:
 
 
 @router.get("/outcomes")
-def my_saved_idea_outcomes(db: DbSession, me: Me) -> dict:
+def my_saved_idea_outcomes(db: DbSession, me: Me, principal: PrincipalNow) -> dict:
     """How the caller's saved ideas turned out (read only, history): the tracker's plan rule on stored closes, with
     the evidence at save. Only the caller's own list; never why, never a made-up outcome."""
     from swing_trade_ml.services import saved_idea_outcomes
 
-    return saved_idea_outcomes.build(db, me.id)
+    return saved_idea_outcomes.build(db, me.id, owner=principal.is_owner)
 
 
 @router.get("/tracker")

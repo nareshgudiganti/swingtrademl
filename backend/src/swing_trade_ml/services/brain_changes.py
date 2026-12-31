@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.services import (
     brain_runs,
+    brain_score_privacy,
     holding_privacy,
     public_verdict,
     recommendation_status,
@@ -125,7 +126,7 @@ def _side(
     side["word"] = d.overruled_word or public["word"]
     side["overrule_reason"] = None
     side["why_not"] = why_not_trade.why_not_trade(side, reason_private=True)
-    return side
+    return brain_score_privacy.public_decision(side)  # no place in the ranking and no score in the words
 
 
 def _run_ref(run: BrainRun) -> dict:

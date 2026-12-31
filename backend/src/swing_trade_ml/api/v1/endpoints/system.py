@@ -21,6 +21,7 @@ from swing_trade_ml.db.models.trading import Signal, Strategy
 from swing_trade_ml.db.session import check_connection
 from swing_trade_ml.ml.registry import get_active_model
 from swing_trade_ml.schemas import HealthResponse, ReadinessResponse, SystemStatus
+from swing_trade_ml.services import public_verdict
 from swing_trade_ml.services.portfolio import open_positions_by_book
 from swing_trade_ml.workers import heartbeat
 from swing_trade_ml.workers.scheduler import list_jobs
@@ -161,8 +162,15 @@ def visible_scan(principal: Principal, scan: dict | None) -> dict | None:
     """The last scan summary this caller may see. The scan is the bot's, and each `blocked` entry quotes the
     risk layer's own sentence, which can carry the bot's position count, account value and cash. A caller who
     may not see the bot book (a tester) keeps which limit fired and how often, without the sentence."""
-    if scan is None or "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
+    if scan is None or principal.is_owner:
         return scan
+    if "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
+        # The sentence for a pause holds what the owner typed: others read only that buying is paused.
+        blocked = [
+            {**item, "reason": public_verdict.PUBLIC_PAUSE_LINE} if item.get("rule") == "HALTED" else item
+            for item in scan.get("blocked") or []
+        ]
+        return {**scan, "blocked": blocked} if blocked else scan
     redacted = dict(scan)
     if scan.get("blocked"):
         redacted["blocked"] = [{**item, "reason": None} for item in scan["blocked"]]

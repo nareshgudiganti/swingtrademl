@@ -136,8 +136,12 @@ OWNER_AREA_READS_COUNT = 86
 #: is the named owner's only (15 Oct decision) and research, experiments and model registry are owner-only
 #: (#390 S4). Each must refuse members, testers and anonymous callers whatever its guard says.
 PINNED_OWNER_READS = (
+    "/brain/blocked-ideas",  # V3-E-06: the Brain's scores are the owner's only (also proposals, score trail, shadow test)
     "/brain/data-quality/{symbol}",  # #787: one stock's data quality components (owner-only)
     "/brain/idea-report",
+    "/brain/proposals",
+    "/brain/score-trail/{symbol}",
+    "/brain/shadow-test",
     "/company/research-sample",  # V2-M06-T06: sample company research (owner-only, TM-076)
     "/experiments/outcomes",
     "/experiments/protocol",

@@ -615,6 +615,7 @@ def evaluate_predictions(db: DbSession) -> MessageResponse:
 @router.get("/calibration", response_model=CalibrationReport)
 def calibration(
     db: DbSession,
+    principal: PrincipalDep,
     source: Literal["signals", "predictions"] = "signals",
     mode: str | None = "paper",
     strategy_id: int | None = None,
@@ -630,7 +631,7 @@ def calibration(
     """
     if source == "signals":
         report = calibration_service.signal_calibration(
-            db, mode=mode, strategy_id=strategy_id, since=since
+            db, mode=mode, strategy_id=strategy_id, since=since, brain=principal.is_owner
         )
     else:
         report = calibration_service.prediction_calibration(

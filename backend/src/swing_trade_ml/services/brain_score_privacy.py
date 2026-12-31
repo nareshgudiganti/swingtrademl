@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 
 from swing_trade_ml.core.strategy_policy import STAGED_TYPES, is_staged
+from swing_trade_ml.services import public_verdict
 
 #: Said in place of a missing score, so a screen never claims that the model gave none.
 NOT_SHOWN: dict[str, str] = {"code": "owner_only", "text": "The Brain's score is not shown on this account."}
@@ -71,7 +72,7 @@ def public_line(line: Any) -> str | None:
     """One stored sentence or paragraph without any score, or None when nothing is left of it."""
     if not isinstance(line, str):
         return None
-    text = _SLOT_TO_STRONGER.sub(SLOT_TAKEN, line.strip())
+    text = _SLOT_TO_STRONGER.sub(SLOT_TAKEN, public_verdict.without_pause_reason(line.strip()) or "")
     if _BELOW_LEVEL.match(text):
         return BELOW_LEVEL_LINE
     if _WEAK_SIGNALS.match(text):

@@ -986,6 +986,9 @@ def test_a_refused_buy_does_not_quote_the_owners_pause_reason(client, db_session
     ("text", "shown"),
     [
         (PAUSED, public_verdict.PUBLIC_PAUSE_LINE),
+        ("Owner paused new buys: gone. Back on 5 Jan.", public_verdict.PUBLIC_PAUSE_LINE),
+        ("New buys are paused by the exchange until Monday", "New buys are paused by the exchange until Monday"),
+        (f"{public_verdict.OWNER_PAUSE_MARK}.", f"{public_verdict.OWNER_PAUSE_MARK}."),
         ("New buys are paused: gone. Back on 5 Jan. Existing positions still sell normally.", public_verdict.PUBLIC_PAUSE_LINE),
         (f"Blocked by a risk limit (practice evidence only): {PAUSED}", f"Blocked by a risk limit (practice evidence only): {public_verdict.PUBLIC_PAUSE_LINE}"),
         ("Sector is full.", "Sector is full."),
@@ -994,3 +997,99 @@ def test_a_refused_buy_does_not_quote_the_owners_pause_reason(client, db_session
 )
 def test_the_pause_rule(text, shown):
     assert public_verdict.without_pause_reason(text) == shown
+
+
+# ── the owner's typed pause reason, planted everywhere it can be stored and looked for on every route ─────────
+
+TYPED = "Zebracrossing trip. Private quokka matter"  # two sentences: a filter by sentence would keep the second
+TYPED_WORDS = re.compile("zebracrossing|quokka", re.IGNORECASE)
+#: The safety pages exist to show the pause and its reason, and only the owner opens them.
+SAFETY_PAGES = {"/safety/state", "/safety/risk-events"}
+
+
+def _pause_everywhere(db, w, monkeypatch):
+    """The reason as each real writer words it, in every stored place."""
+    from types import SimpleNamespace
+
+    from swing_trade_ml.services import risk, system_state, what_would_change
+    from swing_trade_ml.workers import heartbeat
+
+    system_state.halt(db, TYPED, "owner")
+    refused = risk.check_entry(
+        db=db, mode="paper", instrument_id=w.inst["PVIDEA"].id, price=100.0, stop_loss=96.0,
+        portfolio_value=1e6, available_cash=1e6, strategy=None,
+    ).reason  # fmt: skip
+    headline = f"{public_verdict.OWNER_PAUSE_MARK}: {TYPED}."
+    assert TYPED in refused
+    wordings = {
+        "PVIDEA": score_wording.good_score_refused(IDEA, refused),  # brain/fallbacks.py
+        "PVOTHER": what_would_change.RISK_PREFIX + refused,  # brain m08
+        "PVHELD": headline,  # brain/constitution.py
+    }
+    for d in db.query(BrainDecision):
+        text = wordings.get(d.symbol, refused)
+        d.reasons, d.downgraded_from, d.downgrade_reason, d.evidence_text = [text, "In an up-trend."], "TRADE", text, text
+    for run in db.query(BrainRun):
+        run.banner_mode, run.banner_headline = "NO_NEW_TRADES", headline
+    plain = _strategy(db, "swing_v1_typed", "ml_swing")
+    for symbol in ("PVIDEA", "PVOTHER"):
+        _signal(db, plain, w.inst[symbol], w.idea)
+    for sig in db.query(Signal):
+        sig.rejection_reason, sig.generated_at = refused, datetime.now(UTC)
+        if sig.strategy_id == plain.id:
+            sig.features, sig.reason = {}, "plain"
+    system_state.record_risk_event(
+        db, mode="paper", rule="HALTED", reason=refused, strategy_id=plain.id, instrument_id=w.inst["PVIDEA"].id,
+        symbol="PVIDEA", amount_inr=None,
+    )  # fmt: skip
+    scan = {"status": "complete", "blocked": [{"rule": "HALTED", "count": 1, "reason": refused}]}
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: scan)
+    db.commit()
+    return SimpleNamespace(urls=[*_reads(w), f"/strategies/{plain.id}/signals", *sorted(SAFETY_PAGES)])
+
+
+def _typed(client, urls, headers):
+    answers = {u: client.get(API + u, headers=headers) for u in urls}
+    return {u for u, r in answers.items() if r.status_code == 200}, {u for u, r in answers.items() if TYPED_WORDS.search(r.text)}
+
+
+def test_the_owner_reads_the_typed_pause_reason(client, db_session, world, monkeypatch):
+    """The control: the reason really is behind these routes."""
+    urls = _pause_everywhere(db_session, world, monkeypatch).urls
+    _, owner = _login(db_session, "pv-typed-owner", "owner")
+    _, found = _typed(client, urls, owner)
+    wanted = {"/brain/runs/pv-now", "/brain/why/PVIDEA", "/brain/changes", "/signals", "/signals/latest", "/ops/digest", "/status"}
+    assert wanted | SAFETY_PAGES <= found, (wanted | SAFETY_PAGES) - found
+
+
+@pytest.mark.parametrize(
+    ("who", "plan", "plans_on"),
+    [
+        ("member", "free", True), ("member", "pro", True), ("member", "pro", False), ("tester", "free", True),
+        ("tester", "free", False), ("read_status", None, True), ("read_ops", None, True), ("read_all", None, True),
+    ],
+)  # fmt: skip
+def test_nobody_else_reads_the_typed_pause_reason_on_any_route(client, db_session, world, monkeypatch, who, plan, plans_on):
+    from swing_trade_ml.services import service_keys
+
+    urls = _pause_everywhere(db_session, world, monkeypatch).urls
+    if plan is None:
+        _, raw = service_keys.create_key(db_session, name=f"pv-typed-{who}", scope=who, created_by="test")
+        headers = {"X-API-Key": raw}
+    else:
+        user, headers = _login(db_session, f"pv-typed-{who}-{plan}-{plans_on}", who, plan)
+        _save_idea(db_session, user, world)
+    set_plans_enabled(db_session, plans_on)
+    answered, found = _typed(client, urls, headers)
+    assert len(answered) >= 2
+    assert not found and not answered & SAFETY_PAGES
+
+
+def test_a_refusal_after_the_score_is_scrubbed_like_any_other(db_session):
+    """The fallback puts the score before the risk check's sentence; its account figures are private too."""
+    line = score_wording.good_score_refused(0.71, "Not enough cash: buying costs ₹50,000 including charges, and you have ₹1,234. Add money.")
+    for shown in (
+        public_verdict.scrub_reasons([line, "In an up-trend."]),
+        [public_verdict.public_fields(kind="idea", word="WATCH", downgraded_from="TRADE", downgrade_reason=line, reasons=[])["downgrade_reason"]],
+    ):
+        assert shown[0] == public_verdict.PUBLIC_RISK_LINE and "1,234" not in str(shown) and "Add money" not in str(shown)

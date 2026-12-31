@@ -75,11 +75,12 @@ def job_verdict(now: datetime) -> dict[str, Any] | None:
 def finished_day(db: Any) -> date | None:
     """The day of the newest finished live nightly brain run, or None. Read only. It is the day the run was
     made for, so a run that ends after midnight does not hide that the next day's run was cut off. A finished
-    run is never "interrupted", even if a later step of the job died."""
+    run is never "interrupted", even if a later step of the job died. A run for chosen stocks is not
+    the night."""
     from swing_trade_ml.core.config import settings
     from swing_trade_ml.services import brain_runs
 
-    run = brain_runs.newest(db, settings.TRADING_MODE)
+    run = brain_runs.newest_full(db, settings.TRADING_MODE)
     return brain_runs.run_day(run) if run else None
 
 

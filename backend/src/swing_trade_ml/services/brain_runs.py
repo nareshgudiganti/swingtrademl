@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.market_session import IST
 from swing_trade_ml.db.models.brain import BrainRun
-from swing_trade_ml.services.identity.intelligence_reads import _ist_day, _not_yet_superseded
+from swing_trade_ml.services.identity.intelligence_reads import _ist_day, _not_yet_superseded, named_stocks
 from swing_trade_ml.services.identity.ledger import aware_cutoff
 
 NEWEST_FIRST = (BrainRun.started_at.desc(), BrainRun.id.desc())
@@ -48,6 +48,14 @@ def _counting(book: str, known_by: datetime | None = None) -> Select[tuple[Brain
 
 def newest(db: Session, book: str) -> BrainRun | None:
     return db.scalars(_counting(book).order_by(*NEWEST_FIRST).limit(1)).first()
+
+
+def newest_full(db: Session, book: str) -> BrainRun | None:
+    """For health checks only: the newest run that counts and is not known to cover only chosen stocks. A run
+    for one stock says nothing about the scheduled night. Scheduled runs store no request, so an unknown scope
+    is kept."""
+    query = _counting(book).where(~named_stocks(BrainRun))
+    return db.scalars(query.order_by(*NEWEST_FIRST).limit(1)).first()
 
 
 def newest_known_by(db: Session, book: str, at: datetime) -> BrainRun | None:

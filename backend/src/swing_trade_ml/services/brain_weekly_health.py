@@ -374,7 +374,8 @@ def _health_checks(service, db: Session, expected: date, now: datetime) -> list[
     from swing_trade_ml.services import source_freshness
 
     # The night of the book the app runs with, like the other checks: `health` reads the nights of every book.
-    night = brain_runs.newest(db, settings.TRADING_MODE)
+    # A finished run for chosen stocks does not show that the scheduled night ran.
+    night = brain_runs.newest_full(db, settings.TRADING_MODE)
     health = {**service.health(db), "last_nightly_ok": night.as_of if night else None}
     why = nightly_interrupted.current(
         expected, finished_day=brain_runs.run_day(night) if night else None, now=now

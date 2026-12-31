@@ -127,6 +127,14 @@ def _newer_daytime_run(db: Session, night: BrainRun | None, owner: bool = False)
     }
 
 
+def _only_other_book_ran(db: Session) -> bool:
+    """Finished live runs exist, and none belongs to the book the app runs with."""
+    books = set(
+        db.scalars(select(BrainRun.book).where(BrainRun.live.is_(True), BrainRun.status == "done").distinct())
+    )
+    return bool(books) and settings.TRADING_MODE not in books
+
+
 def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any]:
     from swing_trade_ml.brain.service import decisions_for
     from swing_trade_ml.services import brain_runs, recommendation_status
@@ -157,12 +165,15 @@ def _brain_section(db: Session, day: date, owner: bool = False) -> dict[str, Any
         ],
         "failed_runs_today": sum(1 for r in todays if r.status not in ("done", "running", "queued")),
         # A finished run of any kind today proves that the brain works, also before the nightly run is due.
-        "finished_run_today": any(r.status == "done" for r in todays),
+        # Only the book the app runs with counts: a run of the other book says nothing about this one.
+        "finished_run_today": any(r.status == "done" and r.book == settings.TRADING_MODE for r in todays),
+        "only_other_book_ran": False,
         "latest_run": None,
         "newer_daytime_run": _newer_daytime_run(db, run, owner),
     }
     if run is None:
         out["note"] = "The brain has no finished nightly run yet."
+        out["only_other_book_ran"] = _only_other_book_ran(db)
         return out
     decisions = decisions_for(db, run.id)
     ideas = [d for d in decisions if d.kind == "idea"]
@@ -529,6 +540,8 @@ def build_digest(db: Session, now: datetime | None = None, *, owner: bool = Fals
     any_run = latest or brain.get("newer_daytime_run")
     if any_run and not brain["finished_run_today"] and market_session.is_trading_day(day):
         attention.append("The brain's latest finished run is not from today.")
+    if brain.get("only_other_book_ran") and market_session.is_trading_day(day):
+        attention.append(f"The brain has no finished run in the {settings.TRADING_MODE} account.")
     if "error" not in jobs:
         if not jobs["worker_alive"]:
             attention.append("The background worker is not running.")

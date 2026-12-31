@@ -27,7 +27,18 @@ D = datetime(2039, 3, 10, 15, 50, tzinfo=IST)  # a Thursday
 NEXT = D + timedelta(days=1)
 
 
-def _run(db, run_id, *, kind="nightly", live=True, book="paper", as_of=D, started=None, words=("WATCH",)):
+def _run(
+    db,
+    run_id,
+    *,
+    kind="nightly",
+    live=True,
+    book="paper",
+    as_of=D,
+    started=None,
+    words=("WATCH",),
+    request=None,
+):
     started = started or as_of
     db.add(
         BrainRun(
@@ -44,6 +55,7 @@ def _run(db, run_id, *, kind="nightly", live=True, book="paper", as_of=D, starte
             trace=[],
             quality={},
             context={},
+            request=request,
         )
     )
     db.flush()
@@ -214,3 +226,70 @@ def test_the_why_check_still_works_the_morning_after_a_replay(db_session):
     run, found = validation.stored_why_integrity(db_session, book="paper")
     assert run.id == brain_runs.newest(db_session, "paper").id == "FULL"
     assert [r.symbol for r in found] == ["ZZ0"]
+
+
+# --- Codex audit, 31 Dec 2026 (X3, X4, P7) ---
+ONE_STOCK = {"symbols": ["ZZPROBE"], "as_of": None}
+NO_RUN_HERE = "The brain has no finished run in the paper account."
+
+
+def test_a_night_of_one_stock_does_not_hide_a_missing_full_night(db_session, monkeypatch):
+    """X3: the full night was cut off, then a nightly run for one stock finished."""
+    from swing_trade_ml.brain import service
+
+    _run(db_session, "FULL")
+    _run(db_session, "ONE", as_of=NEXT, request=ONE_STOCK)
+    asked = []
+    monkeypatch.setattr(
+        nightly_interrupted,
+        "current",
+        lambda expected, *, finished_day=None, now=None: asked.append(finished_day),
+    )
+    night = brain_weekly_health._health_checks(service, db_session, NEXT.date(), NEXT)[0]
+    assert night["ok"] is False
+    assert "expected" in night["detail"]
+    assert asked == [D.date()]
+    assert nightly_interrupted.finished_day(db_session) == D.date()  # Admin > Jobs and the digest
+
+
+def test_a_full_night_stays_healthy_when_a_night_of_one_stock_follows(db_session):
+    from swing_trade_ml.brain import service
+
+    _run(db_session, "FULL")
+    _run(db_session, "ONE", as_of=D + timedelta(hours=2), request=ONE_STOCK)
+    assert brain_weekly_health._health_checks(service, db_session, D.date(), D)[0]["ok"] is True
+    assert nightly_interrupted.finished_day(db_session) == D.date()
+
+
+@pytest.mark.parametrize("kind", ["nightly", "intraday"])
+def test_a_run_of_the_other_book_today_does_not_hide_the_warning(db_session, kind):
+    """P7: the paper book last ran yesterday; only the live book ran today."""
+    _run(db_session, "FULL")
+    _run(db_session, "OTHERBOOK", kind=kind, book="live", as_of=NEXT.replace(hour=11))
+    digest = ops_digest.build_digest(db_session, NEXT.replace(hour=12))
+    assert digest["brain"]["finished_run_today"] is False
+    assert [r["kind"] for r in digest["brain"]["runs_today"]] == [kind]  # still listed
+    assert NOT_TODAY in digest["needs_attention"]
+
+
+@pytest.mark.parametrize("day", [D, NEXT.replace(hour=11)])
+def test_runs_of_only_the_other_book_give_their_own_warning(db_session, day):
+    """X4: the paper book has no finished run at all, whenever the other book ran."""
+    _run(db_session, "OTHERBOOK", book="live", as_of=day)
+    attention = ops_digest.build_digest(db_session, NEXT.replace(hour=12))["needs_attention"]
+    assert NO_RUN_HERE in attention
+    assert NOT_TODAY not in attention
+
+
+def test_a_replay_or_a_failed_run_of_the_other_book_starts_no_warning(db_session):
+    _run(db_session, "REPLAY", book="live", live=False, as_of=D)
+    attention = ops_digest.build_digest(db_session, NEXT.replace(hour=12))["needs_attention"]
+    assert NO_RUN_HERE not in attention
+
+
+def test_no_book_warning_when_this_book_has_run_or_the_market_is_closed(db_session):
+    _run(db_session, "OTHERBOOK", book="live", as_of=D)
+    saturday = (D + timedelta(days=2)).replace(hour=12)
+    assert NO_RUN_HERE not in ops_digest.build_digest(db_session, saturday)["needs_attention"]
+    _run(db_session, "DAYTIME", kind="intraday", as_of=NEXT.replace(hour=11), words=())
+    assert NO_RUN_HERE not in ops_digest.build_digest(db_session, NEXT.replace(hour=12))["needs_attention"]

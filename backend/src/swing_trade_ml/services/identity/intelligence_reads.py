@@ -172,25 +172,34 @@ def _ist_day(column):
     return func.date(func.timezone("Asia/Kolkata", column))
 
 
-def _not_yet_superseded(known_by: datetime):
-    """V2-M02-T02 E1 follow-up m2: the run had not been superseded by `known_by`. A run still "done" now never was. A
-    run "superseded" now was replaced when a newer full live nightly run of the same IST day and book finished
-    (brain/service.py `_supersede_earlier`, at that run's store), so it still counts until such a run had finished."""
-    newer = aliased(BrainRun)
-    # A2 (review of #1160, M-1): service.py supersedes only on a FULL-list run. Scope is read from stored data only
-    # (no migration): a queued run keeps `request["symbols"]` (an array = named stocks = partial); a run with no stored
-    # request (CLI, scheduled job) counts as full only when its data manifest says it covered at least as many stocks as
-    # the run it would replace. Named, smaller or unknown scope never supersedes: the older run then stays visible
-    # (more rows, never future data).
-    # m2 (review of #1162): an empty list is a FULL run in brain/service.py (`not symbols`): only a non-empty array is named.
-    symbols_json = newer.request["symbols"]
-    named = case(
+def named_stocks(run):
+    """SQL: the run's stored request names chosen stocks. A run without a stored request (scheduled, command line) is
+    not "named": its scope is unknown."""
+    symbols_json = run.request["symbols"]
+    return case(
         (
             func.coalesce(func.jsonb_typeof(symbols_json), "null") == "array",
             func.jsonb_array_length(symbols_json) > 0,
         ),
         else_=False,
     )
+
+
+def _not_yet_superseded(known_by: datetime):
+    """V2-M02-T02 E1 follow-up m2: the run had not been superseded by `known_by`. A run still "done" now never was. A
+    run "superseded" now was replaced when a newer full live nightly run of the same IST day and book finished
+    (brain/service.py `_supersede_earlier`, at that run's store), so it still counts until such a run had finished."""
+    newer = aliased(BrainRun)
+    # A2 (review of #1160, M-1): service.py supersedes only on a FULL-list run. Scope is read from stored data only
+    # (no migration): a queued run keeps `request["symbols"]` (an array = named stocks = partial; null or empty = a full
+    # list, which replaces earlier runs whatever its size, as service.py does: Codex X1, 31 Dec); a run with no stored
+    # request (CLI, scheduled job) counts as full only when its data manifest says it covered at least as many stocks as
+    # the run it would replace. Named, smaller or unknown scope never supersedes: the older run then stays visible
+    # (more rows, never future data).
+    # m2 (review of #1162): an empty list is a FULL run in brain/service.py (`not symbols`): only a non-empty array is named.
+    named = named_stocks(newer)
+    # NULL (so not true) when no request is stored.
+    stored_list = func.jsonb_typeof(newer.request["symbols"]).in_(("null", "array"))
     newer_count = cast(newer.context["data_manifest"]["universe_count"].astext, Integer)
     older_count = cast(BrainRun.context["data_manifest"]["universe_count"].astext, Integer)
     replaced_by_then = (
@@ -202,8 +211,8 @@ def _not_yet_superseded(known_by: datetime):
             newer.live.is_(True),
             newer.status.in_(("done", "superseded")),
             ~named,
-            newer_count
-            >= older_count,  # NULL (no manifest on either run) is not true: unknown scope never supersedes
+            # NULL (no manifest on either run) is not true: unknown scope never supersedes
+            or_(stored_list, newer_count >= older_count),
             _ist_day(newer.as_of) == _ist_day(BrainRun.as_of),
             newer.finished_at > BrainRun.finished_at,
             newer.finished_at <= known_by,

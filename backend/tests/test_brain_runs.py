@@ -153,8 +153,38 @@ def test_a_replaced_run_does_not_come_back_because_it_started_later(db_session):
         assert brain_runs.by_day(db_session, DAY, DAY, "paper", known_by=at)[DAY].id == expected
 
 
+@pytest.mark.parametrize("request_", [QUEUED_FULL, {"symbols": [], "as_of": None}])
+def test_a_full_night_with_fewer_stocks_replaces_an_overlapping_larger_one(db_session, request_):
+    """X1 (Codex, 31 Dec 2026): a stored full run replaces earlier runs whatever its size, as when it was saved."""
+    slow = _run(db_session, "SLOW", request=request_, count=30)
+    slow.finished_at = _later(hours=3)
+    _run(db_session, "QUICK", status="superseded", as_of=_later(hours=1), count=50)
+    db_session.flush()
+    for hours, expected in ((2, "QUICK"), (4, "SLOW")):
+        at = _later(hours=hours)
+        assert _id(brain_runs.newest_known_by(db_session, "paper", at)) == expected
+        assert brain_runs.by_day(db_session, DAY, DAY, "paper", known_by=at)[DAY].id == expected
+
+
+def test_newest_full_passes_over_a_night_of_named_stocks(db_session):
+    _run(db_session, "FULL")
+    _run(db_session, "NAMED", as_of=_later(days=1), request=NAMED)
+    # What counts for screens and trading does not change.
+    assert _id(brain_runs.newest(db_session, "paper")) == "NAMED"
+    assert _id(brain_runs.newest_full(db_session, "paper")) == "FULL"
+
+
+@pytest.mark.parametrize("request_", [None, {}, QUEUED_FULL, {"symbols": [], "as_of": None}])
+def test_newest_full_keeps_full_nights_and_nights_of_unknown_scope(db_session, request_):
+    """Scheduled nights store no request: they must stay healthy."""
+    _run(db_session, "FULL")
+    _run(db_session, "NEXT", as_of=_later(days=1), request=request_)
+    assert _id(brain_runs.newest_full(db_session, "paper")) == "NEXT"
+
+
 SCOPES = {
     "queued full run": (QUEUED_FULL, 50),
+    "queued full run, fewer stocks": (QUEUED_FULL, 3),
     "empty list": ({"symbols": [], "as_of": None}, 50),
     "named stocks": (NAMED, 50),
     "no request, as many stocks": (None, 50),

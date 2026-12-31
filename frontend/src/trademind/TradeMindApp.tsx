@@ -142,7 +142,7 @@ export function useShell(ownerConsole: boolean, look: Look = 'classic') {
   // Testing is left out of the row while paper testing is off; its URL is still routed (see the testing Route).
   const testingOn = broker.data?.paper_tester_enabled !== false
   // In the new look, Portfolio opens the test trades for the owner and testers (PortfolioRoute): the strip says so.
-  const book = bookOf(location.pathname, look === 'new' && manualTest && testingOn)
+  const book = bookOf(location.pathname, look === 'new' && manualTest && (testingOn || !ownerConsole))
   const pages = visiblePages(section, ownerConsole, { testingOn, realAccount: canSeeRealAccount, manualTest, assistant })
   // One strip per Portfolio screen this viewer may open (a non-owner on an owner-only URL is being redirected, so
   // no Real strip flashes first). Testing is always paper money, so it never gets the real-money warning.
@@ -333,7 +333,18 @@ function ManualTestRoute({ ownerConsole }: { ownerConsole: boolean }) {
 function PortfolioRoute({ ownerConsole, testingOff }: { ownerConsole: boolean; testingOff: boolean }) {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me, retry: false, enabled: !ownerConsole })
   if (!ownerConsole && me.isLoading) return <PageLoading />
-  const testTrades = (ownerConsole || me.data?.role === 'tester') && !testingOff
+  const tester = !ownerConsole && me.data?.role === 'tester'
+  if (tester && testingOff) {
+    // A tester may read only the test book, so the bot's overview would be a page of refusals.
+    return (
+      <div className="tm-page tm-grid">
+        <Card glow title="Testing is switched off" sub="There are no test trades to show right now.">
+          <p>Nothing is broken. The owner has switched off manual practice trades, so this page is empty until they are back on.</p>
+        </Card>
+      </div>
+    )
+  }
+  const testTrades = tester || (ownerConsole && !testingOff)
   return testTrades ? <PaperPositions owner={ownerConsole} /> : <PortfolioNew owner={ownerConsole} />
 }
 

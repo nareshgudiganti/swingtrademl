@@ -92,6 +92,11 @@ describe('simple Groww holdings page (#715)', () => {
     }
   })
 
+  it('a stock the person typed in is not passed off as a Groww holding', () => {
+    expect(render(data([item('ALPHA')]))).not.toContain('Typed in by you')
+    expect(render(data([item('ALPHA'), item('HAND', { source: 'manual', held_state: undefined })]))).toContain('Typed in by you, not from Groww')
+  })
+
   it('says why a stock has no score, never 0', () => {
     const base = { score_today: null, action: null } as Partial<WatchTrackerItem>
     expect(noScoreText(item('A', { ...base, security_unresolved: true }))).toBe('Stock not matched')

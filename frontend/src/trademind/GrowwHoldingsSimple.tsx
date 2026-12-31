@@ -18,6 +18,7 @@ import {
   fmtPct,
   fmtPrice,
   isNotHeld,
+  typedIn,
   scoreText,
   signClass,
 } from './trackerRules'
@@ -50,6 +51,7 @@ function Row({ k, onOpen }: { k: WatchTrackerItem; onOpen: () => void }) {
           {k.symbol}
         </button>
         {k.name && <div className="gs-sub">{k.name}</div>}
+        {typedIn(k) && <div className="gs-sub">Typed in by you, not from Groww</div>}
         {researchLabel(k) && <div className="gs-sub">{researchLabel(k)}</div>}
       </th>
       <td className="num">{k.quantity != null ? k.quantity.toLocaleString('en-IN') : '—'}</td>

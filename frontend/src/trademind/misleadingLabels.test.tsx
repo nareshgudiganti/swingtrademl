@@ -6,7 +6,7 @@ import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BrainDecision } from '../api/types'
+import type { BrainDecision, WatchTrackerItem } from '../api/types'
 import PlanHome from '../pages/PlanHome'
 import { bookOf, moneyLabel } from './books'
 import { IdeasTable } from './IdeasTable'
@@ -14,6 +14,8 @@ import AdminHome from './pages/AdminHome'
 import { RESEARCH_ONLY } from './recommendation'
 import { ACTIONABLE, EXPERIMENT } from './recommendationFixtures'
 import TradeMindApp from './TradeMindApp'
+import GrowwTracker from './pages/GrowwTracker'
+import { entryNote } from './trackerRules'
 
 const text = (html: string) => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ')
 
@@ -47,9 +49,10 @@ const strip = (html: string) => text(/data-testid="book-strip"[\s\S]*?<\/div>/.e
 const badge = (html: string) => /<span class="tmn-practice[^>]*>[^<]*/.exec(html)?.[0] ?? ''
 
 describe('the money badge in the menu', () => {
-  // The server sends the `groww` key only to the person whose Groww account is connected.
+  // The server sends the `groww` key only to the Groww account owner; `last_success_at` says it has been read.
   const FOLLOWED = { as_of: null, horizon_days: 15, items: [] }
-  const SYNCED = { ...FOLLOWED, groww: { configured: true, last_success_at: null, last_run: null } }
+  const SYNCED = { ...FOLLOWED, groww: { configured: true, last_success_at: '2026-12-04T10:05:00Z', last_status: 'complete', last_attempt_at: null } }
+  const NEVER_READ = { ...FOLLOWED, groww: { configured: false, last_success_at: null, last_status: null, last_attempt_at: null } }
 
   it('says real money on My Zerodha, and real shares on the tracker of a connected Groww account', () => {
     expect(moneyLabel('/trademind/holdings')).toMatchObject({ real: true, text: 'Real money' })
@@ -71,6 +74,22 @@ describe('the money badge in the menu', () => {
       expect(text(html)).not.toMatch(/real Groww shares|Stocks you bought in Groww|paper trading only/i)
     }
     expect(text(app('/trademind/groww-tracker', role, undefined, FOLLOWED))).toContain('Nothing here places an order.')
+  })
+  it('a Groww account that was never read holds no "real shares" yet', () => {
+    const b = badge(app('/trademind/groww-tracker', 'owner', undefined, NEVER_READ))
+    expect(b).toContain('Stocks you follow')
+    expect(b).not.toContain('tmn-practice-real')
+  })
+  it('Trading History with the owner\'s own Zerodha trades is not called practice', () => {
+    const b = badge(app('/trademind/records', 'owner'))
+    expect(b).toContain('Practice and real money')
+    expect(b).not.toContain('Everything here is paper')
+    for (const role of ['tester', 'member'] as const) expect(badge(app('/trademind/records', role))).toContain('Practice · paper money')
+  })
+  it('upper case in the address does not turn real money into practice', () => {
+    expect(moneyLabel('/trademind/HOLDINGS').text).toBe('Real money')
+    expect(moneyLabel('/trademind/GROWW-TRACKER', true).real).toBe(true)
+    expect(bookOf('/trademind/Holdings')?.kind).toBe('real')
   })
   it('still says practice money everywhere else', () => {
     for (const p of ['/trademind', '/trademind/portfolio', '/trademind/opportunities']) {
@@ -96,6 +115,12 @@ describe('Portfolio in the new look: whose trades are these', () => {
   it('with testing off the owner sees the bot book and its note', () => {
     expect(strip(app('/trademind/portfolio', 'owner', { paper_tester_enabled: false, trading_mode: 'paper' }))).toContain('Paper Overview')
   })
+  it('with testing off a tester is told so, instead of a bot book the server refuses', () => {
+    const html = app('/trademind/portfolio', 'tester', { paper_tester_enabled: false, trading_mode: 'paper' })
+    expect(text(html)).toContain('Testing is switched off')
+    expect(html).not.toContain('data-page="portfolio-new"')
+    expect(strip(html)).not.toContain('Paper Overview')
+  })
   it('the warning about a server that is not in paper mode stays', () => {
     expect(app('/trademind/portfolio', 'owner', { paper_tester_enabled: true, trading_mode: 'live' })).toContain('not in paper mode')
   })
@@ -103,6 +128,30 @@ describe('Portfolio in the new look: whose trades are these', () => {
     expect(bookOf('/trademind/positions', true)?.name).toBe('Bot (Paper)')
     expect(bookOf('/trademind/holdings', true)?.kind).toBe('real')
     expect(bookOf('/trademind', true)).toBeUndefined()
+  })
+})
+
+describe('Groww Tracker texts', () => {
+  const empty = { as_of: null, horizon_days: 15, items: [] }
+  it('an empty list does not promise a Refresh button or automatic Groww trades', () => {
+    const t = text(app('/trademind/groww-tracker', 'member', undefined, empty))
+    expect(t).toContain('You are not following any stock yet.')
+    expect(t).toContain('Save to my watchlist')
+    expect(t).not.toMatch(/Press Refresh|buy or sell in Groww shows/)
+  })
+  it('the Groww owner is told when the numbers on screen could not be refreshed', () => {
+    const client = newClient()
+    client.setQueryData(['myWatchlistTracker'], { ...empty, groww: { configured: true, last_success_at: '2026-12-04T10:05:00Z' } })
+    const page = () => wrap(client, <GrowwTracker />, '/trademind/groww-tracker')
+    expect(page()).not.toContain('data-testid="stale-notice"')
+    client.getQueryCache().find({ queryKey: ['myWatchlistTracker'] })!.setState({ status: 'error', error: new Error('no answer') })
+    expect(page()).toContain('data-testid="stale-notice"')
+  })
+  it('a price the person typed in is not called a Groww price', () => {
+    const k = { entry_source: 'your_price', source: 'manual' } as WatchTrackerItem
+    expect(entryNote(k)).toBe('Price you typed in')
+    expect(entryNote({ ...k, source: 'groww' })).toBe('Your Groww price')
+    expect(entryNote({ ...k, entry_source: 'added_close' })).toBe('Close on the day you added it')
   })
 })
 

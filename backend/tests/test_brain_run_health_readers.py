@@ -152,6 +152,60 @@ def test_the_not_from_today_warning_comes_exactly_when_it_did_before(db_session,
     assert (NOT_TODAY in digest["needs_attention"]) is (not daytime_run)
 
 
+def test_the_digest_still_shows_a_newer_daytime_market_state_and_holdings(db_session):
+    """The ideas are the night's; a later daytime check keeps its own entry, so its warning is not lost."""
+    _run(db_session, "FULL")
+    assert ops_digest._brain_section(db_session, NEXT.date())["newer_daytime_run"] is None
+    _run(db_session, "EARLIER", kind="intraday", as_of=D - timedelta(hours=2), words=())
+    assert ops_digest._brain_section(db_session, NEXT.date())["newer_daytime_run"] is None
+    _run(db_session, "DAYTIME", kind="intraday", as_of=NEXT.replace(hour=11), words=())
+    db_session.add(BrainDecision(run_id="DAYTIME", symbol="ZZ0", kind="holding", word="EXIT", reasons=["x"]))
+    db_session.flush()
+    _run(db_session, "LIVEBOOK", kind="intraday", book="live", as_of=NEXT.replace(hour=12), words=())
+    brain = ops_digest._brain_section(db_session, NEXT.date())
+    assert brain["latest_run"]["id"] == "FULL"
+    assert brain["newer_daytime_run"] == {
+        "id": "DAYTIME",
+        "kind": "intraday",
+        "as_of": "2039-03-11T11:50+05:30",
+        "market_banner": {"mode": "DAYTIME", "headline": None},
+        "holdings_by_word": {"EXIT": 1},
+    }
+
+
+def test_without_any_night_an_old_daytime_run_still_warns(db_session):
+    _run(db_session, "DAYTIME", kind="intraday", as_of=D, words=())
+    digest = ops_digest.build_digest(db_session, NEXT.replace(hour=12))
+    assert digest["brain"]["latest_run"] is None
+    assert digest["brain"]["newer_daytime_run"]["id"] == "DAYTIME"
+    assert NOT_TODAY in digest["needs_attention"]
+
+
+@pytest.mark.parametrize("reader", ["daily check", "weekly banner", "coverage", "digest"])
+def test_the_reports_follow_the_account_kind_the_app_runs_with(db_session, tmp_path, monkeypatch, reader):
+    """Only the setting is changed inside this test; nothing is traded."""
+    _run(db_session, "FULL")
+    _run(db_session, "OTHERBOOK", book="live", as_of=NEXT)
+    monkeypatch.setattr(ops_digest.settings, "TRADING_MODE", "live")
+    assert READERS[reader](db_session, tmp_path) == "OTHERBOOK"
+
+
+def test_the_cut_off_label_of_the_checks_uses_the_night_of_its_own_book(db_session, monkeypatch):
+    """A finished night of the other book does not hide that this book's night was cut off."""
+    from swing_trade_ml.brain import service
+
+    _run(db_session, "FULL")
+    _run(db_session, "OTHERBOOK", book="live", as_of=NEXT)
+    asked = []
+    monkeypatch.setattr(
+        nightly_interrupted,
+        "current",
+        lambda expected, *, finished_day=None, now=None: asked.append(finished_day),
+    )
+    brain_weekly_health._health_checks(service, db_session, NEXT.date(), NEXT)
+    assert asked == [D.date()]
+
+
 def test_the_why_check_still_works_the_morning_after_a_replay(db_session):
     """It used to pick the replay and compare nothing."""
     _run(db_session, "FULL")

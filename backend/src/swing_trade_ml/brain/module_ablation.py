@@ -417,6 +417,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from swing_trade_ml.brain.replay_week import iter_ist_trading_days
     from swing_trade_ml.cli import _load_asof_model
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
     from swing_trade_ml.ml.asof import asof_cutoff
 
     p = argparse.ArgumentParser(description="Module on/off replay (read-only evidence, ps1)")
@@ -435,6 +436,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a.out = a.out or "../docs/brain/evidence/module_ablation" + ("_pit" if a.pit else "")
     days = list(iter_ist_trading_days(date.fromisoformat(a.start), date.fromisoformat(a.end)))
     out = Path(a.out)
+    first, last = date.fromisoformat(a.start), date.fromisoformat(a.end)
+    reserved_dates.require_not_reserved(first, max(last, date.fromisoformat(a.upto)), horizon_days=0)
     with SessionLocal() as db:
         model = _load_asof_model(db, a.asof_model)
         if model is None:

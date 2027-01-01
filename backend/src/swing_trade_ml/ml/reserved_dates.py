@@ -30,7 +30,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -240,8 +240,8 @@ def _everything_known(repo: Path, looks_file: Path) -> tuple[_Book, _Book, list[
     journal = _parsed(merged_record.local_lines(looks_file))
     if any(e.get("type") not in _LOOKS for e in journal):
         raise ReservedRefusedError("the looks file is damaged: a line is not a look")
-    _add_new_looks(book, journal)
     _add_new_looks(book, (e for e in here.looks if e["test_id"] in book.tests))
+    _add_new_looks(book, journal)
     # A checkout that is merely older than main is fine for reading; one that disagrees with it is not.
     shared = min(len(held), len(lines))
     if lines[:shared] != held[:shared]:
@@ -411,7 +411,10 @@ def start_look(
         _writable(repo, held)  # so that the look can be saved
         approved = sorted(t for t, other in book.tests.items() if other.entry["period_id"] == name)
         _write_look(
-            repo, looks_file, held, {"type": "STARTED", "test_id": test_id, "at": _now(), "approved_then": approved}
+            repo,
+            looks_file,
+            held,
+            {"type": "STARTED", "test_id": test_id, "at": _now(), "approved_then": approved},
         )
 
 

@@ -182,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from swing_trade_ml.brain.replay_score import load_bars
     from swing_trade_ml.brain.replay_scoring import strict_for
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
 
     p = argparse.ArgumentParser(description="Was WAIT / AVOID the right call? (read-only evidence, ps11)")
     p.add_argument("--judged", default="../docs/brain/evidence/wait_check/judged_all_modules.json")
@@ -189,6 +190,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--out", default="../docs/brain/evidence/wait_check")
     a = p.parse_args(argv)
     rows = load_judged(Path(a.judged))
+    upto = date.fromisoformat(a.upto)
+    if rows:
+        days = [r.day for r in rows]
+        reserved_dates.require_not_reserved(min(days), max(upto, *days), horizon_days=0)
     with SessionLocal() as db:
         bars = load_bars(db, sorted({r.symbol for r in rows}), date.fromisoformat(a.upto))
         looked_at: dict[date, set[str]] = {}

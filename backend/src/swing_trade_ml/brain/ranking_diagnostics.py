@@ -433,12 +433,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
 
     p = argparse.ArgumentParser(description="Score ranking diagnostics on development data (read-only)")
     p.add_argument("--from", dest="start", required=True)
     p.add_argument("--to", dest="end", required=True)
     p.add_argument("--out", default="docs/brain/evidence/ranking_diag")
     a = p.parse_args(argv)
+    # Each fold trains on all earlier days.
+    reserved_dates.require_not_reserved(date.min, date.fromisoformat(a.end), horizon_days=15)
     with SessionLocal() as db:
         result = run_diagnostics(
             db, first_start=date.fromisoformat(a.start), last_end=date.fromisoformat(a.end)

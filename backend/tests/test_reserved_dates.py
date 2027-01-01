@@ -328,6 +328,14 @@ def test_a_look_in_the_working_record_counts_where_the_journal_is_gone(repo):
         repo.look()
 
 
+def test_a_run_can_go_on_from_the_record_when_the_journal_is_lost_halfway(repo):
+    repo.look()
+    repo.journal.unlink()
+    rd.mark_seen("test-one", repo=repo.root)
+    rd.mark_finished("test-one", RESULT, repo=repo.root)
+    assert [e["type"] for e in repo.entries()][-3:] == ["STARTED", "SEEN", "FINISHED"]
+
+
 def test_a_look_that_could_not_be_saved_still_counts_and_can_be_saved_later(repo, monkeypatch):
     append = rd._append
 
@@ -588,8 +596,12 @@ def test_giving_up_the_only_test_does_not_open_the_days(repo):
 
 
 def test_outcome_days_count_trading_days_and_one_spare():
-    assert rd.outcome_end(date(2032, 5, 28), 5) == date(2032, 6, 7)  # Friday: five days to 4 June, then Monday
-    assert rd.outcome_end(date(2032, 6, 4), 5) == date(2032, 6, 15)  # the made-up holiday of 10 June is skipped
+    assert rd.outcome_end(date(2032, 5, 28), 5) == date(
+        2032, 6, 7
+    )  # Friday: five days to 4 June, then Monday
+    assert rd.outcome_end(date(2032, 6, 4), 5) == date(
+        2032, 6, 15
+    )  # the made-up holiday of 10 June is skipped
 
 
 def test_a_year_without_a_holiday_list_is_refused(repo):

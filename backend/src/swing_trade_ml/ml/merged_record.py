@@ -19,10 +19,12 @@ class RecordError(RuntimeError):
     """The record cannot be shown to be in order."""
 
 
-def git(repo: Path, *args: str) -> bytes | None:
+def git(repo: Path, *args: str, send: bytes = b"") -> bytes | None:
     """The output of a read-only git command, or None when git refuses."""
     try:
-        done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, timeout=30, check=False)
+        done = subprocess.run(
+            ["git", "-C", str(repo), *args], input=send, capture_output=True, timeout=30, check=False
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -48,12 +50,25 @@ def local_lines(path: Path) -> list[str]:
         raise RecordError(f"{path.name} cannot be read") from exc
 
 
-def _lines_at(repo: Path, commit: str, record: str) -> list[str]:
-    listed = git(repo, "ls-tree", commit, "--", record)
-    raw = git(repo, "show", f"{commit}:{record}") if listed else listed
-    if raw is None:
+def _versions(repo: Path, commits: list[str], record: str) -> list[list[str] | None]:
+    """The record in each commit, read by one git process. None where the commit does not hold it."""
+    asked = "".join(f"{commit}:{record}\n" for commit in commits).encode()
+    out = git(repo, "cat-file", "--batch", send=asked) if commits else b""
+    if out is None:
         raise RecordError(f"the history of {record} cannot be read")
-    return lines_of(raw, record)
+    found: list[list[str] | None] = []
+    for _ in commits:
+        head, _, out = out.partition(b"\n")
+        if head.endswith(b" missing"):
+            found.append(None)
+            continue
+        parts = head.split()
+        if len(parts) != 3 or parts[1] != b"blob":
+            raise RecordError(f"the history of {record} cannot be read")
+        size = int(parts[2])
+        found.append(lines_of(out[:size], record))
+        out = out[size + 1 :]
+    return found
 
 
 def merged_lines(repo: Path, record: str) -> list[tuple[str, datetime]]:
@@ -68,11 +83,11 @@ def merged_lines(repo: Path, record: str) -> list[tuple[str, datetime]]:
     )
     if log is None:
         raise RecordError(f"the history of {record} cannot be read")
+    rows = [row.split() for row in log.decode().splitlines()]
     held: list[tuple[str, datetime]] = []
-    for row in log.decode().splitlines():
-        commit, at = row.split()
-        newer = _lines_at(repo, commit, record)
-        if newer[: len(held)] != [line for line, _ in held]:
+    for (commit, at), newer in zip(rows, _versions(repo, [c for c, _ in rows], record), strict=True):
+        # Each of these commits touched the record, so "not there" is a removal (or unreadable), never "empty".
+        if newer is None or newer[: len(held)] != [line for line, _ in held]:
             raise RecordError(f"{record} lost or changed a line on main (commit {commit[:8]})")
         held += [(line, datetime.fromisoformat(at)) for line in newer[len(held) :]]
     return held
@@ -81,4 +96,4 @@ def merged_lines(repo: Path, record: str) -> list[tuple[str, datetime]]:
 def lines_branch_started_with(repo: Path, record: str) -> list[str]:
     """The record on main where this branch left it. Empty where there is no origin/main to compare with."""
     base = git(repo, "merge-base", MAIN, "HEAD")
-    return _lines_at(repo, base.decode().strip(), record) if base else []
+    return (_versions(repo, [base.decode().strip()], record)[0] or []) if base else []

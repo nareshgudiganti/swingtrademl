@@ -316,8 +316,13 @@ export function fmtDayMonth(ymd: string | null | undefined): string | null {
   return month ? `${Number(m[2])} ${month}` : null
 }
 
+/** True for a stock the person put on the list themselves: its shares and price do not come from Groww. */
+export function typedIn(item: WatchTrackerItem): boolean {
+  return item.source === 'manual'
+}
+
 export function entryNote(item: WatchTrackerItem): string {
-  if (item.entry_source === 'your_price') return 'Your Groww price'
+  if (item.entry_source === 'your_price') return typedIn(item) ? 'Price you typed in' : 'Your Groww price'
   if (item.entry_source === 'added_close') return 'Close on the day you added it'
   return 'Not known yet'
 }

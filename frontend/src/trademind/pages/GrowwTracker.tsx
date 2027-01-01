@@ -27,6 +27,7 @@ import {
   dayNumber,
   deltaView,
   entryNote,
+  typedIn,
   filterItems,
   fmtBoughtOn,
   fmtNowPrice,
@@ -161,6 +162,7 @@ export default function GrowwTracker() {
             Reports
           </button>
         </div>
+        <QueryNotice q={q} what="your Groww tracker" />
         {tab === 'reports' ? <GrowwReportsPanel totals={data.totals} startOpen /> : <GrowwHoldingsSimple data={data} />}
       </div>
     )
@@ -289,8 +291,8 @@ export default function GrowwTracker() {
                 <b>You are not following any stock yet.</b>
               </p>
               <p className="tm-dim">
-                Press Refresh above to bring in your Groww holdings. After that every stock you buy or sell in Groww shows
-                up here by itself, with a clear word on what to do.
+                Open an idea and tap “Save to my watchlist”. The stock then shows up here, with how far it is from the stop
+                and the target. Add your own buy price and shares to see your profit or loss.
               </p>
             </section>
           ) : (
@@ -1010,7 +1012,7 @@ export function Detail({
           </b>
         </div>
         <div className="gt-fact" title={entryNote(k)}>
-          <span>{k.entry_source === 'added_close' ? 'Price when added' : 'Your Groww price'}</span>
+          <span>{k.entry_source === 'added_close' ? 'Price when added' : typedIn(k) ? 'Price you typed in' : 'Your Groww price'}</span>
           <b className="num">{fmtPrice(k.entry_price)}</b>
         </div>
         <div className="gt-fact">

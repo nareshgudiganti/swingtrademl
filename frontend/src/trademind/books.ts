@@ -53,8 +53,9 @@ const BOOKS: { to: string; book: Book }[] = [
 /** The book a Portfolio screen shows, or undefined for any other screen. `showsTestTrades`: this viewer's Portfolio
  *  page opens the manual test trades instead of the bot's paper overview (new look: owner and testers). */
 export function bookOf(path: string, showsTestTrades = false): Book | undefined {
-  if (showsTestTrades && matches(path, '/trademind/portfolio')) path = '/trademind/testing'
-  return BOOKS.find((b) => matches(path, b.to))?.book
+  const at = path.toLowerCase() // routes ignore upper case, so the label must too
+  const to = showsTestTrades && matches(at, '/trademind/portfolio') ? '/trademind/testing' : at
+  return BOOKS.find((b) => matches(to, b.to))?.book
 }
 
 export type MoneyLabel = { text: string; title: string; real: boolean }
@@ -62,14 +63,19 @@ export type MoneyLabel = { text: string; title: string; real: boolean }
 const PRACTICE: MoneyLabel = { text: 'Practice · paper money', title: 'Everything here is paper trading', real: false }
 
 /** The new look's money badge beside the menu. A page that shows real shares must never be called practice, and
- *  followed stocks must never be called real shares: only a connected Groww account (`growwConnected`, the server's
- *  `groww` key) holds shares really bought there. Until that is known the badge claims neither. */
-export function moneyLabel(path: string, growwConnected = false): MoneyLabel {
+ *  followed stocks must never be called real shares: only a Groww account that has been read (`growwRead`: the server
+ *  names a last good sync) holds shares really bought there. Until that is known the badge claims neither.
+ *  `ownRealTrades`: this viewer's Trading History also lists their own Zerodha trades. */
+export function moneyLabel(anyCase: string, growwRead = false, ownRealTrades = false): MoneyLabel {
+  const path = anyCase.toLowerCase() // routes ignore upper case, so the label must too
+  if (ownRealTrades && matches(path, '/trademind/records')) {
+    return { text: 'Practice and real money', title: 'Rows marked Real are your own Zerodha trades. The others are paper trading.', real: true }
+  }
   if (matches(path, '/trademind/holdings')) {
     return { text: 'Real money', title: 'This page shows the real Zerodha account', real: true }
   }
   if (matches(path, '/trademind/groww-tracker')) {
-    return growwConnected
+    return growwRead
       ? { text: 'Your real Groww shares', title: 'Shares bought in Groww with real money. This app places no Groww orders.', real: true }
       : { text: 'Stocks you follow', title: 'Stocks saved to your list. This page places no orders.', real: false }
   }

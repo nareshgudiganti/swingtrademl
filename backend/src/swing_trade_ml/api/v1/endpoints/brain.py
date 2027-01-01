@@ -14,7 +14,16 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from swing_trade_ml.api.deps import DbSession, Principal, actor_name, get_principal, require_owner
+from swing_trade_ml.api.deps import (
+    DbSession,
+    PlanAccess,
+    PlanAccessDep,
+    Principal,
+    actor_name,
+    get_principal,
+    require_owner,
+    traded_stocks_hidden,
+)
 from swing_trade_ml.brain import score_evidence, service
 from swing_trade_ml.brain.alerts import service as alerts
 from swing_trade_ml.brain.module import Mode
@@ -553,27 +562,35 @@ def data_quality_breakdown(
     return found.as_dict()
 
 
+def _public_daily_check(record: dict, principal: Principal, access: PlanAccess) -> dict:
+    record = brain_score_privacy.public_daily_check(record)
+    return holding_privacy.without_changed_holdings(record) if traded_stocks_hidden(principal, access) else record
+
+
 @router.get("/daily-checks")
 def daily_checks(
     db: DbSession,
     principal: Annotated[Principal, Depends(get_principal)],
+    access: PlanAccessDep,
     days: int = Query(30, ge=1, le=366),
 ) -> list[dict]:
     """Stored daily brain checks, newest first: health, wiring and the trial, one per trading day."""
     from swing_trade_ml.services import brain_daily_check
 
     rows = brain_daily_check.recent(db, days)
-    return rows if principal.is_owner else [brain_score_privacy.public_daily_check(r) for r in rows]
+    return rows if principal.is_owner else [_public_daily_check(r, principal, access) for r in rows]
 
 
 @router.get("/daily-checks/latest")
-def daily_check_latest(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict:
+def daily_check_latest(
+    db: DbSession, principal: Annotated[Principal, Depends(get_principal)], access: PlanAccessDep
+) -> dict:
     from swing_trade_ml.services import brain_daily_check
 
     row = brain_daily_check.latest(db)
     if row is None:
         raise HTTPException(404, "No daily check stored yet; the first runs at 16:20 IST on a trading day.")
-    return row if principal.is_owner else brain_score_privacy.public_daily_check(row)
+    return row if principal.is_owner else _public_daily_check(row, principal, access)
 
 
 class WhatIfIn(BaseModel):

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.market import Candle, Quote
 from swing_trade_ml.db.models.session import BrokerSession
 from swing_trade_ml.db.models.trading import Order, PortfolioSnapshot, Signal
 from swing_trade_ml.main import app
@@ -467,3 +468,83 @@ def test_why_still_reuses_a_recent_answer_for_a_key_and_runs_for_the_owner(clien
     mine = _why(client, SHARED_KEY)
     assert _runs(db_session) == before + 1
     assert _why(client, key)["run_id"] == mine["run_id"]  # and now the key reads that one
+
+
+# ── found by the security re-check ───────────────────────────────────────────────────────────────────────
+
+
+def test_a_key_gets_stored_prices_and_never_calls_the_broker(client, db_session, world, monkeypatch):
+    """A broker call can sign in again when its session was ended, and that stores a new one."""
+    from swing_trade_ml.brokers import kite_broker
+
+    asked = []
+    monkeypatch.setattr(type(kite_broker), "is_authenticated", property(lambda _self: True))
+    monkeypatch.setattr(
+        kite_broker, "get_ltp", lambda keys, _db: asked.append(keys) or dict.fromkeys(keys, 1.0)
+    )
+    idea, other = world.inst["PVIDEA"], world.inst["PVOTHER"]
+    at = datetime.now(UTC)
+    bar = {"interval": "day", "open": 1, "high": 1, "low": 1, "volume": 1}
+    db_session.query(Candle).filter(Candle.instrument_id.in_([idea.id, other.id])).delete()
+    db_session.query(Quote).filter(Quote.instrument_id.in_([idea.id, other.id])).delete()
+    db_session.add_all(
+        [
+            Quote(instrument_id=idea.id, last_price=123.5, ts=at),
+            Candle(instrument_id=idea.id, ts=at - timedelta(days=2), close=120.0, **bar),
+            Candle(instrument_id=other.id, ts=at - timedelta(days=3), close=70.0, **bar),
+            Candle(instrument_id=other.id, ts=at - timedelta(days=2), close=71.0, **bar),
+        ]
+    )
+    url = f"{API}/market-data/ltp?symbols=NSE:PVIDEA,nse:pvother,NSE:NOSUCH"
+    stored = client.get(url, headers=_key(db_session, "read_all"))
+    assert stored.json() == {"NSE:PVIDEA": 123.5, "NSE:PVOTHER": 71.0} and asked == []
+    assert client.get(url, headers=SHARED_KEY).json()["NSE:PVIDEA"] == 1.0 and asked
+
+
+def test_a_key_reads_no_results_of_a_private_strategy(client, db_session, world):
+    private = _strategy(db_session, "pv_private", "ml_swing")
+    private.owner_private = True
+    shared = _strategy(db_session, "pv_shared", "ml_swing")
+    for strategy in (private, shared):
+        _signal(db_session, strategy, world.inst["PVOTHER"], world.idea)
+        signal = db_session.scalars(select(Signal).where(Signal.strategy_id == strategy.id)).one()
+        signal.features, signal.outcome, signal.outcome_pct = {}, "TARGET_HIT", 0.05
+        signal.mode = "live" if strategy is private else "paper"
+    key = _key(db_session, "read_all")
+
+    def scored(headers, query):
+        return client.get(f"{API}/ml/calibration?{query}", headers=headers).json()["total_scored"]
+
+    for query in (f"strategy_id={private.id}&mode=live", "mode=live"):
+        assert scored(SHARED_KEY, query) >= 1 and scored(key, query) == 0, query
+    assert scored(key, f"strategy_id={shared.id}") == 1
+
+
+@pytest.mark.parametrize("scope", ["read_status", "read_all"])
+def test_the_daily_check_names_no_holding_to_a_key_when_a_part_is_off(client, db_session, world, scope):
+    from swing_trade_ml.db.models.brain import BrainDailyCheck
+    from swing_trade_ml.services.brain_daily_check import check_decision_stability
+
+    flips = [
+        {"symbol": "PVHELD", "from": "HOLD", "to": "EXIT", "move": 0.01},
+        {"symbol": "PVSOLD", "from": "EXIT", "to": "HOLD", "move": 0.0},
+        {"symbol": "PVIDEA", "from": "TRADE", "to": "AVOID", "move": 0.0},
+    ]
+    stability = {"since_run": "x", "compared": 9, "changed": 4, "flips": flips, "normal_max": None}
+    row = db_session.scalars(select(BrainDailyCheck).order_by(BrainDailyCheck.day.desc())).first()
+    row.run = {**row.run, "stability": stability}
+    row.checks = [*row.checks, check_decision_stability(stability)]
+    key = _key(db_session, scope)
+    pages = ["/brain/daily-checks/latest"] + (["/brain/daily-checks"] if scope == "read_all" else [])
+    for page in pages:
+        assert "PVHELD" in client.get(API + page, headers=key).text  # the control
+    mine = {page: client.get(API + page, headers=SHARED_KEY).json() for page in pages}
+    _switch_off(db_session, TRADES)
+    for page in pages:
+        answer = client.get(API + page, headers=key)
+        assert answer.status_code == 200 and not re.search("PVHELD|PVSOLD", answer.text), page
+        latest = answer.json() if isinstance(answer.json(), dict) else answer.json()[0]
+        assert latest["run"]["stability"]["flips"] == flips[2:]
+        check = next(c for c in latest["checks"] if c["name"] == "Decision flips")
+        assert check["ok"] and "9 stocks" in check["detail"]
+        assert client.get(API + page, headers=SHARED_KEY).json() == mine[page]

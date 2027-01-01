@@ -208,11 +208,17 @@ def _add_test(book: _Book, e: dict) -> None:
     book.tests[e["test_id"]] = _Test(e)
 
 
+def _has_started(book: _Book, test_id: str) -> bool:
+    return any(k["type"] == "STARTED" and k["test_id"] == test_id for k in book.looks)
+
+
 def _add_look(book: _Book, e: dict) -> None:
     test = book.tests.get(e["test_id"])
     if test is None:
         raise ReservedRefusedError(f"{e['test_id']} is not approved")
-    if test.state not in _MAY_FOLLOW[e["type"]]:
+    # Given up in one clone after it had started in another: the look happened, and must never be dropped.
+    late_start = e["type"] == "STARTED" and test.state == "STOPPED" and not _has_started(book, e["test_id"])
+    if not late_start and test.state not in _MAY_FOLLOW[e["type"]]:
         raise ReservedRefusedError(
             f"{e['test_id']} is already {test.state}, so {e['type']} cannot follow: a test looks once"
         )
@@ -225,12 +231,15 @@ def _add_look(book: _Book, e: dict) -> None:
         _check_sha(e["result_sha256"], "the fingerprint of the result")
     elif e["type"] == "STOPPED":
         _filled(e, "reason")
-    test.state = e["type"]
+    if not late_start:
+        test.state = e["type"]
     book.looks.append(e)
 
 
 def _is_new(book: _Book, look: dict) -> bool:
     """Not known yet. The same step of the same test from another clone adds nothing: the look is used up already."""
+    if look["type"] == "STARTED":
+        return not _has_started(book, look["test_id"])
     test = book.tests.get(look["test_id"])
     ended = test is not None and test.state in ("FINISHED", "STOPPED")
     return not ended and all((k["type"], k["test_id"]) != (look["type"], look["test_id"]) for k in book.looks)

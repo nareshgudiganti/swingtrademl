@@ -361,6 +361,34 @@ def test_the_same_test_started_on_two_computers_does_not_lock_this_one(repo):
         repo.look()
 
 
+@pytest.mark.parametrize("look_known_from", ["the journal", "the record here"])
+def test_a_test_given_up_elsewhere_after_it_started_here_still_looked(repo, look_known_from):
+    merged = repo.record.read_bytes()
+    repo.look()
+    with_look, journal = repo.record.read_bytes(), repo.journal.read_bytes()
+    repo.record.write_bytes(merged)
+    repo.journal.unlink()
+    rd.mark_stopped("test-one", "given up in a clone that does not know of the start", repo=repo.root)
+    repo.merge()
+    repo.journal.unlink()
+    if look_known_from == "the journal":
+        repo.journal.write_bytes(journal)
+    else:
+        repo.record.write_bytes(with_look)
+    with pytest.raises(REFUSED, match="already"):
+        repo.look()
+    if look_known_from == "the journal":  # the other checkout is behind main and may write nothing at all
+        with pytest.raises(REFUSED, match="already been looked at"):
+            repo.approve("test-two")
+        assert rd.save_looks(repo=repo.root) == 1
+        assert rd.save_looks(repo=repo.root) == 0
+        assert rd.problems(repo.root) == []
+        repo.merge()
+        repo.journal.unlink()
+    with pytest.raises(REFUSED, match="already been looked at"):
+        rd.propose_release("period-a", why="w", owner_words="o", signed_on=SIGNED_ON, repo=repo.root)
+
+
 def test_a_copy_without_full_history_is_refused(repo):
     (repo.root / ".git" / "shallow").write_text(repo.git("rev-parse", "HEAD") + "\n", encoding="utf-8")
     with pytest.raises(REFUSED, match="full history"):

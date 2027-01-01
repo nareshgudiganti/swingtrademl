@@ -159,7 +159,8 @@ def summarise(
     if vix is not None and not vix.fresh:
         fresh = False
         detail = vix.issues[0] if vix.issues else f"score {vix.score:.2f}"
-        issues.append(f"India VIX data is not fresh ({detail})")
+        # Names the check, not "the data": a real jump on the day stops new trades too.
+        issues.append(f"The India VIX check stops new trades today ({detail.rstrip('.')}).")
 
     score = round(sum(q.score for q in stocks) / len(stocks), 4) if stocks else 0.0
     stale = [q for q in stocks if not q.fresh]
@@ -180,5 +181,72 @@ def summarise(
         score=score,
         fresh=fresh,
         last_bar_date=benchmark.last_bar_date if benchmark else None,
+        issues=tuple(issues),
+    )
+
+
+# India VIX has its own check (owner, 22 Dec 2026 and 1 Jan 2027): an index has no trading volume, and a move
+# above 20% on an earlier day is normal for it. Each limit alone stops new trades; there is no points total.
+VIX_SYMBOL = "INDIA VIX"
+VIX_RANGE = (8.0, 100.0)
+VIX_RECENT_CLOSES = 21  # as long as one bad value is remembered for a stock (20 daily moves)
+VIX_MAX_FALL = 0.40  # below the middle of the five closes before it
+VIX_MAX_RISE = 0.20  # on the newest day only; the market judge has its own, higher crash limit
+_EXACT = 1e-9  # so that a move of exactly the limit is not "more than" it
+
+
+def assess_vix(bars: pd.DataFrame, expected_day: date, as_of: datetime | None = None) -> DataQuality:
+    """India VIX: is the newest value up to date and believable? Same `bars` as `assess_bars`.
+
+    `issues` is empty exactly when it is. A gap in the history alone does not count (owner decision)."""
+    if bars.empty:
+        return DataQuality(symbol=VIX_SYMBOL, score=0.0, fresh=False, issues=("No India VIX data.",))
+
+    issues: list[str] = []
+    last_day = bars["day"].iloc[-1]
+    behind = trading_days_between(last_day, expected_day)
+    if behind:
+        if as_of is not None and last_day >= due_session(as_of):
+            issues.append(f"Waiting for today's India VIX; the last one is from {last_day:%d %b %Y}.")
+        else:
+            issues.append(f"India VIX is from {last_day:%d %b %Y}, {_plural(behind, 'trading day')} old.")
+
+    if len(bars) < MIN_BARS:
+        issues.append(f"Only {len(bars)} days of India VIX history ({MIN_BARS} are needed).")
+
+    recent = bars.tail(VIX_RECENT_CLOSES)
+    low, high = VIX_RANGE
+    # Written as "not inside": a missing close compares False, so it is caught here too.
+    unbelievable = recent[~recent["close"].between(low, high)]
+    if not unbelievable.empty:
+        bad = unbelievable.iloc[-1]
+        if pd.isna(bad["close"]) or bad["close"] <= 0:
+            issues.append(f"The India VIX of {bad['day']:%d %b} is missing or not a valid value.")
+        else:
+            value, day = bad["close"], bad["day"]
+            issues.append(f"India VIX was {value:.2f} on {day:%d %b}, not between {low:.0f} and {high:.0f}.")
+
+    tail = bars.tail(20)
+    impossible = (tail["high"] < tail["low"]) | (tail["close"] > tail["high"]) | (tail["close"] < tail["low"])
+    if impossible.any():
+        bad_day = tail.loc[impossible, "day"].iloc[-1]
+        issues.append(f"An impossible India VIX bar on {bad_day:%d %b} (high, low and close do not fit).")
+
+    # Against wrong earlier values these two say nothing, and the range check has already spoken.
+    if unbelievable.empty and len(bars) > 5:
+        newest = float(bars["close"].iloc[-1])
+        middle = float(bars["close"].iloc[-6:-1].median())
+        if newest < middle * (1 - VIX_MAX_FALL) - _EXACT:
+            fall = 1 - newest / middle
+            issues.append(f"India VIX is {fall:.0%} below its usual level of the five days before.")
+        rise = newest / float(bars["close"].iloc[-2]) - 1
+        if rise > VIX_MAX_RISE + _EXACT:
+            issues.append(f"India VIX rose {rise:.0%} in one day.")
+
+    return DataQuality(
+        symbol=VIX_SYMBOL,
+        score=0.0 if issues else 1.0,
+        fresh=not issues,
+        last_bar_date=last_day.isoformat(),
         issues=tuple(issues),
     )

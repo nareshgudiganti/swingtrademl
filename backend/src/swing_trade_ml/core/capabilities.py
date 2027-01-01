@@ -224,7 +224,8 @@ def route_table() -> dict[tuple[str, str], tuple[str, dict[str, str]]]:
 
 
 _POSITIONS, _TRADES = "results.bot_positions", "results.bot_trades"
-#: With either switched off, no answer to a service key says which stock the bot holds, bought or sold.
+#: The parts that name the bot's stocks. A page of one part closes with that part. A page that mixes both, and
+#: every other page that would name such a stock, follows either: see `_KEY_PAGES` and deps.traded_stocks_hidden.
 TRADED_STOCKS = frozenset({_POSITIONS, _TRADES})
 
 # For service keys only: pages that show the bot's positions or results but belong to no capability above. They

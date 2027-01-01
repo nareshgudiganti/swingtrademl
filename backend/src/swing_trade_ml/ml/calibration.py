@@ -21,6 +21,7 @@ See the plan's Stage 1.6.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from typing import Literal
@@ -136,9 +137,11 @@ def signal_calibration(
     strategy_id: int | None = None,
     since: datetime | None = None,
     brain: bool = True,
+    without: Collection[int] = (),
 ) -> CalibrationReport:
     """`brain`: False leaves the Brain's signals out. The mean of a group of one is that signal's own score,
-    and the Brain's scores are the owner's only (V3-E-06).
+    and the Brain's scores are the owner's only (V3-E-06). `without`: strategies to
+    leave out, whatever is asked.
 
     Calibration of scored signals. Only a target hit is a win: a stop is a
     loss, and so is an expiry, because the question the confidence answers is
@@ -153,6 +156,8 @@ def signal_calibration(
         stmt = stmt.where(Signal.strategy_id == strategy_id)
     if since is not None:
         stmt = stmt.where(Signal.generated_at >= since)
+    if without:
+        stmt = stmt.where(Signal.strategy_id.not_in(without))
     if not brain:
         from swing_trade_ml.services import brain_score_privacy
 

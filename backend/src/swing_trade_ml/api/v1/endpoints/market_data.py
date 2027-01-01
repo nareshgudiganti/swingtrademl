@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from sqlalchemy import select
 
-from swing_trade_ml.api.deps import DbSession
+from swing_trade_ml.api.deps import DbSession, PrincipalDep
 from swing_trade_ml.brokers import get_broker
 from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.db.models.market import Candle, Instrument, Quote
@@ -124,12 +124,33 @@ def get_price_snapshot(symbol: str, db: DbSession, exchange: str = "NSE") -> Pri
     return PriceSnapshotOut(symbol=instrument.tradingsymbol, **{**asdict(snap), "state": snap.state.value})
 
 
+def _stored_prices(keys: list[str], db: DbSession) -> dict[str, float]:
+    """The cached quote of each stock, or its last daily close. Never asks the broker."""
+    out: dict[str, float] = {}
+    for key in keys:
+        exchange, _, symbol = key.partition(":")
+        stock = select(Instrument.id).where(Instrument.tradingsymbol == symbol, Instrument.exchange == exchange)
+        price = db.scalar(select(Quote.last_price).where(Quote.instrument_id.in_(stock)).limit(1)) or db.scalar(
+            select(Candle.close)
+            .where(Candle.instrument_id.in_(stock), Candle.interval == "day")
+            .order_by(Candle.ts.desc())
+            .limit(1)
+        )
+        if price:
+            out[key] = float(price)
+    return out
+
+
 @router.get("/ltp", response_model=dict[str, float])
 def get_ltp(
     db: DbSession,
+    principal: PrincipalDep,
     symbols: str = Query(..., description="Comma-separated, e.g. NSE:INFY,NSE:TCS"),
 ) -> dict[str, float]:
     keys = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    if principal.service_scope is not None:
+        # A broker call may sign in again and store the new session: a read-only key must not cause that.
+        return _stored_prices(keys, db)
     return get_broker().get_ltp(keys, db)
 
 

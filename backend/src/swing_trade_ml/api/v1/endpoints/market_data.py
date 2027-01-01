@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
@@ -11,7 +11,9 @@ from sqlalchemy import select
 
 from swing_trade_ml.api.deps import DbSession, PrincipalDep
 from swing_trade_ml.brokers import get_broker
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.market import Candle, Instrument, Quote
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml.market_context import current_regime
@@ -125,19 +127,28 @@ def get_price_snapshot(symbol: str, db: DbSession, exchange: str = "NSE") -> Pri
 
 
 def _stored_prices(keys: list[str], db: DbSession) -> dict[str, float]:
-    """The cached quote of each stock, or its last daily close. Never asks the broker."""
+    """The cached quote of each stock, or its last finished daily close where that is later (the rule of the
+    paper broker's own fallback). Never asks the broker."""
+    last_day = last_closed_trading_day(datetime.now(IST))
+    finished = datetime.combine(last_day + timedelta(days=1), time(0, 0), tzinfo=IST)
     out: dict[str, float] = {}
     for key in keys:
         exchange, _, symbol = key.partition(":")
-        stock = select(Instrument.id).where(Instrument.tradingsymbol == symbol, Instrument.exchange == exchange)
-        price = db.scalar(select(Quote.last_price).where(Quote.instrument_id.in_(stock)).limit(1)) or db.scalar(
-            select(Candle.close)
-            .where(Candle.instrument_id.in_(stock), Candle.interval == "day")
+        stock = select(Instrument.id).where(
+            Instrument.tradingsymbol == symbol, Instrument.exchange == exchange
+        )
+        quote = db.scalar(select(Quote).where(Quote.instrument_id.in_(stock), Quote.last_price > 0).limit(1))
+        bar = db.scalar(
+            select(Candle)
+            .where(Candle.instrument_id.in_(stock), Candle.interval == "day", Candle.ts < finished)
             .order_by(Candle.ts.desc())
             .limit(1)
         )
-        if price:
-            out[key] = float(price)
+        if bar is not None and quote is not None:
+            closed_at = datetime.combine(bar.ts.astimezone(IST).date(), settings.market_close, tzinfo=IST)
+            bar = bar if closed_at > quote.ts else None
+        if bar is not None or quote is not None:
+            out[key] = float(bar.close if bar is not None else quote.last_price)
     return out
 
 

@@ -11,7 +11,7 @@ The signed-in owner and the owner's shared key keep what they had. Made-up data,
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import event, func, select
@@ -19,6 +19,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
+from swing_trade_ml.core.market_session import IST, last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Quote
 from swing_trade_ml.db.models.session import BrokerSession
@@ -299,7 +300,10 @@ def test_the_owner_keeps_the_pages_as_before(client, db_session, world, who):
 
 @pytest.mark.parametrize("scope", ["read_ops", "read_all"])
 @pytest.mark.parametrize("off", [(), (POSITIONS,), (TRADES,), (POSITIONS, TRADES)])
-def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db_session, world, scope, off):
+def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(
+    client, db_session, world, monkeypatch, scope, off
+):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
     _traded(db_session, world)
     key = _key(db_session, scope)
     _switch_off(db_session, *off)
@@ -311,6 +315,8 @@ def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db
     # With one idea and one purchase in the day, the count alone would say which stock was bought.
     assert own_digest["v1_scan"]["executed_today"] == 2
     assert key_digest["v1_scan"]["executed_today"] == (None if off else 2)
+    assert own_digest["v1_scan"]["last_scan_result"]["executed"] == 1
+    assert key_digest["v1_scan"]["last_scan_result"]["executed"] == (None if off else 1)
     assert key_digest["v1_scan"]["signals_today"] == own_digest["v1_scan"]["signals_today"]
     theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
     assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
@@ -482,22 +488,28 @@ def test_a_key_gets_stored_prices_and_never_calls_the_broker(client, db_session,
     monkeypatch.setattr(
         kite_broker, "get_ltp", lambda keys, _db: asked.append(keys) or dict.fromkeys(keys, 1.0)
     )
-    idea, other = world.inst["PVIDEA"], world.inst["PVOTHER"]
+    idea, other, held = (world.inst[s] for s in ("PVIDEA", "PVOTHER", "PVHELD"))
     at = datetime.now(UTC)
+    last_bar = datetime.combine(last_closed_trading_day(at), time(0, 0), tzinfo=IST)
     bar = {"interval": "day", "open": 1, "high": 1, "low": 1, "volume": 1}
-    db_session.query(Candle).filter(Candle.instrument_id.in_([idea.id, other.id])).delete()
-    db_session.query(Quote).filter(Quote.instrument_id.in_([idea.id, other.id])).delete()
+    for table in (Candle, Quote):
+        db_session.query(table).filter(table.instrument_id.in_([idea.id, other.id, held.id])).delete()
     db_session.add_all(
         [
             Quote(instrument_id=idea.id, last_price=123.5, ts=at),
             Candle(instrument_id=idea.id, ts=at - timedelta(days=2), close=120.0, **bar),
             Candle(instrument_id=other.id, ts=at - timedelta(days=3), close=70.0, **bar),
             Candle(instrument_id=other.id, ts=at - timedelta(days=2), close=71.0, **bar),
+            # an old quote loses to a later close, but not to a bar of a day that has not closed yet
+            Quote(instrument_id=held.id, last_price=100.0, ts=last_bar - timedelta(days=3)),
+            Candle(instrument_id=held.id, ts=last_bar, close=110.0, **bar),
+            Candle(instrument_id=held.id, ts=last_bar + timedelta(days=7), close=999.0, **bar),
         ]
     )
-    url = f"{API}/market-data/ltp?symbols=NSE:PVIDEA,nse:pvother,NSE:NOSUCH"
+    url = f"{API}/market-data/ltp?symbols=NSE:PVIDEA,nse:pvother,NSE:PVHELD,NSE:NOSUCH"
     stored = client.get(url, headers=_key(db_session, "read_all"))
-    assert stored.json() == {"NSE:PVIDEA": 123.5, "NSE:PVOTHER": 71.0} and asked == []
+    assert stored.json() == {"NSE:PVIDEA": 123.5, "NSE:PVOTHER": 71.0, "NSE:PVHELD": 110.0}
+    assert asked == []
     assert client.get(url, headers=SHARED_KEY).json()["NSE:PVIDEA"] == 1.0 and asked
 
 

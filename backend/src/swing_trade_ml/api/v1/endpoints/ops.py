@@ -72,6 +72,8 @@ def digest(
     if "error" not in out["v1_scan"]:
         ideas = [{**b, "executed": None, "blocked_because": None} for b in out["v1_scan"]["top_buy_signals"]]
         out["v1_scan"] = {**out["v1_scan"], "executed_today": None, "top_buy_signals": ideas}
+        if last := out["v1_scan"].get("last_scan_result"):
+            out["v1_scan"]["last_scan_result"] = {**last, "executed": None}
     return out
 
 

@@ -33,6 +33,7 @@ from swing_trade_ml.schemas import (
 from swing_trade_ml.services import brain_score_privacy, engine, public_verdict, recommendation_status
 from swing_trade_ml.services import portfolio as portfolio_service
 from swing_trade_ml.services.identity.consumers import security_for_instruments
+from swing_trade_ml.services.plans import owner_private_strategy_ids
 from swing_trade_ml.strategies import STRATEGY_REGISTRY
 from swing_trade_ml.strategies.tier import cap_tier
 from swing_trade_ml.workers import jobs as scan_jobs
@@ -68,13 +69,19 @@ def list_strategy_types() -> list[StrategyTypeInfo]:
     ]
 
 
+def _kept_from(db: DbSession, principal: Principal) -> set[int]:
+    """The strategies a service key may not read: the owner's private ones (My Holdings, hand trading)."""
+    return owner_private_strategy_ids(db) if principal.service_scope is not None else set()
+
+
 @router.get("/performance", response_model=dict)
-def strategy_performance(db: DbSession) -> dict[str, Any]:
+def strategy_performance(db: DbSession, principal: PrincipalDep) -> dict[str, Any]:
     """Per-strategy win rate over three windows, plus a deterministic
     recommendation — the data behind the Strategies tab's cards. See
     docs/superpowers/specs/2026-09-14-strategies-tab-design.md §5b.
     """
-    strategies = list(db.execute(select(Strategy).order_by(Strategy.name)).scalars().all())
+    kept = _kept_from(db, principal)
+    strategies = [s for s in db.scalars(select(Strategy).order_by(Strategy.name)) if s.id not in kept]
     now = datetime.now(UTC)
     since_30d = now - timedelta(days=30)
     since_90d = now - timedelta(days=90)
@@ -154,11 +161,12 @@ def strategy_performance(db: DbSession) -> dict[str, Any]:
 
 
 @router.get("", response_model=list[StrategyOut])
-def list_strategies(db: DbSession, active_only: bool = False) -> list[Strategy]:
+def list_strategies(db: DbSession, principal: PrincipalDep, active_only: bool = False) -> list[Strategy]:
     stmt = select(Strategy).order_by(Strategy.created_at.desc())
     if active_only:
         stmt = stmt.where(Strategy.is_active.is_(True))
-    return list(db.execute(stmt).scalars().all())
+    kept = _kept_from(db, principal)
+    return [s for s in db.scalars(stmt) if s.id not in kept]
 
 
 #: Strategy params that pick which model serves its signals; changing one re-points the served model (#328)
@@ -251,9 +259,9 @@ def create_strategy(payload: StrategyCreate, db: DbSession) -> Strategy:
 
 
 @router.get("/{strategy_id}", response_model=StrategyOut)
-def get_strategy_by_id(strategy_id: int, db: DbSession) -> Strategy:
+def get_strategy_by_id(strategy_id: int, db: DbSession, principal: PrincipalDep) -> Strategy:
     strategy = db.get(Strategy, strategy_id)
-    if strategy is None:
+    if strategy is None or strategy_id in _kept_from(db, principal):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Strategy not found")
     return strategy
 
@@ -392,6 +400,8 @@ def strategy_signals(
 ) -> list[dict]:
     """Symbol-resolved so a caller (e.g. the Suggestions page, which groups
     by cap-tier strategy) never needs a second round-trip to name a row."""
+    if strategy_id in _kept_from(db, principal):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Strategy not found")
     if not principal.is_owner and brain_score_privacy.is_brain_strategy(db.get(Strategy, strategy_id)):
         return []  # V3-E-06: the Brain's rows are saved best score first, so even their order tells
     rows = db.execute(

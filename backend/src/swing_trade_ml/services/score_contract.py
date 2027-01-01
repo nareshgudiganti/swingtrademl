@@ -59,6 +59,7 @@ def validate(
     policy_code: str | None,
     target_pct: float | None,
     stop_pct: float | None,
+    half_out_pct: float | None,
     validated: Iterable[ValidatedModel] | None = None,
 ) -> Validation:
     """Is this score validated? `model` is the registry row of the model that made it (None: not known); the
@@ -89,6 +90,7 @@ def validate(
         policy_code=policy_code,
         target_pct=target_pct,
         stop_pct=stop_pct,
+        half_out_pct=half_out_pct,
     )
     if entry is None:
         return _no(rs.POLICY_MISMATCH, "The model was validated for another trading rule")

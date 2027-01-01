@@ -170,7 +170,8 @@ def observatory_trades() -> dict:
 
 
 def shared_trades() -> dict:
-    """The one entry point for new tests (slice 2). It must give the Observatory's answer, number for number."""
+    """The one entry point for new tests (slices 2 and 2b). It measures only the first five of the ten days: fewer than
+    15 trading days follow the others. On those days it must give the Observatory's answer, number for number."""
     lines = comparisons.compare(MODEL, POOL, BARS, NIFTY)["lines"]
     every, risers, rand = lines["every_stock"], lines["strongest_risers"], lines["random_5"]
     return {
@@ -178,6 +179,7 @@ def shared_trades() -> dict:
             every["avg_net"], every["finished"], still_open=every["open"], no_data=every["no_data"]
         ),
         "random_5": _row(rand["avg_net"], rand["draws"]),
+        "random_same_count": _row(lines["random_same_count"]["avg_net"], lines["random_same_count"]["draws"]),
         "strongest_risers": _row(risers["avg_net"], risers["finished"], still_open=risers["open"]),
         "nifty": _row(lines["nifty"]["avg_net"], lines["nifty"]["finished"]),
         "cash": _row(lines["cash"]["avg_net"]),
@@ -535,11 +537,12 @@ VERSIONS = {
 # The accounts use 12 random accounts here to stay quick; each version's own number is in SETTINGS.
 
 RECORDED: dict[str, dict[str, dict]] = {
-    "shared, trades": {
-        "every_stock": {"value": 0.0016631197, "cases": 78, "still_open": 32, "no_data": 10},
-        "random_5": {"value": 0.0016282097, "cases": 1000},
-        "strongest_risers": {"value": 0.0289982267, "cases": 31, "still_open": 19},
-        "nifty": {"value": -0.014275232, "cases": 36},
+    "shared, trades": {  # re-recorded by slice 2b: five of the ten days are too late to finish and are left out
+        "every_stock": {"value": 0.0089667578, "cases": 55, "still_open": 0, "no_data": 5},
+        "random_5": {"value": 0.0088799052, "cases": 1000},
+        "random_same_count": {"value": 0.0088799052, "cases": 1000},
+        "strongest_risers": {"value": 0.0254181985, "cases": 25, "still_open": 0},
+        "nifty": {"value": -0.0164068262, "cases": 25},
         "cash": {"value": 0.0},
     },
     "observatory, trades": {
@@ -701,8 +704,16 @@ def test_each_of_the_five_comparisons_is_recorded_or_listed_as_missing(version):
 # ------------------------------------------------------------------ seeds, draws and costs
 
 
-def test_the_shared_version_answers_exactly_as_the_observatory_does():
-    assert RECORDED["shared, trades"] == RECORDED["observatory, trades"]
+def test_the_shared_version_answers_exactly_as_the_observatory_does_on_days_that_can_finish():
+    whole = DECISIONS[:5]  # the last of them has exactly 15 trading days after it
+    assert len(DAYS) - 1 - DAYS.index(whole[-1]) == replay_scoring.HORIZON_BARS
+    t = baselines.trade_level({d: MODEL[d] for d in whole}, {d: POOL[d] for d in whole}, BARS, NIFTY)
+    got = shared_trades()
+    for line, key in (("every_stock", "every_stock"), ("strongest_risers", "momentum_5"), ("nifty", "nifty_matched")):
+        assert got[line]["value"] == pytest.approx(t[key]["avg_net"], abs=1e-12)
+        assert got[line]["cases"] == t[key]["finished"]
+    assert got["random_5"]["value"] == t["random_5"]["avg_net_mean"]
+    assert got["random_same_count"] == got["random_5"]  # the model picks five a day here
     assert _default(comparisons.compare, "seed") == _default(baselines.trade_level, "seed")
     assert _default(comparisons.compare, "draws") == _default(baselines.trade_level, "draws")
 
@@ -841,6 +852,8 @@ DIFFERENCES = {
     "different stock a day is enough to turn a gain into a loss here.",
     "exits": "Each horizon has its own trade: +8%/-4% in 15 days with half sold at +5%; +6%/-3.5% in 10 days; +2%/-4% "
     "with a trailing stop up to 30 calendar days; +2%/-4% in 5 sessions.",
+    "late_days": "The shared version leaves out days with fewer trading days after them than a trade may last, and the "
+    "NIFTY line of a trade without an index price on its first or last day. The observatory counts what finished.",
     "gross": "selection_lab and sector_walkforward rank on returns without any cost; the others are after costs.",
 }
 
@@ -1032,6 +1045,7 @@ INVENTORY = {
     "services/brain_observatory/baselines.py::nifty_hold": MEASURED,
     "services/brain_observatory/baselines.py::portfolio_baselines": MEASURED,
     "services/brain_observatory/baselines.py::trade_level": MEASURED,
+    "services/brain_observatory/comparisons.py::_random_same_count": MEASURED,
     "services/brain_observatory/pack.py::_practice_baselines": USES,
     "services/brain_observatory/pack.py::practice_baselines": USES,
     "services/brain_observatory/spot_check.py::_nifty_trend": NOT_ONE,

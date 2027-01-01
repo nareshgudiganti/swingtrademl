@@ -306,7 +306,11 @@ def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db
     bought = [b for b in own_digest["v1_scan"]["top_buy_signals"] if b["executed"]]
     assert [b["symbol"] for b in bought] == ["PVHELD"]
     told = {b["executed"] for b in key_digest["v1_scan"]["top_buy_signals"]}
-    assert told == ({None} if off else {True, False} & told) and key_digest["v1_scan"]["executed_today"] == 2
+    assert told == ({None} if off else {True, False} & told)
+    # With one idea and one purchase in the day, the count alone would say which stock was bought.
+    assert own_digest["v1_scan"]["executed_today"] == 2
+    assert key_digest["v1_scan"]["executed_today"] == (None if off else 2)
+    assert key_digest["v1_scan"]["signals_today"] == own_digest["v1_scan"]["signals_today"]
     theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
     assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
     assert [c["symbol"] for c in mine["positions_closed_today"]] == ["PVSOLD"]

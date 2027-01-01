@@ -65,12 +65,13 @@ def digest(
     out = ops_digest.build_digest(db, owner=principal.is_owner)
     if not traded_stocks_hidden(principal, access):
         return out
-    # The day's counts stay, without the stocks. The day's ideas stay too, without what was done with each.
+    # The day's trading counts stay, without the stocks. The day's ideas stay too, without what was done with
+    # them: not even how many were bought, because beside a single idea that names the stock.
     if "error" not in out["trading_paper"]:
         out["trading_paper"] = _without_traded_stocks(out["trading_paper"])
     if "error" not in out["v1_scan"]:
         ideas = [{**b, "executed": None, "blocked_because": None} for b in out["v1_scan"]["top_buy_signals"]]
-        out["v1_scan"] = {**out["v1_scan"], "top_buy_signals": ideas}
+        out["v1_scan"] = {**out["v1_scan"], "executed_today": None, "top_buy_signals": ideas}
     return out
 
 

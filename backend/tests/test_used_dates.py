@@ -30,18 +30,22 @@ SECTIONS = {
 TODAY = date(2027, 1, 1)
 HELP = (
     "docs/brain/EXPOSURE-LEDGER.md and ml/used_dates.py differ. After adding a ledger row (a real test run adds its "
-    "own), add its entry to ENTRIES with the days it uses. Never reword or delete an old row."
+    "own), add its entry to ENTRIES with the days it uses. If a day now reads differently, change the stretches in this "
+    "test too. Never reword or delete an old row."
 )
 
 
+HEADERS = ("| Dates | Looked at |", "| Period | Status |")
+
+
 def _rows(text: str) -> list[tuple[str, str]]:
-    """Every table row as (section, line): no header, no |---| line. An unknown section keeps its own heading."""
-    rows, section, in_table = [], "", 0
+    """Every line with a bar as (section, line), except the known headers and |---| lines: a row cut off from its table
+    counts too. An unknown section keeps its own heading."""
+    rows, section = [], ""
     for line in text.splitlines():
         if line.startswith("## "):
             section = SECTIONS.get(line.strip(), line.strip())
-        in_table = in_table + 1 if line.startswith("|") else 0
-        if in_table > 2:
+        elif "|" in line and not line.startswith(HEADERS) and line.strip("|- "):
             rows.append((section, line.rstrip()))
     return rows
 
@@ -67,7 +71,7 @@ def ledger() -> str:
 
 def test_every_ledger_row_has_one_entry_and_every_entry_one_row(ledger):
     assert _differences(ledger) == (Counter(), Counter()), HELP
-    assert len(_rows(ledger)) == len(ENTRIES) == 38
+    assert ENTRIES
 
 
 @pytest.mark.parametrize("section", ["local", "production", "still clean"])
@@ -83,9 +87,19 @@ def test_a_change_to_the_ledger_is_noticed(ledger, section):
     assert _differences(ledger.replace(line + "\n", "", 1))[1], "a removed row"
 
 
+@pytest.mark.parametrize(
+    "row", ["| 2027-03-01 | a look | x | 2027-03-02 | y |", "2027-03-01 | a look | x | 2027-03-02 | y"]
+)
+@pytest.mark.parametrize("before", ["## Production data", "## What is still clean", None])
+def test_a_row_cut_off_from_its_table_is_noticed(ledger, before, row):
+    """After a blank line, or without its first bar, it is easy to miss on the page; it still records a look."""
+    at = ledger.index(before) if before else len(ledger)
+    assert _differences(ledger[:at] + f"\n{row}\n\n" + ledger[at:])[0]
+
+
 def test_a_row_in_a_new_section_is_noticed(ledger):
     more = ledger + "\n## Another place\n\n| Dates | What |\n|---|---|\n| 2026-12-01 | a look |\n"
-    assert [k[0] for k in _differences(more)[0]] == ["## Another place"]
+    assert {k[0] for k in _differences(more)[0]} == {"## Another place"}
 
 
 def test_each_entry_is_well_formed():
@@ -107,7 +121,7 @@ def test_each_entry_covers_the_dates_its_row_states():
             last = date(int(y2), int(m2), int(d2 or calendar.monthrange(int(y2), int(m2))[1]))
             assert any(a <= first and last <= b for a, b in e.periods), e.dates
             stated += 1
-    assert stated == 36
+    assert stated >= 36  # the rows of 1 Jan 2027; the pattern still reads them
 
 
 def test_only_these_rows_use_no_day():

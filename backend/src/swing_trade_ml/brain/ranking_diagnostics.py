@@ -399,7 +399,8 @@ def plain_report(r: dict) -> str:
             if "why_not" in v
             else [
                 "The best 5 against simple choices. Here they are chosen from every stock with a score, finished or "
-                "not, so the average can differ from the line above.",
+                "not, so the average can differ from the line above. This table also leaves out days too recent to "
+                "finish, so its every-stock average can differ from the one at the top.",
                 "",
                 *report_text(v).rstrip("\n").split("\n")[2:],  # without its own heading
             ]

@@ -767,6 +767,8 @@ def test_the_digest_does_not_say_which_brain_idea_took_the_slot(db_session, worl
 
 def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
     """The ids of a day's Brain signals follow their scores. The rest of the order is unchanged."""
+    from swing_trade_ml.services import service_keys
+
     signal = db_session.query(Signal).filter_by(instrument_id=world.inst["PVIDEA"].id).one()
     plain = _strategy(db_session, "pv_order_plain", "ml_swing")
     _signal(db_session, plain, world.inst["PVIDEA"], world.idea)
@@ -782,7 +784,7 @@ def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
     db_session.commit()
     brains, plains, mixed = (o.id for o in orders)
     _, owner = _login(db_session, "pv-order-owner", "owner")
-    _, tester = _login(db_session, "pv-order-tester", "tester")
+    _, raw = service_keys.create_key(db_session, name="pv-order-key", scope="read_all", created_by="test")
     set_plans_enabled(db_session, False)
 
     def read(who):
@@ -790,7 +792,7 @@ def test_an_order_does_not_give_a_brain_signals_id(client, db_session, world):
         assert listed[brains] == client.get(f"{API}/orders/{brains}", headers=who).json()
         return listed
 
-    mine, theirs = read(owner), read(tester)
+    mine, theirs = read(owner), read({"X-API-Key": raw})
     assert mine[brains]["signal_id"] == mine[mixed]["signal_id"] == signal.id
     assert mine[plains]["signal_id"] == own.id
     for each in (brains, mixed):

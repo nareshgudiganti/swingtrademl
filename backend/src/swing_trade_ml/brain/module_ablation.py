@@ -436,8 +436,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     a.out = a.out or "../docs/brain/evidence/module_ablation" + ("_pit" if a.pit else "")
     days = list(iter_ist_trading_days(date.fromisoformat(a.start), date.fromisoformat(a.end)))
     out = Path(a.out)
-    first, last = date.fromisoformat(a.start), date.fromisoformat(a.end)
-    reserved_dates.require_not_reserved(first, max(last, date.fromisoformat(a.upto)), horizon_days=0)
+    # The replayed brain recalls cases of all earlier days.
+    last = max(date.fromisoformat(a.end), date.fromisoformat(a.upto))
+    reserved_dates.require_not_reserved(date.min, last, horizon_days=0)
     with SessionLocal() as db:
         model = _load_asof_model(db, a.asof_model)
         if model is None:

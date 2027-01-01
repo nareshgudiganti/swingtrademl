@@ -157,8 +157,10 @@ def test_the_approved_test_may_start(repo):
 
 def test_started_is_written_before_the_program_gets_control_back_so_a_crash_is_a_look(repo):
     repo.look()  # ... and the program dies here
+    before = repo.journal.read_bytes()
     with pytest.raises(REFUSED, match="already"):
         repo.look()
+    assert repo.journal.read_bytes() == before, "a refused look must leave no line behind"
 
 
 def test_a_full_run_is_recorded_in_order(repo):
@@ -325,6 +327,63 @@ def test_a_look_in_the_working_record_counts_where_the_journal_is_gone(repo):
     repo.look()
     repo.journal.unlink()
     with pytest.raises(REFUSED, match="already"):
+        repo.look()
+    assert not repo.journal.exists(), "a refused look must leave no line behind"
+
+
+def test_main_moving_on_during_a_run_does_not_stop_the_run(repo):
+    merged = repo.record.read_bytes()
+    repo.look()
+    with_look = repo.record.read_bytes()
+    repo.record.write_bytes(merged)
+    other = rd._parsed(rd.merged_record.local_lines(repo.record))[0]
+    later = {"period_id": "period-b", "first_day": "2032-09-01", "last_day": "2032-10-29"}
+    rd._append(repo.record, other | later)
+    repo.merge()
+    repo.record.write_bytes(with_look)  # this checkout still has the older record, plus its own look
+    rd.mark_seen("test-one", repo=repo.root)
+    rd.mark_finished("test-one", RESULT, repo=repo.root)
+    assert len(repo.journal.read_text(encoding="utf-8").splitlines()) == 3
+    repo.guard(date(2032, 7, 1), date(2032, 8, 2))
+    repo.git("checkout", "-q", "-f", "HEAD")  # main's version of the record, as after a merge conflict
+    assert rd.save_looks(repo=repo.root) == 3
+
+
+def test_the_same_test_started_on_two_computers_does_not_lock_this_one(repo):
+    repo.look()
+    here = repo.record.read_text(encoding="utf-8").splitlines()
+    elsewhere = json.loads(here[-1]) | {"at": "2032-07-16T09:00:00Z"}
+    repo.record.write_bytes(("\n".join([*here[:-1], rd.chain._canon(elsewhere)]) + "\n").encode())
+    repo.merge()
+    rd.mark_seen("test-one", repo=repo.root)
+    repo.guard(date(2032, 7, 1), date(2032, 8, 2))
+    with pytest.raises(REFUSED, match="already"):
+        repo.look()
+
+
+def test_a_copy_without_full_history_is_refused(repo):
+    (repo.root / ".git" / "shallow").write_text(repo.git("rev-parse", "HEAD") + "\n", encoding="utf-8")
+    with pytest.raises(REFUSED, match="full history"):
+        repo.look()
+
+
+def test_lines_rewritten_on_a_branch_before_its_merge_do_not_count_as_lost(empty):
+    empty.git("checkout", "-q", "-b", "side")
+    empty.reserve(why="first wording")
+    empty.commit()
+    empty.record.unlink()
+    empty.reserve(why="second wording")
+    empty.commit()
+    empty.git("checkout", "-q", "work")
+    empty.git("merge", "-q", "--no-ff", "-m", "the owner's merge", "side")
+    empty.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    empty.guard(date(2032, 1, 5), date(2032, 1, 9))
+
+
+def test_outcomes_are_counted_again_at_the_start(repo, monkeypatch):
+    june = {date(2032, 6, d) for d in range(1, 31)}
+    monkeypatch.setitem(market_session.NSE_HOLIDAYS, 2032, june)
+    with pytest.raises(REFUSED, match="past the end"):
         repo.look()
 
 
@@ -592,6 +651,50 @@ def test_giving_up_the_only_test_does_not_open_the_days(repo):
         repo.guard(FIRST, FIRST)
 
 
+@pytest.fixture()
+def given_up(repo) -> Repo:
+    """A reservation made by mistake, released by the owner."""
+    rd.propose_release("period-a", why="wrong", owner_words="release it", signed_on=SIGNED_ON, repo=repo.root)
+    return repo
+
+
+def test_a_release_opens_the_days_once_it_is_merged(given_up):
+    with pytest.raises(REFUSED, match="period-a"):
+        given_up.guard(FIRST, FIRST)
+    given_up.merge()
+    given_up.guard(FIRST, FIRST)
+    with pytest.raises(REFUSED, match="released"):
+        given_up.look()
+    with pytest.raises(REFUSED, match="released"):
+        given_up.approve("test-two")
+    given_up.reserve("period-b", FIRST, LAST)  # the same days may be reserved again under a new name
+    with pytest.raises(REFUSED, match="already"):
+        given_up.reserve("period-a", date(2032, 9, 1), date(2032, 10, 1))
+
+
+def test_days_somebody_looked_at_cannot_be_released(repo):
+    saved = repo.record.read_bytes()
+    repo.look()
+    for only_in_the_journal in (False, True):
+        if only_in_the_journal:
+            repo.record.write_bytes(saved)
+        with pytest.raises(REFUSED, match="looked at"):
+            rd.propose_release("period-a", why="w", owner_words="o", signed_on=SIGNED_ON, repo=repo.root)
+
+
+@pytest.mark.parametrize(
+    "change", [{"why": ""}, {"owner_words": " "}, {"period_id": "period-b"}], ids=["why", "words", "period"]
+)
+def test_a_release_needs_a_period_a_reason_and_the_owners_words(repo, change):
+    kw = {"why": "w", "owner_words": "o"} | change
+    with pytest.raises(REFUSED):
+        rd.propose_release(kw.pop("period_id", "period-a"), signed_on=SIGNED_ON, repo=repo.root, **kw)
+
+
+def test_old_days_need_no_holiday_list(repo):
+    repo.guard(date(2023, 1, 2), date(2024, 1, 31), 15)
+
+
 # ------------------------------------------------------------------------------------------------ outcome days
 
 
@@ -604,11 +707,12 @@ def test_outcome_days_count_trading_days_and_one_spare():
     )  # the made-up holiday of 10 June is skipped
 
 
-def test_a_year_without_a_holiday_list_is_refused(repo):
+def test_a_year_without_a_holiday_list_is_refused(repo, monkeypatch):
     with pytest.raises(REFUSED, match="2033"):
         rd.outcome_end(date(2032, 12, 30), 5)
-    with pytest.raises(REFUSED, match="2033"):
-        repo.guard(date(2033, 1, 3), date(2033, 2, 1), 5)
+    monkeypatch.delitem(market_session.NSE_HOLIDAYS, 2032)
+    with pytest.raises(REFUSED, match="2032"):
+        repo.guard(date(2032, 1, 5), date(2032, 2, 13), 10)
 
 
 # ------------------------------------------------------------------------------------------------ this repository

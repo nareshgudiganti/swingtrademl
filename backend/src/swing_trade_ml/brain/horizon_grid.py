@@ -297,7 +297,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     # The models train on all earlier days.
     reserved_dates.require_not_reserved(
-        date.min, date.fromisoformat(a.end), horizon_days=max(s.horizon for s in settings)
+        date.min,
+        max(date.fromisoformat(a.end), date.fromisoformat(a.cutoff)),
+        horizon_days=max(s.horizon for s in settings),
     )
     with SessionLocal() as db:
         result = run_grid(

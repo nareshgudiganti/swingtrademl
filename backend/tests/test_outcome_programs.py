@@ -1,6 +1,8 @@
 # ruff: noqa: E501 (one line per program)
 """V3-B-02 slice 2: which programs read results, and does each ask whether its days are reserved?
 
+It must run on a pull request that only adds a line to RESERVED-DATES.jsonl: GitHub picks it because it names that file.
+
 `PROGRAMS` names every program with a command line, and every file that calls one of the functions that turn prices into
 results. A new one fails here until somebody decides what it is. It reads source text only: no database, no data.
 
@@ -9,11 +11,15 @@ results. A new one fails here until somebody decides what it is. It reads source
   OPEN    reads results and does NOT ask yet. No real day may be reserved while one of these is left (V3-B-02 slice 4)
   PART    has no command of its own; the programs that use it are listed here
   NONE    reads no results of ideas or models
+
+The list holds the programs that WORK OUT results. Screens and reports that only show stored results are listed and closed
+in slice 4; `STORED_RESULTS_ARE_HIDDEN` stays False until then, which also blocks a reservation.
 """
 
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 from datetime import date
 from pathlib import Path
@@ -65,7 +71,14 @@ PROGRAMS: dict[str, str] = {
     "scripts/sx_mde_estar_analysis.py": SIGNED,
     "scripts/sx_power_analysis.py": SIGNED,
     "api/v1/endpoints/backtest.py": OPEN,
+    "api/v1/endpoints/brain.py": OPEN,
+    "api/v1/endpoints/lanes.py": OPEN,
     "api/v1/endpoints/ml.py": OPEN,
+    "brain/horizon_memory.py": OPEN,
+    "brain/horizon_outcomes.py": OPEN,
+    "brain/modules/m05_memory/store.py": OPEN,
+    "brain/modules/m09_learn/learn.py": OPEN,
+    "brain/modules/m09_learn/scoring.py": OPEN,
     "brain/pit_replay.py": OPEN,  # written protocol ps12, but takes any dates: the owner decides before a reservation
     "brain/portfolio_sim.py": OPEN,  # frozen by fd-protocol-v1, but takes any dates: the owner decides before a reservation
     "brain/prediction_reliability.py": OPEN,  # hides results through the trial seal, which is off
@@ -74,10 +87,12 @@ PROGRAMS: dict[str, str] = {
     "brain/walk_forward.py": OPEN,  # wf-protocol-v1, but takes any dates: the owner decides before a reservation
     "cli.py": OPEN,  # the app's own commands: train, backtest, brain replay-score, brain learn
     "ml/asof.py": OPEN,  # a model must not learn from reserved days
+    "ml/predict.py": OPEN,
     "ml/train.py": OPEN,  # a model must not learn from reserved days
     "services/backtest.py": OPEN,
     "services/brain_observatory/baselines.py": OPEN,
     "services/brain_observatory/fills.py": OPEN,
+    "services/experiments/scorer.py": OPEN,
     "shadow_lanes/final_results.py": OPEN,
     "shadow_lanes/lane_freeze.py": OPEN,
     "shadow_lanes/lane_review.py": OPEN,
@@ -85,12 +100,18 @@ PROGRAMS: dict[str, str] = {
     "simulation/forward.py": OPEN,
     "simulation/forward_store.py": OPEN,
     "simulation/runner.py": OPEN,
+    "workers/jobs.py": OPEN,
     "brain/card_trainers.py": PART,  # wraps the signed trainers; its command only writes model cards
+    "brain/modules/m05_memory/cases.py": PART,
     "brain/replay_scoring.py": PART,
     "ml/__init__.py": PART,
     "services/brain_observatory/comparisons.py": PART,
+    "services/experiments/rules.py": PART,
+    "api/v1/endpoints/billing.py": NONE,  # its `simulate` is a made-up payment
     "brain/eligibility_report.py": NONE,  # counts only
+    "brain/horizon_judge.py": NONE,  # decides on a day; sees no result
     "brain/market_mode_history.py": NONE,
+    "brain/modules/m08_decide/module.py": NONE,  # decides on a day; sees no result
     "brain/stock_split.py": NONE,
     "ml/backup_manifest.py": NONE,
     "ml/exclusion_report.py": NONE,
@@ -117,13 +138,33 @@ PROGRAMS: dict[str, str] = {
     "scripts/rehearse_p0_migration.py": NONE,
     "scripts/research/m8_window_check.py": NONE,
     "scripts/update_openapi_snapshot.py": NONE,
+    "services/billing/fake.py": NONE,  # its `simulate` is a made-up payment
     "services/identity/admin.py": NONE,
     "services/price_change_detector.py": NONE,
+    "services/trial_seal.py": NONE,  # hides results
     "shadow_lanes/lane_universe.py": NONE,
 }
 
 # Functions that turn prices into the result of an idea, or a day into a training answer.
 RESULT_FUNCTIONS = {
+    "accuracy_at_horizon",
+    "barrier_outcome_at_horizon",
+    "barrier_outcomes",
+    "build_cases",
+    "evaluate_pending_predictions",
+    "evaluate_pending_signals",
+    "forward_return_at_horizon",
+    "grade_if_enabled",
+    "grade_pending",
+    "horizon_report",
+    "judge_horizons",
+    "learning_report",
+    "rebuild_from_reader",
+    "run_learning",
+    "score_pending",
+    "score_pending_from_reader",
+    "simulate",
+    "simulate_path",
     "label_end_dates",
     "label_frame",
     "load_bars",
@@ -138,6 +179,7 @@ RESULT_FUNCTIONS = {
     "strict_score",
     "train_model",
 }
+STORED_RESULTS_ARE_HIDDEN = False  # V3-B-02 slice 4 sets this
 GUARDS = {"require_not_reserved", "start_look"}
 
 
@@ -207,7 +249,18 @@ def test_no_real_day_is_reserved_while_a_program_does_not_ask():
     left = sorted(n for n, kind in PROGRAMS.items() if kind == OPEN)
     record = BACKEND.parent / rd.RECORD
     reserved = record.exists() and '"RESERVED"' in record.read_text("utf-8")
-    assert not (left and reserved), f"these would still show results of reserved days: {left}"
+    ready = not left and STORED_RESULTS_ARE_HIDDEN
+    assert ready or not reserved, (
+        f"results of reserved days would still be shown, by stored results or: {left}"
+    )
+
+
+def test_github_runs_this_file_when_only_the_record_changes():
+    spec = importlib.util.spec_from_file_location("ci_scope", BACKEND.parent / ".github/scripts/ci_scope.py")
+    ci_scope = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ci_scope)
+    chosen = json.dumps(ci_scope.plan([rd.RECORD], BACKEND.parent))
+    assert "test_outcome_programs.py" in chosen and "test_reserved_dates.py" in chosen
 
 
 # ------------------------------------------------------------------------------------------------ they really stop
@@ -224,7 +277,14 @@ CALLS = {
     "scoreboard s2": (scoreboard, ["s2", *DAYS]),
     "wait_check": (wait_check, ["--judged", "{judged}", "--upto", "2032-03-31"]),
 }
-TRAINS = {"bad_market", "cost_stress window", "horizon_grid", "ranking_diagnostics", "scoreboard s1"}
+TRAINS = {
+    "module_ablation",
+    "bad_market",
+    "cost_stress window",
+    "horizon_grid",
+    "ranking_diagnostics",
+    "scoreboard s1",
+}
 
 
 def test_every_asking_program_is_tried_below():
@@ -258,9 +318,22 @@ def test_it_asks_before_it_opens_the_database_and_stops_on_a_refusal(name, monke
         module.main(argv)
     [(first, last, horizon)] = asked
     assert last == date(2032, 3, 31)
-    # A program that trains a model reads all history before its window; the others start where they are told.
+    # A program that trains, or recalls past cases, reads all history before its window; the others start where they are told.
     assert first == (date.min if name in TRAINS else date(2032, 1, 5))
     assert horizon == (0 if name in ("bad_market", "module_ablation", "wait_check") else 15)
+
+
+def test_the_grid_also_counts_the_days_its_models_learn_from(monkeypatch):
+    asked = []
+
+    def refuse(first, last, **_):
+        asked.append(last)
+        raise rd.ReservedRefusedError("made-up reserved day")
+
+    monkeypatch.setattr(rd, "require_not_reserved", refuse)
+    with pytest.raises(rd.ReservedRefusedError):
+        horizon_grid.main(["--cutoff", "2032-06-30", *DAYS])
+    assert asked == [date(2032, 6, 30)]
 
 
 def wait_check_row(day: date):

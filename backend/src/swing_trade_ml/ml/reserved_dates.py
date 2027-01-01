@@ -5,12 +5,13 @@ Why it exists: a result on days somebody has already examined proves nothing. A 
 each test on it is approved by name, and each approved test looks once.
 
   docs/brain/reserved-dates/RESERVED-DATES.jsonl   the record, append-only, each line holding the previous line's hash
-  <git folder>/reserved-dates/looks.jsonl          the looks of this computer, shared by all its worktrees
+  <git folder>/reserved-dates/looks.jsonl          the looks of this clone, shared by all its worktrees
 
   RESERVED -> APPROVED -> STARTED -> SEEN -> FINISHED        STOPPED may follow APPROVED, STARTED or SEEN
+  RESERVED -> RELEASED    a reservation made by mistake, while nobody has looked
 
-THE OWNER'S MERGE IS THE APPROVAL. `propose_*` only write a line on a branch; RESERVED and APPROVED count once they are on
-`origin/main`. A test program calls `start_look` BEFORE it reads any data: STARTED is then on disk, so a crash is a look.
+THE OWNER'S MERGE IS THE APPROVAL. `propose_*` only write a line on a branch; RESERVED, APPROVED and RELEASED count once they
+are on `origin/main`. A test program calls `start_look` BEFORE it reads any data: STARTED is then on disk, so a crash is a look.
 Every other program that reads results calls `require_not_reserved`.
 
 - Days include the outcomes: an idea of the last day finishes up to `horizon_days` trading days later, plus one spare.
@@ -18,8 +19,8 @@ Every other program that reads results calls `require_not_reserved`.
 - Days open again once every test that could still look has finished or stopped. They are then used days: add a ledger row.
 - Whatever cannot be shown to be in order is a refusal: a damaged record, no `origin/main`, no git, no holiday list.
 
-Limits: it stops programs that ask, not a person reading the database. A look on another computer is known here only after
-its line is on main. Somebody who deletes the looks file and its copy in the record hides a look that was not merged yet.
+Limits: it stops programs that ask, not a person reading the database. A look in another clone is known here only after its
+line is on main, and main is only as new as the last fetch. Used days are those of this checkout's `used_dates.py`. Somebody who deletes the looks file and its copy in the record hides a look that was not merged yet.
 Nothing is reserved today. `holdout_registry.py` lends its chain and lock helpers; it and its own record are not changed.
 """
 
@@ -30,17 +31,20 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from swing_trade_ml.core import market_session
+from swing_trade_ml.core.logging import get_logger
 from swing_trade_ml.ml import holdout_registry as chain
 from swing_trade_ml.ml import merged_record, used_dates
 
+log = get_logger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RECORD = "docs/brain/reserved-dates/RESERVED-DATES.jsonl"
 MAX_HORIZON = 15  # trading days; the settled limit
+FURTHEST_OUTCOME_DAYS = 60  # calendar days that surely hold MAX_HORIZON trading days and the spare one
 
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{2,59}")
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -58,6 +62,7 @@ _FIELDS = {
         "result_file",
     }
     | _SIGNED,
+    "RELEASED": {"period_id"} | _SIGNED,
     "STARTED": {"test_id", "at", "approved_then"},
     "SEEN": {"test_id", "at"},
     "FINISHED": {"test_id", "at", "result_sha256"},
@@ -82,6 +87,7 @@ class _Period:
     last: date
     merged_on: date | None = None  # India date of the merge; None: not on main
     started: list[dict] = field(default_factory=list)  # STARTED lines, in order
+    released: bool = False
 
 
 @dataclass
@@ -118,6 +124,8 @@ def _add(book: _Book, e: dict, merged_on: date | None = None) -> None:
             _add_period(book, e, merged_on)
         elif kind == "APPROVED":
             _add_test(book, e)
+        elif kind == "RELEASED":
+            _add_release(book, e)
         else:
             _add_look(book, e)
     except (TypeError, ValueError) as exc:
@@ -156,9 +164,27 @@ def _add_period(book: _Book, e: dict, merged_on: date | None) -> None:
     if e["period_id"] in book.periods:
         raise ReservedRefusedError(f"{e['period_id']} is already reserved")
     for name, p in book.periods.items():
-        if first <= p.last and p.first <= last:
+        if not p.released and first <= p.last and p.first <= last:
             raise ReservedRefusedError(f"{first} to {last} shares days with {name} ({p.first} to {p.last})")
     book.periods[e["period_id"]] = _Period(first, last, merged_on)
+
+
+def _usable(book: _Book, period_id: str) -> _Period:
+    period = book.periods.get(period_id)
+    if period is None:
+        raise ReservedRefusedError(f"{period_id} is not reserved")
+    if period.released:
+        raise ReservedRefusedError(f"{period_id} was released")
+    return period
+
+
+def _add_release(book: _Book, e: dict) -> None:
+    _filled(e, "why", "owner_words")
+    date.fromisoformat(e["signed_on"])
+    period = _usable(book, e["period_id"])
+    if period.started:
+        raise ReservedRefusedError(f"{e['period_id']} has already been looked at, so it cannot be released")
+    period.released = True
 
 
 def _add_test(book: _Book, e: dict) -> None:
@@ -167,13 +193,12 @@ def _add_test(book: _Book, e: dict) -> None:
     _check_sha(e["rules_sha256"], "rules_sha256")
     first, last = _span(e)
     date.fromisoformat(e["signed_on"])
-    end, period = date.fromisoformat(e["outcome_end"]), book.periods.get(e["period_id"])
+    end = date.fromisoformat(e["outcome_end"])
     if e["test_id"] in book.tests:
         raise ReservedRefusedError(
             f"{e['test_id']} is already approved. Changed rules need a new approval with a new test id"
         )
-    if period is None:
-        raise ReservedRefusedError(f"{e['period_id']} is not reserved")
+    period = _usable(book, e["period_id"])
     _check_horizon(e["horizon_days"], 1)
     if not (period.first <= first and last < end <= period.last):
         raise ReservedRefusedError(
@@ -204,9 +229,16 @@ def _add_look(book: _Book, e: dict) -> None:
     book.looks.append(e)
 
 
+def _is_new(book: _Book, look: dict) -> bool:
+    """Not known yet. The same step of the same test from another clone adds nothing: the look is used up already."""
+    test = book.tests.get(look["test_id"])
+    ended = test is not None and test.state in ("FINISHED", "STOPPED")
+    return not ended and all((k["type"], k["test_id"]) != (look["type"], look["test_id"]) for k in book.looks)
+
+
 def _add_new_looks(book: _Book, entries: Iterable[dict]) -> None:
     for e in entries:
-        if e.get("type") in _LOOKS and e not in book.looks:
+        if _is_new(book, e):
             _add(book, e)
 
 
@@ -233,19 +265,23 @@ def _journal(repo: Path) -> Path:
     return Path(folder.decode().strip()) / "reserved-dates" / "looks.jsonl"
 
 
+def _looks_in(looks_file: Path) -> list[dict]:
+    try:
+        looks = _parsed(merged_record.local_lines(looks_file))
+    except (ReservedRefusedError, merged_record.RecordError) as exc:
+        raise ReservedRefusedError(f"the looks file {looks_file} is damaged: {exc}") from exc
+    if any(e.get("type") not in _LOOKS or not isinstance(e.get("test_id"), str) for e in looks):
+        raise ReservedRefusedError(f"the looks file {looks_file} is damaged: a line is not a look")
+    return looks
+
+
 def _everything_known(repo: Path, looks_file: Path) -> tuple[_Book, _Book, list[str]]:
     """What main holds plus every look known here; the record of this checkout; the lines of main."""
     book, held = _book_on_main(repo)
-    here, lines = _local(repo)
-    journal = _parsed(merged_record.local_lines(looks_file))
-    if any(e.get("type") not in _LOOKS for e in journal):
-        raise ReservedRefusedError("the looks file is damaged: a line is not a look")
+    here, _ = _local(repo)
+    journal = _looks_in(looks_file)
     _add_new_looks(book, (e for e in here.looks if e["test_id"] in book.tests))
     _add_new_looks(book, journal)
-    # A checkout that is merely older than main is fine for reading; one that disagrees with it is not.
-    shared = min(len(held), len(lines))
-    if lines[:shared] != held[:shared]:
-        raise ReservedRefusedError("the record of reserved dates here differs from the one on main")
     return book, here, held
 
 
@@ -294,8 +330,8 @@ def _writable(repo: Path, held: list[str]) -> _Book:
 
 def _save(repo: Path, looks_file: Path, held: list[str]) -> int:
     book, added = _writable(repo, held), 0
-    for e in _parsed(merged_record.local_lines(looks_file)):
-        if e not in book.looks:
+    for e in _looks_in(looks_file):
+        if _is_new(book, e):
             _add(book, e)
             _append(repo / RECORD, e)
             added += 1
@@ -303,11 +339,16 @@ def _save(repo: Path, looks_file: Path, held: list[str]) -> int:
 
 
 def _write_look(repo: Path, looks_file: Path, held: list[str], fields: dict) -> None:
-    """First the looks file, which every worktree reads; then its copy in the record."""
+    """First the looks file, which every worktree reads; then its copy in the record.
+
+    Without a copy a test may not begin. One that is running goes on: its look is used up, and `save_looks` copies later."""
     _append(looks_file, fields)
     try:
         _save(repo, looks_file, held)
     except (OSError, ReservedRefusedError, merged_record.RecordError) as exc:
+        if fields["type"] != "STARTED":
+            log.warning("reserved_dates_look_not_copied", test_id=fields["test_id"], why=str(exc))
+            return
         raise ReservedRefusedError(
             f"{fields['test_id']}: {fields['type']} is written down and counts, but it could not be copied into the "
             f"record. Put that right, then call save_looks: {exc}"
@@ -352,12 +393,18 @@ def require_not_reserved(
     with _plain_refusals():
         book, here, _ = _everything_known(repo, _journal(repo))
     periods = {**here.periods, **book.periods}
-    closed = {name: p for name, p in periods.items() if not _open_again(book, name)}
+    # No outcome is further away than this, so days far from every reserved day need no holiday list.
+    reach = last_day + timedelta(days=FURTHEST_OUTCOME_DAYS if horizon_days else 0)
+    closed = {
+        name: p
+        for name, p in periods.items()
+        if not p.released and not _open_again(book, name) and first_day <= p.last and p.first <= reach
+    }
     if not closed:
         return
     end = outcome_end(last_day, horizon_days) if horizon_days else last_day
     for name, p in closed.items():
-        if first_day <= p.last and p.first <= end:
+        if p.first <= end:
             raise ReservedRefusedError(
                 f"{first_day} to {end} (outcomes included) touches the reserved days {p.first} to {p.last} ({name}). "
                 "Choose other days, or ask the owner to approve this exact test"
@@ -401,7 +448,7 @@ def start_look(
         if changed:
             raise ReservedRefusedError(f"{test_id}: not what was approved ({', '.join(changed)})")
         name = test.entry["period_id"]
-        period = book.periods[name]
+        period = _usable(book, name)
         _check_still_clean(name, period, test_id)
         end = outcome_end(last, horizon_days)  # counted again: the holiday list may have changed
         if end > period.last:
@@ -529,6 +576,29 @@ def propose_approval(
         known = book.periods.get(period_id)
         if known and known.started:
             raise ReservedRefusedError(f"{period_id} has already been looked at: no new test may use it")
+        _append(repo / RECORD, fields)
+    return fields
+
+
+def propose_release(
+    period_id: str, *, why: str, owner_words: str, signed_on: date, repo: Path = REPO_ROOT
+) -> dict:
+    """Write on the current branch that a reservation is given up. The days open once the owner has merged it.
+
+    Only while nobody has looked. The id is not used again; days still to come may be reserved under a new one."""
+    fields = {
+        "type": "RELEASED",
+        "period_id": period_id,
+        "why": why,
+        "owner_words": owner_words,
+        "signed_on": signed_on.isoformat(),
+    }
+    with _alone(repo) as looks_file:
+        book, _, held = _everything_known(repo, looks_file)
+        known = book.periods.get(period_id)
+        if known and known.started:
+            raise ReservedRefusedError(f"{period_id} has already been looked at, so it cannot be released")
+        _add(_writable(repo, held), fields)
         _append(repo / RECORD, fields)
     return fields
 

@@ -49,7 +49,7 @@ from swing_trade_ml.brain.horizon_grid import _group, summarise, top_k_by_day
 from swing_trade_ml.brain.lanes import h05_protocol, h05_rules, r4_5d
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.ml import sector_walkforward
-from swing_trade_ml.services.brain_observatory import baselines, defs
+from swing_trade_ml.services.brain_observatory import baselines, comparisons, defs
 from swing_trade_ml.services.experiments import protocol as exp_protocol
 from swing_trade_ml.services.experiments import rules as exp_rules
 from swing_trade_ml.services.experiments import scorer as exp_scorer
@@ -166,6 +166,21 @@ def observatory_trades() -> dict:
         "strongest_risers": _row(mom["avg_net"], mom["finished"], still_open=mom["open"]),
         "nifty": _row(t["nifty_matched"]["avg_net"], t["nifty_matched"]["finished"]),
         "cash": _row(t["cash"]["avg_net"]),
+    }
+
+
+def shared_trades() -> dict:
+    """The one entry point for new tests (slice 2). It must give the Observatory's answer, number for number."""
+    lines = comparisons.compare(MODEL, POOL, BARS, NIFTY)["lines"]
+    every, risers, rand = lines["every_stock"], lines["strongest_risers"], lines["random_5"]
+    return {
+        "every_stock": _row(
+            every["avg_net"], every["finished"], still_open=every["open"], no_data=every["no_data"]
+        ),
+        "random_5": _row(rand["avg_net"], rand["draws"]),
+        "strongest_risers": _row(risers["avg_net"], risers["finished"], still_open=risers["open"]),
+        "nifty": _row(lines["nifty"]["avg_net"], lines["nifty"]["finished"]),
+        "cash": _row(lines["cash"]["avg_net"]),
     }
 
 
@@ -491,6 +506,7 @@ def sector_test_ranking() -> dict:
 
 
 VERSIONS = {
+    "shared, trades": shared_trades,
     "observatory, trades": observatory_trades,
     "observatory, accounts": observatory_accounts,
     "phase_b, trades": phase_b_trades,
@@ -519,6 +535,13 @@ VERSIONS = {
 # The accounts use 12 random accounts here to stay quick; each version's own number is in SETTINGS.
 
 RECORDED: dict[str, dict[str, dict]] = {
+    "shared, trades": {
+        "every_stock": {"value": 0.0016631197, "cases": 78, "still_open": 32, "no_data": 10},
+        "random_5": {"value": 0.0016282097, "cases": 1000},
+        "strongest_risers": {"value": 0.0289982267, "cases": 31, "still_open": 19},
+        "nifty": {"value": -0.014275232, "cases": 36},
+        "cash": {"value": 0.0},
+    },
     "observatory, trades": {
         "every_stock": {"value": 0.0016631197, "cases": 78, "still_open": 32, "no_data": 10},
         "random_5": {"value": 0.0016282097, "cases": 1000},
@@ -676,6 +699,12 @@ def test_each_of_the_five_comparisons_is_recorded_or_listed_as_missing(version):
 
 
 # ------------------------------------------------------------------ seeds, draws and costs
+
+
+def test_the_shared_version_answers_exactly_as_the_observatory_does():
+    assert RECORDED["shared, trades"] == RECORDED["observatory, trades"]
+    assert _default(comparisons.compare, "seed") == _default(baselines.trade_level, "seed")
+    assert _default(comparisons.compare, "draws") == _default(baselines.trade_level, "draws")
 
 
 def _settings_today() -> dict:
@@ -1085,6 +1114,7 @@ def _value(owner, name: str, value):
 
 
 BREAKS = {
+    "shared, trades": _value(defs, "TOP_N", 4),
     "observatory, trades": _value(defs, "TOP_N", 4),
     "observatory, accounts": _seed(baselines.portfolio_baselines),
     "phase_b, trades": _seed(phase_b.random5_trade),

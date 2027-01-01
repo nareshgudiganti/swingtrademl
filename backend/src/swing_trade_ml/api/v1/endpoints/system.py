@@ -166,14 +166,21 @@ def visible_books(principal: Principal, books: dict[str, int]) -> dict[str, int]
     return {k: v for k, v in books.items() if k != "real"}
 
 
+def scan_without_trades(scan: dict | None) -> dict | None:
+    """The scan summary with nothing that tells how many of its ideas were bought, or turned away."""
+    return scan and {**scan, "executed": None, "blocked": None}
+
+
 def visible_scan(principal: Principal, scan: dict | None, *, hide_stocks: bool = False) -> dict | None:
     """The last scan summary this caller may see. The scan is the bot's, and each `blocked` entry quotes the
     risk layer's own sentence, which can carry the bot's position count, account value and cash. A caller who
-    may not see the bot book (a tester) keeps which limit fired and how often, without the sentence. So does a
-    service key while the bot's positions or trades are switched off (`hide_stocks`)."""
+    may not see the bot book (a tester) keeps which limit fired and how often, without the sentence. A service
+    key reads neither while the bot's positions or trades are switched off (`hide_stocks`)."""
     if scan is None or principal.is_owner:
         return scan
-    if not hide_stocks and "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
+    if hide_stocks:
+        return scan_without_trades(scan)
+    if "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
         # The sentence for a pause holds what the owner typed: others read only that buying is paused.
         blocked = [
             {**item, "reason": public_verdict.PUBLIC_PAUSE_LINE} if item.get("rule") == "HALTED" else item
@@ -224,7 +231,7 @@ def _build_status(db: DbSession, principal: Principal, *, hide_stocks: bool = Fa
         calendar_warning=market_session.calendar_warning(),
     )
 
-    books = visible_books(principal, open_positions_by_book(db))
+    books = {} if hide_stocks else visible_books(principal, open_positions_by_book(db))
     return SystemStatus(
         app=settings.APP_NAME,
         environment=settings.ENVIRONMENT,

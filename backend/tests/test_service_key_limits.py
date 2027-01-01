@@ -312,24 +312,43 @@ def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(
     assert [b["symbol"] for b in bought] == ["PVHELD"]
     told = {b["executed"] for b in key_digest["v1_scan"]["top_buy_signals"]}
     assert told == ({None} if off else {True, False} & told)
-    # With one idea and one purchase in the day, the count alone would say which stock was bought.
+    # With one idea in the day, any count of what was done with the ideas would say which stock was bought.
     assert own_digest["v1_scan"]["executed_today"] == 2
     assert key_digest["v1_scan"]["executed_today"] == (None if off else 2)
     assert own_digest["v1_scan"]["last_scan_result"]["executed"] == 1
-    assert key_digest["v1_scan"]["last_scan_result"]["executed"] == (None if off else 1)
+    last = key_digest["v1_scan"]["last_scan_result"]
+    assert (last["executed"], last["blocked"] is None) == ((None, True) if off else (1, False))
     assert key_digest["v1_scan"]["signals_today"] == own_digest["v1_scan"]["signals_today"]
     theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
     assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
     assert [c["symbol"] for c in mine["positions_closed_today"]] == ["PVSOLD"]
     if not off:
-        assert theirs == mine
+        assert theirs == mine and key_digest["risk"] == own_digest["risk"]
         return
-    lists = ("orders_failed", "positions_opened_today", "positions_closed_today")
-    assert "PV" not in str({k: theirs[k] for k in lists})
-    assert {k: len(theirs[k]) for k in lists} == {k: len(mine[k]) for k in lists}
-    assert {k: v for k, v in theirs.items() if k not in lists} == {
-        k: v for k, v in mine.items() if k not in lists
+    assert theirs == {**dict.fromkeys(mine), "trading_mode": mine["trading_mode"]}
+    money = {"portfolio_value", "cash"}
+    assert all(own_digest["risk"][k] is not None and key_digest["risk"][k] is None for k in money)
+    assert {k: v for k, v in key_digest["risk"].items() if k not in money} == {
+        k: v for k, v in own_digest["risk"].items() if k not in money
     }
+
+
+@pytest.mark.parametrize("off", [(), (POSITIONS,), (TRADES,)])
+def test_the_status_page_counts_no_trades_to_a_key_when_a_part_is_off(
+    client, db_session, world, monkeypatch, off
+):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
+    _traded(db_session, world)
+    key = _key(db_session, "read_all")
+    _switch_off(db_session, *off)
+    theirs, mine = (client.get(f"{API}/status", headers=h).json() for h in (key, SHARED_KEY))
+    assert mine["open_positions"] and mine["last_scan_result"]["executed"] == 1
+    if not off:
+        assert theirs["open_positions"] == mine["open_positions"]
+        assert theirs["last_scan_result"]["executed"] == 1
+        return
+    assert theirs["open_positions"] is None and theirs["open_positions_by_book"] == {}
+    assert theirs["last_scan_result"] == {"executed": None, "blocked": None}
 
 
 # ── personal pages, and every other page the scope does not name ─────────────────────────────────────────

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, get_principal, traded_stocks_hidden
+from swing_trade_ml.api.v1.endpoints.system import scan_without_trades
 from swing_trade_ml.services import (
     ops_digest,
     scan_evidence,
@@ -43,18 +44,23 @@ async def _owner_only(principal: Annotated[Principal, Depends(get_principal)]) -
 router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_ops_key)])
 
 
-_HIDDEN = "hidden"
-
-
-def _without_traded_stocks(trading: dict[str, Any]) -> dict[str, Any]:
-    """The same counts and list lengths, with no stock named (a broker's message can name it too)."""
-    hide = {"symbol": _HIDDEN, "message": _HIDDEN}
-    out = dict(trading)
-    for key in ("orders_failed", "positions_opened_today", "positions_closed_today"):
-        out[key] = [
-            {k: hide.get(k, v) for k, v in row.items()} if isinstance(row, dict) else _HIDDEN
-            for row in trading[key]
-        ]
+def _without_trades(digest: dict[str, Any]) -> dict[str, Any]:
+    """The digest with nothing about what was bought or sold. The day's ideas stay and are named, so no number
+    that moves with a purchase stays beside them: with a single idea in the day it would name the stock."""
+    out = dict(digest)
+    if "error" not in (trading := digest["trading_paper"]):
+        out["trading_paper"] = {**dict.fromkeys(trading), "trading_mode": trading["trading_mode"]}
+    if "error" not in (scan := digest["v1_scan"]):
+        out["v1_scan"] = {
+            **scan,
+            "executed_today": None,
+            "top_buy_signals": [
+                {**b, "executed": None, "blocked_because": None} for b in scan["top_buy_signals"]
+            ],
+            "last_scan_result": scan_without_trades(scan["last_scan_result"]),
+        }
+    if "error" not in digest["risk"]:
+        out["risk"] = {**digest["risk"], "portfolio_value": None, "cash": None}
     return out
 
 
@@ -63,18 +69,7 @@ def digest(
     db: DbSession, principal: Annotated[Principal, Depends(get_principal)], access: PlanAccessDep
 ) -> dict[str, Any]:
     out = ops_digest.build_digest(db, owner=principal.is_owner)
-    if not traded_stocks_hidden(principal, access):
-        return out
-    # The day's trading counts stay, without the stocks. The day's ideas stay too, without what was done with
-    # them: not even how many were bought, because beside a single idea that names the stock.
-    if "error" not in out["trading_paper"]:
-        out["trading_paper"] = _without_traded_stocks(out["trading_paper"])
-    if "error" not in out["v1_scan"]:
-        ideas = [{**b, "executed": None, "blocked_because": None} for b in out["v1_scan"]["top_buy_signals"]]
-        out["v1_scan"] = {**out["v1_scan"], "executed_today": None, "top_buy_signals": ideas}
-        if last := out["v1_scan"].get("last_scan_result"):
-            out["v1_scan"]["last_scan_result"] = {**last, "executed": None}
-    return out
+    return _without_trades(out) if traded_stocks_hidden(principal, access) else out
 
 
 @router.get("/data-freshness")

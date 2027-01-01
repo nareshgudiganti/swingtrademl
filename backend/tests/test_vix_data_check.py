@@ -116,16 +116,16 @@ def test_the_history_must_be_long_enough(n, passes):
     assert _check(_vix(n=n)).fresh is passes
 
 
-@pytest.mark.parametrize("days_wrong, passes", [(1, False), (3, False), (4, False), (21, False), (23, False), (24, True)])
+@pytest.mark.parametrize(
+    "days_wrong, passes", [(1, False), (3, False), (4, False), (21, False), (23, False), (24, True)]
+)
 def test_a_feed_stuck_far_too_low_is_not_trusted_after_a_few_days(days_wrong, passes):
     """Once most of the last five closes are wrong they look normal, so the fall itself is remembered."""
     got = _check(_vix([12.0] * days_wrong, calm=25.0))
     assert got.fresh is passes
     if not passes:
         first = _days(days_wrong)[max(0, days_wrong - 21)]  # the earliest fall still among the last 21 closes
-        assert got.issues == (
-            f"India VIX fell 52% on {first:%d %b}, more than is believable.",
-        )
+        assert got.issues == (f"India VIX fell 52% on {first:%d %b}, more than is believable.",)
 
 
 @pytest.mark.parametrize("high, low", [(14.0, 16.0), (14.0, 13.0), (17.0, 16.0)])

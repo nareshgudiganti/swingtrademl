@@ -160,6 +160,11 @@ def test_a_form_with_a_missing_field_is_refused(folder, field):
         ("comparisons", ["my_favourite"]),
         ("minimum_cases", 0),
         ("one_run", False),
+        ("one_run", 1),
+        ("question", "\u200b"),
+        ("question", "T\u200bBD"),
+        ("stocks", "large \u202estocks"),
+        ("costs", {"slippage_bps": 10.0, "slippage_bps\u200b": 1.0}),
         ("note", "a field nobody knows"),
     ],
 )
@@ -185,6 +190,12 @@ def test_a_pass_mark_that_is_not_a_real_number_is_refused(folder, number):
     path = folder.write()
     path.write_text(path.read_text("utf-8").replace('"value": 0.0', f'"value": {number}'), encoding="utf-8")
     with pytest.raises(sf.FormRefusedError):
+        sf.read_form("example-10d", folder.root)
+
+
+def test_a_form_nested_without_end_is_refused(folder):
+    folder.write().write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(sf.FormRefusedError, match="cannot be read"):
         sf.read_form("example-10d", folder.root)
 
 
@@ -321,6 +332,49 @@ def test_a_removed_signature_cannot_make_room_for_a_second_one(signed_repo):
             signed_repo.require(test_id)
 
 
+def _on_a_branch(repo: Repo) -> None:
+    repo.git("add", "--all")
+    repo.git("commit", "-q", "-m", "on a branch")
+
+
+def test_a_pull_request_that_loses_a_signature_of_main_is_noticed(signed_repo):
+    """Merged, it would stop every test for good: main's history can never be repaired. So the check runs before."""
+    repo = signed_repo
+    path = repo.root / RECORD
+    one = path.read_bytes()
+    repo.signed("second-test")
+    path.write_bytes(one)  # a conflict resolved by keeping the wrong side
+    _on_a_branch(repo)
+    assert any("does not hold every signature of main" in p for p in sf.problems(repo.root))
+    repo.write("third-test")
+    last = one.splitlines()[-1]
+    entry = {
+        **json.loads(last),
+        "seq": 1,
+        "prev_sha256": hashlib.sha256(last).hexdigest(),
+        "test_id": "third-test",
+    }
+    entry["form_sha256"] = hashlib.sha256(repo.form_path("third-test").read_bytes()).hexdigest()
+    path.write_bytes(one + json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n")
+    _on_a_branch(repo)
+    assert any("does not hold every signature of main" in p for p in sf.problems(repo.root))
+
+
+def test_a_branch_that_is_only_behind_main_is_fine(signed_repo):
+    repo = signed_repo
+    repo.signed("second-test")
+    repo.git("checkout", "-q", "HEAD~1")
+    assert sf.problems(repo.root) == []
+
+
+@pytest.mark.parametrize("broken", ["show", "ls-tree"])
+def test_a_git_failure_is_a_refusal_not_an_empty_record(signed_repo, monkeypatch, broken):
+    real = sf._git
+    monkeypatch.setattr(sf, "_git", lambda repo, *a: None if a[0] == broken else real(repo, *a))
+    with pytest.raises(sf.FormRefusedError, match="history"):
+        signed_repo.require()
+
+
 def test_a_deleted_record_stops_every_run(signed_repo):
     _two(signed_repo).unlink()
     signed_repo.merge()
@@ -372,6 +426,15 @@ _SPECS = "docs/superpowers/specs/"
 # The rules signed before this form existed, as they stand on 1 Jan 2027: sha256, line endings ignored. They stay valid
 # as they are and need no form. A failure means signed rules were edited: restore the file, do not update the pin.
 ALREADY_SIGNED = {
+    # Frozen 15 Oct 2026; one line added on 21 Oct records the owner's Amendment 1, after the tag evidence-defs-v1.
+    _SPECS
+    + "2026-10-15-evidence-and-pilot-plan.md": "dac7f34cfddff030360a46b34243f312e5e355637fd7384ba2d384e2b22e533f",
+    _SPECS
+    + "2026-10-21-evidence-plan-amendment-1.md": "52002e187593c0c3e40ab4567a300ce8cad06a821ea3eba44618543f53833447",
+    _SPECS
+    + "2026-11-02-evidence-plan-amendment-2.md": "2596a86c92b9036d9714bb1aa4b188576d067c3d7f4c82ade65f12c56a8e677c",
+    _SPECS
+    + "2026-10-22-phase-b-settings.md": "8fdfa3a202a15d45e421366b5e766d473fe11662f5164f75175bdc49c810c922",
     _SPECS
     + "2026-10-12-walk-forward-protocol.md": "63c71d054a27390b9dbb03123d48c4f9102f8c1de51a661314dd24de90e6e70e",
     # Signed 24 Oct 2026; its decision D6 was signed on 25 Oct, after the tag fd-protocol-v1.

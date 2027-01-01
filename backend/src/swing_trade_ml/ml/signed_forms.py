@@ -23,6 +23,7 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
@@ -54,7 +55,15 @@ class FormRefusedError(RuntimeError):
 def _filled_in(text: str) -> str:
     if not text.strip() or _PLACEHOLDER.search(text):
         raise ValueError("is empty or still to be decided")
+    if any(unicodedata.category(c)[0] == "C" for c in text):  # what the owner reads must be what is signed
+        raise ValueError("holds a hidden character")
     return text
+
+
+def _is_true(value: bool) -> bool:
+    if value is not True:
+        raise ValueError("must be true: a test runs once")
+    return value
 
 
 Text = Annotated[str, AfterValidator(_filled_in)]
@@ -89,7 +98,7 @@ class Form(_Strict):
     ]
     minimum_cases: Annotated[int, Field(ge=1)]  # fewer finished cases: inconclusive, never a pass
     inconclusive_when: Text
-    one_run: Literal[True]
+    one_run: Annotated[bool, AfterValidator(_is_true)]
 
     @model_validator(mode="after")
     def _in_order(self) -> Self:
@@ -130,7 +139,10 @@ def read_form(test_id: str, repo: Path) -> tuple[Form, str]:
     except ValidationError as exc:
         found = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'form'}: {e['msg']}" for e in exc.errors())
         raise FormRefusedError(f"{test_id}: the form is not complete. {found}") from exc
-    except ValueError as exc:  # not UTF-8, not JSON, or a field written twice
+    except (
+        ValueError,
+        RecursionError,
+    ) as exc:  # not UTF-8, not JSON, endless nesting, or a field written twice
         raise FormRefusedError(f"{test_id}: the form cannot be read. {exc}") from exc
     if form.test_id != test_id:
         raise FormRefusedError(f"{test_id}: the form's test_id is {form.test_id!r}, not its file name")
@@ -177,23 +189,37 @@ def _git(repo: Path, *args: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
+def _main(repo: Path) -> str:
+    tip = _git(repo, "rev-parse", "--verify", "--quiet", f"{MAIN}^{{commit}}")
+    if tip is None:
+        raise FormRefusedError("origin/main cannot be read here, so no signature can be confirmed")
+    return tip.decode().strip()
+
+
+def _lines_at(repo: Path, commit: str) -> list[str]:
+    """The record in one commit. No such file there: no lines. A git failure is never taken for an empty record."""
+    listed = _git(repo, "ls-tree", commit, "--", RECORD)
+    raw = _git(repo, "show", f"{commit}:{RECORD}") if listed else listed
+    if raw is None:
+        raise FormRefusedError("the history of the record of signed forms cannot be read")
+    return _lines(raw)
+
+
 def _merged_lines(repo: Path) -> list[str]:
     """The record on main, after checking that no version of it there ever lost or changed a line.
 
     The chain alone cannot show a dropped last line, and dropping one would let the same test be signed again."""
-    tip = _git(repo, "rev-parse", "--verify", "--quiet", f"{MAIN}^{{commit}}")
-    if tip is None:
-        raise FormRefusedError("origin/main cannot be read here, so no signature can be confirmed")
+    tip = _main(repo)
     if (_git(repo, "rev-parse", "--is-shallow-repository") or b"").strip() != b"false":
         raise FormRefusedError(
             "this copy of the repository has no full history, so the record cannot be confirmed"
         )
-    log = _git(repo, "log", "--first-parent", "--reverse", "--format=%H", tip.decode().strip(), "--", RECORD)
+    log = _git(repo, "log", "--first-parent", "--reverse", "--format=%H", tip, "--", RECORD)
     if log is None:
         raise FormRefusedError("the history of the record of signed forms cannot be read")
     lines: list[str] = []
     for commit in log.decode().split():
-        newer = _lines(_git(repo, "show", f"{commit}:{RECORD}") or b"")  # deleted there: no lines
+        newer = _lines_at(repo, commit)
         if newer[: len(lines)] != lines:
             raise FormRefusedError(
                 f"the record of signed forms lost or changed a line on main (commit {commit[:8]})"
@@ -260,12 +286,20 @@ def require_signed(test_id: str, *, repo: Path = REPO_ROOT) -> Form:
 
 
 def problems(repo: Path = REPO_ROOT) -> list[str]:
-    """What is wrong with the signatures in this checkout, merged or not (for the test suite). Empty: nothing."""
+    """What is wrong with the signatures in this checkout, merged or not (for the test suite). Empty: nothing.
+
+    Also compares with main, so that a pull request losing one of main's signatures fails BEFORE it is merged. After a
+    merge it could not be repaired: main's history would show the loss for good, and every test would be refused."""
     try:
-        signed = _signatures(_local_lines(repo))
+        lines = _local_lines(repo)
+        signed = _signatures(lines)
+        base = _git(repo, "merge-base", MAIN, "HEAD")  # None where there is no origin/main to compare with
+        held = _lines_at(repo, base.decode().strip()) if base else []
     except FormRefusedError as exc:
         return [str(exc)]
     found = []
+    if lines[: len(held)] != held:
+        found.append("the record here does not hold every signature of main that this branch started from")
     for test_id, entry in signed.items():
         try:
             _check_id(test_id)

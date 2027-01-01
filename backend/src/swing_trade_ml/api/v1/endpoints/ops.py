@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, get_principal
+from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, get_principal, traded_stocks_hidden
 from swing_trade_ml.services import (
     ops_digest,
     scan_evidence,
@@ -43,8 +43,6 @@ async def _owner_only(principal: Annotated[Principal, Depends(get_principal)]) -
 router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_ops_key)])
 
 
-#: The parts of the app whose stocks the digest's trading section names.
-_TRADED_STOCKS = frozenset({"results.bot_positions", "results.bot_trades"})
 _HIDDEN = "hidden"
 
 
@@ -65,10 +63,14 @@ def digest(
     db: DbSession, principal: Annotated[Principal, Depends(get_principal)], access: PlanAccessDep
 ) -> dict[str, Any]:
     out = ops_digest.build_digest(db, owner=principal.is_owner)
-    # With the bot's positions or trades switched off, a service key gets the day's counts without the stocks.
-    trading = out["trading_paper"]
-    if principal.service_scope is not None and access.blocked & _TRADED_STOCKS and "error" not in trading:
-        out["trading_paper"] = _without_traded_stocks(trading)
+    if not traded_stocks_hidden(principal, access):
+        return out
+    # The day's counts stay, without the stocks. The day's ideas stay too, without what was done with each.
+    if "error" not in out["trading_paper"]:
+        out["trading_paper"] = _without_traded_stocks(out["trading_paper"])
+    if "error" not in out["v1_scan"]:
+        ideas = [{**b, "executed": None, "blocked_because": None} for b in out["v1_scan"]["top_buy_signals"]]
+        out["v1_scan"] = {**out["v1_scan"], "top_buy_signals": ideas}
     return out
 
 

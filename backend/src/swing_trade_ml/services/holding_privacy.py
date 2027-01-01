@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from contextvars import ContextVar
 from datetime import datetime
 
 from sqlalchemy import and_, or_, select
@@ -38,6 +39,7 @@ _LOOKS_LIKE_HOLDING = ("Moves closely with", "which you already hold", "everythi
 PRACTICE_LABEL = "which TradeMind's practice portfolio holds"
 _CACHE_KEY = "holding_privacy.shared"
 _PRIVATE_KEY = "holding_privacy.private_strategies"
+_hidden: ContextVar[bool] = ContextVar("holding_privacy_hide_all", default=False)
 
 # The shared holdings themselves, or a function that reads them only when a line needs them.
 Shared = frozenset[str] | Callable[[], frozenset[str]]
@@ -47,11 +49,17 @@ def _run_time(run: BrainRun) -> datetime:
     return run.started_at or run.as_of
 
 
+def hide_all(hide: bool) -> None:
+    """For this request, whichever database session a page reads with: no holding is shared, practice ones
+    included. Set for every request by api/deps.py `require_auth`, which says when."""
+    _hidden.set(hide)
+
+
 def shared_holdings(db: Session, run: BrainRun | None) -> frozenset[str]:
     """Symbols held in the run's book, at the run's time, by a strategy a member may see. Empty when unknown.
 
     Remembered per database session and run, so a list of one run's decisions asks once."""
-    if run is None or db is None:
+    if run is None or db is None or _hidden.get():
         return frozenset()
     cache = db.info.setdefault(_CACHE_KEY, {})
     if run.id in cache:
@@ -113,4 +121,4 @@ def public_holding_lines(reasons: Iterable[str], shared: Shared = frozenset()) -
     return out
 
 
-__all__ = ["PRACTICE_LABEL", "Shared", "lazy", "public_holding_lines", "shared_holdings"]
+__all__ = ["PRACTICE_LABEL", "Shared", "hide_all", "lazy", "public_holding_lines", "shared_holdings"]

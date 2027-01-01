@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,13 +10,21 @@ from fastapi import status as http_status
 from sqlalchemy import func, select
 
 from swing_trade_ml import __version__
-from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, require_auth
+from swing_trade_ml.api.deps import (
+    DbSession,
+    PlanAccessDep,
+    Principal,
+    PrincipalDep,
+    require_auth,
+    traded_stocks_hidden,
+)
 from swing_trade_ml.brokers import get_broker, kite_broker
 from swing_trade_ml.core import bar_freshness, market_session
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.enums import ModelStatus
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.ml import MLModel
+from swing_trade_ml.db.models.session import BrokerSession
 from swing_trade_ml.db.models.trading import Signal, Strategy
 from swing_trade_ml.db.session import check_connection
 from swing_trade_ml.ml.registry import get_active_model
@@ -158,13 +166,14 @@ def visible_books(principal: Principal, books: dict[str, int]) -> dict[str, int]
     return {k: v for k, v in books.items() if k != "real"}
 
 
-def visible_scan(principal: Principal, scan: dict | None) -> dict | None:
+def visible_scan(principal: Principal, scan: dict | None, *, hide_stocks: bool = False) -> dict | None:
     """The last scan summary this caller may see. The scan is the bot's, and each `blocked` entry quotes the
     risk layer's own sentence, which can carry the bot's position count, account value and cash. A caller who
-    may not see the bot book (a tester) keeps which limit fired and how often, without the sentence."""
+    may not see the bot book (a tester) keeps which limit fired and how often, without the sentence. So does a
+    service key while the bot's positions or trades are switched off (`hide_stocks`)."""
     if scan is None or principal.is_owner:
         return scan
-    if "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
+    if not hide_stocks and "bot" in visible_books(principal, {"bot": 0, "testing": 0, "real": 0}):
         # The sentence for a pause holds what the owner typed: others read only that buying is paused.
         blocked = [
             {**item, "reason": public_verdict.PUBLIC_PAUSE_LINE} if item.get("rule") == "HALTED" else item
@@ -177,11 +186,26 @@ def visible_scan(principal: Principal, scan: dict | None) -> dict | None:
     return redacted
 
 
-def _build_status(db: DbSession, principal: Principal) -> SystemStatus:
+def _broker_connected(db: DbSession, principal: Principal) -> bool:
+    """Is there a working broker session? Loading one tidies an expired one away, which is a write, so a
+    read-only service key gets the stored answer instead."""
+    if principal.service_scope is None:
+        kite_broker.load_session(db)
+        return kite_broker.is_authenticated
+    newest = db.execute(
+        select(BrokerSession.expires_at)
+        .where(BrokerSession.broker == "zerodha", BrokerSession.is_active.is_(True))
+        .order_by(BrokerSession.created_at.desc(), BrokerSession.id.desc())
+        .limit(1)
+    ).first()
+    return newest is not None and (newest.expires_at is None or newest.expires_at > datetime.now(UTC))
+
+
+def _build_status(db: DbSession, principal: Principal, *, hide_stocks: bool = False) -> SystemStatus:
     # Same staleness fix as ready() above — this process's kite_broker is
     # never touched by the worker's periodic check, so verify against the
     # database on every call rather than trusting an old in-memory flag.
-    kite_broker.load_session(db)
+    broker_connected = _broker_connected(db, principal)
     active_model = get_active_model(db)
 
     latest_candle_ts = db.execute(
@@ -193,7 +217,7 @@ def _build_status(db: DbSession, principal: Principal) -> SystemStatus:
     last_scan_at = db.execute(select(func.max(Signal.generated_at))).scalar_one_or_none()
 
     status_level, status_message = _plain_status(
-        broker_authenticated=kite_broker.is_authenticated,
+        broker_authenticated=broker_connected,
         scheduler_running=heartbeat.is_alive(),
         latest_candle_date=latest_candle_date,
         last_scan_at=last_scan_at,
@@ -208,7 +232,7 @@ def _build_status(db: DbSession, principal: Principal) -> SystemStatus:
         live_trading_enabled=settings.is_live_trading,
         brain_enabled=settings.BRAIN_ENABLED,
         paper_tester_enabled=settings.PAPER_TESTER_ENABLED,
-        broker_authenticated=kite_broker.is_authenticated,
+        broker_authenticated=broker_connected,
         scheduler_running=heartbeat.is_alive(),
         scheduled_jobs=list_jobs(),
         telegram_enabled=settings.TELEGRAM_ENABLED,
@@ -229,21 +253,21 @@ def _build_status(db: DbSession, principal: Principal) -> SystemStatus:
         open_positions_by_book=books,
         latest_candle_date=latest_candle_date,
         last_scan_at=last_scan_at,
-        last_scan_result=visible_scan(principal, heartbeat.read_last_scan()),
+        last_scan_result=visible_scan(principal, heartbeat.read_last_scan(), hide_stocks=hide_stocks),
         status_level=status_level,
         status_message=status_message,
     )
 
 
 @router.get("/status", response_model=SystemStatus, dependencies=[Depends(require_auth)])
-def status(db: DbSession, principal: PrincipalDep) -> SystemStatus:
+def status(db: DbSession, principal: PrincipalDep, access: PlanAccessDep) -> SystemStatus:
     """Authenticated, unlike /health and /ready above: this reports the
     portfolio's size, the job schedule and whether the broker is connected —
     an inventory of the account, not a liveness signal. The dashboard only
     ever asks for it once logged in (App.tsx gates the query on a token).
     Built per request for this caller and never cached: the book counts depend on who asks.
     """
-    return _build_status(db, principal)
+    return _build_status(db, principal, hide_stocks=traded_stocks_hidden(principal, access))
 
 
 @router.get("/config/trading-rules")

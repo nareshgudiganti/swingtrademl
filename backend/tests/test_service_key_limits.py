@@ -11,18 +11,25 @@ The signed-in owner and the owner's shared key keep what they had. Made-up data,
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
-from swing_trade_ml.db.models.brain import BrainRun
-from swing_trade_ml.services import capabilities, service_keys
+from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.session import BrokerSession
+from swing_trade_ml.db.models.trading import Order, PortfolioSnapshot, Signal
+from swing_trade_ml.main import app
+from swing_trade_ml.services import beginner_views, capabilities, service_keys
+from swing_trade_ml.services.brain_observatory.db import get_readonly_db
 from swing_trade_ml.services.plans import set_plans_enabled
 from swing_trade_ml.strategies import brain as brain_strategy
+from swing_trade_ml.workers import heartbeat
 from test_permissions_review import _routes
-from test_v3_e06_brain_score_privacy import _login, _reads, world  # noqa: F401
+from test_v3_e06_brain_score_privacy import _login, _reads, _signal, _strategy, world  # noqa: F401
 
 API = "/api/v1"
 SHARED_KEY = {"X-API-Key": "test-api-key"}
@@ -33,10 +40,10 @@ WRITES = re.compile(r"\s*(?:INSERT INTO|UPDATE|DELETE FROM)\s+(\S+)", re.I)
 # page -> the parts that, when switched off, close it for every key
 PAGES = {
     "/portfolio/positions/detailed": {POSITIONS},
-    "/portfolio/summary": {POSITIONS},
-    "/portfolio/positions": {POSITIONS},
+    "/portfolio/summary": {POSITIONS, TRADES},  # also the closed trades' profit, best and worst
+    "/portfolio/positions": {POSITIONS, TRADES},  # open_only=false lists the closed ones
     "/portfolio/health": {POSITIONS},
-    "/portfolio/equity-curve": {POSITIONS},
+    "/portfolio/equity-curve": {POSITIONS, TRADES},
     "/portfolio/trades": {TRADES},
     "/portfolio/paper-report": {TRADES},
     "/portfolio/paper-report.csv": {TRADES},
@@ -46,6 +53,11 @@ PAGES = {
     "/beginner/insights": {POSITIONS, TRADES},
     "/beginner/events?scope=held": {POSITIONS},
     "/strategies/performance": {POSITIONS, TRADES},
+    "/brain/track/PVHELD": {POSITIONS},
+    "/signals": {POSITIONS, TRADES},  # each row says whether the bot bought or sold on it
+    "/signals/latest": {POSITIONS, TRADES},
+    "/signals/track-record": {POSITIONS, TRADES},
+    "/strategies/1/signals": {POSITIONS, TRADES},
 }
 TAKES_A_BOOK = {
     "/portfolio/positions/detailed", "/portfolio/summary", "/portfolio/health", "/portfolio/trades",
@@ -57,6 +69,13 @@ HEALTH_CHECKS = {
     "read_ops": ["/ops/digest", "/ops/data-freshness"],
     "read_all": [*sorted(service_keys.READ_STATUS_PATHS), "/ops/digest"],
 }
+HELD_LINE = "Moves closely with PVHELD, which you already hold (60-day correlation 0.90)."
+SCAN = {
+    "executed": 1,
+    "blocked": [{"rule": "ALREADY_OPEN", "count": 1, "reason": "You already hold PVHELD."}],
+}
+# What gives a traded stock away on a page that may name the stock for another reason.
+GIVEN_AWAY = re.compile(r'practice portfolio holds|already hold|"(?:was_)?executed":\s*true')
 # Answer any signed-in caller or anyone at all, and hold nothing personal.
 OPEN_TO_ALL = {"/health", "/ready", "/auth/options", "/config/trading-rules"}
 
@@ -75,6 +94,37 @@ def _switch_off(db, *parts: str) -> None:
 
 def _with(page: str, **query: str) -> str:
     return page + ("&" if "?" in page else "?") + "&".join(f"{k}={v}" for k, v in query.items())
+
+
+def _traded(db, w) -> None:
+    """What the bot's trading leaves on other pages: bought and sold signals, a failed order, a Brain reason."""
+    v1 = _strategy(db, "pv_v1", "ml_swing")
+    for symbol, kind in (("PVHELD", "BUY"), ("PVSOLD", "EXIT")):
+        _signal(db, v1, w.inst[symbol], w.idea, kind)
+    for signal in db.scalars(select(Signal).where(Signal.strategy_id == v1.id)):
+        signal.was_executed, signal.features, signal.generated_at = True, {}, datetime.now(UTC)
+    db.add(
+        Order(
+            strategy_id=v1.id, instrument_id=w.inst["PVHELD"].id, mode="paper", transaction_type="SELL", quantity=1,
+            status="REJECTED", status_message="No holding in PVHELD", placed_at=datetime.now(UTC),
+        )
+    )  # fmt: skip
+    for d in db.scalars(select(BrainDecision).where(BrainDecision.symbol == "PVIDEA")):
+        d.reasons = [HELD_LINE, *d.reasons]
+    db.commit()
+
+
+@pytest.fixture(autouse=True)
+def read_only_pages(client, db_session):
+    """Some pages read with a second, read-only session. Here too, or they would not see this test's data."""
+
+    def second_session():
+        with Session(bind=db_session.connection(), expire_on_commit=False) as s:
+            yield s
+
+    app.dependency_overrides[get_readonly_db] = second_session
+    yield
+    app.dependency_overrides.pop(get_readonly_db, None)
 
 
 @pytest.fixture(autouse=True)
@@ -114,32 +164,121 @@ def test_the_testing_book_is_not_switched_off_with_the_bots(client, db_session, 
     assert set(before.values()) == {200}
 
 
-def test_no_page_names_a_held_stock_as_held_to_a_key_when_the_parts_are_off(client, db_session, world):
-    """Every GET route: the only pages that still name these two stocks are about the stock or the Brain's ideas."""
-    _switch_off(db_session, POSITIONS, TRADES)
+@pytest.mark.parametrize("off", [POSITIONS, TRADES])
+def test_no_page_gives_a_traded_stock_away_to_a_key_when_a_part_is_off(
+    client, db_session, world, monkeypatch, off
+):
+    """Every GET route. Pages about a stock or the Brain's ideas may name it, never as held, bought or sold."""
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
+    monkeypatch.setattr(beginner_views, "_run_is_current", lambda *_: True)  # whatever the day and hour
+    _traded(db_session, world)
     about_the_stock = (
-        "/instruments",
-        "/brain/",
-        "/beginner/stock/",
-        "/compare",
-        "/ml/",
-        "/signals",
-        "/company",
-    )
-    for scope in SCOPES:
-        key = _key(db_session, scope)
-        for url in _reads(world):
-            if url.startswith(about_the_stock):
+        "/instruments", "/brain/", "/beginner/stock/", "/compare", "/ml/", "/signals", "/company",
+        "/ops/digest",  # lists the day's ideas; its trading lists have a test of their own
+    )  # fmt: skip
+    extra = [
+        "/beginner/stock/PVIDEA",
+        f"/strategies/{world.brain.id}/signals",
+        "/portfolio/positions?open_only=false",
+    ]
+    keys = {scope: _key(db_session, scope) for scope in SCOPES}
+
+    def sweep(asked: list[tuple[str, str]]) -> dict[str, set[str]]:
+        found = {"named": set(), "given away": set()}
+        for scope, url in asked:
+            answer = client.get(API + url, headers=keys[scope])
+            if answer.status_code != 200:
                 continue
-            answer = client.get(API + url, headers=key)
-            if answer.status_code == 200:
-                assert "PVHELD" not in answer.text and "PVSOLD" not in answer.text, f"{scope} {url}"
+            if GIVEN_AWAY.search(answer.text):
+                found["given away"].add(f"{scope} {url}")
+            if not url.startswith(about_the_stock) and re.search("PVHELD|PVSOLD", answer.text):
+                found["named"].add(url.split("?")[0])
+        return found
+
+    carry_it = [("read_status", "/status"), ("read_ops", "/ops/digest")] + [
+        ("read_all", url)
+        for url in (
+            "/signals", "/signals/latest", "/signals/track-record", "/brain/why/PVIDEA", "/brain/runs/pv-now",
+            "/brain/changes", "/beginner/stock/PVIDEA",
+        )
+    ]  # fmt: skip
+    assert sweep(carry_it)["given away"] == {f"{scope} {url}" for scope, url in carry_it}  # the control
+    _switch_off(db_session, off)
+    after = sweep([(scope, url) for scope in SCOPES for url in [*_reads(world), *extra]])
+    assert after["given away"] == set()
+    if off == POSITIONS:
+        assert after["named"] == set()
+    else:  # the pages that list only what is open stay
+        assert after["named"] <= {
+            "/portfolio/positions/detailed", "/portfolio/health", "/beginner/events",
+        }  # fmt: skip
+
+
+@pytest.mark.parametrize("who", ["owner", "shared key", "member"])
+def test_people_keep_the_reasons_when_a_part_is_off(client, db_session, world, who):
+    _traded(db_session, world)
+    service = _key(db_session, "read_all")
+    headers = SHARED_KEY
+    if who != "shared key":
+        headers = _login(db_session, "limit-reasons", who, **({"plan": "pro"} if who == "member" else {}))[1]
+    url = f"{API}/brain/runs/pv-now"
+    before = client.get(url, headers=headers)
+    assert "Moves closely with PVHELD" in before.text
+    _switch_off(db_session, POSITIONS, TRADES)
+    assert "Moves closely with PVHELD" not in client.get(url, headers=service).text
+    assert client.get(url, headers=headers).json() == before.json()
+
+
+# ── the real account ─────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("page", ["/portfolio/summary", "/portfolio/positions", "/portfolio/equity-curve"])
+def test_a_key_reads_the_practice_account_only(client, db_session, world, page):
+    db_session.add(
+        PortfolioSnapshot(
+            mode="live", ts=datetime.now(UTC), cash=987654.0, holdings_value=1.0, total_value=987655.0
+        )
+    )
+    key = _key(db_session, "read_all")
+    for asked in (
+        "mode=live",
+        "mode=LIVE",
+        "mode=paper&mode=live",
+        "mode=live&mode=paper",
+        "book=tester&mode=live",
+    ):
+        answer = client.get(f"{API}{page}?{asked}", headers=key)
+        assert answer.status_code == 403 and "987654" not in answer.text, asked
+    assert client.get(f"{API}{page}?mode=paper", headers=key).status_code == 200
+    if page == "/portfolio/equity-curve":  # the owner's shared key keeps it
+        assert "987654" in client.get(f"{API}{page}?mode=live", headers=SHARED_KEY).text
+
+
+def test_a_key_does_not_read_a_private_strategy(client, db_session, world):
+    private = _strategy(db_session, "pv_private", "manual")
+    private.owner_private, private.symbols = True, ["PVPRIVATE"]
+    _signal(db_session, private, world.inst["PVOTHER"], world.idea)
+    db_session.scalars(select(Signal).where(Signal.strategy_id == private.id)).one().features = {}
+    key = _key(db_session, "read_all")
+    for page in ("/strategies", "/strategies/performance"):
+        theirs, mine = (client.get(API + page, headers=h).text for h in (key, SHARED_KEY))
+        assert "pv_private" in mine and "pv_brain" in theirs
+        assert "pv_private" not in theirs and "PVPRIVATE" not in theirs, page
+    for page in (f"/strategies/{private.id}", f"/strategies/{private.id}/signals"):
+        assert client.get(API + page, headers=key).status_code == 404, page
+        assert client.get(API + page, headers=SHARED_KEY).status_code == 200, page
+    for page in ("/signals", "/signals/latest", "/signals/track-record"):
+        assert "PVOTHER" in client.get(API + page, headers=SHARED_KEY).text, page
+        assert "PVOTHER" not in client.get(API + page, headers=key).text, page
+    assert client.get(f"{API}/strategies/{world.brain.id}", headers=key).status_code == 200
 
 
 def test_with_nothing_switched_off_a_key_reads_what_it_read(client, db_session, world):
     key = _key(db_session, "read_all")
     for page in PAGES:
         for url in (page, _with(page, book="bot")):
+            if url.startswith("/brain/track/") and url != page:
+                continue  # the Brain's pages name their books differently ("paper")
             expected = 404 if page == "/orders/1" else 200
             assert client.get(API + url, headers=key).status_code == expected, url
     assert "PVHELD" in client.get(f"{API}/portfolio/positions/detailed", headers=key).text
@@ -160,10 +299,16 @@ def test_the_owner_keeps_the_pages_as_before(client, db_session, world, who):
 @pytest.mark.parametrize("scope", ["read_ops", "read_all"])
 @pytest.mark.parametrize("off", [(), (POSITIONS,), (TRADES,), (POSITIONS, TRADES)])
 def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db_session, world, scope, off):
+    _traded(db_session, world)
     key = _key(db_session, scope)
     _switch_off(db_session, *off)
-    theirs = client.get(f"{API}/ops/digest", headers=key).json()["trading_paper"]
-    mine = client.get(f"{API}/ops/digest", headers=SHARED_KEY).json()["trading_paper"]
+    key_digest, own_digest = (client.get(f"{API}/ops/digest", headers=h).json() for h in (key, SHARED_KEY))
+    bought = [b for b in own_digest["v1_scan"]["top_buy_signals"] if b["executed"]]
+    assert [b["symbol"] for b in bought] == ["PVHELD"]
+    told = {b["executed"] for b in key_digest["v1_scan"]["top_buy_signals"]}
+    assert told == ({None} if off else {True, False} & told) and key_digest["v1_scan"]["executed_today"] == 2
+    theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
+    assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
     assert [c["symbol"] for c in mine["positions_closed_today"]] == ["PVSOLD"]
     if not off:
         assert theirs == mine
@@ -210,6 +355,11 @@ def test_the_personal_pages_answer_people_and_the_shared_key_only(client, db_ses
 @pytest.mark.parametrize("scope", SCOPES)
 def test_no_page_writes_anything_for_a_key(client, db_session, world, scope):
     key, seen = _key(db_session, scope), []
+    expired = BrokerSession(
+        broker="zerodha", access_token="x", is_active=True, expires_at=datetime.now(UTC) - timedelta(hours=1)
+    )
+    db_session.add(expired)
+    db_session.commit()
 
     def spy(_conn, _cursor, statement, *_):
         if (m := WRITES.match(statement)) and m[1] != "service_keys":  # the key's own "last used" time
@@ -219,13 +369,26 @@ def test_no_page_writes_anything_for_a_key(client, db_session, world, scope):
     event.listen(Engine, "before_cursor_execute", spy)
     try:
         for url in [*_reads(world), "/brain/why/PVHELD", "/brain/why/PVOTHER?book=live"]:
+            if url == "/ready":  # public: it answers without any key, and tidies the broker session as before
+                continue
             seen.clear()
             client.get(API + url, headers=key)
             if seen:
                 found[url] = sorted(set(seen))
     finally:
         event.remove(Engine, "before_cursor_execute", spy)
-    assert found == {}
+    assert found == {} and expired.is_active
+
+
+@pytest.mark.parametrize(
+    "hours, active, connected", [(5, True, True), (-1, True, False), (5, False, False), (None, True, True)]
+)
+def test_status_tells_a_key_whether_the_broker_is_connected(client, db_session, hours, active, connected):
+    db_session.query(BrokerSession).update({"is_active": False})
+    until = None if hours is None else datetime.now(UTC) + timedelta(hours=hours)
+    db_session.add(BrokerSession(broker="zerodha", access_token="x", is_active=active, expires_at=until))
+    key = _key(db_session, "read_status")
+    assert client.get(f"{API}/status", headers=key).json()["broker_authenticated"] is connected
 
 
 @pytest.mark.parametrize("plans", [True, False])

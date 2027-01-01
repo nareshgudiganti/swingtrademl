@@ -46,4 +46,10 @@ def ranks(decisions: Iterable[Any]) -> dict[Any, Rank]:
     return out
 
 
-__all__ = ["Rank", "ranks"]
+def as_sent(run: Any, decisions: Iterable[Any]) -> dict[Any, Rank]:
+    """The ranks an API may send for a run. A "why" run looks at one stock only, so it has none: that stock
+    would always be number 1 of 1."""
+    return {} if run is None or run.kind == "why" else ranks(decisions)
+
+
+__all__ = ["Rank", "as_sent", "ranks"]

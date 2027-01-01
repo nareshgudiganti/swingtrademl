@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 import pandas as pd
-from sqlalchemy import func, literal, select, tuple_
+from sqlalchemy import Row, func, literal, select, tuple_
 from sqlalchemy.orm import Session, defer
 
 from swing_trade_ml.db.models.brain import (
@@ -103,6 +103,16 @@ def decisions(
     if symbol:
         q = q.where(BrainDecision.symbol == symbol.strip().upper())
     return list(db.scalars(q.order_by(BrainDecision.id).limit(limit + 1)))
+
+
+def scored_ideas(db: Session, run_id: str) -> list[Row]:
+    """What a rank needs (services/brain_rank.py), for every idea of the run."""
+    d = BrainDecision
+    return list(
+        db.execute(
+            select(d.id, d.kind, d.confidence, d.score_source).where(d.run_id == run_id, d.kind == "idea")
+        )
+    )
 
 
 def decision(db: Session, decision_id: int) -> BrainDecision | None:

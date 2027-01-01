@@ -51,6 +51,7 @@ class ModelRank:
     position: int  # 1 = highest score
     scored: int  # stocks the model scored
     above_buy_level: int  # how many of them were at or above the buy level
+    shared: bool = False  # another stock has the same score
 
 
 # --- the rank of a "score below the buy level" idea ---------------------------------
@@ -73,7 +74,7 @@ def model_ranks(decisions: Iterable[Any]) -> dict[Any, ModelRank]:
     decisions = list(decisions)
     places = {k: r for k, r in brain_rank.ranks(decisions).items() if r.score_source == "model"}
     above = sum(1 for d in decisions if d.id in places and not is_below_buy_level(d.reasons or ()))
-    return {k: ModelRank(r.place, r.out_of, above) for k, r in places.items()}
+    return {k: ModelRank(r.place, r.out_of, above, r.shared) for k, r in places.items()}
 
 
 def _ordinal(n: int) -> str:
@@ -91,7 +92,10 @@ def _below_buy_level_line(rank: ModelRank | None) -> str:
         tail = "only the top 1 was above the buy level."
     else:
         tail = f"only the top {rank.above_buy_level} were above the buy level."
-    return f"{base} Today it ranks {_ordinal(rank.position)} of {rank.scored} stocks the model scored; {tail}"
+    place = _ordinal(rank.position)
+    if rank.shared:
+        return f"{base} Today it shares {place} place among the {rank.scored} stocks the model scored; {tail}"
+    return f"{base} Today it ranks {place} of {rank.scored} stocks the model scored; {tail}"
 
 
 # --- risk-check refusals (the text after RISK_PREFIX) --------------------------------

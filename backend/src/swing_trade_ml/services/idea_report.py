@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from swing_trade_ml.core.market_session import is_trading_day
-from swing_trade_ml.services import recommendation_status, trial_seal
+from swing_trade_ml.services import brain_rank, recommendation_status, trial_seal
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -71,6 +71,8 @@ class Obs:
     # M2: what the brain stored with the decision (never re-derived): its model and its WHY lines.
     model_version: str | None = None
     why: tuple[str, ...] = ()
+    # The idea's place among that night's ideas (services/brain_rank.py, as a dict). None = no rank.
+    rank: dict | None = None
 
 
 def band_of(score: float | None) -> str | None:
@@ -146,6 +148,7 @@ def _row(first: Obs, streak_end: date, latest: Obs, last_day: date, overrule: Ob
         "word": first.word,
         "entry_day": first.day.isoformat(),
         "entry_score": first.score,
+        "entry_rank": first.rank,
         "score_band": band_of(first.raw_score if first.raw_score is not None else first.score),
         "latest_score": latest.score,
         "latest_word": latest.word,
@@ -275,9 +278,14 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
     latest = brain_runs.by_day(db, start, end, book)
     obs: list[Obs] = []
     for day, run in latest.items():
-        decisions = db.execute(
-            select(BrainDecision).where(BrainDecision.run_id == run.id, BrainDecision.kind == "idea")
-        ).scalars()
+        decisions = (
+            db.execute(
+                select(BrainDecision).where(BrainDecision.run_id == run.id, BrainDecision.kind == "idea")
+            )
+            .scalars()
+            .all()
+        )
+        ranks = brain_rank.as_sent(run, decisions)
         for d in decisions:
             obs.append(
                 Obs(
@@ -300,6 +308,7 @@ def load_observations(db, start: date, end: date, book: str) -> tuple[list[Obs],
                     recommendation=recommendation_status.classify_in_run(d, run).as_dict(),
                     model_version=d.model_version or model_from_reasons(d.reasons),
                     why=tuple(str(x) for x in (d.reasons or []) if isinstance(x, str)),
+                    rank=ranks[d.id].as_dict() if d.id in ranks else None,
                 )
             )
     return obs, list(latest)

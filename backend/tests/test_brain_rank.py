@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 import random
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from brain_m18_fixtures import DAY, decision, run
 from swing_trade_ml.api.v1.endpoints import brain as brain_api
+from swing_trade_ml.api.v1.endpoints import brain_observatory
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.market import Instrument
-from swing_trade_ml.services import beginner_views, brain_changes, brain_rank, shadow_test, what_would_change
+from swing_trade_ml.services import (
+    beginner_views,
+    brain_changes,
+    brain_rank,
+    idea_report,
+    screen_digest,
+    shadow_test,
+    what_would_change,
+)
 
 NOW = datetime(2026, 12, 11, 6, 0, tzinfo=UTC)
 
@@ -155,3 +165,91 @@ def test_shadow_test_follows_only_ideas_with_a_real_rank(db_session):
         i.symbol: i.rank for i in shadow_test._load_ideas(db_session) if i.day == day and i.symbol in SERVED
     }
     assert followed == {"RKA": 1, "RKB": 2, "RKC": 2, "RKD": 1}
+
+
+# ---------- added after the review of slice 4a
+def test_an_overrule_answer_keeps_the_rank_of_the_whole_run(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "BRAIN_ENABLED", True)
+    r = _night(db_session)
+    d = next(x for x in brain_api.service.decisions_for(db_session, r.id) if x.symbol == "RKC")
+    got = client.post(
+        f"/api/v1/brain/decisions/{d.id}/overrule",
+        json={"word": "AVOID", "reason": "test"},
+        headers={"X-API-Key": "test-api-key"},
+    )
+    assert got.status_code == 200, got.text
+    assert got.json()["overruled_word"] == "AVOID" and got.json()["rank"] == SERVED["RKC"]
+
+
+def test_todays_fresh_why_answer_has_no_rank(db_session, monkeypatch):
+    r = _night(db_session, "rank-why2", kind="why")
+    monkeypatch.setattr(brain_api, "_why_symbol", lambda _db, symbol: symbol)
+    monkeypatch.setattr(brain_api, "_recent_why_run", lambda *_a: r.id)
+    principal = SimpleNamespace(is_owner=True, via_api_key=True, can_see_real_account=False)
+    got = brain_api.why("RKA", db_session, principal, book="paper", on=None)["decision"]
+    assert got["symbol"] == "RKA" and got["confidence"] == 0.8 and got["rank"] is None
+
+
+def test_the_observatory_gives_the_same_rank_on_every_page_and_for_one_stock(db_session):
+    r = _night(db_session)
+    who = SimpleNamespace(is_owner=True, via_api_key=True, can_see_real_account=False)
+    first = brain_observatory.stocks(r.id, db_session, who, after_id=None, limit=3, symbol=None)
+    rest = brain_observatory.stocks(
+        r.id, db_session, who, after_id=first["next_cursor"]["after_id"], limit=200, symbol=None
+    )
+    assert {d["symbol"]: d["rank"] for d in first["items"] + rest["items"]} == SERVED
+    one = brain_observatory.stocks(r.id, db_session, who, after_id=None, limit=200, symbol="RKC")["items"]
+    assert [d["rank"] for d in one] == [SERVED["RKC"]]
+
+
+def test_the_idea_report_gives_the_rank_of_the_entry_day(db_session):
+    r = _night(db_session)
+    obs, sessions = idea_report.load_observations(db_session, DAY, DAY, "paper")
+    rows = {x["symbol"]: x for x in idea_report.build_rows(obs, sessions)}
+    assert r.as_of.astimezone(shadow_test.IST).date() == DAY
+    assert {s: rows[s]["entry_rank"] for s in rows} == {s: v for s, v in SERVED.items() if s != "RKH"}
+
+
+def test_what_changed_shares_a_place_and_gives_no_place_without_a_real_score(db_session):
+    _night(db_session)
+    before = run(db_session, "rank-before", DAY - timedelta(days=3))
+    decision(db_session, before.id, "RKA", "WATCH", confidence=0.5).score_source = "model"
+    db_session.flush()
+    out = brain_changes.changes(db_session, run_id="rank-night")
+    now = {x["symbol"]: x["now"] for x in out["ideas"] if x["now"]}
+    assert {s: (v["rank"], v["rank_of"], v["score_kind"]) for s, v in now.items()} == {
+        "RKA": (1, 3, "model"), "RKB": (2, 3, "model"), "RKC": (2, 3, "model"),
+        "RKD": (1, 1, "combined"), "RKE": (None, None, None), "RKG": (None, None, None),
+    }  # fmt: skip
+
+
+def test_the_digest_shares_a_place_and_gives_no_place_without_a_real_score(db_session, monkeypatch):
+    _night(db_session)
+    run(db_session, "rank-before", DAY - timedelta(days=3))
+    monkeypatch.setattr(screen_digest, "_fresh_symbols", lambda _db, _run, symbols: symbols)
+    out = screen_digest.digest(db_session, {"horizon": "15d", "word": "ALL"}, user_id=0, owner=True)
+    got = {x["symbol"]: (x["rank"], x["rank_of"]) for x in out["came_in"]}
+    assert got == {
+        "RKA": (1, 3), "RKB": (2, 3), "RKC": (2, 3), "RKD": (1, 1), "RKE": (None, None), "RKG": (None, None),
+    }  # fmt: skip
+
+
+def test_the_what_would_change_line_says_when_the_place_is_shared():
+    below = "Model score 50 is below the buy level 60 (a ranking, not a chance)."
+    ideas = [_idea("A", 0.8), _idea("B", 0.5), _idea("C", 0.5), _idea("D", 0.4)]
+    for i in ideas[1:]:
+        i.reasons, i.word, i.downgrade_reason = [below], "WAIT", None
+    ranks = what_would_change.model_ranks(ideas)
+
+    def line(i):
+        return what_would_change.what_would_change(i, rank=ranks[i.id])[0]["text"]
+
+    assert "Today it shares 2nd place among the 4 stocks the model scored; only the top 1" in line(ideas[1])
+    assert line(ideas[1]) == line(ideas[2])
+    assert "Today it ranks 4th of 4 stocks the model scored" in line(ideas[3])
+
+
+def test_the_shadow_test_page_says_which_ideas_are_left_out(db_session):
+    how = " ".join(shadow_test.build_view(db_session, NOW)["how"])
+    assert "An idea without a real model score is left out." in how
+    assert "Two kinds of score in one night are ranked separately." in how

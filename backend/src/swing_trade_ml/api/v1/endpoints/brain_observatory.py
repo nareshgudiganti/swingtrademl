@@ -18,6 +18,7 @@ from swing_trade_ml.api.deps import Principal, get_principal, require_owner
 from swing_trade_ml.api.v1.endpoints.brain import require_book_access
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.services import (
+    brain_rank,
     evidence_timeline,
     recommendation_status,
     research_journal,
@@ -221,7 +222,7 @@ def run_detail(run_id: str, db: ReadOnlyDb, principal: Annotated[Principal, Depe
     )
 
 
-def _decision_brief(d, run=None) -> dict:
+def _decision_brief(d, run=None, rank: brain_rank.Rank | None = None) -> dict:
     # #697: the score's horizon, the plan's horizon and the read-time recommendation status.
     status = recommendation_status.classify_in_run(d, run)
     return {
@@ -231,6 +232,7 @@ def _decision_brief(d, run=None) -> dict:
         "word": d.word,
         "confidence": d.confidence,
         "score_source": d.score_source,
+        "rank": rank.as_dict() if rank is not None else None,
         **recommendation_status.contract_fields(d, status),
     }
 
@@ -250,9 +252,10 @@ def stocks(
     require_book_access(principal, run.book)
     rows = queries.decisions(db, run_id, after_id, limit, symbol)
     page, more = rows[:limit], len(rows) > limit
+    ranks = brain_rank.as_sent(run, queries.scored_ideas(db, run_id))  # the whole run, never only this page
     return redact_response(
         {
-            "items": [_decision_brief(d, run) for d in page],
+            "items": [_decision_brief(d, run, ranks.get(d.id)) for d in page],
             "next_cursor": {"after_id": page[-1].id} if more and page else None,
         }
     )
@@ -331,7 +334,7 @@ def stock_detail(
         if snap
         else {"state": "not_observed", "why": "No feature snapshot stored by this run for this stock."}
     )
-    brief = _decision_brief(d, r)
+    brief = _decision_brief(d, r, brain_rank.as_sent(r, queries.scored_ideas(db, run_id)).get(d.id))
     # #697: no quantity for an idea that is not actionable (the stored row is unchanged).
     no_qty = d.kind == "idea" and not brief["recommendation"]["actionable"]
     return redact_response(

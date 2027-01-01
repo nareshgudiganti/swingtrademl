@@ -1,4 +1,5 @@
-"""Shadow Test: follow every ranked stock for its 15-trading-day window, bought or not.
+"""Shadow Test: follow every ranked stock for its 15-trading-day window, bought or not. An idea without a real
+model score has no rank (services/brain_rank.py), so it is not followed.
 
 Read-only. It answers "do higher-ranked stocks do better?" from what the brain already stored: every nightly
 live run's ranked ideas, graded by the learning loop (M09: +8% target, -4% stop, or timeout at day 15). It
@@ -324,7 +325,8 @@ def build_view(db: Session, now: datetime) -> dict:
         "running": running_rows,
         "finished": finished_rows,
         "how": [
-            "Rank recorded: a stock enters from the brain's nightly ranking.",
+            "Rank recorded: a stock enters from the brain's nightly ranking. An idea without a real model score "
+            "is left out. Two kinds of score in one night are ranked separately.",
             "Track daily: we follow its price for up to 15 trading days.",
             "Target, stop or day 15: the first outcome is recorded (+8%, -4% or day 15).",
             "Count outcome: it is added to the results of its original rank group.",

@@ -152,12 +152,9 @@ def _checks_out(d: BrainDecision, owner: bool) -> list[dict] | None:
     ]
 
 
-def _places(db, run: BrainRun | None, decisions=None) -> dict[int, brain_rank.Rank]:
-    """The rank of every idea of the run. A "why" run looks at one stock only, so it has none: that stock
-    would always be number 1 of 1."""
-    if run is None or run.kind == "why":
-        return {}
-    return brain_rank.ranks(service.decisions_for(db, run.id) if decisions is None else decisions)
+def _places(db, run: BrainRun | None) -> dict[int, brain_rank.Rank]:
+    """The rank of every idea of the run, for an answer that holds only one of them."""
+    return {} if run is None else brain_rank.as_sent(run, service.decisions_for(db, run.id))
 
 
 def _decision_out(
@@ -316,7 +313,7 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
         decisions = [d for d in decisions if d.kind != "holding"]
     evidence = _score_evidence(db, run, decisions)
     ranks = model_ranks(decisions)
-    places = _places(db, run, decisions)
+    places = brain_rank.as_sent(run, decisions)
     no_score = _no_score_reasons(db, run, decisions)
     # The permanent stock id of each decision's symbol on the run's own day (INT-02): one statement, additive.
     from swing_trade_ml.services.identity import intelligence_reads

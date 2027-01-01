@@ -68,13 +68,66 @@ def test_best_middle_worst_follow_the_score():
     assert t["days"] == 30
 
 
-def test_random_percentile_is_small_for_signal_and_large_for_none():
-    assert (
-        rd.random_percentile(_rows(signal=1.0, n_days=40), draws=200)["share_random_at_least_as_good"] < 0.1
-    )
-    assert (
-        rd.random_percentile(_rows(signal=0.0, n_days=40), draws=200)["share_random_at_least_as_good"] > 0.05
-    )
+def _market(n_stocks=20, n_days=60, drift=0.0):
+    """Made-up prices: each stock a random walk; `drift` adds more a day to the later names."""
+    rng = random.Random(5)
+    bars = {}
+    for i in range(n_stocks):
+        rows, c = [], 100.0
+        for k in range(n_days):
+            o, c = c, c * (1 + drift * i + rng.gauss(0, 0.012))
+            rows.append(
+                {"day": D0 + timedelta(days=k), "open": o, "high": max(o, c), "low": min(o, c), "close": c}
+            )
+        bars[f"S{i:02d}"] = pd.DataFrame(rows)
+    return bars
+
+
+def _scores(bars, n_days=40):
+    """A later name scores higher, the same every day."""
+    return {D0 + timedelta(days=k): {s: i / len(bars) for i, s in enumerate(bars)} for k in range(n_days)}
+
+
+RULE = {"horizon": 15, "target": 0.08, "stop": 0.04}
+
+
+def test_a_score_with_information_beats_the_random_draws_and_a_blind_one_does_not():
+    good = _market(drift=0.0006)
+    got = rd.best_five_compared(_scores(good), good, None, **RULE, draws=100)["lines"]
+    assert got["random_same_count"]["model_beats_share"] > 0.95
+    assert got["model"]["avg_net"] > got["every_stock"]["avg_net"]
+    blind = _market()
+    share = rd.best_five_compared(_scores(blind), blind, None, **RULE, draws=100)["lines"]
+    assert share["random_same_count"]["model_beats_share"] < 0.95
+
+
+def test_the_best_five_are_chosen_from_every_scored_stock_finished_or_not():
+    """The best-scored stock stops trading at once. It stays picked and counts as unfinished; taking the next
+    best instead would use knowledge from after the decision day."""
+    bars = _market()
+    day = D0 + timedelta(days=10)
+    bars["S19"] = bars["S19"][bars["S19"]["day"] <= day + timedelta(days=1)]
+    got = rd.best_five_compared({day: _scores(bars)[day]}, bars, None, **RULE, draws=10)["lines"]
+    assert (got["model"]["picked"], got["model"]["open"]) == (5, 1)
+    assert got["every_stock"]["picked"] == 20
+
+
+def test_equal_scores_go_to_the_first_name():
+    bars = _market()
+    day = D0
+    chosen = rd.best_five({day: dict.fromkeys(reversed(list(bars)), 0.5)})
+    assert chosen == {day: ["S00", "S01", "S02", "S03", "S04"]}
+
+
+def test_a_day_with_fewer_than_three_times_five_stocks_is_not_used():
+    assert rd.best_five({D0: {f"S{i}": i for i in range(14)}}) == {}
+    assert len(rd.best_five({D0: {f"S{i}": i for i in range(15)}})[D0]) == 5
+
+
+def test_days_that_cannot_be_compared_give_the_reason():
+    bars = _market(n_days=10)
+    assert "15 trading days" in rd.best_five_compared(_scores(bars, 5), bars, None, **RULE)["why_not"]
+    assert "15 stocks" in rd.best_five_compared({}, bars, None, **RULE)["why_not"]
 
 
 def test_thin_bands_are_flagged():
@@ -106,7 +159,7 @@ class _FakeDb:
 def test_full_run_on_fake_data_reads_the_signal_and_records_each_cutoff(monkeypatch):
     start = date(2026, 1, 1)
     n = 200
-    syms = [f"S{i}" for i in range(12)]
+    syms = [f"S{i:02d}" for i in range(16)]
     # stock i drifts by i basis points a day: a higher index really does better
     bars = {
         s: pd.DataFrame(
@@ -120,7 +173,7 @@ def test_full_run_on_fake_data_reads_the_signal_and_records_each_cutoff(monkeypa
     }
     monkeypatch.setattr("swing_trade_ml.brain.replay_score.load_bars", lambda db, symbols, upto: bars)
     instruments = [SimpleNamespace(tradingsymbol=s) for s in syms]
-    rank = {s: i / 12 for i, s in enumerate(syms)}
+    rank = {s: i / 16 for i, s in enumerate(syms)}
 
     res = rd.run_diagnostics(
         _FakeDb(instruments),
@@ -134,7 +187,17 @@ def test_full_run_on_fake_data_reads_the_signal_and_records_each_cutoff(monkeypa
     assert res["rank_correlation"]["mean"] > 0
     assert res["quintiles"][0]["avg_net"] > res["quintiles"][-1]["avg_net"]
     assert res["integrity"]["folds_whose_model_cutoff_is_missing_or_not_before_the_fold"] == []
-    assert "Score ranking diagnostics" in rd.plain_report(res)
+    # V3-B-01 slice 3: the best five against the five simple comparisons, from the one shared service
+    shared = res["best_five_compared"]
+    assert (shared["seed"], shared["draws"]) == (20_261_015, 1_000)
+    assert shared["lines"]["model"]["avg_net"] == pytest.approx(res["best_middle_worst_5"]["best"])
+    assert shared["lines"]["random_same_count"]["model_beats_share"] > 0.95
+    text = rd.plain_report(res)
+    assert "Score ranking diagnostics" in text and "Random, same number as the model" in text
+    assert "## Compared with simple choices" not in text  # a part of section 4, not a section of its own
+    assert "Not compared with simple choices: why." in rd.plain_report(
+        {**res, "best_five_compared": {"why_not": "why."}}
+    )
 
 
 def test_no_window_is_an_error():

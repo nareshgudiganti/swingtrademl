@@ -15,7 +15,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from swing_trade_ml.api.admin_step_up import StepUpAlways
-from swing_trade_ml.api.deps import DbSession, PlanAccessDep, PrincipalDep, actor_name, require_owner
+from swing_trade_ml.api.deps import (
+    DbSession,
+    PlanAccessDep,
+    PrincipalDep,
+    actor_name,
+    require_key_scope,
+    require_owner,
+)
 from swing_trade_ml.services import capabilities as service
 
 router = APIRouter(tags=["capabilities"])
@@ -54,7 +61,7 @@ class ChangesOut(BaseModel):
     changes: list[ChangeOut]
 
 
-@router.get("/me/capabilities", response_model=dict)
+@router.get("/me/capabilities", response_model=dict, dependencies=[Depends(require_key_scope)])
 def my_capabilities(access: PlanAccessDep, db: DbSession) -> dict[str, Any]:
     """Read-only. The frontend hides things with it; the API enforces the same rules on every call anyway."""
     resolved = service.resolved(db, plan_key=access.plan, unrestricted=access.unrestricted)

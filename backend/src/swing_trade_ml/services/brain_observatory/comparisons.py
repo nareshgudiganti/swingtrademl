@@ -131,10 +131,23 @@ def _check(picks: Picks, pool: Picks, rule: Rule, costs: CostStress, harder: Cos
             raise ValueError(f"{day}: {', '.join(other)} not on that day's stock list, so the sides differ.")
 
 
-def _market_days(prices: Mapping[str, pd.DataFrame]) -> list[date]:
-    """Days on which at least half of the listed stocks traded, so that one stock with longer prices decides nothing."""
-    traded = Counter(d for df in prices.values() for d in set(df["day"]))
-    return sorted(d for d, n in traded.items() if 2 * n >= len(prices))
+def _market_days(pool: Picks, prices: Mapping[str, pd.DataFrame]) -> list[date]:
+    """Days on which at least half of the stocks listed at that time traded, so that neither one stock with longer
+    prices nor many stocks that left the list long ago decide. "At that time" is the newest list up to the day; before
+    the first list it is the first one. Stocks without any price are not counted."""
+    traded: dict[date, set[str]] = {}
+    for symbol, df in prices.items():
+        for d in df["day"]:
+            traded.setdefault(d, set()).add(symbol)
+    lists = [(d, {s for s in pool[d] if s in prices}) for d in sorted(pool)]
+    lists = [(d, symbols) for d, symbols in lists if symbols]
+    days, at = [], 0
+    for d in sorted(traded) if lists else ():
+        while at + 1 < len(lists) and lists[at + 1][0] <= d:
+            at += 1
+        if 2 * len(traded[d] & lists[at][1]) >= len(lists[at][1]):
+            days.append(d)
+    return days
 
 
 def _random_same_count(
@@ -174,7 +187,7 @@ def _index_line(
 ) -> dict:
     """NIFTY over each finished trade's own days, bought and sold at the costs of a stock trade. A trade counts only
     when the index has a price on its first and its last day; otherwise NIFTY would be held for other days."""
-    index = pd.DataFrame(columns=["day"]) if index_bars is None else index_bars
+    index = pd.DataFrame(columns=["day"]) if index_bars is None or index_bars.empty else index_bars
     index_days = set(index["day"])
     stock_days: dict[str, list[date]] = {}
     got, left_out = [], 0
@@ -233,7 +246,7 @@ def compare(
     _check(picks, pool, rule, costs, harder)
     names = {s for symbols in pool.values() for s in symbols}
     prices = {s: df for s, df in bars.items() if s in names and len(df)}
-    market = _market_days(prices)
+    market = _market_days(pool, prices)
     last = market[-rule.horizon - 1] if len(market) > rule.horizon else None
     in_time = {d for d, symbols in pool.items() if symbols and last is not None and d <= last}
     picked_days = sorted(d for d in picks if picks[d])
@@ -328,7 +341,8 @@ def compare(
 
 
 def _check_account_days(pool: Picks, market: Sequence[date], days: Sequence[date]) -> None:
-    """Every account trades daily from the same first day, so neither list may skip a trading day."""
+    """Every account trades daily from the same first day, so neither list may skip a trading day. A day on which the
+    market was closed would push that day's picks to the next one, where they are not bought."""
     listed = sorted(d for d, symbols in pool.items() if symbols)
     if list(days) != sorted(set(days)) or not days or days[0] != listed[0] or not set(listed) <= set(days):
         raise ValueError(
@@ -338,10 +352,14 @@ def _check_account_days(pool: Picks, market: Sequence[date], days: Sequence[date
         raise ValueError(
             f"The account days leave out {len(missing)} trading day(s), the first is {missing[0]}."
         )
+    if closed := sorted(set(days) - set(market)):
+        raise ValueError(
+            f"The account days hold {len(closed)} on which the market was closed, first {closed[0]}."
+        )
     if missing := [d for d in days if d <= listed[-1] and d not in pool]:
         raise ValueError(
             f"An account needs the stock list of every trading day, not only the days with picks: {missing[0]} has none "
-            "(give an empty list for a day on which nothing could be bought)."
+            "(give an empty list for a trading day on which nothing could be bought)."
         )
 
 
@@ -366,10 +384,9 @@ def _accounts(
         for d in sorted(picks)
         for i, s in enumerate(picks[d])
     ]
-    priced = {d: [s for s in sorted(pool[d]) if s in prices] for d in sorted(pool)}
     return baselines.portfolio_level(
         ordered,
-        priced,
+        {d: list(pool[d]) for d in pool},  # without prices too: the locked accounts draw from the whole list
         prices,
         list(ask.days),
         dict(ask.sectors),
@@ -438,8 +455,8 @@ def report_text(result: dict) -> str:
         )
     if not rows["random_5"]["like_for_like"]:
         lines.append(
-            "The model did not pick five stocks every day, so its average cannot be set against random five. Use "
-            "random with the same number, and the difference per day below."
+            "The model did not pick five stocks every day, so its average cannot be set against random five, "
+            "every stock or the risers. Use random with the same number, and the difference per day below."
         )
     if (share := rows["random_same_count"]["model_beats_share"]) is not None:
         lines.append(
@@ -454,6 +471,15 @@ def report_text(result: dict) -> str:
     else:
         lines.append(
             f"{NOT_ENOUGH}: {edge['days']} days with finished trades, {defs.MIN_CONFIDENCE_DAYS} are needed."
+        )
+    if accounts := result["accounts"]:
+        held = accounts["nifty_hold"]
+        lines.append(
+            f"Whole accounts from {accounts['first_day']} to {accounts['last_day']}, Rs {accounts['capital']:,.0f} each: "
+            f"model {_pct(accounts['candidate']['final_net_return'])}, random five "
+            f"{_pct(accounts['random_5']['final_net_return']['median'])} (middle of {accounts['random_5']['runs']} "
+            f"accounts), five strongest risers {_pct(accounts['momentum_5']['final_net_return'])}, NIFTY bought and held "
+            f"{_pct(held and held['final_net_return'])}, cash {_pct(0.0)}."
         )
     lines += [
         "",

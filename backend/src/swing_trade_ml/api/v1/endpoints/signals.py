@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, time, timedelta
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import aliased
 
 from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, PrincipalDep
@@ -70,6 +70,13 @@ def _private_last(principal: Principal, rows: list) -> list:
     )
 
 
+def _without_private(db: DbSession, principal: Principal, stmt: Select) -> Select:
+    """A service key does not read the signals of the owner's private strategies (My Holdings, hand buys)."""
+    if principal.service_scope is None:
+        return stmt
+    return stmt.where(Signal.strategy_id.not_in(owner_private_strategy_ids(db)))
+
+
 @router.get("", response_model=list[SignalOut])
 def list_signals(
     db: DbSession,
@@ -89,6 +96,7 @@ def list_signals(
     )
     if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
         stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
+    stmt = _without_private(db, principal, stmt)
     if signal_type:
         stmt = stmt.where(Signal.signal_type == signal_type.upper())
     if executed_only:
@@ -155,6 +163,7 @@ def latest_actionable(
     )
     if not principal.is_owner:  # V3-E-06: the Brain's rows are saved best score first
         stmt = stmt.where(brain_score_privacy.not_brain(Signal.strategy_id))
+    stmt = _without_private(db, principal, stmt)
     if symbol:
         stmt = stmt.where(Instrument.tradingsymbol == symbol.strip().upper())
         limit = max(limit, 200)

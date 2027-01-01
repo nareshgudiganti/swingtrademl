@@ -13,12 +13,13 @@ from sqlalchemy.orm import Session
 
 from swing_trade_ml.core import capabilities as caps
 from swing_trade_ml.core.config import settings
+from swing_trade_ml.core.enums import TradingMode
 from swing_trade_ml.core.plan_access import PlanAccess  # moved to core; re-exported here for every caller
 from swing_trade_ml.core.plans import DEFAULT_PLAN, FEATURES, PLAN_KEYS
 from swing_trade_ml.core.security import decode_access_token
 from swing_trade_ml.db.models.session import User
 from swing_trade_ml.db.session import get_db
-from swing_trade_ml.services import service_keys
+from swing_trade_ml.services import holding_privacy, service_keys
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -173,6 +174,11 @@ def plan_access_for(db: Session, principal: Principal, preview: str | None = Non
     )
 
 
+def traded_stocks_hidden(principal: Principal, access: PlanAccess) -> bool:
+    """A service key, while the bot's positions or trades are off: no stock is named as held or traded."""
+    return principal.service_scope is not None and bool(access.blocked & caps.TRADED_STOCKS)
+
+
 def get_plan_access(
     principal: Annotated[Principal, Depends(get_principal)],
     db: DbSession,
@@ -247,6 +253,7 @@ TESTER_PRIVATE_PREFIXES: tuple[str, ...] = (
 PRIVATE_AREA = "This is a private part of the app. You don't have access."
 SWITCHED_OFF = "This part of the app is switched off."
 KEY_NOT_ALLOWED = "This key is not allowed to use this route."
+REAL_ACCOUNT = "This is a private account. You don't have access."
 
 
 def _route_path(request: Request) -> str:
@@ -294,6 +301,7 @@ async def require_auth(
     safety switch, which it silently allowed before (audit F-17).
     """
     path = _route_path(request)
+    holding_privacy.hide_all(traded_stocks_hidden(principal, access))
     # The capability this route belongs to, from the registry (core/capabilities.py, #335).
     brain_gate = caps.brain_route_gate(request.method, path)
     rule = caps.route_table().get((request.method, path))
@@ -312,6 +320,9 @@ async def require_auth(
         query = {k: request.query_params.getlist(k) for k in request.query_params}
         if caps.service_key_capabilities(path, query) & access.blocked:
             raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCHED_OFF)
+        # The practice account only: `mode` would choose the real one.
+        if path.startswith("/portfolio/") and set(query.get("mode", ())) - {"", TradingMode.PAPER}:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, REAL_ACCOUNT)
         return
     # A person's own watchlist: open to every signed-in person (no plan needed), never to the API key.
     if (request.method, path) in SELF_SERVICE_ROUTES:

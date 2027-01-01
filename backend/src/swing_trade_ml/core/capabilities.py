@@ -224,19 +224,28 @@ def route_table() -> dict[tuple[str, str], tuple[str, dict[str, str]]]:
 
 
 _POSITIONS, _TRADES = "results.bot_positions", "results.bot_trades"
+#: With either switched off, no answer to a service key says which stock the bot holds, bought or sold.
+TRADED_STOCKS = frozenset({_POSITIONS, _TRADES})
 
 # For service keys only: pages that show the bot's positions or results but belong to no capability above. They
 # are not in `routes` on purpose: a capability's routes also OPEN a page to members whose plan has the feature.
 _KEY_PAGES: dict[str, frozenset[str]] = {
-    "/portfolio/positions": frozenset({_POSITIONS}),
+    "/portfolio/summary": TRADED_STOCKS,
+    "/portfolio/positions": TRADED_STOCKS,
     "/portfolio/health": frozenset({_POSITIONS}),
-    "/portfolio/equity-curve": frozenset({_POSITIONS}),
+    "/portfolio/equity-curve": TRADED_STOCKS,
+    "/brain/track/{symbol}": frozenset({_POSITIONS}),
     "/beginner/events": frozenset({_POSITIONS}),  # only the list for held stocks, see below
-    "/orders": frozenset({_POSITIONS, _TRADES}),
-    "/orders/{order_id}": frozenset({_POSITIONS, _TRADES}),
-    "/beginner/evidence": frozenset({_POSITIONS, _TRADES}),
-    "/beginner/insights": frozenset({_POSITIONS, _TRADES}),
-    "/strategies/performance": frozenset({_POSITIONS, _TRADES}),
+    "/orders": TRADED_STOCKS,
+    "/orders/{order_id}": TRADED_STOCKS,
+    "/beginner/evidence": TRADED_STOCKS,
+    "/beginner/insights": TRADED_STOCKS,
+    "/strategies/performance": TRADED_STOCKS,
+    # Each row says whether the bot bought or sold on the signal.
+    "/signals": TRADED_STOCKS,
+    "/signals/latest": TRADED_STOCKS,
+    "/signals/track-record": TRADED_STOCKS,
+    "/strategies/{strategy_id}/signals": TRADED_STOCKS,
 }
 
 
@@ -254,9 +263,7 @@ def service_key_capabilities(path: str, query: Mapping[str, Sequence[str]]) -> f
             return frozenset()
     if path == "/beginner/events" and "held" not in (query.get("scope") or ()):
         return frozenset()
-    if by_book:
-        return frozenset({rule[0]})
-    return _KEY_PAGES.get(path, frozenset())
+    return _KEY_PAGES.get(path, frozenset()) | (frozenset({rule[0]}) if by_book else frozenset())
 
 
 def legacy_route_rules() -> dict[tuple[str, str], tuple[str, dict[str, str]]]:

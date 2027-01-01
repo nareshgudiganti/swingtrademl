@@ -921,6 +921,9 @@ def why(
             "trace": [],
         }
     run_id = _recent_why_run(db, target, book)
+    if run_id is None and principal.service_scope is not None:
+        # A service key only reads: it gets today's stored night, never a run of its own.
+        return _why_stored(db, symbol, brain_strategy.today_ist(), book, owner=False)
     if run_id is None:
         _ctx, run_id = service.run_brain(db, kind="why", symbols=[target], book=book)
     run = db.get(BrainRun, run_id)

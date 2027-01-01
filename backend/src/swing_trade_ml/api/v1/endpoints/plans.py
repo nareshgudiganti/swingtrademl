@@ -17,6 +17,7 @@ from swing_trade_ml.api.deps import (
     PrincipalDep,
     actor_name,
     get_principal,
+    require_key_scope,
     require_owner,
 )
 from swing_trade_ml.core.config import settings
@@ -42,7 +43,7 @@ class SwitchUpdate(BaseModel):
     enabled: bool
 
 
-@router.get("/me/plan", response_model=dict)
+@router.get("/me/plan", response_model=dict, dependencies=[Depends(require_key_scope)])
 def my_plan(
     access: PlanAccessDep, principal: Annotated[Principal, Depends(get_principal)], db: DbSession
 ) -> dict[str, Any]:

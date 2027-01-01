@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from swing_trade_ml.api.deps import DbSession, Principal, get_principal
+from swing_trade_ml.api.deps import DbSession, PlanAccessDep, Principal, get_principal
 from swing_trade_ml.services import (
     ops_digest,
     scan_evidence,
@@ -43,9 +43,33 @@ async def _owner_only(principal: Annotated[Principal, Depends(get_principal)]) -
 router = APIRouter(prefix="/ops", tags=["ops"], dependencies=[Depends(_owner_or_ops_key)])
 
 
+#: The parts of the app whose stocks the digest's trading section names.
+_TRADED_STOCKS = frozenset({"results.bot_positions", "results.bot_trades"})
+_HIDDEN = "hidden"
+
+
+def _without_traded_stocks(trading: dict[str, Any]) -> dict[str, Any]:
+    """The same counts and list lengths, with no stock named (a broker's message can name it too)."""
+    hide = {"symbol": _HIDDEN, "message": _HIDDEN}
+    out = dict(trading)
+    for key in ("orders_failed", "positions_opened_today", "positions_closed_today"):
+        out[key] = [
+            {k: hide.get(k, v) for k, v in row.items()} if isinstance(row, dict) else _HIDDEN
+            for row in trading[key]
+        ]
+    return out
+
+
 @router.get("/digest")
-def digest(db: DbSession, principal: Annotated[Principal, Depends(get_principal)]) -> dict[str, Any]:
-    return ops_digest.build_digest(db, owner=principal.is_owner)
+def digest(
+    db: DbSession, principal: Annotated[Principal, Depends(get_principal)], access: PlanAccessDep
+) -> dict[str, Any]:
+    out = ops_digest.build_digest(db, owner=principal.is_owner)
+    # With the bot's positions or trades switched off, a service key gets the day's counts without the stocks.
+    trading = out["trading_paper"]
+    if principal.service_scope is not None and access.blocked & _TRADED_STOCKS and "error" not in trading:
+        out["trading_paper"] = _without_traded_stocks(trading)
+    return out
 
 
 @router.get("/data-freshness")

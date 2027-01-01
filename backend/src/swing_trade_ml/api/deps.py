@@ -246,6 +246,7 @@ TESTER_PRIVATE_PREFIXES: tuple[str, ...] = (
 )
 PRIVATE_AREA = "This is a private part of the app. You don't have access."
 SWITCHED_OFF = "This part of the app is switched off."
+KEY_NOT_ALLOWED = "This key is not allowed to use this route."
 
 
 def _route_path(request: Request) -> str:
@@ -259,6 +260,17 @@ def _route_path(request: Request) -> str:
 
 def _is_private_area(path: str) -> bool:
     return any(path == p or path.startswith(p + "/") for p in TESTER_PRIVATE_PREFIXES)
+
+
+async def require_key_scope(
+    request: Request, principal: Annotated[Principal, Depends(get_principal)]
+) -> None:
+    """For a route outside `require_auth`: a service key still needs the route in its scope. People and the
+    owner's shared key pass."""
+    if principal.service_scope is not None and not service_keys.scope_allows(
+        principal.service_scope, request.method, _route_path(request)
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, KEY_NOT_ALLOWED)
 
 
 async def require_auth(
@@ -295,7 +307,11 @@ async def require_auth(
     # A scoped service key: only the GET routes its scope names, nothing else, whatever plans say.
     if principal.service_scope is not None:
         if not service_keys.scope_allows(principal.service_scope, request.method, path):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "This key is not allowed to use this route.")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, KEY_NOT_ALLOWED)
+        # A key gets the bot's book when it names none, so "switched off" must not depend on naming it.
+        query = {k: request.query_params.getlist(k) for k in request.query_params}
+        if caps.service_key_capabilities(path, query) & access.blocked:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, SWITCHED_OFF)
         return
     # A person's own watchlist: open to every signed-in person (no plan needed), never to the API key.
     if (request.method, path) in SELF_SERVICE_ROUTES:

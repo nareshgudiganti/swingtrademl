@@ -24,7 +24,7 @@ Pure: no database and no request. The database layers live in services/capabilit
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -221,6 +221,42 @@ def route_table() -> dict[tuple[str, str], tuple[str, dict[str, str]]]:
         for r in cap.routes:
             table[(r.method, r.path)] = (cap.id, dict(r.query))
     return table
+
+
+_POSITIONS, _TRADES = "results.bot_positions", "results.bot_trades"
+
+# For service keys only: pages that show the bot's positions or results but belong to no capability above. They
+# are not in `routes` on purpose: a capability's routes also OPEN a page to members whose plan has the feature.
+_KEY_PAGES: dict[str, frozenset[str]] = {
+    "/portfolio/positions": frozenset({_POSITIONS}),
+    "/portfolio/health": frozenset({_POSITIONS}),
+    "/portfolio/equity-curve": frozenset({_POSITIONS}),
+    "/beginner/events": frozenset({_POSITIONS}),  # only the list for held stocks, see below
+    "/orders": frozenset({_POSITIONS, _TRADES}),
+    "/orders/{order_id}": frozenset({_POSITIONS, _TRADES}),
+    "/beginner/evidence": frozenset({_POSITIONS, _TRADES}),
+    "/beginner/insights": frozenset({_POSITIONS, _TRADES}),
+    "/strategies/performance": frozenset({_POSITIONS, _TRADES}),
+}
+
+
+def service_key_capabilities(path: str, query: Mapping[str, Sequence[str]]) -> frozenset[str]:
+    """The capabilities a service key's GET of `path` shows: switched off, any one of them closes it for the key.
+
+    A page that takes a book counts as the bot's unless every book named is the testing book, because without
+    one it answers with the bot's. So leaving the book out never opens what was switched off.
+    """
+    rule = route_table().get(("GET", path))
+    by_book = rule is not None and "book" in rule[1]
+    if by_book or path == "/portfolio/health":
+        books = query.get("book") or ()
+        if books and all(b == "tester" for b in books):
+            return frozenset()
+    if path == "/beginner/events" and "held" not in (query.get("scope") or ()):
+        return frozenset()
+    if by_book:
+        return frozenset({rule[0]})
+    return _KEY_PAGES.get(path, frozenset())
 
 
 def legacy_route_rules() -> dict[tuple[str, str], tuple[str, dict[str, str]]]:

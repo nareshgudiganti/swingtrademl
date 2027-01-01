@@ -11,7 +11,6 @@ from swing_trade_ml.brain.replay_report import (
     all_eligible_stats,
     apply_market_gate,
     plain_summary,
-    random_baseline,
     track_stats,
 )
 from swing_trade_ml.brain.replay_scoring import StrictOutcome
@@ -76,25 +75,6 @@ def test_score_buckets_split_hit_rates():
     assert s["by_score"]["60-69"] == {"resolved": 1, "hit_rate": 0.0}
 
 
-def test_random_baseline_is_repeatable_and_ordered():
-    pool = {D: ["A", "B", "C", "D"]}
-    outcomes = {
-        ("A", D): strict("target", 0.07),
-        ("B", D): strict("stop", -0.045),
-        ("C", D): strict("stop", -0.045),
-        ("D", D): strict("open"),
-    }
-    one = random_baseline(pool, {D: 2}, outcomes, draws=50, seed=1)
-    two = random_baseline(pool, {D: 2}, outcomes, draws=50, seed=1)
-    assert one == two
-    assert one["p5"] <= one["mean"] <= one["p95"]
-
-
-def test_random_baseline_with_no_picks_is_empty_not_an_error():
-    out = random_baseline({D: ["A"]}, {}, {}, draws=10, seed=1)
-    assert out["mean"] is None
-
-
 def test_all_eligible_counts_every_stock_that_day():
     pool = {D: ["A", "B"]}
     outcomes = {("A", D): strict("target", 0.07), ("B", D): strict("stop", -0.045)}
@@ -126,13 +106,14 @@ def test_summary_lists_failed_days_and_limitations():
         "track_a": track_stats([idea("A", "target", 0.07)]),
         "track_b": track_stats([idea("A", "target", 0.07)]),
         "baselines": {
-            "random": {"mean": 0.0, "p5": -0.01, "p95": 0.01, "draws": 50},
+            "shared": {"why_not": "Too early: no day."},
             "all_eligible": track_stats([]),
         },
         "limitations": list(LIMITATIONS),
     }
     text = plain_summary(report)
     assert "2026-09-03" in text and "limits" in text.lower()
+    assert "Not compared with simple choices: Too early: no day." in text
 
 
 def test_market_gate_keeps_only_the_strongest_few_by_mode():

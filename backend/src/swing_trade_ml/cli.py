@@ -1280,7 +1280,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--days", type=int, default=None, help="Trading days ending at the last closed day")
     b.add_argument("--symbols", default=None, help="Comma-separated (default: full universe)")
     b.add_argument("--book", default="paper", choices=["paper", "live"])
-    b.add_argument("--draws", type=int, default=200, help="Random-baseline repeats")
+    b.add_argument("--draws", type=int, default=1_000, help="Random-baseline repeats")
     b.add_argument("--out", default=None, help="Report path (default: docs/brain/evidence/replay_score_*)")
     b.add_argument("--asof-model", default=None, help="Name of a model made by `brain asof-train`")
     b.add_argument(

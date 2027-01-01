@@ -202,8 +202,8 @@ def test_full_run_on_fake_data_reads_the_signal_and_records_each_cutoff(monkeypa
 
 
 def test_the_full_run_keeps_unfinished_picks_and_uses_the_nifty_prices(monkeypatch):
-    """The best-scored stock stops trading inside the test window. Its last picks cannot finish, which nobody knew
-    on the day, so they stay picked. NIFTY comes from its own prices."""
+    """The best-scored stock stops trading inside the test window. Its last picks cannot finish. Nobody
+    knew that on the day, so they stay picked. NIFTY comes from its own prices."""
     bars = _market(n_stocks=16, n_days=100)
     top = bars["S15"]
     stops = D0 + timedelta(days=50)

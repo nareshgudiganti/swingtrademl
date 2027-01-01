@@ -11,7 +11,7 @@ The signed-in owner and the owner's shared key keep what they had. Made-up data,
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import event, func, select
@@ -498,8 +498,8 @@ def test_a_key_gets_stored_prices_and_never_calls_the_broker(client, db_session,
         [
             Quote(instrument_id=idea.id, last_price=123.5, ts=at),
             Candle(instrument_id=idea.id, ts=at - timedelta(days=2), close=120.0, **bar),
-            Candle(instrument_id=other.id, ts=at - timedelta(days=3), close=70.0, **bar),
-            Candle(instrument_id=other.id, ts=at - timedelta(days=2), close=71.0, **bar),
+            Candle(instrument_id=other.id, ts=last_bar - timedelta(days=1), close=70.0, **bar),
+            Candle(instrument_id=other.id, ts=last_bar, close=71.0, **bar),
             # an old quote loses to a later close, but not to a bar of a day that has not closed yet
             Quote(instrument_id=held.id, last_price=100.0, ts=last_bar - timedelta(days=3)),
             Candle(instrument_id=held.id, ts=last_bar, close=110.0, **bar),
@@ -511,6 +511,24 @@ def test_a_key_gets_stored_prices_and_never_calls_the_broker(client, db_session,
     assert stored.json() == {"NSE:PVIDEA": 123.5, "NSE:PVOTHER": 71.0, "NSE:PVHELD": 110.0}
     assert asked == []
     assert client.get(url, headers=SHARED_KEY).json()["NSE:PVIDEA"] == 1.0 and asked
+
+
+@pytest.mark.parametrize("read_at, price", [(time(15, 40), 100.0), (time(15, 50), 110.0)])
+def test_a_price_of_the_last_15_minutes_wins_over_the_close(db_session, world, read_at, price):
+    """The paper broker's rule: just after the close, a quote from 15:29 is still the current price."""
+    from swing_trade_ml.api.v1.endpoints.market_data import _stored_prices
+
+    day = date(2026, 9, 24)  # a Thursday
+    stock = world.inst["PVOTHER"].id
+    for table in (Candle, Quote):
+        db_session.query(table).filter(table.instrument_id == stock).delete()
+    midnight = datetime.combine(day, time(0, 0), tzinfo=IST)
+    db_session.add(Quote(instrument_id=stock, last_price=100.0, ts=midnight + timedelta(hours=15, minutes=29)))
+    bar = {"interval": "day", "open": 1, "high": 1, "low": 1, "volume": 1}
+    db_session.add(Candle(instrument_id=stock, ts=midnight, close=110.0, **bar))
+    db_session.flush()
+    now = datetime.combine(day, read_at, tzinfo=IST)
+    assert _stored_prices(["NSE:PVOTHER"], db_session, now) == {"NSE:PVOTHER": price}
 
 
 def test_a_key_reads_no_results_of_a_private_strategy(client, db_session, world):

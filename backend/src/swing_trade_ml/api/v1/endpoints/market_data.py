@@ -25,7 +25,12 @@ from swing_trade_ml.schemas import (
     QuoteOut,
 )
 from swing_trade_ml.services import ingestion, market_feeds
-from swing_trade_ml.services.quote_snapshot import QuotePoint, build_snapshot, candle_points
+from swing_trade_ml.services.quote_snapshot import (
+    STALE_AFTER_SECONDS,
+    QuotePoint,
+    build_snapshot,
+    candle_points,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 log = get_logger(__name__)
@@ -126,10 +131,11 @@ def get_price_snapshot(symbol: str, db: DbSession, exchange: str = "NSE") -> Pri
     return PriceSnapshotOut(symbol=instrument.tradingsymbol, **{**asdict(snap), "state": snap.state.value})
 
 
-def _stored_prices(keys: list[str], db: DbSession) -> dict[str, float]:
-    """The cached quote of each stock, or its last finished daily close where that is later (the rule of the
-    paper broker's own fallback). Never asks the broker."""
-    last_day = last_closed_trading_day(datetime.now(IST))
+def _stored_prices(keys: list[str], db: DbSession, now: datetime | None = None) -> dict[str, float]:
+    """The cached quote of each stock, or its last finished daily close where that is later and the quote
+    is not a current one (the rule of the paper broker's own fallback). Never asks the broker."""
+    now = now or datetime.now(IST)
+    last_day = last_closed_trading_day(now)
     finished = datetime.combine(last_day + timedelta(days=1), time(0, 0), tzinfo=IST)
     out: dict[str, float] = {}
     for key in keys:
@@ -146,7 +152,9 @@ def _stored_prices(keys: list[str], db: DbSession) -> dict[str, float]:
         )
         if bar is not None and quote is not None:
             closed_at = datetime.combine(bar.ts.astimezone(IST).date(), settings.market_close, tzinfo=IST)
-            bar = bar if closed_at > quote.ts else None
+            same_day = quote.ts.astimezone(IST).date() == now.astimezone(IST).date()
+            current = same_day and 0 <= (now - quote.ts).total_seconds() <= STALE_AFTER_SECONDS
+            bar = bar if closed_at > quote.ts and not current else None
         if bar is not None or quote is not None:
             out[key] = float(bar.close if bar is not None else quote.last_price)
     return out

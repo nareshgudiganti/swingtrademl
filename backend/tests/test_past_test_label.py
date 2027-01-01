@@ -108,6 +108,7 @@ class _Stub:
             policy_code=row.policy_code,
             target_pct=row.target_pct,
             stop_pct=row.stop_pct,
+            half_out_pct=row.half_out_pct,
         )
 
 
@@ -156,6 +157,7 @@ def _brain(status: str | None) -> dict:
         policy_code="p",
         target_pct=0.08,
         stop_pct=0.04,
+        half_out_pct=0.05,
         evidence_status=status,
         outcome=None,
     )

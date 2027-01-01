@@ -17,6 +17,7 @@ from swing_trade_ml.brain import score_evidence
 from swing_trade_ml.brain.horizons.policy import DEFAULT_POLICIES
 from swing_trade_ml.core import research_config
 from swing_trade_ml.core.research_config import ValidatedModel
+from swing_trade_ml.db.models.brain import BrainHorizonDecision
 from swing_trade_ml.db.models.horizon import HorizonRecordRow
 from swing_trade_ml.db.models.identity import ScoreLedger
 from swing_trade_ml.services import score_contract as sc
@@ -70,6 +71,7 @@ def _validate(*, model=None, entries=None, **kw):
         "policy_code": FIVE.code,
         "target_pct": FIVE.target_pct,
         "stop_pct": FIVE.stop_pct,
+        "half_out_pct": FIVE.half_out_pct,
     }
     registered = SimpleNamespace(**{**MODEL, **(model or {})})
     return sc.validate(registered, validated=(_entry(),) if entries is None else entries, **{**values, **kw})
@@ -97,6 +99,7 @@ def test_the_real_list_is_empty_so_nothing_is_validated():
         ({"score_source": None}, "SCORE_NOT_FROM_MODEL"),
         ({"target_pct": 0.08}, "POLICY_MISMATCH"),
         ({"stop_pct": 0.03}, "POLICY_MISMATCH"),
+        ({"half_out_pct": 0.01}, "POLICY_MISMATCH"),
         ({"policy_code": "another"}, "POLICY_MISMATCH"),
         ({"policy_code": None}, "POLICY_MISMATCH"),
         ({"model": {"label_kind": "endpoint"}}, "POLICY_MISMATCH"),
@@ -118,9 +121,31 @@ def test_a_model_that_is_not_registered_is_not_validated():
         policy_code=FIVE.code,
         target_pct=FIVE.target_pct,
         stop_pct=FIVE.stop_pct,
+        half_out_pct=FIVE.half_out_pct,
         validated=(_entry(),),
     )
     assert (got.status, got.reason_code) == ("not_validated", "MODEL_UNKNOWN")
+
+
+@pytest.mark.parametrize(
+    ("half_out", "status"), [(0.05, "validated"), (None, "not_validated"), (0.03, "not_validated")]
+)
+def test_a_rule_that_sells_half_early_needs_that_half_out_on_the_record(half_out, status):
+    """The 15-day rule sells half at +5%: a record without it, or with another one, is another exit plan."""
+    rule = DEFAULT_POLICIES[15]
+    numbers = {"target_pct": rule.target_pct, "stop_pct": rule.stop_pct, "policy_code": rule.code}
+    got = _validate(
+        model={
+            "prediction_horizon_days": 15,
+            "target_return_pct": rule.target_pct,
+            "stop_return_pct": rule.stop_pct,
+        },
+        entries=(_entry(horizon_days=15, **numbers),),
+        horizon_days=15,
+        half_out_pct=half_out,
+        **numbers,
+    )
+    assert got.status == status
 
 
 # --- the seven facts ------------------------------------------------------------------------------------------------
@@ -294,6 +319,46 @@ def test_only_the_listed_models_fresh_trade_is_a_recommendation(db_session, mode
     db_session.expire_all()
     five = si.detail(db_session, sid, now=NOW, include_research=True)["horizons"]["5"]["latest"]
     assert five["score_facts"]["validation_status"] == "validated" and five["actionable"] is False
+
+
+@pytest.mark.parametrize("owner", [True, False])
+def test_a_record_with_another_half_out_rule_is_not_validated(db_session, models, monkeypatch, owner):
+    """Code, target and stop are the approved ones, but the stored plan also sells half early: another exit plan."""
+    sid = _validated_stock(db_session, models, monkeypatch)
+    db_session.execute(
+        update(HorizonRecordRow)
+        .where(HorizonRecordRow.security_id == sid, HorizonRecordRow.horizon_days == 5)
+        .values(half_out_pct=0.01)
+    )
+    db_session.expire_all()
+    latest = si.detail(db_session, sid, now=NOW, include_research=owner)["horizons"]["5"]["latest"]
+    assert latest["score_facts"]["validation_reason_code"] == "POLICY_MISMATCH"
+    assert latest["actionable"] is False
+    if not owner:
+        assert latest["decision"] is None and latest["reason"] is None and latest["plan"] is None
+
+
+@pytest.mark.parametrize(("half_out", "status"), [(None, "validated"), (0.01, "not_validated")])
+def test_a_brain_assessment_is_judged_on_its_stored_half_out_rule_too(
+    db_session, models, monkeypatch, half_out, status
+):
+    sid = _validated_stock(db_session, models, monkeypatch)
+    model = models[5]
+    db_session.execute(
+        update(BrainHorizonDecision).values(
+            score_source="model",
+            model_id=model.id,
+            model_name=model.name,
+            model_version=model.version,
+            policy_code=FIVE.code,
+            target_pct=FIVE.target_pct,
+            stop_pct=FIVE.stop_pct,
+            half_out_pct=half_out,
+        )
+    )
+    db_session.expire_all()
+    five = si.detail(db_session, sid, now=NOW, include_research=True)["horizons"]["5"]
+    assert five["brain_latest"]["score_facts"]["validation_status"] == status
 
 
 def test_an_expired_record_is_never_a_recommendation(db_session, models, monkeypatch):

@@ -169,8 +169,13 @@ def approved_plan(horizon: int | None) -> dict[str, Any]:
     """The approved rule of one horizon as `find_validated_for_model` takes it; all None when there is none."""
     policy = DEFAULT_POLICIES.get(horizon) if horizon is not None else None
     if policy is None or not policy.approved:
-        return {"policy_code": None, "target_pct": None, "stop_pct": None}
-    return {"policy_code": policy.code, "target_pct": policy.target_pct, "stop_pct": policy.stop_pct}
+        return {"policy_code": None, "target_pct": None, "stop_pct": None, "half_out_pct": None}
+    return {
+        "policy_code": policy.code,
+        "target_pct": policy.target_pct,
+        "stop_pct": policy.stop_pct,
+        "half_out_pct": policy.half_out_pct,
+    }
 
 
 def find_validated_for_model(
@@ -181,10 +186,15 @@ def find_validated_for_model(
     policy_code: str | None,
     target_pct: float | None,
     stop_pct: float | None,
+    half_out_pct: float | None,
 ) -> ValidatedModel | None:
     """`find_validated` for a registry row and the plan stored with its score (V3-E-05). None as well when the plan
-    is not recorded or is not the rule the model was trained on."""
+    is not recorded, is not the rule the model was trained on, or is not the approved policy it names: the same
+    horizon, target, stop and half-out that `classify` asks of a Brain idea."""
     if policy_code is None or target_pct is None:
+        return None
+    policy = policy_for_rule(horizon, target_pct, stop_pct, half_out_pct)
+    if policy is None or policy.code != policy_code:
         return None
     if not (same_rule(target_pct, model.target_return_pct) and same_rule(stop_pct, model.stop_return_pct)):
         return None

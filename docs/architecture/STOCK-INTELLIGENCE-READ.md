@@ -31,8 +31,9 @@ Every record, ledger score and Brain assessment carries `score_facts`, built by 
 | `validation_status` | `validated` or `not_validated`, with `validation_reason_code` and `validation_reason` |
 | `unknown` | The names of facts that are not recorded. They are sent as null, and the score is `not_validated` |
 
-`validated` needs an entry in the list for exactly this model, version, horizon, target, stop and policy, and the model's
-own score (a Brain row of the ledger, a combined score or an unfamiliar source is not). A ledger score has no plan beside
+`validated` needs an entry in the list for exactly this model, version, horizon, target, stop and policy, a stored plan
+that is that approved policy in full (its half-out rule too), and the model's own score (a Brain row of the ledger, a
+combined score or an unfamiliar source is not). A ledger score has no plan beside
 it, so it is judged on its horizon's approved rule. A view of a past time never uses today's list (`NOT_AS_OF`).
 
 ## Where each category comes from

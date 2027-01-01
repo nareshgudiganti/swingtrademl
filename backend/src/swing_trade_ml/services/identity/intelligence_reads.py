@@ -130,6 +130,7 @@ class BrainAssessment:
     policy_code: str | None
     target_pct: float | None
     stop_pct: float | None
+    half_out_pct: float | None
     evidence_status: str | None  # the status stored beside the decision, never recomputed here
     outcome: dict[str, Any] | None  # the graded result in `brain_horizon_outcomes`, or None (not graded yet)
 
@@ -313,6 +314,7 @@ def brain_assessments(
                 policy_code=dec.policy_code,
                 target_pct=dec.target_pct,
                 stop_pct=dec.stop_pct,
+                half_out_pct=dec.half_out_pct,
                 evidence_status=None if stored is None else stored.get("status"),
                 outcome=None
                 if outcome is None

@@ -146,7 +146,12 @@ class _Evidence:
         if not plan:
             return score_contract.validate_score_only(model, **stored)
         return score_contract.validate(
-            model, **stored, policy_code=row.policy_code, target_pct=row.target_pct, stop_pct=row.stop_pct
+            model,
+            **stored,
+            policy_code=row.policy_code,
+            target_pct=row.target_pct,
+            stop_pct=row.stop_pct,
+            half_out_pct=row.half_out_pct,
         )
 
     def of(self, model_id: int | None, horizon: int) -> dict[str, Any]:

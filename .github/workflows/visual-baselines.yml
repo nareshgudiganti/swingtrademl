@@ -23,7 +23,7 @@ jobs:
         working-directory: frontend
       - run: npx playwright test e2e/visual-regression.spec.ts --update-snapshots --retries=0
         working-directory: frontend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: visual-baselines
           path: frontend/e2e/visual-regression.spec.ts-snapshots/*.png

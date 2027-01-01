@@ -201,6 +201,7 @@ forgotten; each item says what it waits for.
 
 | Date | Decision | Scope |
 |---|---|---|
+| 1 Jan 2027 | V3-A-10 started: India VIX gets its own data check (completes the decision of 22 Dec 2026) | a rise of more than 20% on the newest day stops new trades that day; a gap in the history alone does not; the range 8 to 100 is checked over the last 21 closes; changes to `m01_quality/quality.py` and `module.py` approved, their freeze entry is the owner's own step; no merge or deploy |
 | 27 Dec 2026 | V2-M06-T04 approved, then accepted | started before the production screen check of V2-M06-T02, which stays open; the display fixes F1, F3 and F4 approved (#1237); the five Minor findings are not approved |
 | 27 Dec 2026 | V2-M02-T06 accepted | on the merged #1232 and its evidence; V2-M06-T04 is to be prepared and needs the owner's approval before it starts |
 | 27 Dec 2026 | Merge protection after incident #1216 | `gitleaks` and `ci-gate` are required, every review conversation must be resolved, administrators are included, auto-merge is off; every Critical or Major finding is recorded on GitHub |

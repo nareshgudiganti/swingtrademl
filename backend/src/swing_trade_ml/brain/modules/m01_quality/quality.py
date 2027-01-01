@@ -160,7 +160,7 @@ def summarise(
         fresh = False
         detail = vix.issues[0] if vix.issues else f"score {vix.score:.2f}"
         # Names the check, not "the data": a real jump on the day stops new trades too.
-        issues.append(f"The India VIX check stops new trades today ({detail.rstrip('.')}).")
+        issues.append(f"The India VIX check stops new trades today ({detail.rstrip('.')})")
 
     score = round(sum(q.score for q in stocks) / len(stocks), 4) if stocks else 0.0
     stale = [q for q in stocks if not q.fresh]
@@ -234,12 +234,15 @@ def assess_vix(bars: pd.DataFrame, expected_day: date, as_of: datetime | None = 
 
     # Against wrong earlier values these two say nothing, and the range check has already spoken.
     if unbelievable.empty and len(bars) > 5:
-        newest = float(bars["close"].iloc[-1])
-        middle = float(bars["close"].iloc[-6:-1].median())
-        if newest < middle * (1 - VIX_MAX_FALL) - _EXACT:
-            fall = 1 - newest / middle
-            issues.append(f"India VIX is {fall:.0%} below its usual level of the five days before.")
-        rise = newest / float(bars["close"].iloc[-2]) - 1
+        closes = bars["close"]
+        # Each close against the middle of the five before it, remembered as long as any other bad value: a
+        # feed stuck far too low would otherwise look normal again after three days.
+        fall = (1 - closes / closes.rolling(5).median().shift(1)).tail(VIX_RECENT_CLOSES)
+        too_deep = fall[fall > VIX_MAX_FALL + _EXACT]
+        if not too_deep.empty:
+            day = bars.loc[too_deep.index[0], "day"]
+            issues.append(f"India VIX fell {too_deep.iloc[0]:.0%} on {day:%d %b}, more than is believable.")
+        rise = float(closes.iloc[-1]) / float(closes.iloc[-2]) - 1
         if rise > VIX_MAX_RISE + _EXACT:
             issues.append(f"India VIX rose {rise:.0%} in one day.")
 

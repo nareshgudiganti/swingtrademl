@@ -102,7 +102,7 @@ def test_a_close_more_than_40_percent_below_the_five_before_it_is_suspect(newest
 def test_a_slow_fall_of_45_percent_is_caught():
     fall = [20.0, 20.0, 20.0, 16.4, 13.448, 11.027]
     got = _check(_vix(fall, calm=20.0))
-    assert not got.fresh and "below" in got.issues[0]
+    assert not got.fresh and "fell 45%" in got.issues[0]
 
 
 @pytest.mark.parametrize("last", [date(2026, 9, 24), date(2026, 9, 18)])
@@ -116,9 +116,22 @@ def test_the_history_must_be_long_enough(n, passes):
     assert _check(_vix(n=n)).fresh is passes
 
 
-def test_high_low_and_close_must_fit():
+@pytest.mark.parametrize("days_wrong, passes", [(1, False), (3, False), (4, False), (21, False), (23, False), (24, True)])
+def test_a_feed_stuck_far_too_low_is_not_trusted_after_a_few_days(days_wrong, passes):
+    """Once most of the last five closes are wrong they look normal, so the fall itself is remembered."""
+    got = _check(_vix([12.0] * days_wrong, calm=25.0))
+    assert got.fresh is passes
+    if not passes:
+        first = _days(days_wrong)[max(0, days_wrong - 21)]  # the earliest fall still among the last 21 closes
+        assert got.issues == (
+            f"India VIX fell 52% on {first:%d %b}, more than is believable.",
+        )
+
+
+@pytest.mark.parametrize("high, low", [(14.0, 16.0), (14.0, 13.0), (17.0, 16.0)])
+def test_high_low_and_close_must_fit(high, low):
     bars = _vix()
-    bars.loc[bars.index[-3], ["high", "low"]] = [14.0, 16.0]
+    bars.loc[bars.index[-3], ["high", "low"]] = [high, low]
     assert not _check(bars).fresh
 
 
@@ -136,7 +149,7 @@ def test_the_reason_shown_is_true_for_a_real_jump():
     stock = c.DataQuality(symbol="X", score=1.0, fresh=True)
     got = quality.summarise([stock], benchmark, {}, _check(_vix([19.0])))
     assert not got.fresh
-    assert got.issues == ("The India VIX check stops new trades today (India VIX rose 27% in one day).",)
+    assert got.issues == ("The India VIX check stops new trades today (India VIX rose 27% in one day)",)
 
 
 # ── a full Brain run ─────────────────────────────────────────────────────────────────────────────────────

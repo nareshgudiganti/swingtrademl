@@ -422,7 +422,7 @@ def market(db_session):
     inst = Instrument(instrument_token=token, tradingsymbol=symbol, exchange="NSE", is_watchlisted=False)
     db_session.add(inst)
     db_session.flush()
-    for i in range(70, -1, -1):
+    for i in range(320, -1, -1):  # the India VIX check needs 220 trading days
         day = GOLDEN_DAY - timedelta(days=i)
         if day.weekday() >= 5:
             continue

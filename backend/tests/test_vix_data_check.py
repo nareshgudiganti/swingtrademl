@@ -128,6 +128,17 @@ def test_a_feed_stuck_far_too_low_is_not_trusted_after_a_few_days(days_wrong, pa
         assert got.issues == (f"India VIX fell 52% on {first:%d %b}, more than is believable.",)
 
 
+@pytest.mark.parametrize("junk", [float("nan"), 0.0, 300.0])
+@pytest.mark.parametrize("days_wrong", [16, 17, 18, 19, 20])
+@pytest.mark.parametrize("junk_back", [22, 23, 25])
+def test_an_old_bad_value_does_not_hide_a_fall(junk, days_wrong, junk_back):
+    """A bad value just outside the last 21 closes is not reported, and must not switch the fall check off."""
+    bars = _vix([12.0] * days_wrong, calm=25.0)
+    bars.loc[bars.index[-junk_back], "close"] = junk
+    got = _check(bars)
+    assert not got.fresh and got.issues[0].startswith("India VIX fell 52%")
+
+
 @pytest.mark.parametrize("high, low", [(14.0, 16.0), (14.0, 13.0), (17.0, 16.0)])
 def test_high_low_and_close_must_fit(high, low):
     bars = _vix()

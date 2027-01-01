@@ -236,8 +236,10 @@ def assess_vix(bars: pd.DataFrame, expected_day: date, as_of: datetime | None = 
     if unbelievable.empty and len(bars) > 5:
         closes = bars["close"]
         # Each close against the middle of the five before it, remembered as long as any other bad value: a
-        # feed stuck far too low would otherwise look normal again after three days.
-        fall = (1 - closes / closes.rolling(5).median().shift(1)).tail(VIX_RECENT_CLOSES)
+        # feed stuck far too low would otherwise look normal again after three days. Only believable closes
+        # count, so that an older bad value cannot switch this off.
+        good = closes[closes.between(low, high)]
+        fall = (1 - good / good.rolling(5).median().shift(1)).loc[recent.index[0] :]
         too_deep = fall[fall > VIX_MAX_FALL + _EXACT]
         if not too_deep.empty:
             day = bars.loc[too_deep.index[0], "day"]

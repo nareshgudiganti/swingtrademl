@@ -8,17 +8,34 @@ by the separate My Holdings endpoints.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import select
+from typing import Any
 
-from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import Select, select
+
+from swing_trade_ml.api.deps import DbSession, Principal, PrincipalDep, book_for
 from swing_trade_ml.brokers import get_broker
-from swing_trade_ml.core.enums import OrderStatus
+from swing_trade_ml.core.enums import OrderStatus, TradingMode
 from swing_trade_ml.db.models.trading import Order, Signal
 from swing_trade_ml.schemas import MessageResponse, OrderOut
-from swing_trade_ml.services import brain_score_privacy
+from swing_trade_ml.services import brain_score_privacy, portfolio, tester_paper
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+def _readable(stmt: Select[Any], principal: Principal) -> Select[Any]:
+    """Only the orders this caller may read: the account rule of the positions pages (`book_for`).
+
+    Whoever may see the real account reads them all. Anyone else reads practice orders of their own book. An
+    order whose strategy was deleted belongs to no known book, so it is left out for them too.
+    """
+    if principal.can_see_real_account:
+        return stmt
+    book = book_for(principal, "tester" if principal.is_tester else "all")
+    in_book = tester_paper.only_tester if book == "tester" else portfolio.exclude_hand_books
+    return stmt.where(
+        Order.mode == TradingMode.PAPER, Order.strategy_id.is_not(None), in_book(Order.strategy_id)
+    )
 
 
 def _shown(db: DbSession, principal: Principal, order: Order) -> OrderOut:
@@ -46,12 +63,12 @@ def list_orders(
     )
     if order_status:
         stmt = stmt.where(Order.status == order_status.upper())
-    return [_shown(db, principal, o) for o in db.execute(stmt).scalars()]
+    return [_shown(db, principal, o) for o in db.execute(_readable(stmt, principal)).scalars()]
 
 
 @router.get("/{order_id}", response_model=OrderOut)
 def get_order(order_id: int, db: DbSession, principal: PrincipalDep) -> OrderOut:
-    order = db.get(Order, order_id)
+    order = db.scalar(_readable(select(Order).where(Order.id == order_id), principal))
     if order is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
     return _shown(db, principal, order)

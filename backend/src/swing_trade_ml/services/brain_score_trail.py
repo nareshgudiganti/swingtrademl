@@ -130,6 +130,8 @@ def ledger_point_on(
     has no book or run in its key, so a run that scored what was already recorded wrote no row of its own, and
     an older row is never passed off as its score. A run whose ledger write lands after 00:00 IST on the next
     day reads "not recorded" for `day`. Nothing recorded, or a gap row, is never 0 and never another day.
+    A stock that is both an idea and a holding in the run has two rows: the idea's is read, like the stored
+    "why" shown beside it (`strategies.brain.todays_decisions`).
     `score_source` follows the decision's own rule (None = not a model score)."""
     from swing_trade_ml.services.identity import ledger
 
@@ -148,11 +150,12 @@ def ledger_point_on(
     rows = ledger.history(
         db, security_id, view="all", source="brain", since=day, until=day, written_by=end_of_day
     )
-    row = max((r for r in rows if r.run_ref == run_id), key=lambda r: r.id, default=None)
+    own = [r for r in rows if r.run_ref == run_id]
+    row = max(own, key=lambda r: ((r.note or "").find("brain idea;") >= 0, r.id), default=None)
     if row is None:
         # The ledger has no book column; append_from_brain_run puts the book in `scan_key`.
         if any(r.scan_key == f"brain:nightly:{day.isoformat()}:{book}" for r in rows):
-            point["note"] = "the score for this run was not stored separately"
+            point["note"] = "not recorded for this run by the end of the day"
         return point
     if row.status != ledger.LEDGER_SCORED or row.score is None:
         return point

@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
 from swing_trade_ml.api.v1.endpoints.brain import _honest_score
 from swing_trade_ml.brain import score_evidence
 from swing_trade_ml.db.models.brain import BrainDecision
@@ -164,13 +166,15 @@ def _brain(status: str | None) -> dict:
     return si._brain_item(a, _Stub(status), date(2026, 12, 1))
 
 
-def test_a_record_quoting_measured_evidence_is_labelled_for_owner_and_member():
+# "match" is the Brain's own word for quoted evidence
+@pytest.mark.parametrize("status", ["available", "match"])
+def test_a_record_quoting_measured_evidence_is_labelled_for_owner_and_member(status):
     for owner in (True, False):
-        item = _record("available", owner)
+        item = _record(status, owner)
         assert {k: item[k] for k in LABEL} == LABEL
-        assert item["evidence_status"] == "available"
+        assert item["evidence_status"] == status
         assert item["actionable"] is False  # V3-E-05: only the validated list decides
-    assert {k: _brain("available")[k] for k in LABEL} == LABEL
+    assert {k: _brain(status)[k] for k in LABEL} == LABEL
 
 
 def test_a_record_with_no_quoted_evidence_is_not_labelled():

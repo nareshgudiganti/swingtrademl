@@ -119,7 +119,10 @@ def snapshot_evidence_read(
     """What is stored about the saved inputs behind one brain decision, with "Not recorded" for what is not
     (V2-M01-T04 R0). Owner only, GET only, reads only; a replaced or removed row is "not kept", never replaced
     by the newer row's values."""
-    out = snapshot_evidence.build(db, run_id, symbol.strip().upper())
+    symbol = symbol.strip().upper()
+    if not symbol:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Give a stock symbol.")
+    out = snapshot_evidence.build(db, run_id, symbol)
     if out is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No brain run with that id.")
     return out

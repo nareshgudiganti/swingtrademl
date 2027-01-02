@@ -71,9 +71,10 @@ def changes(
         raise HTTPException(422, problem)
     out = brain_changes.changes_between(db, day_from, day_to, book=book, owner=True)
     if explain is not None:
+        symbol = explain.strip().upper()
         out["explain"] = {
-            "symbol": explain.strip().upper(),
-            "previous": _explain_day(db, explain, day_from, book),
-            "current": _explain_day(db, explain, day_to, book),
+            "symbol": symbol,
+            "previous": _explain_day(db, symbol, day_from, book),
+            "current": _explain_day(db, symbol, day_to, book),
         }
     return out

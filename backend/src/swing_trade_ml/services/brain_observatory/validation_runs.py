@@ -28,7 +28,7 @@ from typing import Any
 from swing_trade_ml.ml.promotion import evidence_root
 from swing_trade_ml.services import research_journal, trial_seal
 from swing_trade_ml.services.brain_observatory import evidence_index, validation_run_register, verdicts
-from swing_trade_ml.services.brain_observatory.validation_run_quotes import QUOTES
+from swing_trade_ml.services.brain_observatory.validation_run_quotes import NOTES, QUOTES
 
 _E = "docs/brain/evidence/"
 _A = "docs/model-audit/"
@@ -502,7 +502,9 @@ def _quoted(root: Path, run: dict) -> list[tuple[str, str, str, bool]]:
             cache[path] = research_journal._plain(_read(root, path) or "")
         words = research_journal._plain(quote)
         if words in cache[path]:
-            out.append((part, path, words.strip("| "), True))
+            # A note of ours goes with the file name, outside the quoted words.
+            source = f"{path}. {NOTES[quote]}" if quote in NOTES else path
+            out.append((part, source, words.strip("| "), True))
         else:
             out.append(
                 (
@@ -594,7 +596,9 @@ def _build(root: Path, run: dict, journal: list[dict]) -> dict[str, Any]:
     if data is None:
         out.update(
             state="not_recorded",
-            note="Not recorded: the report file is missing or cannot be read on this server.",
+            note="Could not be read: the report file is on this server but its contents cannot be used."
+            if (root / path).is_file()
+            else "Not recorded: the report file is missing on this server.",
         )
     d = data or {}
     text = _read(root, doc)

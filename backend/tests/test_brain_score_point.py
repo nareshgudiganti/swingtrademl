@@ -121,7 +121,7 @@ def _not_recorded(point: dict, day: date, note: str = "not recorded") -> bool:
     }
 
 
-NOT_SEPARATE = "the score for this run was not stored separately"
+NOT_SEPARATE = "not recorded for this run by the end of the day"
 
 
 @pytest.fixture()
@@ -190,7 +190,7 @@ def test_the_point_is_never_another_runs_score(client, db_session, sid):
     assert explain["previous"]["run_id"] == again.id
     point = explain["previous"]["score_point"]
     assert point["recorded"] is False and point["score"] is None
-    assert point["note"] == "the score for this run was not stored separately"
+    assert point["note"] == "not recorded for this run by the end of the day"
 
 
 # IST day boundaries ------------------------------------------------------------------------------
@@ -287,7 +287,7 @@ def test_a_row_written_by_append_from_brain_run_is_read_back(db_session, sid):
     assert ledger.append_from_brain_run(db_session, run.id) == 1
     point = brain_score_trail.ledger_point_on(db_session, sid, now.date(), "paper", run.id)
     assert (point["recorded"], point["score"], point["score_source"]) == (True, 0.57, "model")
-    # The writer's scan_key is what the "not stored separately" note reads.
+    # The writer's scan_key is what the "by the end of the day" note reads.
     other = brain_score_trail.ledger_point_on(db_session, sid, now.date(), "paper", "sp-other-run")
     assert _not_recorded(other, now.date(), NOT_SEPARATE)
 
@@ -355,3 +355,38 @@ def test_a_stock_renamed_between_the_days_keeps_one_id_and_both_points(client, d
     explain = client.get(_url(D1, D3, explain=r.new_symbol), headers=HEADERS).json()["explain"]
     assert explain["previous"]["score_point"]["score"] == 0.61
     assert explain["current"]["score_point"]["score"] == 0.72
+
+
+# One stock that is both an idea and a holding in one run (V3-A-13) -----------------------------------
+
+
+@pytest.mark.parametrize("idea_score", [0.61, None])
+@pytest.mark.parametrize("idea_first", [True, False])
+def test_the_point_is_the_ideas_score_when_the_stock_is_also_a_holding(
+    client, db_session, sid, monkeypatch, idea_first, idea_score
+):
+    """The words beside the point are the idea's, so the score must be too, through the real ledger writer."""
+    run = _run(db_session, "both", D1)
+    db_session.query(BrainDecision).filter_by(run_id=run.id).delete()
+    kinds = [("idea", "WATCH", idea_score), ("holding", "HOLD", 0.23)]
+    for kind, word, score in kinds if idea_first else kinds[::-1]:
+        db_session.add(
+            BrainDecision(
+                run_id=run.id,
+                symbol="SPAAA",
+                kind=kind,
+                word=word,
+                confidence=score,
+                score_source="model",
+                prediction_horizon_days=5,
+            )
+        )
+        db_session.flush()
+    assert ledger.append_from_brain_run(db_session, run.id) == 2
+    db_session.execute(update(ScoreLedger).where(ScoreLedger.run_ref == run.id).values(scored_at=_at(D1, 16)))
+    db_session.expire_all()
+    _run(db_session, "d3", D3)
+    shown = client.get(_url(D1, D3), headers=HEADERS).json()["explain"]["previous"]
+    assert shown["nightly"]["word"] == "WATCH"
+    assert shown["score_point"]["score"] == idea_score
+    assert shown["score_point"]["recorded"] is (idea_score is not None)

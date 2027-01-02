@@ -2,8 +2,8 @@
 """The research journal's records (V2-M05-T02): descriptive notes and data limitations from past research.
 
 Changed only by a reviewed commit: there is no table and no way to write one from the app.
-`services/research_journal.py` checks every record when it is read; `tests/test_research_journal.py` checks the
-real ones against the repository. To add one, copy a record and give it the next id. Rules:
+`services/research_journal.py` checks every record when it is read; `tests/test_brain_observatory_research_journal.py`
+checks the real ones against the repository. To add one, copy a record and give it the next id. Rules:
 
   - `text` only describes. No advice, prediction, activation or claim that something is proven.
   - Every number in `text` and `data` must also be in one of the quotes. Nothing is computed here.
@@ -23,7 +23,7 @@ _REPLAY = "docs/brain/evidence/asof_replay_2026-07-13_2026-08-14.md"
 _SX5 = "docs/brain/SX5-RUN.md"
 
 
-def _record(rid, date, kind, text, data, data_type, period, sources):
+def _record(rid, date, kind, text, data, data_type, period, sources, superseded=""):
     start, end = period or (None, None)
     return {
         "id": rid,
@@ -34,8 +34,8 @@ def _record(rid, date, kind, text, data, data_type, period, sources):
         "data_type": data_type,
         "period_from": start,
         "period_to": end,
-        "validity": "as_recorded",
-        "validity_note": "",
+        "validity": "superseded" if superseded else "as_recorded",
+        "validity_note": superseded,
         "sources": [{"path": p, "quote": q} for p, q in sources],
     }
 
@@ -100,6 +100,7 @@ ENTRIES: list[dict] = [
             (_WIDER, "Some may be unadjusted splits or demergers. The adjusted-price layer is deferred."),
             (_WIDER, "Calendar: 5 Aug 2021 to 7 Sep 2026"),
         ],
+        superseded="An audit of company events dated 2026-11-03 is now in docs/brain/evidence/corporate_actions/corporate_actions_audit.md. It found splits and bonuses already adjusted in these prices, and demergers not fully adjusted.",
     ),
     _record(
         "RJ-005",

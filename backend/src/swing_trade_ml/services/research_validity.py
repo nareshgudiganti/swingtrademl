@@ -55,6 +55,7 @@ Stocks = str | Mapping[date, Iterable[str]] | None
 class ResearchValidity:
     day: date
     reasons: tuple[str, ...]  # empty when validated
+    inactive: int = 0  # recorded stocks not looked at and not active today: said, never held against the run
 
     @property
     def validated(self) -> bool:
@@ -111,6 +112,14 @@ def _stock_reasons(recorded: set[str], active: set[str], looked_at: Iterable[str
     return out or ([] if seen else ["No stock was looked at."])
 
 
+def _stock_verdict(
+    day: date, recorded: set[str], active: set[str], looked_at: Iterable[str] | None
+) -> ResearchValidity:
+    seen = None if looked_at is None else {s.upper() for s in looked_at}
+    inactive = 0 if seen is None else len(recorded - active - seen)
+    return ResearchValidity(day, tuple(_stock_reasons(recorded, active, seen)), inactive)
+
+
 def validity_of(db: Session, days: Iterable[date], *, stocks: Stocks = None) -> dict[date, ResearchValidity]:
     """The verdict for each day, in a fixed number of queries however many days are asked: two, and three more
     when `stocks` gives the stocks of each day."""
@@ -123,7 +132,7 @@ def validity_of(db: Session, days: Iterable[date], *, stocks: Stocks = None) -> 
     if good:
         lists, active = _recorded_lists(db, good)
         for day in good:
-            out[day] = ResearchValidity(day, tuple(_stock_reasons(lists[day], active, stocks.get(day))))
+            out[day] = _stock_verdict(day, lists[day], active, stocks.get(day))
     return out
 
 
@@ -145,8 +154,7 @@ def runs_validity(db: Session, runs: Mapping[str, date]) -> dict[str, ResearchVa
     for run_id, day in runs.items():
         out[run_id] = by_day[day]
         if by_day[day].validated:
-            reasons = _stock_reasons(lists[day], active, looked_at[run_id])
-            out[run_id] = ResearchValidity(day, tuple(reasons))
+            out[run_id] = _stock_verdict(day, lists[day], active, looked_at[run_id])
     return out
 
 
@@ -218,6 +226,7 @@ def research_summary(db: Session, days: Iterable[date], *, stocks: Stocks = None
         "stocks_checked": stocks is not None and not isinstance(stocks, str),
         "validated_days": good,
         "diagnostic_days": bad,
+        "inactive_days": {d.isoformat(): v.inactive for d, v in verdicts.items() if v.inactive},
     }
 
 
@@ -237,4 +246,8 @@ def plain_lines(research: dict, *, whole: bool = False) -> list[str]:
         lines.append(f"- {len(bad)} day(s) from {first} to {last} are diagnostic only. {first}: {bad[first]}")
     else:
         lines += [f"- {day} diagnostic only: {why}" for day, why in bad.items()]
+    lines += [
+        f"- {day}: {n} recorded stock(s) are not active today, so they were not checked."
+        for day, n in research.get("inactive_days", {}).items()  # absent in a report stored before V3-A-13
+    ]
     return lines

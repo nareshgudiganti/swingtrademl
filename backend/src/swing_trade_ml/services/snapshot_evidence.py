@@ -58,6 +58,7 @@ NOT_RECORDED_LIST = [
     "When a saved row was last written (the table keeps only the first write time; a re-saved row keeps it)",
     "The index, sector, volatility and breadth values of that day (they have no change log, so they cannot be rebuilt)",
     "The model inputs (features) as the run saw them, unless the saved row is still there",
+    "The inputs of a catch-up run made later on the same day for a missed night: it is stored as a replay, and a replay saves no inputs",
 ]
 
 
@@ -147,9 +148,14 @@ def _snapshot(state: str, **rest: Any) -> dict[str, Any]:
 
 
 def _covered_day(run: BrainRun) -> date:
-    """The day of the newest daily bar the run should have had at its `as_of`: the same rule the run's own data
-    check uses (`m01_quality.expected_bar_day`). Before 15:40 IST that is the previous trading day."""
-    return last_closed_trading_day(run.as_of)
+    """The day of the newest daily bar the run had: the one its manifest recorded. A run that recorded none falls back
+    to the bar it should have had at its `as_of` (the rule of its own data check, `m01_quality.expected_bar_day`:
+    before 15:40 IST that is the previous trading day)."""
+    recorded = ((run.context or {}).get("data_manifest") or {}).get("latest_bar_date")
+    try:
+        return date.fromisoformat(recorded)
+    except (TypeError, ValueError):
+        return last_closed_trading_day(run.as_of)
 
 
 def _run_feature_set_version(run: BrainRun) -> str | None:
@@ -246,8 +252,14 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
             first_created_at=_iso(kept.original_created_at),
         )
     covered = _covered_day(run)
+    if not run.live:
+        return _snapshot(
+            "not_observed",
+            reason="A replay does not save model inputs, so there is nothing to show for this stock. (Some old replays did; if this was one, its row is gone and no copy was kept.)",
+            bar_date=covered.isoformat(),
+        )
     # A row of another feature-set version is a different row: it never replaced this run's. A run that
-    # recorded no version is compared with a row of any version.
+    # recorded no version cannot say whether a row is its own kind, so no other row is blamed.
     stmt = select(FeatureSnapshot).where(
         FeatureSnapshot.symbol == symbol, FeatureSnapshot.bar_date == covered
     )
@@ -255,6 +267,13 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
     if version is not None:
         stmt = stmt.where(FeatureSnapshot.feature_set_version == version)
     other = db.execute(stmt.order_by(FeatureSnapshot.id).limit(1)).scalar_one_or_none()
+    if other is not None and version is None:
+        return _snapshot(
+            "not_observed",
+            reason_code="cause_unknown",
+            reason="No saved inputs of this run exist for this stock. The run did not record which version of the inputs it used, so the cause cannot be told.",
+            bar_date=covered.isoformat(),
+        )
     if other is not None:
         if other.run_id is None:
             return _snapshot(
@@ -297,11 +316,9 @@ def _snapshot_state(db: Session, run: BrainRun, symbol: str, bound: datetime) ->
             ),
             bar_date=covered.isoformat(),
         )
-    replay = "" if run.live else " This run is a replay, and replays no longer save inputs."
     return _snapshot(
         "not_observed",
-        reason="No saved inputs exist for this stock on this run's day, and no later price correction explains it (the price-only fallback, or the stock was not in the run's list)."
-        + replay,
+        reason="No saved inputs exist for this stock on this run's day, and no later price correction explains it (the price-only fallback, or the stock was not in the run's list).",
         bar_date=covered.isoformat(),
     )
 

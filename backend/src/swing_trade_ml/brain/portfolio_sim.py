@@ -903,6 +903,11 @@ def run_portfolio_walk_forward(
     from swing_trade_ml.brain.walk_forward import _train, make_folds
     from swing_trade_ml.db.models.market import Instrument
     from swing_trade_ml.ml.sector_map import get_sector_bucket
+    from swing_trade_ml.services.research_validity import (
+        TODAYS_WATCHLIST,
+        research_summary,
+        sessions_between,
+    )
 
     if train_fn is None:
         train_fn = _train
@@ -976,6 +981,7 @@ def run_portfolio_walk_forward(
         "accounts": out,
         "mode_days": {"recorded": have, "scored": total},
         "limits": limits_for_coverage(have, total),
+        "research": research_summary(db, sessions_between(first_start, last_end), stocks=TODAYS_WATCHLIST),
     }
 
 
@@ -1039,6 +1045,10 @@ def plain_report(result: dict) -> str:
     lines += ["", "Why picks were not bought (first account, stop buying only): "]
     lines.append(str(result["accounts"][0]["model"]["skipped"]))
     lines += ["", "Limits:"] + [f"- {t}" for t in result["limits"]]
+    if result.get("research"):  # a result stored before V3-A-13 has none
+        from swing_trade_ml.services.research_validity import plain_lines
+
+        lines += ["", *plain_lines(result["research"], whole=True)]
     return "\n".join(lines)
 
 

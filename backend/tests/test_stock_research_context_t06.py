@@ -318,3 +318,16 @@ def test_the_brain_does_not_import_the_new_code():
         if "stock_profile_provenance" in p.read_text(encoding="utf-8", errors="ignore")
     ]  # fmt: skip
     assert users == []
+
+
+def test_the_recorded_strategy_list_of_the_day_says_why_the_stock_was_in_the_universe(db_session):
+    """V3-A-13: the list recorded on the day counts, not the strategies of today."""
+    from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
+
+    _, sid = _stock(db_session, "T06STR", watch=False)
+    assert ctx(db_session, sid)[0]["watchlist"]["strategy_only"] is False
+    lists = [{"id": 1, "name": "demo", "symbols": ["T06STR"]}]
+    db_session.add(StrategySymbolSnapshot(snapshot_date=SESSION, strategies=lists))
+    db_session.flush()
+    wl = ctx(db_session, sid)[0]["watchlist"]
+    assert wl["strategy_only"] is True and wl["in_universe"] is True and wl["in_snapshot"] is False

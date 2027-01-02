@@ -97,8 +97,9 @@ def _model(row: Any) -> dict[str, Any]:
 
 
 def _past_test(evidence_status: str) -> dict[str, str]:
-    """D2: "available" means a past-test evidence file is quoted, so it carries the past-test label."""
-    return past_test_label() if evidence_status == "available" else {}
+    """D2: "available" (here) and "match" (the Brain's own word, brain/score_evidence.py) both mean a past-test
+    evidence file is quoted, so it carries the past-test label."""
+    return past_test_label() if evidence_status in ("available", "match") else {}
 
 
 def _label(research_only: bool, validated: bool) -> str:

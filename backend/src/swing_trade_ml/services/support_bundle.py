@@ -42,6 +42,9 @@ MAX_MODELS = 50
 BACKUP_STALE_DAYS = 3
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 _KIND = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")  # an error kind is a class name, never a message
+# A model's name is free text, so it could hold a person's or a computer's name: only the app's own names are shown.
+_MODEL_NAME = re.compile(r"swing_classifier(?:_midcap|_smallcap)?(?:_barrier)?(?:_cal)?")
+OTHER_MODEL = "Other model"
 
 
 # V2-M08-T09 G1: every string copied from another module passes `sanitize`. It starts from the Observatory's `redact_text`
@@ -179,7 +182,7 @@ def _models_section(db: Session) -> dict[str, Any]:
     active = [
         {
             "id": r.id,
-            "name": sanitize(r.name),
+            "name": r.name if _MODEL_NAME.fullmatch(r.name) else OTHER_MODEL,
             "version": sanitize(r.version),
             "role": sanitize(r.model_role),
             "horizon_days": r.prediction_horizon_days,

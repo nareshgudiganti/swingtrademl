@@ -57,6 +57,13 @@ def _grid(half: str) -> list[tuple[str, str, str]]:
     ]
 
 
+#: {quote: note}: our own words beside a quote that is unclear or out of date on its own. The quote is never changed.
+NOTES: dict[str, str] = {
+    "Days from 2026-10-14 on are sealed: counts only, never a result.": "Note, 2027-01-02: this was true when the report was written; the seal was taken off on 2026-11-11.",
+    "The old artifacts are not on the local disk, so this comparison uses the numbers stored in each model's record, not a fresh re-score.": "Note: the old artifacts are the saved files of the earlier models.",
+    "Nothing is proven. B and B5 are above the baseline in most periods that had weak days, but every gap is smaller than its error, there are only 62 weak days, and the first period goes the other way.": "Note: B is every stock on days when the market was weak; B5 is the model's best 5 stocks on those days.",
+}
+
 QUOTES: dict[str, list[tuple[str, str, str]]] = {
     "fifteen-day-confirm": [
         (_WF_COSTS[0], _WF, _WF_COSTS[1]),
@@ -137,7 +144,6 @@ QUOTES: dict[str, list[tuple[str, str, str]]] = {
     ],
     "baselines": [
         ("period", _LEDGER, "| 2022-06-24 to 2023-06-30 (49 large + 14 mid stocks) |"),
-        ("data", _LEDGER, "| 2022-06-24 to 2023-06-30 (49 large + 14 mid stocks) |"),
         ("costs", _BASE, "half out at +5% and Zerodha-checked costs"),
         ("limitations", _BASE, "No model is trained or scored. The held-back 129 stocks are never loaded."),
     ],

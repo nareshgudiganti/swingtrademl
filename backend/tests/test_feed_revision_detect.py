@@ -281,3 +281,34 @@ def test_an_ops_service_key_is_refused(client, db_session, monkeypatch, scope):
 
 def test_anonymous_is_refused(client):
     assert client.get(URL).status_code == 401
+
+
+# ------------------------------------------------------------------ V3-A-13 --
+
+
+def test_an_unreadable_number_on_both_sides_is_not_a_change(db_session, monkeypatch):
+    monkeypatch.setattr(market_feeds, "fetch", lambda url: BHAV % b"NaN")
+    market_feeds.load_bhavcopy(db_session, date(2026, 9, 18))
+    seen: dict[str, int] = {}
+    market_feeds.load_bhavcopy(db_session, date(2026, 9, 18), revisions=seen)
+    assert seen["delivery"] == 0
+    monkeypatch.setattr(market_feeds, "fetch", lambda url: BHAV % b"97.5")
+    market_feeds.load_bhavcopy(db_session, date(2026, 9, 18), revisions=seen)
+    assert seen["delivery"] == 1  # a number where there was none is still a change
+
+
+def test_the_jobs_pages_refuse_a_non_owner_by_their_own_rule():
+    """Without the app's second guard (the admin route rule), the router itself must refuse."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from swing_trade_ml.api.deps import get_principal
+    from swing_trade_ml.api.v1.endpoints import jobs
+
+    app = FastAPI()
+    app.include_router(jobs.router)
+    app.dependency_overrides[get_principal] = lambda: SimpleNamespace(is_owner=False, is_tester=True)
+    paths = [r.path for r in jobs.router.routes]
+    assert "/admin/jobs/feed-revisions" in paths and len(paths) >= 4
+    with TestClient(app) as alone:
+        assert {p: alone.get(p).status_code for p in paths} == dict.fromkeys(paths, 403)

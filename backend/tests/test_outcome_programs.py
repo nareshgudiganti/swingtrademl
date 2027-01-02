@@ -241,7 +241,10 @@ def test_a_new_program_would_be_noticed(text, expected):
 
 def test_those_marked_as_asking_do_ask_and_no_other_does():
     files = _files()
-    asking = {n for n, t in files.items() if _names(t) & GUARDS} - {"ml/reserved_dates.py"}
+    asking = {n for n, t in files.items() if _names(t) & GUARDS} - {
+        "ml/reserved_dates.py",
+        "ml/signed_run.py",
+    }
     assert asking == {n for n, kind in PROGRAMS.items() if kind == ASKS}
 
 

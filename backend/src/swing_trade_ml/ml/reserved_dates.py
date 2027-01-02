@@ -428,6 +428,13 @@ def _open_again(book: _Book, period_id: str) -> bool:
     return all(book.tests[t].state in ("FINISHED", "STOPPED") for t in period.started[0]["approved_then"])
 
 
+def approval_of(test_id: str, *, repo: Path = REPO_ROOT) -> dict | None:
+    """The approval of this test on main, used up or not; None when there is none. It permits nothing: `start_look` does."""
+    with _plain_refusals():
+        test = _everything_known(repo, _journal(repo))[0].tests.get(test_id)
+    return dict(test.entry) if test else None
+
+
 def start_look(
     test_id: str,
     *,

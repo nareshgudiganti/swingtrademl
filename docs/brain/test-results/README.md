@@ -8,7 +8,7 @@
 2. Write the test as three plain functions in committed files, run `git fetch`, and bring `main` into the branch:
    - `load(form, until)` gives the tables as they stood at the end of the day `until`. Each is a `Table(rows, known_on=...)`, naming the
      column with the day on which a row became known. One is `prices`. Rows that hold an outcome, such as training rows, also name `decided_on`.
-     Load raw rows and work every number out from them: a stored number may already hold later prices, and nobody can see that.
+     Load raw rows up to `until` and work every number out from them, each time again: a stored number may already hold later prices, and nobody can see that.
      Training rows are known after the whole horizon, also when a target or stop was hit sooner. History may not reach into days that
      are reserved for another test. `load` is called about ten times with a shorter `until`; only those days are checked.
    - `pick(tables, day, form)` gives the stocks of that day, in order or with a score. It gets only what was known then. Set every

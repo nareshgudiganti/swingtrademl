@@ -14,8 +14,8 @@ the column with the day on which a row became known. `pick(tables, day, form)` g
   - without any data there are no picks: a `pick` that opens its own data is caught
 
 Limits. Only the ten days are checked: a leak in a few rows between them, such as one news day, is missed. It cannot see inside
-`load`: a stored number that was worked out earlier with later prices, or a made-up "known" day, looks honest. So load raw rows and
-work numbers out from them. The trading days are those of `prices`, as given: a filled weekend makes an outcome look over too soon,
+`load`: a stored number that was worked out earlier with later prices, or a made-up "known" day, looks honest, and so
+does one that `load` works out once from all the data and keeps. So load raw rows up to `until` and work numbers out from them. The trading days are those of `prices`, as given: a filled weekend makes an outcome look over too soon,
 and a day left out is a day not tested. Nor does it see a saved model trained on later days, a `pick` that reads only part of its
 data elsewhere, or outcomes in a table that does not say so (`decided_on`). No database, no network.
 """
@@ -95,9 +95,9 @@ def _loaded(form: Form, load: Load, until: date, may_read: Callable[[date], None
         out[name] = _Known(table, _plain_days(table.rows, table.known_on, name))
         if (out[name].days > np.datetime64(until)).any():
             raise FutureDataError(f"{name} holds rows from after {until}, the last day that was asked for")
-    may_read(
-        min((k.days.min() for k in out.values() if len(k.days)), default=np.datetime64(until)).astype(object)
-    )
+    history = [k.days.min() for n, k in out.items() if len(k.days) and (n == PRICES or k.table.decided_on)]
+    if history:
+        may_read(min(history).astype(object))
     return out
 
 
@@ -147,7 +147,7 @@ def _picked(form: Form, pick: Pick, tables: Mapping[str, pd.DataFrame], day: dat
         isinstance(k, str) and isinstance(v, Real) and not isinstance(v, bool) and math.isfinite(v)
         for k, v in got.items()
     ):
-        return {str(k): float(v) for k, v in got.items()}
+        return {str(k): float(v) for k, v in sorted(got.items())}  # no hint in the order of equal scores
     if isinstance(got, list | tuple) and all(isinstance(k, str) for k in got) and len(set(got)) == len(got):
         return tuple(str(k) for k in got)
     raise FutureDataError(f"pick must give stock names, each once, or a number for each of the names ({day})")
@@ -172,7 +172,7 @@ def make_picks(
     form: Form, load: Load, pick: Pick, until: date, *, may_read: Callable[[date], None] = lambda _first: None
 ) -> tuple[dict[date, Picks], dict[str, pd.DataFrame]]:
     """The picks of every trading day of the form, and the whole tables for the scoring. Refuses on any sign of the future.
-    `may_read` is told the earliest day of the data, each time an earlier one turns up, and may refuse it."""
+    `may_read` is told the earliest day of the prices and outcomes, each time an earlier one turns up, and may refuse it."""
     told: list[date] = []
 
     def first_day_read(day: date) -> None:
@@ -180,7 +180,7 @@ def make_picks(
             told.append(day)
             may_read(day)
 
-    # The whole data comes last: whatever `load` keeps from one call to the next cannot hold later days before.
+    # The whole data comes last, so a `load` that keeps its first answer has not seen later days yet.
     shorter = {
         day: _loaded(form, load, day, first_day_read) for day in checked_days(form.first_day, form.last_day)
     }

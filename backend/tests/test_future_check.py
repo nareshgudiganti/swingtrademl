@@ -283,6 +283,31 @@ def test_later_data_is_loaded_only_after_every_checked_day():
     assert (len(asked), asked[0], asked[-1]) == (fc.CHECKED_DAYS + 1, FORM.first_day, UNTIL)
 
 
+def test_equal_scores_do_not_carry_the_order_of_the_rows():
+    """A scoring that takes the first of equal scores would otherwise follow how the whole data is arranged."""
+
+    def arranged(_form, until):
+        rows = raw(until)
+        rows["stock"] = pd.Categorical(rows["stock"], categories=_best_first(until))
+        return {"prices": fc.Table(rows.sort_values("stock").astype({"stock": str}), known_on="day")}
+
+    def all_equal(tables, _day, _form):
+        return dict.fromkeys(tables["prices"]["stock"].unique(), 1.0)
+
+    picks, _ = picks_of(arranged, all_equal)
+    assert all(list(scores) == STOCKS for scores in picks.values())
+
+
+def test_an_old_listing_date_is_not_history_that_was_read():
+    def listed(form, until):
+        stocks = pd.DataFrame({"stock": STOCKS, "listed": date(1996, 1, 1)})
+        return load(form, until) | {"stocks": fc.Table(stocks, known_on="listed")}
+
+    told = []
+    fc.make_picks(FORM, listed, pick, UNTIL, may_read=told.append)
+    assert told == [DAYS[0]]
+
+
 def test_an_earlier_first_day_that_turns_up_late_is_reported_too():
     def longer_later(form, until):
         prices = load(form, until)["prices"].rows

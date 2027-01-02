@@ -13,7 +13,9 @@ from swing_trade_ml.brain import contracts as c
 from swing_trade_ml.brain.context import ContextView
 from swing_trade_ml.brain.module import BrainModule, Manifest, Mode, Step, register_module
 from swing_trade_ml.brain.modules.m01_quality.quality import (
+    VIX_SYMBOL,
     assess_bars,
+    assess_vix,
     expected_bar_day,
     summarise,
     trading_days_between,
@@ -64,12 +66,8 @@ class DataGateway(BrainModule):
             else None
         )
 
-        vix_bars = reader.recent_bars("INDIA VIX")
-        vix = (
-            assess_bars("INDIA VIX", vix_bars, expected, set(), as_of=view.request.as_of)
-            if not vix_bars.empty
-            else None
-        )
+        vix_bars = reader.recent_bars(VIX_SYMBOL)
+        vix = assess_vix(vix_bars, expected, as_of=view.request.as_of) if not vix_bars.empty else None
 
         feeds_behind: dict[str, int | None] = {}
         for name, latest in reader.feed_latest().items():

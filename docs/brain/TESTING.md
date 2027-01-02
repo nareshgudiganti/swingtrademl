@@ -221,7 +221,7 @@ This is what a **successful run** looks like when data is **stale** (brain still
 
 `swingtrade brain replay-score --days 20` replays the last 20 trading days, scores every
 idea against what the stock really did, and compares with random picks, every stock the
-brain looked at, and version 1's buys. Read-only: it never writes the live outcome columns
+brain looked at, the five strongest risers, NIFTY 50, cash, and version 1's buys. Read-only: it never writes the live outcome columns
 and never counts toward the 30-idea gate. Ideas younger than 15 trading days are "still
 open" and are not counted. Read the "limits" lines at the bottom of the summary every time.
 Run it against a database that has the candles for the window (a local copy, not prod).

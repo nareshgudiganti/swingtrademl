@@ -6,6 +6,7 @@ brain 'said', and the candles decide what happened next."""
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
+from inspect import signature
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from research_validity_fixtures import cover
+from swing_trade_ml.brain.replay_report import plain_summary
 from swing_trade_ml.brain.replay_score import collect_ideas, load_bars, run_replay_score, v1_buys
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
@@ -131,6 +133,21 @@ def test_full_run_scores_each_idea_and_never_touches_live_outcomes(db_session, w
     assert report["baselines"]["all_eligible"]["ideas"] == 4
     assert report["window"]["days_replayed"] == 1 and report["window"]["failed_days"] == []
 
+    # V3-B-01 slice 3: the five simple comparisons come from the one shared service
+    shared = report["baselines"]["shared"]
+    lines = shared["lines"]
+    assert (shared["seed"], shared["draws"], shared["days"]) == (20_261_015, 20, 1)
+    # the model's line is every idea before the risk check, on the same day as all the others
+    assert (lines["model"]["picked"], lines["model"]["finished"], lines["model"]["no_data"]) == (3, 2, 1)
+    assert lines["model"]["avg_net"] == pytest.approx(report["track_a"]["avg_net_return"])
+    assert lines["every_stock"]["avg_net"] == pytest.approx(
+        report["baselines"]["all_eligible"]["avg_net_return"]
+    )
+    assert lines["random_same_count"]["picked_per_draw"] == 3
+    assert lines["cash"]["avg_net"] == 0.0
+    text = plain_summary(report)
+    assert "every idea before the risk check" in text and "Random, same number as the model" in text
+
     # the live learning columns are untouched
     outcomes = db_session.execute(select(BrainDecision.outcome)).scalars().all()
     assert all(o is None for o in outcomes)
@@ -151,6 +168,27 @@ def test_a_window_with_no_ideas_reports_cleanly(db_session):
 
     report = run_replay_score(db_session, start=DAY1, end=DAY1, upto=UPTO, replay=stub, draws=5)
     assert report["track_a"]["ideas"] == 0 and report["track_a"]["hit_rate"] is None
+    assert report["baselines"]["shared"] == {"why_not": "There are no picks to compare."}
+
+
+def test_days_too_recent_to_finish_say_so_instead_of_comparing(db_session, world):
+    """Eight trading days of prices: two ideas already ended, but the day cannot be judged fairly yet."""
+
+    def stub(db, **kw):
+        return [SimpleNamespace(day=DAY1, run_id=world.run_id, banner="NORMAL", counts={}, universe_size=4)]
+
+    report = run_replay_score(db_session, start=DAY1, end=DAY1, upto=date(2026, 8, 13), replay=stub, draws=5)
+    assert report["track_a"]["resolved"] == 2
+    assert "15 trading days" in report["baselines"]["shared"]["why_not"]
+    assert "Not compared with simple choices" in plain_summary(report)
+
+
+def test_the_random_draws_are_the_locked_ones_unless_asked_otherwise():
+    from swing_trade_ml.cli import build_parser
+
+    assert build_parser().parse_args(["brain", "replay-score"]).draws == 1_000
+    known = signature(run_replay_score).parameters
+    assert (known["draws"].default, known["seed"].default) == (1_000, 20_261_015)
 
 
 def test_v1_buys_reads_ml_swing_buy_signals_per_ist_day(db_session, world):

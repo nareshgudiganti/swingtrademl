@@ -47,7 +47,7 @@ jobs:
       - name: Did this commit already pass a full run?
         id: done
         if: github.event_name != 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .full-regression
           key: full-regression-${{ steps.sha.outputs.sha }}
@@ -224,7 +224,7 @@ jobs:
       - name: Keep this shard's coverage for the combined floor check
         # Line-hit counts for our own source files only, kept for one day.
         if: needs.scope.outputs.backend == 'full'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: backend/coverage-shard-${{ matrix.shard }}.dat
@@ -250,7 +250,7 @@ jobs:
         working-directory: backend
         run: pip install --constraint constraints.txt coverage
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: coverage-shard-*
           merge-multiple: true
@@ -379,7 +379,7 @@ jobs:
         run: echo "${{ needs.scope.outputs.sha }}" > .full-regression
       - name: Save the mark
         if: github.event_name != 'pull_request' && needs.scope.outputs.backend == 'full' && needs.scope.outputs.frontend == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .full-regression
           key: full-regression-${{ needs.scope.outputs.sha }}

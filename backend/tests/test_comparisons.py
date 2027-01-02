@@ -553,3 +553,50 @@ def test_the_trade_size_brokerage_and_days_available_are_named():
     assert r["days_available"] == 40 and r["costs"]["normal"]["trade_size_inr"] == 40_000.0
     text = comparisons.report_text(r)
     assert "picks on 10 of 40 days" in text and "Rs 40,000 per trade" in text and "brokerage Rs 0" in text
+
+
+# ------------------------------------------------------------------ minor points of the second review
+
+
+def test_n1_a_day_on_which_the_market_was_closed_is_refused_as_an_account_day():
+    saturday = DECISIONS[4] + timedelta(days=1)
+    assert saturday.weekday() == 5
+    days = sorted([*ACCOUNT_DAYS, saturday])
+    with pytest.raises(ValueError, match="market was closed"):
+        _compare(pool={**PRICED, saturday: []}, accounts=_accounts(days))
+
+
+def test_n2_stocks_that_left_the_list_long_ago_do_not_make_later_days_disappear():
+    """Seven of twelve stocks stop trading and leave the list. The other five go on, so the later days count."""
+    gone, stay = STOCKS[:7], STOCKS[7:]
+    last = DECISIONS[9]
+    pool = {d: STOCKS if d <= last else stay for d in DECISIONS}
+    r = _compare(picks=dict.fromkeys(DECISIONS, stay[:3]), pool=pool, bars=_stopped(gone, last))
+    assert (r["days"], r["days_left_out"], r["days_available"]) == (40, 0, 40)
+
+
+def test_n3_the_random_accounts_draw_from_the_whole_list_as_the_locked_ones_do():
+    days = ACCOUNT_DAYS
+    want = baselines.portfolio_baselines(POOL, BARS, days, SECTOR, NIFTY, capital=1_000_000.0, runs=5)
+    got = _compare(accounts=_accounts())["accounts"]  # POOL holds one stock without any price
+    assert got["random_5"] == want["random_5"]
+
+
+def test_n4_the_uneven_picks_warning_names_every_line_it_is_about():
+    text = comparisons.report_text(_compare(picks={d: PICKS[d][:2] for d in DECISIONS}))
+    assert "cannot be set against random five, every stock or the risers" in text
+
+
+def test_n5_an_empty_index_table_reads_as_no_prices():
+    assert _compare(index=pd.DataFrame()) == _compare(index=None)
+
+
+def test_n6_the_report_shows_the_accounts_when_they_were_asked_for():
+    r = _compare(pool=PRICED, accounts=_accounts())
+    a = r["accounts"]
+    text = comparisons.report_text(r)
+    assert f"model {a['candidate']['final_net_return']:+.2%}" in text
+    assert f"random five {a['random_5']['final_net_return']['median']:+.2%} (middle of 5 accounts)" in text
+    assert "Whole accounts" not in comparisons.report_text(_compare())
+    no_index = _compare(pool=PRICED, index=None, accounts=_accounts())
+    assert "NIFTY bought and held n/a" in comparisons.report_text(no_index)

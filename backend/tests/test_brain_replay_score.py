@@ -15,7 +15,14 @@ from sqlalchemy import select
 
 from research_validity_fixtures import cover
 from swing_trade_ml.brain.replay_report import plain_summary
-from swing_trade_ml.brain.replay_score import collect_ideas, load_bars, run_replay_score, v1_buys
+from swing_trade_ml.brain.replay_score import (
+    collect_ideas,
+    compare_with_simple_choices,
+    load_bars,
+    run_replay_score,
+    v1_buys,
+)
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal, Strategy
@@ -151,6 +158,30 @@ def test_full_run_scores_each_idea_and_never_touches_live_outcomes(db_session, w
     # the live learning columns are untouched
     outcomes = db_session.execute(select(BrainDecision.outcome)).scalars().all()
     assert all(o is None for o in outcomes)
+
+
+def test_the_nifty_line_holds_nifty_over_the_days_of_the_trades(db_session, world):
+    """V3-B-01, A4. Both finished trades are bought and sold on the day after DAY1. NIFTY gains 1% from open
+    to close on that day and 50% on the next, which must not count."""
+    index = _inst(db_session, settings.BENCHMARK_INDEX_SYMBOL, 995005)
+    after = [(300, 301, 299, 300)] * 20
+    _bars(db_session, index, DAY1, [(200, 201, 199, 200), (200, 203, 199, 202), *after])
+    db_session.commit()
+
+    def stub(db, **kw):
+        return [SimpleNamespace(day=DAY1, run_id=world.run_id, banner="NORMAL", counts={}, universe_size=4)]
+
+    report = run_replay_score(db_session, start=DAY1, end=DAY1, upto=UPTO, replay=stub, draws=5)
+    nifty = report["baselines"]["shared"]["lines"]["nifty"]
+    assert (nifty["finished"], nifty["left_out"]) == (2, 0)
+    assert 0.005 < nifty["avg_net"] < 0.01  # the 1%, less costs
+    assert f"| NIFTY 50, same days | 2 | {nifty['avg_net']:+.2%} |" in plain_summary(report)
+
+
+def test_a_fault_in_the_comparison_is_not_shown_as_a_reason():
+    """V3-B-01, A3: a pick outside the day's list is a mistake in the data, so it must stop the run."""
+    with pytest.raises(ValueError, match="not on that day's stock list"):
+        compare_with_simple_choices({DAY1: ["A"]}, {DAY1: ["B"]}, {}, None, draws=5, seed=1)
 
 
 def test_a_failed_replay_day_is_listed_not_hidden(db_session, world):

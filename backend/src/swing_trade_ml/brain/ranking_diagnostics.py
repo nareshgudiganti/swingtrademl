@@ -38,7 +38,12 @@ from swing_trade_ml.brain.walk_forward import (
 )
 from swing_trade_ml.core.config import settings
 from swing_trade_ml.services.brain_observatory import defs
-from swing_trade_ml.services.brain_observatory.comparisons import Rule, compare, report_text
+from swing_trade_ml.services.brain_observatory.comparisons import (
+    NotComparableError,
+    Rule,
+    compare,
+    report_text,
+)
 from swing_trade_ml.services.research_validity import (
     TODAYS_WATCHLIST,
     plain_lines,
@@ -158,14 +163,14 @@ def best_five_compared(
     draws: int = defs.TRADE_RANDOM_DRAWS,
 ) -> dict:
     """The model's best five against every stock, random, strongest risers, NIFTY and cash, from the one shared service
-    (V3-B-01), or the reason why these days cannot be compared."""
+    (V3-B-01), or the reason why these days cannot be compared. A mistake in the data stops the run."""
     picks = best_five(scores)
     if not picks:
         return {"why_not": f"No day has at least {3 * TOP_N} stocks with a score."}
     pool = {d: list(scores[d]) for d in picks}
     try:
         return compare(picks, pool, bars, index_bars, rule=Rule(horizon, target, stop, HALF_OUT), draws=draws)
-    except ValueError as exc:
+    except NotComparableError as exc:
         return {"why_not": str(exc)}
 
 

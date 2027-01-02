@@ -162,7 +162,7 @@ def test_a_column_or_table_that_comes_and_goes_is_caught(what, when):
     def cheat(form, until):
         prices, now = raw(until), (until == UNTIL) == (when == "only with later days")
         if what == "a column":
-            prices["hint" if now else "another hint"] = 1.0
+            prices["hint" if now else "hint (new)"] = 1.0
         tables = {"prices": fc.Table(prices, known_on="day")}
         return (
             tables | {"news": fc.Table(raw(until), known_on="day")} if what == "a table" and now else tables

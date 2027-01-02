@@ -11,7 +11,7 @@ confirmation sample and it registers only `wf_*` trial models locally, never act
 Questions answered:
 1. Do better scores come with better results? (quintiles inside each day, absolute score bands)
 2. Does the score rank stocks on the same day? (daily rank correlation with a 15-day block interval)
-3. Best 5 vs middle vs worst 5, and against random picks of 5 on the same days.
+3. Best 5 vs middle vs worst 5, and against the five simple comparisons on the same days.
 4. Does that hold in every fold and every market type?
 5. Integrity: cutoffs, duplicates, ties, score coverage, survivorship, train vs test hit rate.
 """
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import random
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date, timedelta
@@ -28,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from swing_trade_ml.brain.replay_scoring import HORIZON_BARS, STOP, TARGET
+from swing_trade_ml.brain.replay_scoring import HALF_OUT, HORIZON_BARS, STOP, TARGET
 from swing_trade_ml.brain.walk_forward import (
     BLOCK_DAYS,
     Fold,
@@ -37,6 +36,9 @@ from swing_trade_ml.brain.walk_forward import (
     make_folds,
     outcomes_for,
 )
+from swing_trade_ml.core.config import settings
+from swing_trade_ml.services.brain_observatory import defs
+from swing_trade_ml.services.brain_observatory.comparisons import Rule, compare, report_text
 from swing_trade_ml.services.research_validity import (
     TODAYS_WATCHLIST,
     plain_lines,
@@ -45,6 +47,7 @@ from swing_trade_ml.services.research_validity import (
 )
 
 QUINTILES = 5
+TOP_N = defs.TOP_N
 BANDS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0001)
 MIN_BAND_CASES = 100  # a band with fewer finished ideas than this is shown but flagged thin
 PROTECTED_START = date(2023, 7, 1)  # wf-protocol-v1 confirmation sample: pass/fail only, never diagnostics
@@ -134,29 +137,36 @@ def topk_middle_bottom(df: pd.DataFrame, k: int = 5) -> dict:
     }
 
 
-def random_percentile(df: pd.DataFrame, k: int = 5, draws: int = 500, seed: int = 7) -> dict:
-    """Where does the model's best-k average sit among random picks of k from the same days?
-    Share of random draws that did at least as well as the model (small = unlikely luck)."""
-    by_day = {d: g for d, g in df.groupby("day") if len(g) >= 3 * k}
-    if not by_day:
-        return {"days": 0, "model": None, "random_mean": None, "share_random_at_least_as_good": None}
-    model = sum(g.sort_values("score", ascending=False)["ret"].head(k).mean() for g in by_day.values()) / len(
-        by_day
-    )
-    rng = random.Random(seed)
-    arrs = {d: g["ret"].to_numpy() for d, g in by_day.items()}
-    means = []
-    for _ in range(draws):
-        total = 0.0
-        for a in arrs.values():
-            total += sum(a[rng.randrange(len(a))] for _ in range(k)) / k
-        means.append(total / len(arrs))
+def best_five(scores: dict[date, dict[str, float]], k: int = TOP_N) -> dict[date, list[str]]:
+    """The k highest-scored stocks of each day that has at least 3k scored stocks; equal scores by name, A to Z.
+    Chosen from every scored stock, whether or not its trade finished later."""
     return {
-        "days": len(by_day),
-        "model": model,
-        "random_mean": sum(means) / len(means),
-        "share_random_at_least_as_good": sum(m >= model for m in means) / draws,
+        d: sorted(by_stock, key=lambda s: (-by_stock[s], s))[:k]
+        for d, by_stock in scores.items()
+        if len(by_stock) >= 3 * k
     }
+
+
+def best_five_compared(
+    scores: dict[date, dict[str, float]],
+    bars: dict[str, pd.DataFrame],
+    index_bars: pd.DataFrame | None,
+    *,
+    horizon: int,
+    target: float,
+    stop: float,
+    draws: int = defs.TRADE_RANDOM_DRAWS,
+) -> dict:
+    """The model's best five against every stock, random, strongest risers, NIFTY and cash, from the one shared service
+    (V3-B-01), or the reason why these days cannot be compared."""
+    picks = best_five(scores)
+    if not picks:
+        return {"why_not": f"No day has at least {3 * TOP_N} stocks with a score."}
+    pool = {d: list(scores[d]) for d in picks}
+    try:
+        return compare(picks, pool, bars, index_bars, rule=Rule(horizon, target, stop, HALF_OUT), draws=draws)
+    except ValueError as exc:
+        return {"why_not": str(exc)}
 
 
 def per_fold(df: pd.DataFrame, regimes: dict[str, str]) -> list[dict]:
@@ -263,6 +273,9 @@ def run_diagnostics(
         ).items()
         if len(df)
     }
+    index = settings.BENCHMARK_INDEX_SYMBOL
+    index_bars = load_bars(db, [index], last_end + timedelta(days=60)).get(index)
+    scores: dict[date, dict[str, float]] = {}  # every scored stock, finished or not
     rows: list[dict] = []
     regimes: dict[str, str] = {}
     cutoffs_seen: dict[str, date | None] = {}
@@ -282,6 +295,7 @@ def run_diagnostics(
                 if not (fold.start <= d <= fold.end):
                     continue
                 scored_cells += 1
+                scores.setdefault(d, {})[inst.tradingsymbol] = float(p)
                 o = outcomes.get((inst.tradingsymbol, d))
                 if o is None or o.net_return is None:
                     continue
@@ -323,7 +337,9 @@ def run_diagnostics(
             "share_of_days_positive": float((corr > 0).mean()) if len(corr) else None,
         },
         "best_middle_worst_5": topk_middle_bottom(df),
-        "vs_random_5": random_percentile(df),
+        "best_five_compared": best_five_compared(
+            scores, bars, index_bars, horizon=horizon, target=target, stop=stop
+        ),
         "folds": folds_tbl,
         "by_regime": by_regime(folds_tbl),
         "integrity": integrity(df, folds, cutoffs_seen, len(bars)),
@@ -337,7 +353,7 @@ def _pct(x: float | None, d: int = 2) -> str:
 def plain_report(r: dict) -> str:
     s = r["sample"]
     rc = r["rank_correlation"]
-    v = r["vs_random_5"]
+    v = r["best_five_compared"]
     t = r["best_middle_worst_5"]
     lines = [
         "# Score ranking diagnostics (development data, not a pass or fail)",
@@ -376,15 +392,19 @@ def plain_report(r: dict) -> str:
         else "Too few ranked days to say.",
         "",
         "## 4. Best 5, middle 5, worst 5 each day",
-        f"Best {_pct(t['best'])} | middle {_pct(t['middle'])} | worst {_pct(t['worst'])} over {t['days']} days.",
-        f"Random picks of 5 on the same days averaged {_pct(v['random_mean'])}; the model's best 5 averaged "
-        f"{_pct(v['model'])}. Random did at least as well in "
-        + (
-            "n/a"
-            if v["share_random_at_least_as_good"] is None
-            else f"{v['share_random_at_least_as_good']:.0%}"
-        )
-        + " of draws.",
+        f"Best {_pct(t['best'])} | middle {_pct(t['middle'])} | worst {_pct(t['worst'])} over {t['days']} days, finished trades only.",
+        "",
+        *(
+            [f"Not compared with simple choices: {v['why_not']}"]
+            if "why_not" in v
+            else [
+                "The best 5 against simple choices. Here they are chosen from every stock with a score, finished or "
+                "not, so the average can differ from the line above. This table also leaves out days too recent to "
+                "finish, so its every-stock average can differ from the one at the top.",
+                "",
+                *report_text(v).rstrip("\n").split("\n")[2:],  # without its own heading
+            ]
+        ),
         "",
         "## 5. Each fold and market type",
         "| Fold start | Market | Ideas | Rank corr | Best fifth | Worst fifth | Spread |",

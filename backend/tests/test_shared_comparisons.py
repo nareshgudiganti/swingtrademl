@@ -38,7 +38,6 @@ from swing_trade_ml.brain import (
     phase_b,
     pit_replay,
     portfolio_sim,
-    ranking_diagnostics,
     replay_report,
     replay_scoring,
     selection_lab,
@@ -469,22 +468,6 @@ def experiment_trades(sessions: int = 5) -> dict:
     }
 
 
-def _ranking_frame() -> pd.DataFrame:
-    out = _settled()
-    rows = [
-        {"day": d, "symbol": s, "score": SCORES[s][d], "ret": o.net_return}
-        for (s, d), o in sorted(out.items())
-        if o.net_return is not None
-    ]
-    return pd.DataFrame(rows)
-
-
-def ranking_diagnostics_trades() -> dict:
-    """Best 3, not 5: the tool needs three times as many stocks as it picks, and the market has eleven."""
-    r = ranking_diagnostics.random_percentile(_ranking_frame(), k=3)
-    return {"random_5": _row(r["random_mean"], r["days"])}
-
-
 def sector_test_ranking() -> dict:
     got = []
     returns = _lab_returns()
@@ -523,7 +506,6 @@ VERSIONS = {
     "r4_5d, trades": r4_trades,
     "h05, trades": h05_trades,
     "experiments, trades": experiment_trades,
-    "ranking_diagnostics, trades": ranking_diagnostics_trades,
     "sector_walkforward, ranking": sector_test_ranking,
 }
 
@@ -629,9 +611,6 @@ RECORDED: dict[str, dict[str, dict]] = {
         "same_stock_held": {"value": 0.0025879748, "cases": 50},
         "nifty": {"value": -0.002623974, "cases": 10},
     },
-    "ranking_diagnostics, trades": {
-        "random_5": {"value": 0.0085094344, "cases": 5},
-    },
     "sector_walkforward, ranking": {
         "every_stock": {"value": 0.0225477822, "cases": 5},
         "random_5": {"value": 0.0218191367, "cases": 5},
@@ -651,7 +630,6 @@ DOES_NOT_HAVE = {
     "r4_5d, trades": {"nifty", "cash"},
     "h05, trades": {"strongest_risers", "nifty", "cash"},
     "experiments, trades": {"random_5", "strongest_risers", "cash"},
-    "ranking_diagnostics, trades": {"every_stock", "strongest_risers", "nifty", "cash"},
     "sector_walkforward, ranking": {"strongest_risers", "nifty", "cash"},
 }
 
@@ -735,11 +713,6 @@ def _settings_today() -> dict:
         "r4_5d, h05": (
             d(h05_rules.random_k_distribution, "seed"), d(h05_rules.random_k_distribution, "draws"), None,
         ),
-        "ranking_diagnostics": (
-            d(ranking_diagnostics.random_percentile, "seed"),
-            d(ranking_diagnostics.random_percentile, "draws"),
-            None,
-        ),
         "sector_walkforward": (sector_walkforward.RANDOM_SEED, sector_walkforward.RANDOM_DRAWS, None),
     }  # fmt: skip
 
@@ -751,7 +724,6 @@ SETTINGS = {
     "portfolio_sim rules only": (11, None, 200),
     "pit_replay": (12, None, 200),
     "r4_5d, h05": (7, 200, None),
-    "ranking_diagnostics": (7, 500, None),
     "sector_walkforward": (7, 200, None),  # seeded afresh each day from (seed, day)
 }
 
@@ -837,7 +809,6 @@ DIFFERENCES = {
     "lean on the few that ended early.",
     "gaps": "r4_5d does not rank a riser after an unexplained overnight gap above 20%; the others do.",
     "repeats": "r4_5d counts a stock again only after its earlier pick is over; the other trade versions count it every day.",
-    "replacement": "ranking_diagnostics may draw the same stock twice on one day; the others never do.",
     "nifty_size": "NIFTY held: observatory and pit_replay charge the whole account once, phase_b charges a trade of "
     "Rs 40,000, so the flat depository fee weighs more.",
     "nifty_start": "NIFTY held: pit_replay buys a day later (the first fill day) than observatory and phase_b.",
@@ -893,14 +864,6 @@ def test_difference_accounts():
         got["final_net_return"] == pytest.approx(want["value"], abs=1e-9) and got["trades"] == want["cases"]
     )
     assert RECORDED["phase_b, accounts"]["strongest_risers"]["value"] < 0 < want["value"]
-
-
-def test_difference_replacement():
-    """Two picks from six stocks, one of them the winner. Without replacement a draw holds the winner in 1/3 of the
-    draws; with replacement in 1 - (5/6)^2 = 30.6%, because the same stock can come up twice."""
-    frame = pd.DataFrame([{"day": DAYS[0], "score": 6 - i, "ret": float(i == 0)} for i in range(6)])
-    share = ranking_diagnostics.random_percentile(frame, k=2, draws=20_000)["share_random_at_least_as_good"]
-    assert share == pytest.approx(1 - (5 / 6) ** 2, abs=0.01)
 
 
 def test_difference_exits():
@@ -1022,7 +985,6 @@ INVENTORY = {
     "brain/portfolio_sim.py::rules_only_report": USES,
     "brain/portfolio_sim.py::run_rules_only_comparison": USES,
     "brain/prediction_reliability.py::paired_days_own_baseline": NOT_ONE,
-    "brain/ranking_diagnostics.py::random_percentile": MEASURED,
     "brain/selection_lab.py::block_quantile": RANGE,
     "brain/selection_lab.py::momentum_scores": MEASURED,
     "brain/stock_split.py::split_population": NOT_ONE,
@@ -1139,7 +1101,6 @@ BREAKS = {
     "r4_5d, trades": _value(r4_5d, "MOMENTUM_GAP", 0.50),
     "h05, trades": _value(h05_protocol, "SLIPPAGE_BPS", {"large": 10.0, "mid": 30.0, "small": 25.0}),
     "experiments, trades": lambda mp: mp.setitem(globals(), "EXPERIMENT", replace(EXPERIMENT, big_gap=0.50)),
-    "ranking_diagnostics, trades": _seed(ranking_diagnostics.random_percentile),
     "sector_walkforward, ranking": _value(sector_walkforward, "RANDOM_SEED", 99),
 }
 

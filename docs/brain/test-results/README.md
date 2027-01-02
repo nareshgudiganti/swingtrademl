@@ -9,7 +9,10 @@
    - `load(form, until)` gives the tables as they stood at the end of the day `until`. Each is a `Table(rows, known_on=...)`, naming the
      column with the day on which a row became known. One is `prices`. Rows that hold an outcome, such as training rows, also name `decided_on`.
      Load raw rows and work every number out from them: a stored number may already hold later prices, and nobody can see that.
-   - `pick(tables, day, form)` gives the stocks of that day, in order or with a score. It gets only what was known then. Set every seed.
+     Training rows are known after the whole horizon, also when a target or stop was hit sooner. History may not reach into days that
+     are reserved for another test. `load` is called about ten times with a shorter `until`; only those days are checked.
+   - `pick(tables, day, form)` gives the stocks of that day, in order or with a score. It gets only what was known then. Set every
+     seed, sort by something in the rows, and keep nothing from one day to the next, not even a monthly model.
    - `measure(form, picks, tables)` gives one number per measure of the pass mark and the number of finished cases, never a verdict.
 3. First try `future_check.make_picks` and `measure` on made-up data: **the run is used up as soon as it starts**, also when it crashes
    or when it uses information from the future. Then `run("<test id>", Program(load, pick, measure))`.

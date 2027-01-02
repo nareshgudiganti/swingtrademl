@@ -322,6 +322,21 @@ def _outcome_end(form: signed_forms.Form, today: date) -> date:
     return end
 
 
+def _history_guard(
+    form: signed_forms.Form, approval: Mapping[str, Any] | None, repo: Path
+) -> Callable[[date], None]:
+    """Refuses history that reaches into days reserved for another test. Days of the test itself were checked before."""
+    own = form.first_day
+    if approval is not None:
+        own = min(own, reserved_dates._local(repo)[0].periods[approval["period_id"]].first)
+
+    def may_read(first: date) -> None:
+        if first < own:
+            reserved_dates.require_not_reserved(first, own - timedelta(days=1), horizon_days=0, repo=repo)
+
+    return may_read
+
+
 def run(
     test_id: str,
     program: Program,
@@ -373,7 +388,9 @@ def run(
             },
         )
         with _plain_refusals():
-            picks, tables = future_check.make_picks(form, program.load, program.pick, end)
+            picks, tables = future_check.make_picks(
+                form, program.load, program.pick, end, may_read=_history_guard(form, approval, repo)
+            )
         got = _checked(form, program.measure(form, picks, tables))
         if approval is not None:
             reserved_dates.mark_seen(test_id, repo=repo)

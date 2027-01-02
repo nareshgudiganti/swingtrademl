@@ -113,6 +113,43 @@ def test_rows_in_another_order_or_with_another_number_type_are_the_same_data():
     picks_of(other)
 
 
+def test_a_gap_that_appears_later_does_not_waste_the_run():
+    """A true/false column turns into another type once a later row has no value. What was known is still the same."""
+
+    def gaps(form, until):
+        prices = load(form, until)["prices"].rows
+        traded = [bool(i % 3) for i in range(len(prices))]
+        prices["traded"] = traded
+        prices["sector"] = pd.Categorical(prices["stock"])
+        if until == UNTIL:
+            prices["traded"] = prices["traded"].astype(object)
+            prices.loc[prices["day"] == UNTIL, "traded"] = None
+            prices["sector"] = prices["sector"].astype(object)
+        prices["traded"] = [
+            None if v is None else bool(d.day % 2)
+            for v, d in zip(prices["traded"], prices["day"], strict=True)
+        ]
+        return {"prices": fc.Table(prices, known_on="day")}
+
+    assert gaps(FORM, UNTIL)["prices"].rows["traded"].dtype == object
+    assert gaps(FORM, DAYS[40])["prices"].rows["traded"].dtype == bool
+    picks_of(gaps)
+
+
+def test_numpy_names_and_the_last_digit_of_a_score_do_not_waste_the_run():
+    calls = []
+
+    def scores(tables, _day, _form):
+        calls.append(1)
+        noise = 1e-15 * len(calls)
+        names = np.unique(tables["prices"]["stock"].to_numpy(dtype=str))
+        return dict.fromkeys(names, 0.1 + noise)
+
+    picks_of(pick=scores)
+    picks, _ = picks_of(pick=lambda t, _d, _f: list(np.unique(t["prices"]["stock"].to_numpy(dtype=str))))
+    assert all(type(name) is str for name in picks[DAYS[30]])
+
+
 # ------------------------------------------------------------------------------------------------ cheating inputs
 
 
@@ -182,6 +219,79 @@ def test_a_row_dated_too_early_is_caught():
 
     with pytest.raises(fc.FutureDataError, match="news"):
         picks_of(cheat)
+
+
+def _best_first(until):
+    rose = raw(until).groupby("stock")["close"].apply(lambda c: c.iloc[-1] / c.iloc[-4])
+    return list(rose.sort_values(ascending=False).index)
+
+
+@pytest.mark.parametrize("hidden_in", ["the order of rows", "the categories", "the order of columns"])
+def test_a_hint_that_is_not_in_the_rows_themselves_is_caught(hidden_in):
+    """Every row is honest. What gives the future away is how the table is arranged."""
+
+    def cheat(_form, until):
+        rows, best = raw(until), _best_first(until)
+        if hidden_in == "the order of columns":
+            rows = rows.pivot(index="day", columns="stock", values="close")[best].reset_index()
+        else:
+            rows["stock"] = pd.Categorical(rows["stock"], categories=best)
+            if hidden_in == "the order of rows":
+                rows = rows.sort_values("stock").astype({"stock": str})
+        return {"prices": fc.Table(rows, known_on="day")}
+
+    def first_two(tables, _day, _form):
+        rows = tables["prices"]
+        if "stock" not in rows:
+            return list(rows.columns[1:3]) if len(rows) else []
+        if hidden_in == "the categories":
+            return list(rows["stock"].cat.categories[:2]) if len(rows) else []
+        return list(rows["stock"].unique()[:2])
+
+    with pytest.raises(fc.FutureDataError, match="second time"):
+        picks_of(cheat, first_two)
+
+
+@pytest.mark.parametrize("kept", ["whole", "filtered"])
+def test_a_load_that_keeps_its_first_answer_is_caught(kept):
+    """Ordinary code: work a column out once, keep it, and cut it to the day that is asked for."""
+    store = {}
+
+    def cheat(_form, until):
+        if "rows" not in store:
+            rows = raw(until)
+            rows["change"] = rows.groupby("stock")["close"].shift(-5) / rows["close"]
+            store["rows"] = rows
+        rows = store["rows"]
+        return {
+            "prices": fc.Table(rows[rows["day"] <= until] if kept == "filtered" else rows, known_on="day")
+        }
+
+    with pytest.raises(fc.FutureDataError):
+        picks_of(cheat)
+
+
+def test_later_data_is_loaded_only_after_every_checked_day():
+    asked = []
+
+    def watched(form, until):
+        asked.append(until)
+        return load(form, until)
+
+    picks_of(watched)
+    assert asked == sorted(set(asked))
+    assert (len(asked), asked[0], asked[-1]) == (fc.CHECKED_DAYS + 1, FORM.first_day, UNTIL)
+
+
+def test_an_earlier_first_day_that_turns_up_late_is_reported_too():
+    def longer_later(form, until):
+        prices = load(form, until)["prices"].rows
+        return {"prices": fc.Table(prices[prices["day"] >= DAYS[0 if until == UNTIL else 9]], known_on="day")}
+
+    told = []
+    with pytest.raises(fc.FutureDataError):
+        fc.make_picks(FORM, longer_later, lambda *_: [], UNTIL, may_read=told.append)
+    assert told == [DAYS[9], DAYS[0]]
 
 
 def test_a_pick_that_remembers_later_days_is_caught():
@@ -283,11 +393,21 @@ def test_days_must_be_plain_days(when):
         {"news": fc.Table(RAW, known_on="day")},
         {"prices": RAW},
         {"prices": fc.Table(RAW[RAW["day"] < DAYS[10]], known_on="day")},  # no decision day at all
+        {"prices": fc.Table(RAW[RAW["day"] < DAYS[31]], known_on="day")},  # ends before the last decision day
     ],
 )
 def test_tables_that_cannot_be_used_are_refused(tables):
     with pytest.raises(fc.FutureDataError):
         picks_of(lambda _form, _until: tables)
+
+
+def test_two_columns_with_one_name_are_refused_with_the_reason():
+    def twice(form, until):
+        prices = load(form, until)["prices"].rows
+        return {"prices": fc.Table(pd.concat([prices, prices[["close"]]], axis=1), known_on="day")}
+
+    with pytest.raises(fc.FutureDataError, match="same name"):
+        picks_of(twice)
 
 
 @pytest.mark.parametrize(
@@ -299,7 +419,7 @@ def test_answers_that_cannot_be_compared_are_refused(answer):
 
 
 def test_the_checked_days_cover_the_period():
-    days = [d.date() for d in pd.bdate_range("2022-01-03", periods=250)]
-    sample = fc.checked_days(days)
-    assert (len(sample), sample[0], sample[-1]) == (fc.CHECKED_DAYS, days[0], days[-1])
-    assert fc.checked_days(days[:3]) == days[:3]
+    first, last = date(2022, 1, 1), date(2022, 12, 31)
+    sample = fc.checked_days(first, last)
+    assert (len(sample), sample[0], sample[-1]) == (fc.CHECKED_DAYS, first, last)
+    assert fc.checked_days(first, date(2022, 1, 3)) == [first, date(2022, 1, 2), date(2022, 1, 3)]

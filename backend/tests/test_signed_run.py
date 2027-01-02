@@ -500,6 +500,52 @@ def test_no_data_is_loaded_from_after_the_last_outcome(repo, first, last):
     assert max(asked) < date(2032, 3, 1)
 
 
+def _history_from(first):
+    def load(form, until):
+        days = [d.date() for d in pd.bdate_range(first, until)]
+        return {"prices": Table(pd.DataFrame({"day": days, "stock": "AAA", "close": 1.0}), known_on="day")}
+
+    return load
+
+
+def test_history_may_not_reach_into_reserved_days_of_another_test(repo):
+    """A later test that learns from days kept for a final test would use them up without an approval."""
+    for test_id in ("after-it", "after-it-too"):
+        repo.sign(test_id=test_id, first_day="2032-07-01", last_day="2032-07-09")
+    repo.merge()
+    with pytest.raises(REFUSED, match="period-a"):
+        repo.start("after-it", must_not_read, today=date(2032, 8, 15), load=_history_from(date(2032, 6, 1)))
+    assert [e["type"] for e in repo.entries()] == ["STARTED"]
+    good = lambda *_: sr.Measured({GAIN: 1.0, RATE: 1.0}, 250)  # noqa: E731
+    repo.start("after-it-too", good, today=date(2032, 8, 15), load=_history_from(date(2032, 7, 1)))
+
+
+def test_a_final_test_that_starts_inside_its_period_may_read_the_days_before_it(repo):
+    first, last = date(2032, 4, 1), date(2032, 5, 28)
+    repo.sign(test_id="inner-test", first_day=str(first), last_day=str(last))
+    rd.propose_approval(
+        "inner-test",
+        period_id="period-a",
+        rules_sha256=sf.read_form("inner-test", repo.root)[1],
+        first=first,
+        last=last,
+        horizon_days=10,
+        result_file=RECORD,
+        why="second final test",
+        owner_words="yes",
+        signed_on=SIGNED_ON,
+        repo=repo.root,
+    )
+    repo.merge()
+    good = lambda *_: sr.Measured({GAIN: 1.0, RATE: 1.0}, 250)  # noqa: E731
+    assert repo.start("inner-test", good, load=_history_from(date(2032, 2, 2))) == "pass"
+
+
+def test_a_final_test_may_read_the_history_before_its_own_period(repo):
+    good = lambda *_: sr.Measured({GAIN: 1.0, RATE: 1.0}, 250)  # noqa: E731
+    assert repo.start("final-test", good, load=_history_from(date(2031, 11, 3))) == "pass"
+
+
 # ------------------------------------------------------------------------------------------------ stored results
 
 

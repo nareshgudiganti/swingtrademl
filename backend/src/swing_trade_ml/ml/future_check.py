@@ -6,15 +6,18 @@ the column with the day on which a row became known. `pick(tables, day, form)` g
 
 `make_picks` then makes sure of this:
   - `pick` is only ever given rows known on its decision day, so it cannot read a later one
-  - for a sample of days the data is loaded again with everything after that day left out. What was known then must be the same:
-    a number worked out with later prices, a row dated too early or a stock list of survivors changes, and is caught
-  - the picks of those days are made a second time, latest day first: a `pick` that remembers later days gives another answer
+  - for ten days spread over the period the data is loaded as if it ended there, before anything later is loaded. What was known then
+    must be the same in the whole data: a number worked out with later prices, a row dated too early or a stock list of survivors is not
+  - the picks of those days are made a second time from that shorter data, latest day first, and must be the same: a hint in the order
+    of rows or columns, or a `pick` that remembers other days, gives another answer
   - a training row is known only when its outcome is over, counted in trading days from the form's horizon
   - without any data there are no picks: a `pick` that opens its own data is caught
 
-Limits. It cannot see inside `load`: a stored number that was worked out earlier with later prices, or a made-up "known" day, looks
-honest. So load raw rows and work numbers out from them. Nor does it see a saved model trained on later days, a `pick` that reads
-only part of its data elsewhere, or outcomes in a table that does not say so (`decided_on`). No database, no network.
+Limits. Only the ten days are checked: a leak in a few rows between them, such as one news day, is missed. It cannot see inside
+`load`: a stored number that was worked out earlier with later prices, or a made-up "known" day, looks honest. So load raw rows and
+work numbers out from them. The trading days are those of `prices`, as given: a filled weekend makes an outcome look over too soon,
+and a day left out is a day not tested. Nor does it see a saved model trained on later days, a `pick` that reads only part of its
+data elsewhere, or outcomes in a table that does not say so (`decided_on`). No database, no network.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from numbers import Real
 from typing import Any
 
@@ -32,7 +35,7 @@ import pandas as pd
 from swing_trade_ml.ml.signed_forms import Form
 
 PRICES = "prices"  # the table whose days are the trading days
-CHECKED_DAYS = 10  # each one loads the data once more
+CHECKED_DAYS = 10  # each one loads the data once more; not every day is checked
 
 
 class FutureDataError(RuntimeError):
@@ -79,7 +82,7 @@ def _plain_days(rows: pd.DataFrame, column: str, name: str) -> np.ndarray:
     return whole
 
 
-def _loaded(form: Form, load: Load, until: date) -> dict[str, _Known]:
+def _loaded(form: Form, load: Load, until: date, may_read: Callable[[date], None]) -> dict[str, _Known]:
     tables = load(form, until)
     if not isinstance(tables, Mapping) or PRICES not in tables:
         raise FutureDataError(f"load must give tables by name, one of them {PRICES!r}")
@@ -87,23 +90,35 @@ def _loaded(form: Form, load: Load, until: date) -> dict[str, _Known]:
     for name, table in tables.items():
         if not isinstance(table, Table) or not isinstance(table.rows, pd.DataFrame):
             raise FutureDataError(f"{name} is not a Table")
+        if not table.rows.columns.is_unique:
+            raise FutureDataError(f"{name} holds two columns with the same name")
         out[name] = _Known(table, _plain_days(table.rows, table.known_on, name))
         if (out[name].days > np.datetime64(until)).any():
             raise FutureDataError(f"{name} holds rows from after {until}, the last day that was asked for")
+    may_read(
+        min((k.days.min() for k in out.values() if len(k.days)), default=np.datetime64(until)).astype(object)
+    )
     return out
 
 
+def _plain(value: Any) -> Any:
+    """A value without its type of column: a later gap turns true/false or whole numbers into another type."""
+    return float(value) if isinstance(value, Real | np.bool_) else str(value)
+
+
 def _fingerprints(rows: pd.DataFrame) -> np.ndarray:
-    """One number per row, sorted: the order of rows and the type of a number do not matter."""
+    """One number per row, sorted: the order of rows and the type of a column do not matter."""
     plain = {}
     for column in sorted(rows.columns, key=str):
         values = rows[column]
-        if values.isna().all():
-            plain[str(column)] = np.zeros(len(rows))
-        elif pd.api.types.is_numeric_dtype(values):
+        if pd.api.types.is_numeric_dtype(values):
             plain[str(column)] = values.to_numpy(dtype="float64", na_value=np.nan)
+            continue
+        simple = [None if gone else _plain(v) for v, gone in zip(values, values.isna(), strict=True)]
+        if all(v is None or type(v) is float for v in simple):
+            plain[str(column)] = np.array([np.nan if v is None else v for v in simple], dtype="float64")
         else:
-            plain[str(column)] = values.astype(str).to_numpy(dtype=object)
+            plain[str(column)] = np.array([repr(v) for v in simple], dtype=object)
     return np.sort(pd.util.hash_pandas_object(pd.DataFrame(plain), index=False).to_numpy())
 
 
@@ -129,39 +144,55 @@ def _check_outcomes(form: Form, name: str, known: _Known, trading_days: np.ndarr
 def _picked(form: Form, pick: Pick, tables: Mapping[str, pd.DataFrame], day: date) -> Picks:
     got = pick(tables, day, form)
     if isinstance(got, Mapping) and all(
-        type(k) is str and isinstance(v, Real) and not isinstance(v, bool) and math.isfinite(v)
+        isinstance(k, str) and isinstance(v, Real) and not isinstance(v, bool) and math.isfinite(v)
         for k, v in got.items()
     ):
-        return {k: float(v) for k, v in got.items()}
-    if isinstance(got, list | tuple) and all(type(k) is str for k in got) and len(set(got)) == len(got):
-        return tuple(got)
+        return {str(k): float(v) for k, v in got.items()}
+    if isinstance(got, list | tuple) and all(isinstance(k, str) for k in got) and len(set(got)) == len(got):
+        return tuple(str(k) for k in got)
     raise FutureDataError(f"pick must give stock names, each once, or a number for each of the names ({day})")
 
 
-def checked_days(days: list[date]) -> list[date]:
-    """Evenly spread, the first and the last among them."""
-    return [days[i] for i in np.unique(np.linspace(0, len(days) - 1, CHECKED_DAYS).round().astype(int))]
+def _agree(one: Picks, other: Picks) -> bool:
+    """The same names in the same order, or the same scores up to the last digits (work shared over threads differs there)."""
+    if isinstance(one, tuple) or isinstance(other, tuple):
+        return one == other
+    return one.keys() == other.keys() and all(
+        math.isclose(one[k], other[k], rel_tol=1e-9, abs_tol=1e-12) for k in one
+    )
+
+
+def checked_days(first: date, last: date) -> list[date]:
+    """Calendar days, evenly spread, the first and the last among them."""
+    steps = np.unique(np.linspace(0, (last - first).days, CHECKED_DAYS).round().astype(int))
+    return [first + timedelta(days=int(n)) for n in steps]
 
 
 def make_picks(
-    form: Form, load: Load, pick: Pick, until: date
+    form: Form, load: Load, pick: Pick, until: date, *, may_read: Callable[[date], None] = lambda _first: None
 ) -> tuple[dict[date, Picks], dict[str, pd.DataFrame]]:
-    """The picks of every trading day of the form, and the whole tables for the scoring. Refuses on any sign of the future."""
-    known = _loaded(form, load, until)
+    """The picks of every trading day of the form, and the whole tables for the scoring. Refuses on any sign of the future.
+    `may_read` is told the earliest day of the data, each time an earlier one turns up, and may refuse it."""
+    told: list[date] = []
+
+    def first_day_read(day: date) -> None:
+        if not told or day < told[-1]:
+            told.append(day)
+            may_read(day)
+
+    # The whole data comes last: whatever `load` keeps from one call to the next cannot hold later days before.
+    shorter = {
+        day: _loaded(form, load, day, first_day_read) for day in checked_days(form.first_day, form.last_day)
+    }
+    known = _loaded(form, load, until, first_day_read)
     trading_days = np.unique(known[PRICES].days)
     days = [d for d in trading_days.astype(object) if form.first_day <= d <= form.last_day]
-    if not days:
-        raise FutureDataError(f"there are no prices from {form.first_day} to {form.last_day}")
+    if not days or trading_days[-1] < np.datetime64(form.last_day):
+        raise FutureDataError(f"the prices do not reach from {form.first_day} to {form.last_day}")
     for name, k in known.items():
         if k.table.decided_on is not None:
             _check_outcomes(form, name, k, trading_days)
-
-    def view(day: date) -> dict[str, pd.DataFrame]:
-        return {name: k.by(day) for name, k in known.items()}
-
-    picks = {day: _picked(form, pick, view(day), day) for day in days}
-    for day in reversed(checked_days(days)):
-        then = _loaded(form, load, day)
+    for day, then in shorter.items():
         if set(then) != set(known):
             raise FutureDataError(f"load gives other tables when everything after {day} is left out")
         for name, k in known.items():
@@ -169,9 +200,17 @@ def make_picks(
                 raise FutureDataError(
                     f"{name}: what was known on {day} changes when everything after that day is left out"
                 )
-        if _picked(form, pick, view(day), day) != picks[day]:
+
+    def view(tables: Mapping[str, _Known], day: date) -> dict[str, pd.DataFrame]:
+        return {name: k.by(day) for name, k in tables.items()}
+
+    picks = {day: _picked(form, pick, view(known, day), day) for day in days}
+    for checked, then in reversed(shorter.items()):
+        day = max((d for d in days if d <= checked), default=None)
+        if day and not _agree(_picked(form, pick, view(then, day), day), picks[day]):
             raise FutureDataError(
-                f"the picks of {day} are different the second time: pick remembers other days, or it is not repeatable (set its seed)"
+                f"the picks of {day} are different the second time, from data that ends there: pick uses how the rows are arranged "
+                "(sort them), remembers other days, or is not repeatable (set its seed)"
             )
     if _without_data(form, pick, known, days[-1]):
         raise FutureDataError("pick names stocks without any data, so it does not use the tables it is given")

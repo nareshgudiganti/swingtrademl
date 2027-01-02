@@ -347,6 +347,10 @@ _S3 = (
     "V2-M01-T07 S3 (TM-046), dated strategy symbols for replays; live universe unchanged. Owner decision 24 Dec 2026 "
     "approved local implementation only: the freeze approval is given on the PR, and its link goes here before merge"
 )
+_A10 = (
+    "V3-A-10, India VIX gets its own data check, owner approved 1 Jan 2027, freeze entry recorded by the owner "
+    "2 Jan 2027: https://github.com/nareshgudiganti/swingtrademl/pull/1292"
+)
 APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/constitution.py": ("4ad0610cafe26cd3", _L1),
     "brain/fallbacks.py": ("0c3d1f8787a4c322", _L1),
@@ -359,6 +363,8 @@ APPROVED_FROZEN_CHANGES: dict[str, tuple[str, str]] = {
     "brain/modules/m05_memory/cases.py": ("11769ad9bc4be928", _L35),
     "brain/modules/m08_decide/module.py": ("e33abcebe7f4a44d", _L35),
     "brain/modules/m12_stock/profile.py": ("34bf9e3a4e48a3af", _L35),
+    "brain/modules/m01_quality/module.py": ("260c9086031c5614", _A10),
+    "brain/modules/m01_quality/quality.py": ("f0f95fe5593bed1a", _A10),
     "brain/reader.py": ("335f32e09e328ed5", _L2),
     "brain/modules/m08_decide/engine.py": ("6c3f01fb6a485191", _T5),
     "brain/modules/m07_risk/allocator.py": ("9423acf8f9a34313", _M07C),
@@ -422,7 +428,7 @@ def market(db_session):
     inst = Instrument(instrument_token=token, tradingsymbol=symbol, exchange="NSE", is_watchlisted=False)
     db_session.add(inst)
     db_session.flush()
-    for i in range(70, -1, -1):
+    for i in range(320, -1, -1):  # the India VIX check needs 220 trading days
         day = GOLDEN_DAY - timedelta(days=i)
         if day.weekday() >= 5:
             continue

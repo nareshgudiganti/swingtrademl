@@ -5,10 +5,14 @@
 
 1. Write and sign the form (`docs/brain/test-forms/README.md`). For a final test, also reserve the days and have this test approved
    (`docs/brain/reserved-dates/README.md`) with `TEST-RUNS.jsonl`, full path, as its result file.
-2. Commit the code of the test (`measure` must be a plain function in a committed file), run `git fetch`, and bring `main` into the branch.
-3. `run("<test id>", measure)`. `measure` gets the form, takes days, horizon, costs and stocks from it, and returns one number per
-   measure of the pass mark and the number of finished cases. It never returns a verdict. Try it on made-up data first: **the run is
-   used up as soon as it starts**, also when it crashes.
+2. Write the test as three plain functions in committed files, run `git fetch`, and bring `main` into the branch:
+   - `load(form, until)` gives the tables as they stood at the end of the day `until`. Each is a `Table(rows, known_on=...)`, naming the
+     column with the day on which a row became known. One is `prices`. Rows that hold an outcome, such as training rows, also name `decided_on`.
+     Load raw rows and work every number out from them: a stored number may already hold later prices, and nobody can see that.
+   - `pick(tables, day, form)` gives the stocks of that day, in order or with a score. It gets only what was known then. Set every seed.
+   - `measure(form, picks, tables)` gives one number per measure of the pass mark and the number of finished cases, never a verdict.
+3. First try `future_check.make_picks` and `measure` on made-up data: **the run is used up as soon as it starts**, also when it crashes
+   or when it uses information from the future. Then `run("<test id>", Program(load, pick, measure))`.
 4. Commit the new lines of this record (and of the record of reserved dates), and add a row to `docs/brain/EXPOSURE-LEDGER.md`.
 
 | Verdict | Meaning |

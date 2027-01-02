@@ -15,17 +15,19 @@ import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from functools import partial
+from functools import partial, wraps
 from pathlib import Path
 from types import FunctionType
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from swing_trade_ml.core import market_session
 from swing_trade_ml.ml import reserved_dates as rd
 from swing_trade_ml.ml import signed_forms as sf
 from swing_trade_ml.ml import signed_run as sr
+from swing_trade_ml.ml.future_check import Table
 
 REPO = Path(__file__).resolve().parents[2]
 RECORD = "docs/brain/test-results/TEST-RUNS.jsonl"
@@ -126,20 +128,35 @@ class Repo:
             sr._append(self.record, {k: v for k, v in e.items() if k not in ("seq", "prev_sha256")})
 
     def run(self, test_id="old-days", gain=0.01, rate=0.6, cases=250, why=None, today=AFTER) -> str:
-        def measure(form: sf.Form) -> sr.Measured:
+        def measure(form, picks, tables) -> sr.Measured:
             assert form.test_id == test_id
+            assert all(form.first_day <= day <= form.last_day for day in picks)
+            assert set(tables) == {"prices"}
             return sr.Measured({GAIN: gain, RATE: rate}, cases, why)
 
         return self.start(test_id, measure, today)
 
-    def start(self, test_id, measure, today=AFTER, file="backend/src/code.py") -> str:
-        """Run `measure` as if it was written in this file of the made-up repository."""
-        code = measure.__code__.replace(co_filename=str(self.root / file))
-        there = FunctionType(code, measure.__globals__, "measure", None, measure.__closure__)
-        return sr.run(test_id, there, today=today, repo=self.root)
+    def start(self, test_id, measure, today=AFTER, file="backend/src/code.py", load=None, pick=None) -> str:
+        """Run a program as if it was written in this file of the made-up repository."""
+        load = load or (must_not_read if measure is must_not_read else made_up_prices)
+        parts = (self.there(part, file) for part in (load, pick or made_up_pick, measure))
+        return sr.run(test_id, sr.Program(*parts), today=today, repo=self.root)
+
+    def there(self, part, file="backend/src/code.py"):
+        code = part.__code__.replace(co_filename=str(self.root / file))
+        return FunctionType(code, part.__globals__, part.__name__, None, part.__closure__)
 
 
-def must_not_read(_form):
+def made_up_prices(form, until):
+    days = [d.date() for d in pd.bdate_range(form.first_day, until)]
+    return {"prices": Table(pd.DataFrame({"day": days, "stock": "AAA", "close": 1.0}), known_on="day")}
+
+
+def made_up_pick(tables, _day, _form):
+    return list(tables["prices"]["stock"].unique())
+
+
+def must_not_read(*_):
     raise AssertionError("data was read")
 
 
@@ -209,6 +226,14 @@ def test_the_program_of_the_test_must_be_committed(repo, tmp_path, case):
     assert not repo.journal.exists()
 
 
+@pytest.mark.parametrize("part", ["load", "pick", "measure"])
+def test_every_part_of_the_program_must_be_committed(repo, part):
+    parts = {name: repo.there(must_not_read) for name in ("load", "pick", "measure")}
+    with pytest.raises(REFUSED, match="committed"):
+        sr.run("old-days", sr.Program(**parts | {part: must_not_read}), today=AFTER, repo=repo.root)
+    assert not repo.journal.exists()
+
+
 def test_src_is_checked_when_the_program_is_elsewhere(repo):
     file = repo.root / "backend/scripts/my_test.py"
     file.parent.mkdir(parents=True)
@@ -224,10 +249,11 @@ def test_a_committed_program_outside_src_may_run_and_an_object_may_not(repo):
     file.parent.mkdir(parents=True)
     file.write_text("x = 1\n", encoding="utf-8")
     repo.merge()
-    with pytest.raises(REFUSED, match="plain function"):
-        sr.run("old-days", partial(must_not_read), today=AFTER, repo=repo.root)
+    for part in (partial(must_not_read), wraps(must_not_read)(repo.there(must_not_read))):
+        with pytest.raises(REFUSED, match="plain function"):
+            sr.run("old-days", sr.Program(part, part, part), today=AFTER, repo=repo.root)
     with pytest.raises(ZeroDivisionError):
-        repo.start("old-days", lambda form: 1 / 0, file=file)
+        repo.start("old-days", lambda *_: 1 / 0, file=file)
 
 
 def test_outcomes_must_be_finished(repo):
@@ -245,7 +271,7 @@ def test_outcomes_must_be_finished(repo):
 def test_the_start_is_on_disk_before_data_is_read(repo):
     seen = []
 
-    def measure(_form):
+    def measure(*_):
         seen.extend(e["type"] for e in repo.entries(repo.journal))
         seen.extend(e["type"] for e in repo.entries())
         return sr.Measured({GAIN: 1.0, RATE: 1.0}, 250)
@@ -256,7 +282,7 @@ def test_the_start_is_on_disk_before_data_is_read(repo):
 
 @pytest.mark.parametrize("test_id", ["old-days", "final-test"])
 def test_a_crash_while_reading_data_uses_up_the_run(repo, test_id):
-    def crash(_form):
+    def crash(*_):
         raise ZeroDivisionError("made up")
 
     with pytest.raises(ZeroDivisionError):
@@ -441,6 +467,37 @@ def test_an_approval_for_other_rules_or_another_place_is_refused(repo, other):
         repo.start("final-test", must_not_read)
     assert not (repo.root / ".git/reserved-dates/looks.jsonl").exists()
     assert not repo.journal.exists()
+
+
+@pytest.mark.parametrize("test_id", ["old-days", "final-test"])
+def test_a_test_that_uses_the_future_gets_no_verdict(repo, test_id):
+    def cheat(form, until):
+        prices = made_up_prices(form, until)["prices"].rows
+        prices["last"] = prices["day"].max().toordinal()
+        return {"prices": Table(prices, known_on="day")}
+
+    with pytest.raises(REFUSED, match="everything after that day is left out"):
+        repo.start(test_id, must_not_read, load=cheat)
+    assert [e["type"] for e in repo.entries()] == ["STARTED"]
+    if test_id == "final-test":
+        assert json.loads((repo.root / rd.RECORD).read_text("utf-8").splitlines()[-1])["type"] == "STOPPED"
+
+
+@pytest.mark.parametrize("first, last", [("2032-02-02", "2032-02-10"), ("2022-01-03", "2022-03-31")])
+def test_no_data_is_loaded_from_after_the_last_outcome(repo, first, last):
+    """The reserved days of the made-up period start soon after: a test next to them must not load them."""
+    repo.sign(test_id="close-by", first_day=first, last_day=last)
+    repo.merge()
+    asked = []
+
+    def load(form, until):
+        asked.append(until)
+        return made_up_prices(form, until)
+
+    repo.start("close-by", lambda *_: sr.Measured({GAIN: 1.0, RATE: 1.0}, 250), load=load)
+    end = rd.outcome_end(date.fromisoformat(last), 10) if first > "2032" else date(2022, 5, 30)
+    assert max(asked) <= end
+    assert max(asked) < date(2032, 3, 1)
 
 
 # ------------------------------------------------------------------------------------------------ stored results

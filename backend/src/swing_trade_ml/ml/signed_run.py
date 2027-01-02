@@ -1,13 +1,14 @@
 # ruff: noqa: E501 (long lines in messages)
-"""The one way to run a new research test: signed form first, one run, a verdict nobody writes by hand (V3-B-04 slice 2).
+"""The one way to run a new research test: signed form first, one run, a verdict nobody writes by hand (V3-B-04 slices 2 and 3).
 
-RESEARCH-ONLY. `run(test_id, measure)` goes in this order, and every doubt is a refusal before any data is read:
+RESEARCH-ONLY. `run(test_id, Program(load, pick, measure))` goes in this order, and every doubt is a refusal before any data is read:
 
-  1. the form is exactly the one signed on main (`signed_forms.py`), and `backend/src` and the file of `measure` are committed
+  1. the form is exactly the one signed on main (`signed_forms.py`), and `backend/src` and the files of the program are committed
   2. days and horizon come from the form; all outcomes are finished; the test never ran before
   3. reserved days need this test's own approval (`reserved_dates.py`); other tests may not touch a reserved day
   4. STARTED is written to disk. From here the run is used up, whatever happens
-  5. `measure(form)` reads the data and gives back numbers, never a verdict
+  5. `load` reads the data and `pick` chooses stocks, checked for information from the future (`future_check.py`): any sign of it ends
+     the run without a verdict. `measure(form, picks, tables)` then gives back numbers, never a verdict
   6. the verdict is worked out here from the signed pass mark, and RESULT is written with both
 
 Only a test on reserved days can read "pass" or "fail". On days somebody may have seen it reads "development only: ...".
@@ -17,8 +18,8 @@ Too few finished cases is "inconclusive", never a pass.
   <git folder>/signed-runs/runs.jsonl       the runs of this clone, shared by all its worktrees
 
 `problems()` works every stored verdict out again from the signed form, so a pass mark or verdict edited later is found.
-Limits: it governs tests that use it, not a person with a database. `measure` must be honest about its numbers; a later slice
-checks for future data. Helpers outside `backend/src` that `measure` imports are not checked. A run in another clone is known here
+Limits: it governs tests that use it, not a person with a database. `measure` must be honest about its numbers; `future_check.py`
+names what it cannot see. Helpers outside `backend/src` that the program imports are not checked. A run in another clone is known here
 only once merged and fetched. Before the first merge, edited numbers of a development run are not noticed, nor those of a final
 test when the record of reserved dates is edited to match. Older signed tests keep their own ways.
 """
@@ -36,10 +37,12 @@ from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from swing_trade_ml.core import market_session
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.ml import future_check, merged_record, reserved_dates, signed_forms, used_dates
 from swing_trade_ml.ml import holdout_registry as chain
-from swing_trade_ml.ml import merged_record, reserved_dates, signed_forms, used_dates
 
 log = get_logger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -77,6 +80,15 @@ class Measured:
     inconclusive_because: str | None = (
         None  # the form's other reasons; it can only make the verdict more careful
     )
+
+
+@dataclass(frozen=True)
+class Program:
+    """A test in three plain functions. All three take days, horizon, costs and stocks from the form they are given."""
+
+    load: future_check.Load  # (form, until): its tables as they stood at the end of that day
+    pick: future_check.Pick  # (tables, day, form): the stocks of that day
+    measure: Callable[[signed_forms.Form, dict[date, future_check.Picks], dict[str, pd.DataFrame]], Measured]
 
 
 # ------------------------------------------------------------------------------------------------ the verdict
@@ -137,6 +149,7 @@ def _plain_refusals() -> Iterator[None]:
         chain.HoldoutRegistryError,
         signed_forms.FormRefusedError,
         reserved_dates.ReservedRefusedError,
+        future_check.FutureDataError,
     ) as exc:
         raise RunRefusedError(str(exc)) from exc
 
@@ -255,11 +268,13 @@ def _now() -> str:
 # ------------------------------------------------------------------------------------------------ one run
 
 
-def _program_of(measure: Callable, repo: Path) -> str:
-    """The file `measure` is written in, which must be a committed file of this checkout."""
-    code = getattr(measure, "__code__", None)
-    if code is None:
-        raise RunRefusedError("measure must be a plain function, so that its file can be checked")
+def _file_of(part: Any, name: str, repo: Path) -> str:
+    """The file a part of the program is written in, which must be a committed file of this checkout."""
+    code = getattr(part, "__code__", None)
+    if code is None or hasattr(part, "__wrapped__"):
+        raise RunRefusedError(
+            f"{name} must be a plain function without a decorator, so that its file can be checked"
+        )
     try:
         file = Path(code.co_filename).resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
@@ -271,8 +286,9 @@ def _program_of(measure: Callable, repo: Path) -> str:
     return file
 
 
-def _code_version(measure: Callable, repo: Path) -> str:
-    files = ("backend/src", _program_of(measure, repo))
+def _code_version(program: Program, repo: Path) -> str:
+    parts = {name: getattr(program, name, None) for name in ("load", "pick", "measure")}
+    files = ("backend/src", *sorted({_file_of(part, name, repo) for name, part in parts.items()}))
     changed = merged_record.git(repo, "status", "--porcelain", "--untracked-files=all", "--", *files)
     head = merged_record.git(repo, "rev-parse", "HEAD")
     if changed is None or head is None:
@@ -293,29 +309,46 @@ def _signed(test_id: str, repo: Path) -> tuple[signed_forms.Form, str]:
 
 
 def _outcome_end(form: signed_forms.Form, today: date) -> date:
-    """The last outcome day. Refuses while it is not over."""
+    """The last outcome day, which is also the last day of data that the test is given. Refuses while it is not over."""
     far = form.last_day + timedelta(days=reserved_dates.FURTHEST_OUTCOME_DAYS)
-    if far < today:
-        return far  # long over: no holiday list is needed for old years
-    end = reserved_dates.outcome_end(form.last_day, form.horizon_days)
+    try:
+        end = reserved_dates.outcome_end(form.last_day, form.horizon_days)
+    except reserved_dates.ReservedRefusedError:
+        if far >= today:
+            raise
+        return far  # an old year without a holiday list; `require_not_reserved` refuses if a reserved day is this close
     if today <= end:
         raise RunRefusedError(f"{form.test_id}: its outcomes are not finished before {end} is over")
     return end
 
 
+def _history_guard(
+    form: signed_forms.Form, approval: Mapping[str, Any] | None, repo: Path
+) -> Callable[[date], None]:
+    """Refuses history that reaches into days reserved for another test. Days of the test itself were checked before."""
+    own = form.first_day
+    if approval is not None:
+        own = min(own, reserved_dates._local(repo)[0].periods[approval["period_id"]].first)
+
+    def may_read(first: date) -> None:
+        if first < own:
+            reserved_dates.require_not_reserved(first, own - timedelta(days=1), horizon_days=0, repo=repo)
+
+    return may_read
+
+
 def run(
     test_id: str,
-    measure: Callable[[signed_forms.Form], Measured],
+    program: Program,
     *,
     today: date | None = None,
     repo: Path = REPO_ROOT,
 ) -> str:
-    """Run the signed test once and give its verdict. `measure` is called only after everything is in order; it must take its
-    days, horizon, costs and stocks from the form it is given."""
+    """Run the signed test once and give its verdict. No part of the program is called before everything is in order."""
     today = today or datetime.now(market_session.IST).date()
     with _plain_refusals():
         form, sha = _signed(test_id, repo)
-        code = _code_version(measure, repo)
+        code = _code_version(program, repo)
         end = _outcome_end(form, today)
         runs, held = _known(repo, _journal(repo))
         _refuse_second_run(runs, test_id)
@@ -354,7 +387,11 @@ def run(
                 "at": _now(),
             },
         )
-        got = _checked(form, measure(form))
+        with _plain_refusals():
+            picks, tables = future_check.make_picks(
+                form, program.load, program.pick, end, may_read=_history_guard(form, approval, repo)
+            )
+        got = _checked(form, program.measure(form, picks, tables))
         if approval is not None:
             reserved_dates.mark_seen(test_id, repo=repo)
     except BaseException as exc:

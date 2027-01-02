@@ -404,6 +404,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
 
     p = argparse.ArgumentParser(description="Bad-market test: banner timing and account falls (ps2)")
     p.add_argument("--upto", default="2026-09-07", help="YYYY-MM-DD: last day of local data used")
@@ -411,6 +412,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--out", default="../docs/brain/evidence/bad_market")
     a = p.parse_args(argv)
     upto = date.fromisoformat(a.upto)
+    reserved_dates.require_not_reserved(date.min, upto, horizon_days=0)  # it trains on all earlier days
     with SessionLocal() as db:
         if a.windows_only:
             nifty, _, _ = load_market(db, upto)

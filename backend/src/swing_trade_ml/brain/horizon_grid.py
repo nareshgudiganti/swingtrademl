@@ -278,6 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
 
     p = argparse.ArgumentParser(description="Which target / stop / horizon earns the most? (read-only)")
     p.add_argument("--cutoff", required=True, help="YYYY-MM-DD: last day whose outcome the models may use")
@@ -294,6 +295,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = tuple(
             Setting(int(h), float(t), float(s)) for h, t, s in (x.split(":") for x in a.only.split(","))
         )
+    # The models train on all earlier days.
+    reserved_dates.require_not_reserved(
+        date.min,
+        max(date.fromisoformat(a.end), date.fromisoformat(a.cutoff)),
+        horizon_days=max(s.horizon for s in settings),
+    )
     with SessionLocal() as db:
         result = run_grid(
             db,

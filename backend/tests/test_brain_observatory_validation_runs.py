@@ -198,9 +198,13 @@ def test_what_the_report_does_not_say_is_not_recorded_never_guessed(tmp_path):
 
 
 def test_a_missing_or_broken_report_says_so_and_is_still_listed(tmp_path):
-    for data in (None, "{not json", "[1, 2]"):
+    for data, says in (
+        (None, "Not recorded"),
+        ("{not json", "Could not be read"),
+        ("[1, 2]", "Could not be read"),
+    ):
         run = _one(tmp_path / str(len(str(data))), data=data, md=None)
-        assert run["state"] == "not_recorded" and run["note"].startswith("Not recorded")
+        assert run["state"] == "not_recorded" and run["note"].startswith(says)
         assert run["report"] == JSON_REL
 
 
@@ -500,6 +504,7 @@ def test_it_reads_no_database_and_runs_nothing():
         "swing_trade_ml.services.trial_seal",
         "swing_trade_ml.services.brain_observatory.evidence_index",
         "swing_trade_ml.services.brain_observatory.verdicts",
+        "swing_trade_ml.services.brain_observatory.validation_run_quotes.NOTES",
         "swing_trade_ml.services.brain_observatory.validation_run_quotes.QUOTES",
         "swing_trade_ml.services.brain_observatory.validation_run_register",
     }
@@ -719,3 +724,47 @@ def test_no_one_but_the_owner_may_open_it(client, db_session, plans_on):
 def test_it_can_only_be_read(client):
     for method in ("post", "put", "patch", "delete"):
         assert getattr(client, method)(URL, headers=OWNER).status_code == 405, method
+
+
+# ------------------------------------------------------------------------------------------ V3-A-13
+
+
+def test_a_report_with_unreadable_characters_could_not_be_read(tmp_path):
+    folder = tmp_path / "docs/brain/evidence/demo"
+    folder.mkdir(parents=True)
+    (folder / "demo_run.json").write_bytes(b"\xff\xfe\x00bad")
+    run = vr.build_runs(tmp_path, runs=[_run(md=None)])["runs"][0]
+    assert run["state"] == "not_recorded" and run["note"].startswith("Could not be read")
+
+
+@pytest.mark.parametrize(
+    ("words", "says"),
+    [
+        ("The old artifacts are not on the local disk", "saved files of the earlier models"),
+        ("Nothing is proven. B and B5 are above", "B is every stock on days when the market was weak"),
+        ("Days from 2026-10-14 on are sealed", "the seal was taken off on 2026-11-11"),
+    ],
+)
+def test_an_unclear_quote_has_a_note_beside_it_and_keeps_its_own_words(words, says):
+    shown = [
+        i
+        for r in vr.build_runs(REPO_ROOT)["runs"]
+        for part in ("missing", "limitations")
+        for i in r[part]
+        if words in i["text"]
+    ]
+    assert shown
+    for item in shown:
+        assert says in item["source"] and item["source"].startswith("docs/") and says not in item["text"]
+
+
+def test_every_note_belongs_to_a_reviewed_quote():
+    quotes = {q for rows in vr.QUOTES.values() for _, _, q in rows}
+    assert vr.NOTES and set(vr.NOTES) <= quotes
+
+
+def test_no_run_quotes_the_same_line_twice_in_its_record():
+    for rid, rows in vr.QUOTES.items():
+        words = [q for part, _, q in rows if part not in ("missing", "errors", "limitations")]
+        if rid == "baselines":
+            assert len(words) == len(set(words))

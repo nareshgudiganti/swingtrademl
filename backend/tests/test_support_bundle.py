@@ -388,3 +388,21 @@ def test_service_health_never_carries_a_note_that_is_not_a_known_sentence(db_ses
     listed = _build(db_session)["service_health"]["jobs_needing_a_look"]
     assert "hunter2" not in str(listed)
     assert listed[0]["last_note"] == ops_digest.OTHER_NOTE
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["swing_classifier", "swing_classifier_midcap", "swing_classifier_smallcap_barrier_cal"],
+)
+def test_a_known_model_name_is_shown(db_session, name):
+    _model(db_session, name)
+    assert [m["name"] for m in _build(db_session)["models"]["active"]] == [name]
+
+
+@pytest.mark.parametrize(
+    "name", ["asha_rao_model", "demo-laptop", "swing_classifier_asha", "Swing Classifier"]
+)
+def test_any_other_model_name_is_replaced_by_a_neutral_word(db_session, name):
+    row = _model(db_session, name)
+    (shown,) = _build(db_session)["models"]["active"]
+    assert shown["name"] == "Other model" and shown["id"] == row.id

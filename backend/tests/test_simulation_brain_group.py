@@ -341,11 +341,11 @@ _T5 = "#697 T5 display-only formatting, owner approved: https://github.com/nares
 _M07C = "#758 option C (defensive floor), owner approved: https://github.com/nareshgudiganti/swingtrademl/pull/969#issuecomment-7669473887"
 _D4 = (
     "D4 Option B, replay isolation (feature snapshots saved only by live nightly runs), owner approval 21 Dec 2026 "
-    "(written, relayed by the Feature Manager); the PR link goes here when the owner approves on the PR"
+    "(written, relayed by the Feature Manager); recorded in https://github.com/nareshgudiganti/swingtrademl/pull/1194"
 )
 _S3 = (
     "V2-M01-T07 S3 (TM-046), dated strategy symbols for replays; live universe unchanged. Owner decision 24 Dec 2026 "
-    "approved local implementation only: the freeze approval is given on the PR, and its link goes here before merge"
+    "approved local implementation; the freeze approval is recorded in https://github.com/nareshgudiganti/swingtrademl/pull/1194"
 )
 _A10 = (
     "V3-A-10, India VIX gets its own data check, owner approved 1 Jan 2027, freeze entry recorded by the owner "

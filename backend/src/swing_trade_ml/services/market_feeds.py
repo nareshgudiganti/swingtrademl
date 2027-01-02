@@ -174,7 +174,8 @@ def count_revisions(
                 limit = getattr(model.__table__.c[f].type, "length", None)
                 if limit and isinstance(new, str):
                     new = new[:limit]
-                if new != was:
+                # NaN is never equal to itself: an unreadable number on both sides is not a change.
+                if new != was and not (new != new and was != was):
                     differing += 1
                     break
         if compared:

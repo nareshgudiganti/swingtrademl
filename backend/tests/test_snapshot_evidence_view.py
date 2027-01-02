@@ -24,6 +24,7 @@ from test_tenant_isolation import API, make_user
 D1, D2, D3 = date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)  # Mon, Tue, Wed
 OWNER = {"X-API-Key": "test-api-key"}
 _tokens = iter(range(974_000, 974_900))
+V1 = {"data_manifest": {"feature_set_version": "fs1"}}  # a run that recorded its feature-set version
 FIVE = ["stored", "superseded_kept", "not_kept", "rebuilt", "not_observed"]
 
 
@@ -174,7 +175,7 @@ def test_the_hash_is_the_same_for_the_same_content_and_differs_when_inputs_diffe
 
 
 def test_a_rerun_replaced_it_so_the_earlier_run_is_not_kept_and_shows_no_values_of_the_new_row(db_session):
-    _run(db_session, "ev-ra", D2, hh=16)
+    _run(db_session, "ev-ra", D2, hh=16, context=V1)
     _run(db_session, "ev-rb", D2, hh=18)
     _decision(db_session, "ev-ra", "SE4", "WATCH")
     _decision(db_session, "ev-rb", "SE4", "TRADE")
@@ -198,7 +199,7 @@ def test_a_rerun_replaced_it_so_the_earlier_run_is_not_kept_and_shows_no_values_
 
 
 def test_a_replay_replaced_it_and_is_told_apart_from_a_live_rerun(db_session):
-    _run(db_session, "ev-pa", D2, hh=18)
+    _run(db_session, "ev-pa", D2, hh=18, context=V1)
     _run(db_session, "ev-pr", D2, hh=19, live=False)  # a replay stored later
     _snap(db_session, "SE5", D2, "ev-pr", close=333.0)
     out = _build(db_session, "ev-pa", "SE5")["snapshot"]
@@ -295,7 +296,7 @@ def test_a_row_held_by_an_older_run_means_this_run_saved_nothing(db_session):
 
 
 def test_a_row_whose_run_was_removed_is_not_kept_not_guessed(db_session):
-    _run(db_session, "ev-g1", D2)
+    _run(db_session, "ev-g1", D2, context=V1)
     _snap(db_session, "SEE", D2, None)
     snap = _build(db_session, "ev-g1", "SEE")["snapshot"]
     assert snap["state"] == "not_kept" and snap["reason_code"] == "replaced_by_unknown_run"
@@ -446,3 +447,56 @@ def test_the_view_imports_no_writer_and_never_calls_the_run_or_the_frozen_stores
         "flush",
     ):
         assert banned not in names, banned
+
+
+# ------------------------------------------------------------------------------------- V3-A-13
+
+
+def test_the_covered_day_is_the_newest_price_the_run_recorded_not_the_clock(db_session):
+    inst = m18_instrument(db_session, "SEM", next(_tokens))
+    _bar(db_session, inst, D1, 100.0, arrived=_at(D1, 17))
+    context = {"data_manifest": {"feature_set_version": "fs1", "latest_bar_date": D1.isoformat()}}
+    _run(db_session, "ev-l1", D2, context=context)  # 18:00, but the day's price had not come in
+    _run(db_session, "ev-l2", D2, hh=20, context=V1)
+    _snap(db_session, "SEM", D2, "ev-l2")  # another day's row: it replaced nothing of ev-l1
+    out = _build(db_session, "ev-l1", "SEM")
+    assert out["snapshot"]["state"] == "not_observed"
+    assert out["snapshot"]["bar_date"] == out["rebuilt"]["bar_date"] == D1.isoformat()
+    assert out["rebuilt"]["close_as_known"] == 100.0
+
+
+@pytest.mark.parametrize("recorded", ["soon", 20261214, None])
+def test_an_unreadable_newest_price_day_falls_back_to_the_clock(db_session, recorded):
+    _run(db_session, "ev-l3", D2, context={"data_manifest": {"latest_bar_date": recorded}})
+    assert _build(db_session, "ev-l3", "SEN")["snapshot"]["bar_date"] == D2.isoformat()
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_a_run_without_a_recorded_version_blames_no_other_row(db_session, live):
+    _run(db_session, "ev-x1", D2, hh=16)  # no version recorded
+    _run(db_session, "ev-x2", D2, hh=18, live=live)
+    _snap(db_session, "SEO", D2, "ev-x2")
+    snap = _build(db_session, "ev-x1", "SEO")["snapshot"]
+    assert snap["state"] == "not_observed" and snap["reason_code"] == "cause_unknown"
+    assert "cannot be told" in snap["reason"]
+    assert "held_by_run_id" not in snap and "close" not in snap
+
+
+def test_a_replay_without_saved_inputs_says_a_replay_saves_none(db_session):
+    _run(db_session, "ev-y1", D2, live=False, context=V1)
+    _run(db_session, "ev-y2", D2, hh=20, context=V1)
+    _snap(db_session, "SEQ", D2, "ev-y2")
+    for symbol in ("SEP", "SEQ"):  # no row at all, and a later run's row
+        snap = _build(db_session, "ev-y1", symbol)["snapshot"]
+        assert snap["state"] == "not_observed"
+        assert snap["reason"].startswith("A replay does not save model inputs")
+
+
+def test_the_list_of_gaps_names_the_same_day_catch_up_run():
+    assert any("catch-up run" in line for line in snapshot_evidence.NOT_RECORDED_LIST)
+
+
+def test_a_symbol_of_only_spaces_is_refused(client, db_session):
+    _run(db_session, "ev-sp", D2)
+    r = client.get(f"{API}/ops/snapshot-evidence", params={"run_id": "ev-sp", "symbol": "   "}, headers=OWNER)
+    assert r.status_code == 400

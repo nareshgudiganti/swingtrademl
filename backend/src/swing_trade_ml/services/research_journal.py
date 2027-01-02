@@ -31,6 +31,7 @@ DATA_TYPES = ("historical", "synthetic")
 VALIDITY = ("as_recorded", "superseded", "withdrawn")
 MIN_QUOTE = 20
 BARRED_TEXT = "Hidden: this record names a source that may not be shown."
+HIDDEN_PROBLEM = "This record failed the checks (for example, a source that is not approved). The reasons are hidden with it."
 
 LIMITS = [
     "These are notes about past research. They are not advice and they do not say what a price is going to do.",
@@ -64,7 +65,10 @@ def _normal(path: str) -> str:
 
 
 def barred_source(path: str) -> bool:
-    """A path into sealed evidence, however it is written (doubled slashes, dot parts, capitals, trailing dots)."""
+    """A path into sealed evidence, however it is written (doubled slashes, dot parts, capitals, trailing dots). A path
+    with a colon is refused whole: on Windows it can name the same file or folder in another way."""
+    if ":" in path:
+        return True
     parts = "/".join(p.rstrip(". ") or p for p in _normal(path).split("/")).lower()
     return (parts + "/").startswith(tuple(b.lower() for b in BARRED_SOURCES))
 
@@ -120,7 +124,7 @@ def _problems(root: Path, e: dict, ids: Counter, cache: dict[str, str | None]) -
         out.append("The text is missing.")
     if not data:
         out.append("What data it covers is missing.")
-    if _ADVICE.search(text):
+    if any(_ADVICE.search(t) for t in (text, data, _text(e.get("validity_note")))):
         out.append("The text must only describe: no advice, prediction, activation or claim of proof.")
     start, end = e.get("period_from"), e.get("period_to")
     if e.get("data_type") not in DATA_TYPES:
@@ -166,6 +170,8 @@ def _record(e: dict, problems: list[str]) -> dict[str, Any]:
     # A record with no readable period cannot be shown to be outside the seal, unless it is made-up data.
     if trial_seal.active() and e.get("data_type") != "synthetic" and trial_seal.touches_seal(start, end):
         out.update(text=trial_seal.SEALED_TEXT, data="", validity_note="", sources=[], withheld=True)
+    if out["withheld"] and problems:
+        out["problems"] = [HIDDEN_PROBLEM]  # a reason can name the hidden file
     return out
 
 

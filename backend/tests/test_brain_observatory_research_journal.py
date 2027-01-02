@@ -133,6 +133,25 @@ def test_words_that_advise_predict_or_claim_proof_make_an_entry_invalid(tmp_path
     assert got["valid"] is False and any("describe" in p for p in got["problems"])
 
 
+@pytest.mark.parametrize("field", ["data", "validity_note"])
+def test_the_advice_words_are_refused_in_every_shown_field(tmp_path, field):
+    got = _one(tmp_path, **{field: "You should buy these fictional prices."})
+    assert got["valid"] is False and any("describe" in p for p in got["problems"])
+
+
+def test_a_sealed_record_that_failed_a_check_gives_no_reasons(tmp_path, monkeypatch):
+    monkeypatch.setattr(trial_seal, "SEALED", True)
+    over = {"period_to": None, "sources": [{"path": "docs/brain/HIDDEN-NAME.md", "quote": "x" * 20}]}
+    got = _one(tmp_path, **over)
+    assert got["withheld"] is True and got["problems"] == [rj.HIDDEN_PROBLEM]
+    assert "HIDDEN-NAME" not in json.dumps(got)
+
+
+@pytest.mark.parametrize("path", ["C:/docs/brain/x.md", "docs/brain/FAKE.md:other", "docs/brain:x/FAKE.md"])
+def test_a_path_with_a_colon_is_never_a_source(path):
+    assert rj.source_path(path) is None and rj.barred_source(path) is True
+
+
 def test_a_synthetic_entry_has_no_market_period(tmp_path):
     assert _one(tmp_path, data_type="synthetic", period_from=None, period_to=None)["valid"] is True
 
@@ -217,6 +236,8 @@ def test_the_journal_reads_no_database_and_no_result_store():
         "docs/brain/./evidence/h05/x.md",
         "docs/brain/evidence/H05/x.md",
         "docs/brain/a/../evidence/h05/x.md",
+        "docs/brain/evidence/h05::$INDEX_ALLOCATION/x.md",
+        "docs/brain/evidence/h05/x.md::$DATA",
     ],
 )
 def test_a_record_with_a_barred_source_shows_no_words_or_quote(tmp_path, path):
@@ -243,6 +264,7 @@ def test_a_record_with_a_barred_source_shows_no_words_or_quote(tmp_path, path):
     assert "must not show" not in shown and "sealed lane note" not in shown and "sealed data" not in shown
     (record,) = out["entries"]
     assert record["valid"] is False and record["withheld"] is True and record["sources"] == []
+    assert record["problems"] == [rj.HIDDEN_PROBLEM] and "h05" not in shown.lower()
 
 
 # ------------------------------------------------------------------------------- the real repository
@@ -325,3 +347,18 @@ def test_no_one_but_the_owner_may_open_it(client, db_session, plans_on):
 def test_it_can_only_be_read(client):
     for method in ("post", "put", "patch", "delete"):
         assert getattr(client, method)(URL, headers=OWNER).status_code == 405, method
+
+
+def test_the_split_record_points_to_the_later_audit_and_keeps_its_words():
+    record = next(e for e in rj.build_journal(REPO_ROOT)["entries"] if e["id"] == "RJ-004")
+    assert record["valid"] is True and record["validity"] == "superseded"
+    assert record["text"].startswith("There was no record of splits")
+    path = "docs/brain/evidence/corporate_actions/corporate_actions_audit.md"
+    assert path in record["validity_note"] and (REPO_ROOT / path).is_file()
+
+
+def test_the_test_files_named_in_the_records_module_exist():
+    import re
+
+    named = re.findall(r"tests/[a-z0-9_]+\.py", rje.__doc__)
+    assert named and all((REPO_ROOT / "backend" / n).is_file() for n in named)

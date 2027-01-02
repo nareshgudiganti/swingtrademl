@@ -186,7 +186,7 @@ def test_a_model_name_that_carries_a_secret_or_a_host_is_cleaned(db_session, mon
     )
     db_session.flush()
     text = json.dumps(_build(db_session, monkeypatch, _digest([]))["models"])
-    assert uid not in text and "db.prod.example.com" not in text and "swing" in text
+    assert uid not in text and "db.prod.example.com" not in text and support_bundle.OTHER_MODEL in text
 
 
 def test_ordinary_job_and_model_values_still_show_in_the_bundle(db_session, monkeypatch):

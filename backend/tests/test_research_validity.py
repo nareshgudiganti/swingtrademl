@@ -4,6 +4,7 @@ research; the rest is diagnostic only, visible and labelled. Fictional stocks on
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -33,6 +34,7 @@ from swing_trade_ml.brain import (
 from swing_trade_ml.brain.replay_report import plain_summary
 from swing_trade_ml.brain.replay_week import ReplayDayResult
 from swing_trade_ml.core import market_session as ms
+from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
 from swing_trade_ml.services import research_validity as rv
 from swing_trade_ml.services.brain_observatory import outcomes as observatory
 
@@ -123,13 +125,46 @@ def test_any_number_of_days_takes_two_selects_and_writes_nothing(db_session):
     assert seen == ["SELECT", "SELECT"]
 
 
+def _names_the_rule(source: str) -> bool:
+    """Whether code reaches `services/research_validity.py`, whichever way it is imported."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module or "", *(a.name for a in node.names)]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and " " not in node.value:
+            names = [node.value]  # import_module("...")
+        else:
+            continue
+        if any(n.split(".")[-1] == "research_validity" for n in names):
+            return True
+    return False
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from swing_trade_ml.services.research_validity import validity_of",
+        "from swing_trade_ml.services import research_validity",
+        "from swing_trade_ml.services import engine, research_validity as r",
+        "import swing_trade_ml.services.research_validity as r",
+        "def f():\n    from . import research_validity",
+        "from .research_validity import RULE",
+        "import importlib\nimportlib.import_module('swing_trade_ml.services.research_validity')",
+    ],
+)
+def test_the_guard_sees_every_way_to_import_the_rule(source):
+    assert _names_the_rule(source)
+    assert not _names_the_rule('"""See services/research_validity.py."""\nimport json')
+
+
 def test_live_code_never_asks():
     """D2 must not change live scanning: only report code imports the rule."""
     src = Path(rv.__file__).resolve().parents[1]
     users = sorted(
         p.relative_to(src).as_posix()
         for p in src.rglob("*.py")
-        if "services.research_validity" in p.read_text(encoding="utf-8")
+        if _names_the_rule(p.read_text(encoding="utf-8-sig"))
     )
     assert users == [
         "brain/bad_market.py",
@@ -735,8 +770,6 @@ def test_cost_stress_needs_proof_of_the_stocks_in_a_stored_replay(db_session, tm
 
 def test_every_report_says_which_stocks_it_used():
     """A new report cannot forget: only tools that read each day's recorded list themselves may leave it out."""
-    import ast
-
     src = Path(rv.__file__).resolve().parents[1]
     silent = set()
     for path in [*sorted((src / "brain").glob("*.py")), src / "cli.py", *(src / "services").rglob("*.py")]:
@@ -782,3 +815,104 @@ def test_a_real_full_replay_is_validated_and_a_hand_picked_one_is_not(db_session
     verdicts = rv.runs_validity(db_session, {full.run_id: GOOD, picked.run_id: GOOD})
     assert full.universe_size == 2 and verdicts[full.run_id].validated
     assert verdicts[picked.run_id].reason == "1 stock(s) on that day's recorded list were not looked at."
+
+
+# --- V3-A-13 ----------------------------------------------------------------------------------------
+
+
+def test_the_walk_forward_account_says_it_is_diagnostic_only(db_session):
+    """Its stocks are today's watchlist, so covered days do not make it validated."""
+    cover(db_session, *rv.sessions_between(GOOD, date(2020, 3, 31)))
+    result = portfolio_sim.run_portfolio_walk_forward(
+        db_session,
+        first_start=GOOD,
+        last_end=date(2020, 3, 31),
+        capitals=[100_000],
+        train_fn=lambda *a: None,
+        score_fn=lambda *a: {},
+        draws=1,
+    )
+    research = result["research"]
+    assert research["status"] == "diagnostic_only" and research["validated_days"] == []
+    assert set(research["diagnostic_days"].values()) == {rv.TODAYS_WATCHLIST}
+    assert min(research["diagnostic_days"]) == "2020-03-02"
+    text = portfolio_sim.plain_report(result)
+    assert "DIAGNOSTIC ONLY" in text
+    old = {k: v for k, v in result.items() if k != "research"}
+    assert "DIAGNOSTIC ONLY" not in portfolio_sim.plain_report(old)  # an old result prints as before
+
+
+def test_recorded_stocks_that_are_inactive_today_are_counted_and_change_no_verdict(db_session):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002).is_active = False
+    cover(db_session, GOOD, symbols=("RVA", "RVB"))
+    research = rv.research_summary(db_session, [GOOD], stocks={GOOD: ["RVA"]})
+    assert research["status"] == "validated" and research["inactive_days"] == {"2020-03-02": 1}
+    said = "- 2020-03-02: 1 recorded stock(s) are not active today, so they were not checked."
+    assert said in rv.plain_lines(research) and said in rv.plain_lines(research, whole=True)
+    full = rv.research_summary(db_session, [GOOD], stocks={GOOD: ["RVA", "RVB"]})
+    assert full["status"] == "validated" and full["inactive_days"] == {}
+    old = {k: v for k, v in research.items() if k != "inactive_days"}  # a stored report from before
+    assert said not in rv.plain_lines(old)
+
+
+def test_a_stored_run_counts_its_inactive_recorded_stocks(db_session):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002).is_active = False
+    _replay_run(db_session, "rv-good", GOOD, "RVA")
+    cover(db_session, GOOD, symbols=("RVA", "RVB"))
+    verdict = rv.runs_validity(db_session, {"rv-good": GOOD})["rv-good"]
+    assert verdict.validated and verdict.inactive == 1
+
+
+# Breaks of the rule that no test caught before (deliberate breaks, 2 Jan 2027) ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("written", "validated"),
+    [
+        (datetime(2020, 3, 2, 0, 30, tzinfo=IST), True),  # still Sunday in UTC
+        (datetime(2020, 3, 3, 0, 30, tzinfo=IST), False),  # still Monday in UTC
+    ],
+)
+def test_the_strategy_record_is_dated_by_the_indian_clock(db_session, written, validated):
+    watchlist_record(db_session, GOOD)
+    db_session.add(StrategySymbolSnapshot(snapshot_date=GOOD, strategies=[], recorded_at=written))
+    db_session.flush()
+    db_session.expire_all()
+    assert rv.research_validity(db_session, GOOD).validated is validated
+
+
+def test_a_strategys_stocks_belong_to_the_recorded_list_however_they_are_spelled(db_session):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002)
+    watchlist_record(db_session, GOOD, "rva")
+    lists = [{"id": 1, "name": "demo", "symbols": ["rvb"]}]
+    at = datetime(2020, 3, 2, 17, 0, tzinfo=IST)
+    db_session.add(StrategySymbolSnapshot(snapshot_date=GOOD, strategies=lists, recorded_at=at))
+    db_session.flush()
+
+    def reason(*stocks):
+        return rv.validity_of(db_session, [GOOD], stocks={GOOD: stocks})[GOOD].reason
+
+    assert reason("RVA", "RVB") == ""
+    assert reason("RVA") == reason("RVB") == "1 stock(s) on that day's recorded list were not looked at."
+
+
+def test_a_stock_the_run_only_held_was_not_looked_at(db_session):
+    _picked_replay(db_session)
+    decision(db_session, "rv-picked", "RVB", "HOLD").kind = "holding"
+    db_session.flush()
+    verdict = rv.runs_validity(db_session, {"rv-picked": GOOD})["rv-picked"]
+    assert verdict.reason == "1 stock(s) on that day's recorded list were not looked at."
+
+
+def test_the_pause_report_prints_the_label():
+    """From its own stored result, which is older than the label."""
+    from swing_trade_ml.core.config import REPO_ROOT
+
+    stored = REPO_ROOT / "docs/brain/evidence/pause_check/pause_check.json"
+    result = json.loads(stored.read_text(encoding="utf-8"))
+    result.pop("research", None)
+    assert "DIAGNOSTIC ONLY" not in pause_check.plain_report(result)
+    assert "DIAGNOSTIC ONLY" in pause_check.plain_report({**result, "research": _research()})

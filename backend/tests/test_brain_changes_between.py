@@ -341,3 +341,13 @@ def test_api_two_chosen_days_are_owner_only(client, db_session, three_days):
     # The everyday "since yesterday" view stays as it was for members.
     assert client.get("/api/v1/brain/changes", headers=member).status_code == 200
     assert client.get(_url(**{"from": D1, "to": D3})).status_code == 401
+
+
+def test_api_explain_passes_the_clean_symbol_on(client, three_days, monkeypatch):
+    from swing_trade_ml.api.v1.endpoints import brain_changes as endpoint
+
+    asked = []
+    real = endpoint._why_stored
+    monkeypatch.setattr(endpoint, "_why_stored", lambda db, s, *a: asked.append(s) or real(db, s, *a))
+    body = client.get(_url(**{"from": D1, "to": D3, "explain": "  aaa "}), headers=HEADERS).json()
+    assert asked == ["AAA", "AAA"] and body["explain"]["symbol"] == "AAA"

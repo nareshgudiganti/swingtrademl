@@ -2,7 +2,8 @@
 """V3-B-04 slice 2: a test runs only from its signed form, once, and the verdict is worked out from the signed pass mark.
 
 Every form, day, number and result here is made up. Each test has a small git repository of its own; nothing is fetched.
-No database, no market data. The real record would be docs/brain/test-results/TEST-RUNS.jsonl.
+No database, no market data. The real record would be docs/brain/test-results/TEST-RUNS.jsonl, which is checked against
+RESERVED-DATES.jsonl and SIGNED-FORMS.jsonl.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from functools import partial
 from pathlib import Path
+from types import FunctionType
 
 import numpy as np
 import pytest
@@ -127,7 +130,13 @@ class Repo:
             assert form.test_id == test_id
             return sr.Measured({GAIN: gain, RATE: rate}, cases, why)
 
-        return sr.run(test_id, measure, today=today, repo=self.root)
+        return self.start(test_id, measure, today)
+
+    def start(self, test_id, measure, today=AFTER, file="backend/src/code.py") -> str:
+        """Run `measure` as if it was written in this file of the made-up repository."""
+        code = measure.__code__.replace(co_filename=str(self.root / file))
+        there = FunctionType(code, measure.__globals__, "measure", None, measure.__closure__)
+        return sr.run(test_id, there, today=today, repo=self.root)
 
 
 def must_not_read(_form):
@@ -177,8 +186,48 @@ def test_no_data_is_read_when_something_is_not_in_order(repo, case):
     else:
         repo.git("update-ref", "-d", "refs/remotes/origin/main")
     with pytest.raises(REFUSED):
-        sr.run(test_id, must_not_read, today=AFTER, repo=repo.root)
+        repo.start(test_id, must_not_read)
     assert not repo.journal.exists(), "a refusal must not use up the run"
+
+
+@pytest.mark.parametrize("case", ["new file", "ignored file", "changed file", "outside the repository"])
+def test_the_program_of_the_test_must_be_committed(repo, tmp_path, case):
+    """Its numbers could not be repeated from the recorded code version."""
+    file = repo.root / "backend/scripts/my_test.py"
+    file.parent.mkdir(parents=True)
+    file.write_text("x = 1\n", encoding="utf-8")
+    if case == "ignored file":
+        (repo.root / ".gitignore").write_text("my_test.py\n", encoding="utf-8")
+    elif case == "changed file":
+        repo.merge()
+        file.write_text("x = 2\n", encoding="utf-8")
+    elif case == "outside the repository":
+        file = tmp_path / "my_test.py"
+        file.write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(REFUSED, match="committed"):
+        repo.start("old-days", must_not_read, file=file)
+    assert not repo.journal.exists()
+
+
+def test_src_is_checked_when_the_program_is_elsewhere(repo):
+    file = repo.root / "backend/scripts/my_test.py"
+    file.parent.mkdir(parents=True)
+    file.write_text("x = 1\n", encoding="utf-8")
+    repo.merge()
+    (repo.root / "backend/src/new.py").write_text("x = 2\n", encoding="utf-8")
+    with pytest.raises(REFUSED, match="committed"):
+        repo.start("old-days", must_not_read, file=file)
+
+
+def test_a_committed_program_outside_src_may_run_and_an_object_may_not(repo):
+    file = repo.root / "backend/scripts/my test.py"
+    file.parent.mkdir(parents=True)
+    file.write_text("x = 1\n", encoding="utf-8")
+    repo.merge()
+    with pytest.raises(REFUSED, match="plain function"):
+        sr.run("old-days", partial(must_not_read), today=AFTER, repo=repo.root)
+    with pytest.raises(ZeroDivisionError):
+        repo.start("old-days", lambda form: 1 / 0, file=file)
 
 
 def test_outcomes_must_be_finished(repo):
@@ -186,7 +235,7 @@ def test_outcomes_must_be_finished(repo):
     repo.merge()
     end = rd.outcome_end(date(2032, 7, 9), 10)
     with pytest.raises(REFUSED, match="not finished"):
-        sr.run("new-days", must_not_read, today=end, repo=repo.root)
+        repo.start("new-days", must_not_read, end)
     assert repo.run("new-days", today=date(2032, 7, 31)).startswith("development only")
 
 
@@ -201,7 +250,7 @@ def test_the_start_is_on_disk_before_data_is_read(repo):
         seen.extend(e["type"] for e in repo.entries())
         return sr.Measured({GAIN: 1.0, RATE: 1.0}, 250)
 
-    sr.run("old-days", measure, today=AFTER, repo=repo.root)
+    repo.start("old-days", measure)
     assert seen == ["STARTED", "STARTED"]
 
 
@@ -211,9 +260,9 @@ def test_a_crash_while_reading_data_uses_up_the_run(repo, test_id):
         raise ZeroDivisionError("made up")
 
     with pytest.raises(ZeroDivisionError):
-        sr.run(test_id, crash, today=AFTER, repo=repo.root)
+        repo.start(test_id, crash)
     with pytest.raises(REFUSED, match="already"):
-        sr.run(test_id, must_not_read, today=AFTER, repo=repo.root)
+        repo.start(test_id, must_not_read)
     if test_id == "final-test":
         last = json.loads((repo.root / rd.RECORD).read_text("utf-8").splitlines()[-1])
         assert last["type"] == "STOPPED"
@@ -223,7 +272,7 @@ def test_a_finished_test_does_not_run_again(repo):
     repo.run()
     before = repo.journal.read_bytes()
     with pytest.raises(REFUSED, match="already"):
-        sr.run("old-days", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("old-days", must_not_read)
     assert repo.journal.read_bytes() == before
 
 
@@ -238,16 +287,37 @@ def test_a_run_is_remembered_from_each_place(repo, known_from):
     else:
         repo.journal.unlink()
     with pytest.raises(REFUSED, match="already"):
-        sr.run("old-days", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("old-days", must_not_read)
 
 
 def test_a_run_in_another_worktree_counts_here_and_can_be_saved_here(repo, tmp_path):
     repo.git("worktree", "add", "-q", "-b", "second", str(tmp_path / "second"))
     Repo(tmp_path / "second").run()
     with pytest.raises(REFUSED, match="already"):
-        sr.run("old-days", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("old-days", must_not_read)
     assert sr.save_runs(repo=repo.root) == 2
     assert sr.save_runs(repo=repo.root) == 0
+    assert sr.problems(repo.root) == []
+
+
+def test_another_test_here_does_not_bring_half_of_a_final_test_along(repo, tmp_path):
+    repo.git("worktree", "add", "-q", "-b", "second", str(tmp_path / "second"))
+    Repo(tmp_path / "second").run("final-test")
+    repo.run()
+    assert {e["test_id"] for e in repo.entries()} == {"old-days"}
+    assert sr.problems(repo.root) == []
+    assert sr.save_runs(repo=repo.root) == 5  # two lines of the run, three of its look
+    assert sr.save_runs(repo=repo.root) == 0
+    assert sr.problems(repo.root) == []
+
+
+def test_a_crash_after_the_result_is_repaired_by_saving(repo, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(rd, "mark_finished", lambda *a, **k: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            repo.run("final-test")
+    assert sr.problems(repo.root)
+    assert sr.save_runs(repo=repo.root) == 1
     assert sr.problems(repo.root) == []
 
 
@@ -355,7 +425,7 @@ def test_reserved_days_need_their_own_approval(repo):
     repo.sign(**FINAL | {"test_id": "uninvited"})
     repo.merge()
     with pytest.raises(REFUSED, match="period-a"):
-        sr.run("uninvited", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("uninvited", must_not_read)
     assert not repo.journal.exists()
 
 
@@ -368,7 +438,7 @@ def test_an_approval_for_other_rules_or_another_place_is_refused(repo, other):
     repo.git("commit", "-q", "--amend", "-m", "c")
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     with pytest.raises(REFUSED, match=r"result file|rules"):
-        sr.run("final-test", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("final-test", must_not_read)
     assert not (repo.root / ".git/reserved-dates/looks.jsonl").exists()
     assert not repo.journal.exists()
 
@@ -427,6 +497,26 @@ def test_a_result_of_used_days_cannot_be_relabelled_as_final(repo):
     assert sr.problems(repo.root)
 
 
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_second_result_cannot_be_added_below_the_first(repo, merged):
+    assert repo.run("final-test", gain=-0.5) == "fail"
+    if merged:
+        repo.merge()
+    result = repo.entries()[1]
+    result["measures"][GAIN], result["verdict"] = 5.0, "pass"
+    repo.rewrite([*repo.entries(), result])
+    assert sr.problems(repo.root)
+
+
+def test_a_final_result_cannot_be_relabelled_as_development(repo):
+    repo.run("final-test", gain=-0.5)
+    started, result = repo.entries()
+    started["days"], result["measures"][GAIN] = "used", 5.0
+    result["verdict"] = "development only: conditions met"
+    repo.rewrite([started, result])
+    assert sr.problems(repo.root)
+
+
 def test_a_form_changed_after_the_result_is_noticed(repo):
     repo.run()
     repo.write_form(pass_mark=[{"measure": GAIN, "rule": "above", "value": -1.0}])
@@ -441,7 +531,7 @@ def test_a_line_of_main_cannot_be_changed_or_dropped(repo):
     assert sr.problems(repo.root), "the pull request must fail before its merge"
     repo.merge()
     with pytest.raises(REFUSED, match="lost or changed"):
-        sr.run("final-test", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("final-test", must_not_read)
 
 
 def test_a_checkout_behind_main_is_refused_before_the_approval_is_used(repo):
@@ -449,7 +539,7 @@ def test_a_checkout_behind_main_is_refused_before_the_approval_is_used(repo):
     repo.merge()
     repo.record.unlink()
     with pytest.raises(REFUSED, match="bring main into this branch"):
-        sr.run("final-test", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("final-test", must_not_read)
     assert not (repo.root / ".git/reserved-dates/looks.jsonl").exists()
     assert all(e["test_id"] != "final-test" for e in repo.entries(repo.journal))
 
@@ -460,7 +550,7 @@ def test_a_damaged_file_stops_every_run(repo, where):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b'{"type":"STARTED"')
     with pytest.raises(REFUSED, match="damaged"):
-        sr.run("old-days", must_not_read, today=AFTER, repo=repo.root)
+        repo.start("old-days", must_not_read)
 
 
 def test_a_result_that_could_not_be_copied_is_kept_and_saved_later(repo, monkeypatch):
@@ -486,9 +576,10 @@ def test_this_repositorys_own_results_are_in_order():
     assert sr.problems(REPO) == []
 
 
-def test_github_runs_this_file_when_only_a_result_changes():
+@pytest.mark.parametrize("record", [RECORD, rd.RECORD, sf.RECORD])
+def test_github_runs_this_file_when_only_a_record_changes(record):
     spec = importlib.util.spec_from_file_location("ci_scope", REPO / ".github/scripts/ci_scope.py")
     ci_scope = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ci_scope)
     assert sr.RECORD == RECORD
-    assert "test_signed_run.py" in json.dumps(ci_scope.plan([RECORD], REPO))
+    assert "test_signed_run.py" in json.dumps(ci_scope.plan([record], REPO))

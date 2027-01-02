@@ -3,7 +3,7 @@
 
 RESEARCH-ONLY. `run(test_id, measure)` goes in this order, and every doubt is a refusal before any data is read:
 
-  1. the form is exactly the one signed on main (`signed_forms.py`), and the code that runs is committed
+  1. the form is exactly the one signed on main (`signed_forms.py`), and `backend/src` and the file of `measure` are committed
   2. days and horizon come from the form; all outcomes are finished; the test never ran before
   3. reserved days need this test's own approval (`reserved_dates.py`); other tests may not touch a reserved day
   4. STARTED is written to disk. From here the run is used up, whatever happens
@@ -18,14 +18,16 @@ Too few finished cases is "inconclusive", never a pass.
 
 `problems()` works every stored verdict out again from the signed form, so a pass mark or verdict edited later is found.
 Limits: it governs tests that use it, not a person with a database. `measure` must be honest about its numbers; a later slice
-checks for future data. A run in another clone is known here only once merged and fetched. Numbers of a development run that are
-edited before its first merge are not noticed; those of a test on reserved days are. Older signed tests keep their own ways.
+checks for future data. Helpers outside `backend/src` that `measure` imports are not checked. A run in another clone is known here
+only once merged and fetched. Before the first merge, edited numbers of a development run are not noticed, nor those of a final
+test when the record of reserved dates is edited to match. Older signed tests keep their own ways.
 """
 
 from __future__ import annotations
 
 import hashlib
 import math
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -195,7 +197,8 @@ def _refuse_second_run(runs: Runs, test_id: str) -> None:
         )
 
 
-def _save(repo: Path, journal: Path, held: list[str]) -> int:
+def _save(repo: Path, journal: Path, held: list[str], only: str | None = None) -> int:
+    """Copy the journal into the record here; `only` one test, so that a run never brings half of another test along."""
     runs, lines = _here(repo)
     if lines[: len(held)] != held:
         raise RunRefusedError(
@@ -203,7 +206,7 @@ def _save(repo: Path, journal: Path, held: list[str]) -> int:
         )
     added = 0
     for e in _parsed(merged_record.local_lines(journal), str(journal)):
-        if e["type"] not in runs.get(e["test_id"], {}):
+        if only in (None, e["test_id"]) and e["type"] not in runs.get(e["test_id"], {}):
             _add(runs, [e])
             _append(repo / RECORD, e)
             added += 1
@@ -224,7 +227,7 @@ def _write_start(repo: Path, fields: dict) -> None:
         _refuse_second_run(runs, fields["test_id"])
         _append(journal, fields)
         try:
-            _save(repo, journal, held)
+            _save(repo, journal, held, fields["test_id"])
         except OSError as exc:
             raise RunRefusedError(
                 f"{fields['test_id']}: its start is written down and counts, but could not be copied into the record: {exc}"
@@ -235,7 +238,7 @@ def _write_result(repo: Path, fields: dict) -> None:
     with _alone(repo) as journal:
         _append(journal, fields)
         try:
-            _save(repo, journal, [])
+            _save(repo, journal, [], fields["test_id"])
         except (OSError, RunRefusedError, merged_record.RecordError) as exc:
             log.warning("signed_run_result_not_copied", test_id=fields["test_id"], why=str(exc))
 
@@ -252,14 +255,31 @@ def _now() -> str:
 # ------------------------------------------------------------------------------------------------ one run
 
 
-def _code_version(repo: Path) -> str:
-    changed = merged_record.git(repo, "status", "--porcelain", "--untracked-files=all", "--", "backend/src")
+def _program_of(measure: Callable, repo: Path) -> str:
+    """The file `measure` is written in, which must be a committed file of this checkout."""
+    code = getattr(measure, "__code__", None)
+    if code is None:
+        raise RunRefusedError("measure must be a plain function, so that its file can be checked")
+    try:
+        file = Path(code.co_filename).resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        file = None
+    if file is None or merged_record.git(repo, "ls-files", "--error-unmatch", "--", file) is None:
+        raise RunRefusedError(
+            f"{code.co_filename} is not committed in this checkout, so the run could not be repeated"
+        )
+    return file
+
+
+def _code_version(measure: Callable, repo: Path) -> str:
+    files = ("backend/src", _program_of(measure, repo))
+    changed = merged_record.git(repo, "status", "--porcelain", "--untracked-files=all", "--", *files)
     head = merged_record.git(repo, "rev-parse", "HEAD")
     if changed is None or head is None:
         raise RunRefusedError("git cannot say which code is running")
     if changed.strip():
         raise RunRefusedError(
-            "backend/src has changes that are not committed, so the run could not be repeated"
+            f"{' or '.join(files)} has changes that are not committed, so the run could not be repeated"
         )
     return head.decode().strip()
 
@@ -295,7 +315,7 @@ def run(
     today = today or datetime.now(market_session.IST).date()
     with _plain_refusals():
         form, sha = _signed(test_id, repo)
-        code = _code_version(repo)
+        code = _code_version(measure, repo)
         end = _outcome_end(form, today)
         runs, held = _known(repo, _journal(repo))
         _refuse_second_run(runs, test_id)
@@ -372,27 +392,48 @@ def _stop_look(test_id: str, why: BaseException, repo: Path) -> None:
 
 
 def save_runs(*, repo: Path = REPO_ROOT) -> int:
-    """Copy this clone's runs into the record of this checkout; how many lines were new. May be repeated, for example after a
-    merge conflict: take main's version of the record, then call this."""
+    """Copy this clone's runs, and its looks at reserved days, into the records of this checkout; how many lines were new. May be
+    repeated, for example after a merge conflict (take main's version of the records first) or a crash after the result."""
+    with _plain_refusals():
+        new = reserved_dates.save_looks(repo=repo) + _close_looks(repo)
     with _alone(repo) as journal:
-        return _save(repo, journal, _known(repo, journal)[1])
+        return new + _save(repo, journal, _known(repo, journal)[1])
+
+
+def _close_looks(repo: Path) -> int:
+    """Finish a look whose result was written just before a crash. Only results in the journal count, not edited ones."""
+    runs, journal = {}, _journal(repo)
+    _add(runs, _parsed(merged_record.local_lines(journal), str(journal)))
+    tests = reserved_dates._local(repo)[0].tests
+    open_ones = [
+        mine["RESULT"]
+        for test_id, mine in runs.items()
+        if "RESULT" in mine and test_id in tests and tests[test_id].state == "SEEN"
+    ]
+    for result in open_ones:
+        reserved_dates.mark_finished(result["test_id"], result_sha256(result), repo=repo)
+    return len(open_ones)
 
 
 # ------------------------------------------------------------------------------------------------ checking what is stored
 
 
-def _finished_looks(repo: Path) -> dict[str, str]:
-    """Test id -> the fingerprint of its result, as the record of reserved dates here holds it."""
+def _final_tests(repo: Path) -> dict[str, str | None]:
+    """Each test approved for reserved days -> the fingerprint of its result, as the record of reserved dates here holds it."""
     with _plain_refusals():
         book, _ = reserved_dates._local(repo)
-    return {k["test_id"]: k["result_sha256"] for k in book.looks if k["type"] == "FINISHED"}
+    finished = {k["test_id"]: k["result_sha256"] for k in book.looks if k["type"] == "FINISHED"}
+    return {test_id: finished.get(test_id) for test_id in book.tests}
 
 
-def _wrong_with(mine: Mapping[str, dict], looks: Mapping[str, str], repo: Path) -> str | None:
+def _wrong_with(mine: Mapping[str, dict], finals: Mapping[str, str | None], repo: Path) -> str | None:
     started, result = mine["STARTED"], mine.get("RESULT")
     form, sha = signed_forms.read_form(started["test_id"], repo)
     if started["form_sha256"] != sha or (result and result["form_sha256"] != sha):
         return "it does not belong to the signed form"
+    reserved = started["days"] == RESERVED
+    if reserved != (started["test_id"] in finals):
+        return "reserved days or not: it does not agree with the record of reserved dates"
     if result is None:
         return None  # started and never finished: used up, and nothing to check
     if result["pass_mark"] != [rule.model_dump() for rule in form.pass_mark]:
@@ -402,9 +443,8 @@ def _wrong_with(mine: Mapping[str, dict], looks: Mapping[str, str], repo: Path) 
     got = _checked(
         form, Measured(result["measures"], result["finished_cases"], result["inconclusive_because"])
     )
-    reserved = started["days"] == RESERVED
-    if reserved and looks.get(started["test_id"]) != result_sha256(result):
-        return "it claims reserved days, but the record of reserved dates does not hold this result"
+    if reserved and finals[started["test_id"]] != result_sha256(result):
+        return "the record of reserved dates does not hold this result (after a crash: save_runs)"
     if result["verdict"] != verdict_of(
         form, got.measures, got.finished_cases, got.inconclusive_because, reserved=reserved
     ):
@@ -419,12 +459,14 @@ def problems(repo: Path = REPO_ROOT) -> list[str]:
             runs, lines = _here(repo)
             held = merged_record.lines_branch_started_with(repo, RECORD)
             signed = signed_forms._signatures(signed_forms._local_lines(repo))
-            looks = _finished_looks(repo) if runs else {}
+            finals = _final_tests(repo) if runs else {}
+            steps = Counter((e["test_id"], e["type"]) for e in _parsed(lines, RECORD))
     except RunRefusedError as exc:
         return [str(exc)]
     found = []
     if lines[: len(held)] != held:
         found.append("the record of test runs does not hold every line of main that this branch started from")
+    found += [f"{test_id}: more than one {kind} line" for (test_id, kind), n in steps.items() if n > 1]
     for test_id, mine in runs.items():
         entry = signed.get(test_id)
         if entry is None or entry["form_sha256"] != mine["STARTED"]["form_sha256"]:
@@ -432,7 +474,7 @@ def problems(repo: Path = REPO_ROOT) -> list[str]:
             continue
         try:
             with _plain_refusals():
-                wrong = _wrong_with(mine, looks, repo)
+                wrong = _wrong_with(mine, finals, repo)
         except RunRefusedError as exc:
             wrong = str(exc)
         if wrong:

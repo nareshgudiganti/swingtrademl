@@ -600,3 +600,47 @@ def test_n6_the_report_shows_the_accounts_when_they_were_asked_for():
     assert "Whole accounts" not in comparisons.report_text(_compare())
     no_index = _compare(pool=PRICED, index=None, accounts=_accounts())
     assert "NIFTY bought and held n/a" in comparisons.report_text(no_index)
+
+
+# ------------------------------------------------------------------ minor points of the review of slice 3 (A1 to A3)
+
+
+def test_a1_a_very_small_last_list_does_not_make_late_days_count():
+    """Prices end two days after the last list, except those of the one stock that is on it."""
+    cut = {s: df if s == "S00" else df[df["day"] <= DAYS[66]] for s, df in BARS.items()}
+    pool = {**PRICED, DECISIONS[-1]: ["S00"]}
+    picks = {**PICKS, DECISIONS[-1]: ["S00"]}
+    r = _compare(picks=picks, pool=pool, bars=cut)
+    assert (r["days"], r["days_left_out"]) == (27, 13)
+    whole = _compare(picks=picks, pool=pool)  # with everyone's prices the same small list changes nothing
+    assert (whole["days"], whole["days_left_out"]) == (40, 0)
+
+
+def test_a1_earlier_days_are_still_judged_by_the_stocks_listed_then():
+    """Every stock on the newest lists is new. The days before they existed were trading days all the same."""
+    old, new, start = STOCKS[:5], STOCKS[5:], DECISIONS[10]
+    pool = {d: old if d < start else new for d in DECISIONS}
+    bars = {s: BARS[s] if s in old else BARS[s][BARS[s]["day"] >= start] for s in STOCKS}
+    assert comparisons._market_days(pool, bars) == DAYS
+
+
+def _hole(names, day: date) -> dict[str, pd.DataFrame]:
+    return {s: df[df["day"] != day] if s in names else df for s, df in BARS.items()}
+
+
+# when no stock has a price, NIFTY shows the market was open
+@pytest.mark.parametrize("names", [STOCKS[:8], STOCKS])
+def test_a2_a_hole_in_the_prices_is_not_called_a_closed_market(names):
+    with pytest.raises(ValueError, match="have no price") as refused:
+        _compare(pool=PRICED, bars=_hole(names, DAYS[70]), accounts=_accounts())
+    assert "closed" not in str(refused.value) and str(DAYS[70]) in str(refused.value)
+
+
+def test_a3_only_no_picks_and_too_early_are_reasons_not_to_compare():
+    late = DAYS[-5]
+    for picks, pool in (({}, POOL), ({late: STOCKS[:5]}, {late: STOCKS})):
+        with pytest.raises(comparisons.NotComparableError):
+            _compare(picks=picks, pool=pool)
+    with pytest.raises(ValueError, match="stock list") as fault:
+        _compare(picks={DECISIONS[0]: ["ELSEWHERE"]})
+    assert not isinstance(fault.value, comparisons.NotComparableError)

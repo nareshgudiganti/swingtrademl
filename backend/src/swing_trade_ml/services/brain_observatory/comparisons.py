@@ -51,6 +51,7 @@ Picks = Mapping[date, Sequence[str]]
 Results = dict[tuple[str, date], StrictOutcome]
 
 NOT_ENOUGH = "Not enough cases"
+LAST_LISTS = 15  # the newest stock lists that together judge the days after the last one
 LINES = {
     "model": "Model or idea",
     "every_stock": "Every stock",
@@ -60,6 +61,11 @@ LINES = {
     "nifty": "NIFTY 50, same days",
     "cash": "Cash",
 }
+
+
+class NotComparableError(ValueError):
+    """Nothing is wrong, but there is nothing to compare: no picks, or every day is too recent. A report may show this
+    as its reason. Any other ValueError is a mistake in what was given and must not be hidden."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +117,7 @@ def score_pool(
 
 def _check(picks: Picks, pool: Picks, rule: Rule, costs: CostStress, harder: CostStress) -> None:
     if not any(picks.values()):
-        raise ValueError("There are no picks to compare.")
+        raise NotComparableError("There are no picks to compare.")
     if rule.horizon > defs.BLOCK_DAYS:
         raise ValueError(
             f"Trades of up to {defs.BLOCK_DAYS} trading days can be compared, not {rule.horizon}: the confidence "
@@ -134,18 +140,21 @@ def _check(picks: Picks, pool: Picks, rule: Rule, costs: CostStress, harder: Cos
 def _market_days(pool: Picks, prices: Mapping[str, pd.DataFrame]) -> list[date]:
     """Days on which at least half of the stocks listed at that time traded, so that neither one stock with longer
     prices nor many stocks that left the list long ago decide. "At that time" is the newest list up to the day; before
-    the first list it is the first one. Stocks without any price are not counted."""
+    the first list it is the first one. After the last list it is every stock on the newest `LAST_LISTS` lists, so that a
+    very small last list does not let one stock decide. Stocks without any price are not counted."""
     traded: dict[date, set[str]] = {}
     for symbol, df in prices.items():
         for d in df["day"]:
             traded.setdefault(d, set()).add(symbol)
     lists = [(d, {s for s in pool[d] if s in prices}) for d in sorted(pool)]
     lists = [(d, symbols) for d, symbols in lists if symbols]
+    newest = set().union(*(symbols for _, symbols in lists[-LAST_LISTS:]))
     days, at = [], 0
     for d in sorted(traded) if lists else ():
         while at + 1 < len(lists) and lists[at + 1][0] <= d:
             at += 1
-        if 2 * len(traded[d] & lists[at][1]) >= len(lists[at][1]):
+        listed = newest if d > lists[-1][0] else lists[at][1]
+        if 2 * len(traded[d] & listed) >= len(listed):
             days.append(d)
     return days
 
@@ -242,7 +251,7 @@ def compare(
     Every line is measured on the days the model picked something and a whole trade fits before the prices end; the
     other days with picks are counted in `days_left_out`. Accounts run over every day instead. Raises ValueError when
     the two sides could not be compared fairly (a pick outside the day's list, a stock listed twice, a trade longer
-    than 15 days) or when every day is too late."""
+    than 15 days), and its kind NotComparableError when there are no picks or every day is too late."""
     _check(picks, pool, rule, costs, harder)
     names = {s for symbols in pool.values() for s in symbols}
     prices = {s: df for s, df in bars.items() if s in names and len(df)}
@@ -252,7 +261,9 @@ def compare(
     picked_days = sorted(d for d in picks if picks[d])
     chosen = {d: list(picks[d]) for d in picked_days if d in in_time}
     if not chosen:
-        raise ValueError(f"Too early: no day with picks has {rule.horizon} trading days of prices after it.")
+        raise NotComparableError(
+            f"Too early: no day with picks has {rule.horizon} trading days of prices after it."
+        )
     listed = {d: sorted(pool[d]) for d in chosen}
 
     def measure(c: CostStress) -> tuple[dict, dict, dict, Results]:
@@ -340,9 +351,10 @@ def compare(
     }
 
 
-def _check_account_days(pool: Picks, market: Sequence[date], days: Sequence[date]) -> None:
+def _check_account_days(pool: Picks, market: Sequence[date], priced: set[date], days: Sequence[date]) -> None:
     """Every account trades daily from the same first day, so neither list may skip a trading day. A day on which the
-    market was closed would push that day's picks to the next one, where they are not bought."""
+    market was closed would push that day's picks to the next one, where they are not bought. `priced` are the days on
+    which any stock or NIFTY has a price: the market was open then, even if most prices are missing."""
     listed = sorted(d for d, symbols in pool.items() if symbols)
     if list(days) != sorted(set(days)) or not days or days[0] != listed[0] or not set(listed) <= set(days):
         raise ValueError(
@@ -352,7 +364,12 @@ def _check_account_days(pool: Picks, market: Sequence[date], days: Sequence[date
         raise ValueError(
             f"The account days leave out {len(missing)} trading day(s), the first is {missing[0]}."
         )
-    if closed := sorted(set(days) - set(market)):
+    not_traded = sorted(set(days) - set(market))
+    if holes := [d for d in not_traded if d in priced]:
+        raise ValueError(
+            f"Most listed stocks have no price on {len(holes)} of the account days, the first is {holes[0]}."
+        )
+    if closed := not_traded:
         raise ValueError(
             f"The account days hold {len(closed)} on which the market was closed, first {closed[0]}."
         )
@@ -378,7 +395,8 @@ def _accounts(
     costs, so it refuses others."""
     if rule != SETTLED or costs != NORMAL:
         raise ValueError("The account replay works only with the settled 15-day rule at normal costs.")
-    _check_account_days(pool, market, ask.days)
+    with_index = [*prices.values(), *([] if index_bars is None or index_bars.empty else [index_bars])]
+    _check_account_days(pool, market, {d for df in with_index for d in df["day"]}, ask.days)
     ordered = [
         Pick(d, s, float(len(picks[d]) - i), ask.sectors.get(s))
         for d in sorted(picks)

@@ -178,13 +178,13 @@ def compare_with_simple_choices(
     seed: int,
 ) -> dict:
     """Every stock, random, strongest risers, NIFTY and cash from the one shared service (V3-B-01), or the
-    reason why these days cannot be compared."""
+    reason why these days cannot be compared. A mistake in the data stops the run."""
     # imported here: the service reads cost_stress, which reads this module
-    from swing_trade_ml.services.brain_observatory.comparisons import compare
+    from swing_trade_ml.services.brain_observatory.comparisons import NotComparableError, compare
 
     try:
         return compare(picks, pool, bars, index_bars, draws=draws, seed=seed)
-    except ValueError as exc:
+    except NotComparableError as exc:
         return {"why_not": str(exc)}
 
 

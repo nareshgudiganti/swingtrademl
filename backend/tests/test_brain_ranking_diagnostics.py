@@ -131,6 +131,13 @@ def test_days_that_cannot_be_compared_give_the_reason():
     assert "15 stocks" in rd.best_five_compared({}, bars, None, **RULE)["why_not"]
 
 
+def test_a_fault_in_the_comparison_is_not_shown_as_a_reason():
+    """V3-B-01, A3: a trade longer than can be compared is a mistake in the call, so it must stop the run."""
+    bars = _market()
+    with pytest.raises(ValueError, match="trading days can be compared"):
+        rd.best_five_compared(_scores(bars), bars, None, **{**RULE, "horizon": 20}, draws=5)
+
+
 def test_thin_bands_are_flagged():
     bands = rd.band_table(_rows(n_days=2, n_stocks=20))
     assert all(b["thin"] for b in bands)

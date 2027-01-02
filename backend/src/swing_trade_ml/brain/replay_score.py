@@ -23,16 +23,17 @@ from swing_trade_ml.brain.replay_report import (
     ScoredIdea,
     all_eligible_stats,
     apply_market_gate,
-    random_baseline,
     track_stats,
 )
 from swing_trade_ml.brain.replay_scoring import locked_score, strict_for
 from swing_trade_ml.brain.replay_week import run_replay_week
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.core.strategy_policy import HAND_BOOK_STRATEGY_NAMES
 from swing_trade_ml.db.models.market import Candle, Instrument
 from swing_trade_ml.db.models.trading import Signal, Strategy
 from swing_trade_ml.ml.asof import asof_cutoff
+from swing_trade_ml.services.brain_observatory import defs
 from swing_trade_ml.services.research_validity import research_summary
 from swing_trade_ml.strategies.brain import blocked_by_risk
 
@@ -167,6 +168,26 @@ def _idea_row(i: ScoredIdea) -> dict:
     }
 
 
+def compare_with_simple_choices(
+    picks: dict[date, list[str]],
+    pool: dict[date, list[str]],
+    bars: dict[str, pd.DataFrame],
+    index_bars: pd.DataFrame | None,
+    *,
+    draws: int,
+    seed: int,
+) -> dict:
+    """Every stock, random, strongest risers, NIFTY and cash from the one shared service (V3-B-01), or the
+    reason why these days cannot be compared."""
+    # imported here: the service reads cost_stress, which reads this module
+    from swing_trade_ml.services.brain_observatory.comparisons import compare
+
+    try:
+        return compare(picks, pool, bars, index_bars, draws=draws, seed=seed)
+    except ValueError as exc:
+        return {"why_not": str(exc)}
+
+
 def run_replay_score(
     db: Session,
     *,
@@ -176,8 +197,8 @@ def run_replay_score(
     symbols: list[str] | None = None,
     upto: date | None = None,
     replay: Callable = run_replay_week,
-    draws: int = 200,
-    seed: int = 7,
+    draws: int = defs.TRADE_RANDOM_DRAWS,
+    seed: int = defs.RANDOM_SEED,
     asof_model=None,
     allow_in_sample: bool = False,
 ) -> dict:
@@ -237,7 +258,9 @@ def run_replay_score(
     diagnostic = [i for i in scored if i.day not in valid]
     every_scored, scored = scored, [i for i in scored if i.day in valid]
     pool = {d: syms for d, syms in pool.items() if d in valid}
-    picks_per_day = {d: len(rows) for d, rows in per_day.items() if rows and d in valid}
+    picks = {d: [row["symbol"] for row in rows] for d, rows in per_day.items() if rows and d in valid}
+    index = settings.BENCHMARK_INDEX_SYMBOL
+    index_bars = load_bars(db, [index], upto).get(index)
     v1_research = research_summary(db, v1)  # what version 1 bought live, not a replay
     research["v1_diagnostic_days"] = v1_research["diagnostic_days"]
     v1 = {d: syms for d, syms in v1.items() if d.isoformat() in v1_research["validated_days"]}
@@ -266,7 +289,7 @@ def run_replay_score(
         "banners": {d.isoformat(): b for d, b in sorted(banners.items())},
         "baselines": {
             "all_eligible": all_eligible_stats(pool, outcomes),
-            "random": random_baseline(pool, picks_per_day, outcomes, draws=draws, seed=seed),
+            "shared": compare_with_simple_choices(picks, pool, bars, index_bars, draws=draws, seed=seed),
             "v1": all_eligible_stats(v1, v1_outcomes),
         },
         "ideas": [

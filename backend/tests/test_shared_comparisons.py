@@ -38,7 +38,6 @@ from swing_trade_ml.brain import (
     phase_b,
     pit_replay,
     portfolio_sim,
-    ranking_diagnostics,
     replay_report,
     replay_scoring,
     selection_lab,
@@ -336,7 +335,6 @@ def portfolio_sim_accounts() -> dict:
 def replay_report_trades() -> dict:
     out = _settled()
     every = replay_report.all_eligible_stats(POOL, out)
-    r = replay_report.random_baseline(POOL, dict.fromkeys(DECISIONS, 5), out)
     return {
         "every_stock": _row(
             every["avg_net_return"],
@@ -344,7 +342,6 @@ def replay_report_trades() -> dict:
             still_open=every["open"],
             no_data=every["no_price_data"],
         ),
-        "random_5": _row(r["mean"], r["draws"]),
     }
 
 
@@ -471,22 +468,6 @@ def experiment_trades(sessions: int = 5) -> dict:
     }
 
 
-def _ranking_frame() -> pd.DataFrame:
-    out = _settled()
-    rows = [
-        {"day": d, "symbol": s, "score": SCORES[s][d], "ret": o.net_return}
-        for (s, d), o in sorted(out.items())
-        if o.net_return is not None
-    ]
-    return pd.DataFrame(rows)
-
-
-def ranking_diagnostics_trades() -> dict:
-    """Best 3, not 5: the tool needs three times as many stocks as it picks, and the market has eleven."""
-    r = ranking_diagnostics.random_percentile(_ranking_frame(), k=3)
-    return {"random_5": _row(r["random_mean"], r["days"])}
-
-
 def sector_test_ranking() -> dict:
     got = []
     returns = _lab_returns()
@@ -525,7 +506,6 @@ VERSIONS = {
     "r4_5d, trades": r4_trades,
     "h05, trades": h05_trades,
     "experiments, trades": experiment_trades,
-    "ranking_diagnostics, trades": ranking_diagnostics_trades,
     "sector_walkforward, ranking": sector_test_ranking,
 }
 
@@ -608,8 +588,7 @@ RECORDED: dict[str, dict[str, dict]] = {
     },
     "replay_report, trades": {
         "every_stock": {"value": 0.0016631197, "cases": 78, "still_open": 32, "no_data": 10},
-        "random_5": {"value": 0.0012235606, "cases": 200},
-    },
+    },  # its random line moved to the shared version in slice 3; it was 0.0012235606 (seed 7, 200 draws)
     "pit_replay, accounts": {
         "random_5": {"value": 0.0074779505, "cases": 12},
         "nifty": {"value": -0.0262846226},
@@ -632,9 +611,6 @@ RECORDED: dict[str, dict[str, dict]] = {
         "same_stock_held": {"value": 0.0025879748, "cases": 50},
         "nifty": {"value": -0.002623974, "cases": 10},
     },
-    "ranking_diagnostics, trades": {
-        "random_5": {"value": 0.0085094344, "cases": 5},
-    },
     "sector_walkforward, ranking": {
         "every_stock": {"value": 0.0225477822, "cases": 5},
         "random_5": {"value": 0.0218191367, "cases": 5},
@@ -648,13 +624,12 @@ DOES_NOT_HAVE = {
     "five_day, accounts": {"every_stock"},
     "ten_day, accounts": {"every_stock"},
     "portfolio_sim, accounts": {"every_stock", "strongest_risers", "nifty", "cash"},
-    "replay_report, trades": {"strongest_risers", "nifty", "cash"},
+    "replay_report, trades": {"random_5", "strongest_risers", "nifty", "cash"},
     "pit_replay, accounts": {"every_stock", "strongest_risers"},
     "selection_lab, ranking": {"every_stock", "random_5", "nifty", "cash"},
     "r4_5d, trades": {"nifty", "cash"},
     "h05, trades": {"strongest_risers", "nifty", "cash"},
     "experiments, trades": {"random_5", "strongest_risers", "cash"},
-    "ranking_diagnostics, trades": {"every_stock", "strongest_risers", "nifty", "cash"},
     "sector_walkforward, ranking": {"strongest_risers", "nifty", "cash"},
 }
 
@@ -734,17 +709,9 @@ def _settings_today() -> dict:
         "portfolio_sim rules only": (
             d(portfolio_sim.rules_only_baseline, "seed"), None, d(portfolio_sim.rules_only_baseline, "draws"),
         ),
-        "replay_report": (
-            d(replay_report.random_baseline, "seed"), d(replay_report.random_baseline, "draws"), None,
-        ),
         "pit_replay": (pit_replay.SEED, None, pit_replay.DRAWS),
         "r4_5d, h05": (
             d(h05_rules.random_k_distribution, "seed"), d(h05_rules.random_k_distribution, "draws"), None,
-        ),
-        "ranking_diagnostics": (
-            d(ranking_diagnostics.random_percentile, "seed"),
-            d(ranking_diagnostics.random_percentile, "draws"),
-            None,
         ),
         "sector_walkforward": (sector_walkforward.RANDOM_SEED, sector_walkforward.RANDOM_DRAWS, None),
     }  # fmt: skip
@@ -755,10 +722,8 @@ SETTINGS = {
     "phase_b, five_day, ten_day": (7, 1_000, 200),
     "portfolio_sim random": (11, None, 30),
     "portfolio_sim rules only": (11, None, 200),
-    "replay_report": (7, 200, None),
     "pit_replay": (12, None, 200),
     "r4_5d, h05": (7, 200, None),
-    "ranking_diagnostics": (7, 500, None),
     "sector_walkforward": (7, 200, None),  # seeded afresh each day from (seed, day)
 }
 
@@ -839,12 +804,11 @@ def test_both_sides_of_a_comparison_pay_the_same_costs_except_in_the_experiments
 DIFFERENCES = {
     "ties": "Risers with the same 20-day gain: observatory, selection_lab and r4_5d take the first name A to Z; phase_b, "
     "walk_forward, five_day and ten_day take the last.",
-    "unfinished": "Random five: observatory and replay_report draw from every listed stock and then drop what has no "
+    "unfinished": "Random five: observatory and the shared version draw from every listed stock and then drop what has no "
     "result; phase_b, five_day, ten_day and r4_5d draw only from trades that did finish, so late days "
     "lean on the few that ended early.",
     "gaps": "r4_5d does not rank a riser after an unexplained overnight gap above 20%; the others do.",
     "repeats": "r4_5d counts a stock again only after its earlier pick is over; the other trade versions count it every day.",
-    "replacement": "ranking_diagnostics may draw the same stock twice on one day; the others never do.",
     "nifty_size": "NIFTY held: observatory and pit_replay charge the whole account once, phase_b charges a trade of "
     "Rs 40,000, so the flat depository fee weighs more.",
     "nifty_start": "NIFTY held: pit_replay buys a day later (the first fill day) than observatory and phase_b.",
@@ -900,14 +864,6 @@ def test_difference_accounts():
         got["final_net_return"] == pytest.approx(want["value"], abs=1e-9) and got["trades"] == want["cases"]
     )
     assert RECORDED["phase_b, accounts"]["strongest_risers"]["value"] < 0 < want["value"]
-
-
-def test_difference_replacement():
-    """Two picks from six stocks, one of them the winner. Without replacement a draw holds the winner in 1/3 of the
-    draws; with replacement in 1 - (5/6)^2 = 30.6%, because the same stock can come up twice."""
-    frame = pd.DataFrame([{"day": DAYS[0], "score": 6 - i, "ret": float(i == 0)} for i in range(6)])
-    share = ranking_diagnostics.random_percentile(frame, k=2, draws=20_000)["share_random_at_least_as_good"]
-    assert share == pytest.approx(1 - (5 / 6) ** 2, abs=0.01)
 
 
 def test_difference_exits():
@@ -968,6 +924,8 @@ SIGNED = {
     "brain/lanes/r4_5d.py": "R4 research envelope #219, pre-registered fingerprints",
     "brain/lanes/h05_rules.py": "the 5-day trial (h05 protocol hash)",
     "services/experiments/protocol.py": "horizon-v1, costs stored with the protocol",
+    "brain/pit_replay.py": "point-in-time replay, written protocol (owner, 1 Jan 2027: counts as signed)",
+    "ml/sector_walkforward.py": "sector walk-forward, written protocol (owner, 1 Jan 2027: counts as signed)",
 }
 
 PACKAGE = Path(swing_trade_ml.__file__).parent
@@ -1027,8 +985,6 @@ INVENTORY = {
     "brain/portfolio_sim.py::rules_only_report": USES,
     "brain/portfolio_sim.py::run_rules_only_comparison": USES,
     "brain/prediction_reliability.py::paired_days_own_baseline": NOT_ONE,
-    "brain/ranking_diagnostics.py::random_percentile": MEASURED,
-    "brain/replay_report.py::random_baseline": MEASURED,
     "brain/selection_lab.py::block_quantile": RANGE,
     "brain/selection_lab.py::momentum_scores": MEASURED,
     "brain/stock_split.py::split_population": NOT_ONE,
@@ -1139,13 +1095,12 @@ BREAKS = {
     "ten_day, trades": _value(ten_day, "STOP", 0.03),
     "ten_day, accounts": _value(ten_day, "TARGET", 0.05),
     "portfolio_sim, accounts": _seed(portfolio_sim.random_baseline),
-    "replay_report, trades": _seed(replay_report.random_baseline),
+    "replay_report, trades": _value(settings, "PAPER_SLIPPAGE_BPS", 9.0),
     "pit_replay, accounts": _seed(pit_replay.random_accounts),
     "selection_lab, ranking": _value(selection_lab, "MOMENTUM_BARS", 10),
     "r4_5d, trades": _value(r4_5d, "MOMENTUM_GAP", 0.50),
     "h05, trades": _value(h05_protocol, "SLIPPAGE_BPS", {"large": 10.0, "mid": 30.0, "small": 25.0}),
     "experiments, trades": lambda mp: mp.setitem(globals(), "EXPERIMENT", replace(EXPERIMENT, big_gap=0.50)),
-    "ranking_diagnostics, trades": _seed(ranking_diagnostics.random_percentile),
     "sector_walkforward, ranking": _value(sector_walkforward, "RANDOM_SEED", 99),
 }
 

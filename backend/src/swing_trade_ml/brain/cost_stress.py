@@ -327,6 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
 
     p = argparse.ArgumentParser(description="Cost stress test of stored picks (read-only evidence, ps3)")
     p.add_argument("--wf-from", default=None, help="YYYY-MM-DD: first walk-forward test day")
@@ -340,6 +341,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         p.error("--wf-from and --wf-to go together")
     if not (a.wf_from or a.replay):
         p.error("give a walk-forward window, a replay file, or both")
+    if a.wf_from:  # each fold trains on all earlier days
+        reserved_dates.require_not_reserved(date.min, date.fromisoformat(a.wf_to), horizon_days=15)
+    if a.replay:
+        ideas = json.loads(Path(a.replay).read_text(encoding="utf-8")).get("ideas") or []
+        days = [date.fromisoformat(str(i["day"])) for i in ideas]
+        if days:
+            reserved_dates.require_not_reserved(min(days), max(days), horizon_days=15)
     with SessionLocal() as db:
         result = run(
             db,

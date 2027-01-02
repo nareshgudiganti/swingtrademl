@@ -11,7 +11,7 @@ The signed-in owner and the owner's shared key keep what they had. Made-up data,
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import event, func, select
@@ -19,7 +19,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from swing_trade_ml.core.config import settings
+from swing_trade_ml.core.market_session import IST, last_closed_trading_day
 from swing_trade_ml.db.models.brain import BrainDecision, BrainRun
+from swing_trade_ml.db.models.market import Candle, Quote
 from swing_trade_ml.db.models.session import BrokerSession
 from swing_trade_ml.db.models.trading import Order, PortfolioSnapshot, Signal
 from swing_trade_ml.main import app
@@ -73,6 +75,8 @@ HELD_LINE = "Moves closely with PVHELD, which you already hold (60-day correlati
 SCAN = {
     "executed": 1,
     "blocked": [{"rule": "ALREADY_OPEN", "count": 1, "reason": "You already hold PVHELD."}],
+    "skipped_stale": ["pv_v1/PVHELD: old price. Held: only a model exit is allowed."],
+    "skipped_stale_count": 1,
 }
 # What gives a traded stock away on a page that may name the stock for another reason.
 GIVEN_AWAY = re.compile(r'practice portfolio holds|already hold|"(?:was_)?executed":\s*true')
@@ -298,7 +302,10 @@ def test_the_owner_keeps_the_pages_as_before(client, db_session, world, who):
 
 @pytest.mark.parametrize("scope", ["read_ops", "read_all"])
 @pytest.mark.parametrize("off", [(), (POSITIONS,), (TRADES,), (POSITIONS, TRADES)])
-def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db_session, world, scope, off):
+def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(
+    client, db_session, world, monkeypatch, scope, off
+):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
     _traded(db_session, world)
     key = _key(db_session, scope)
     _switch_off(db_session, *off)
@@ -306,19 +313,63 @@ def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(client, db
     bought = [b for b in own_digest["v1_scan"]["top_buy_signals"] if b["executed"]]
     assert [b["symbol"] for b in bought] == ["PVHELD"]
     told = {b["executed"] for b in key_digest["v1_scan"]["top_buy_signals"]}
-    assert told == ({None} if off else {True, False} & told) and key_digest["v1_scan"]["executed_today"] == 2
+    assert told == ({None} if off else {True, False} & told)
+    # With one idea in the day, any count of what was done with the ideas would say which stock was bought.
+    assert own_digest["v1_scan"]["executed_today"] == 2
+    assert key_digest["v1_scan"]["executed_today"] == (None if off else 2)
+    assert own_digest["v1_scan"]["last_scan_result"]["executed"] == 1
+    last = key_digest["v1_scan"]["last_scan_result"]
+    assert (last["executed"], last["blocked"] is None) == ((None, True) if off else (1, False))
+    assert (last["skipped_stale"] is None) is bool(off)
+    assert key_digest["v1_scan"]["signals_today"] == own_digest["v1_scan"]["signals_today"]
     theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
     assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
     assert [c["symbol"] for c in mine["positions_closed_today"]] == ["PVSOLD"]
     if not off:
-        assert theirs == mine
+        assert theirs == mine and key_digest["risk"] == own_digest["risk"]
         return
-    lists = ("orders_failed", "positions_opened_today", "positions_closed_today")
-    assert "PV" not in str({k: theirs[k] for k in lists})
-    assert {k: len(theirs[k]) for k in lists} == {k: len(mine[k]) for k in lists}
-    assert {k: v for k, v in theirs.items() if k not in lists} == {
-        k: v for k, v in mine.items() if k not in lists
+    assert theirs == {**dict.fromkeys(mine), "trading_mode": mine["trading_mode"]}
+    money = {"portfolio_value", "cash"}
+    assert all(own_digest["risk"][k] is not None and key_digest["risk"][k] is None for k in money)
+    assert {k: v for k, v in key_digest["risk"].items() if k not in money} == {
+        k: v for k, v in own_digest["risk"].items() if k not in money
     }
+
+
+@pytest.mark.parametrize("off", [(), (POSITIONS,), (TRADES,)])
+def test_the_status_page_counts_no_trades_to_a_key_when_a_part_is_off(
+    client, db_session, world, monkeypatch, off
+):
+    monkeypatch.setattr(heartbeat, "read_last_scan", lambda: SCAN)
+    _traded(db_session, world)
+    key = _key(db_session, "read_all")
+    _switch_off(db_session, *off)
+    theirs, mine = (client.get(f"{API}/status", headers=h).json() for h in (key, SHARED_KEY))
+    assert mine["open_positions"] and mine["last_scan_result"]["executed"] == 1
+    if not off:
+        assert theirs["open_positions"] == mine["open_positions"]
+        assert theirs["last_scan_result"]["executed"] == 1
+        return
+    assert theirs["open_positions"] is None and theirs["open_positions_by_book"] == {}
+    assert theirs["last_scan_result"] == {
+        "executed": None, "blocked": None, "skipped_stale": None, "skipped_stale_count": 1,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["intraday", "nightly"])
+def test_a_run_about_the_holdings_only_names_no_late_stock_to_a_key_when_a_part_is_off(
+    client, db_session, world, kind
+):
+    """An intraday run looks at the holdings alone, so a stock it lists as late on prices is a holding."""
+    run = db_session.get(BrainRun, "pv-now")
+    run.kind, run.quality = kind, {"overall": None, "stale": ["PVHELD"]}
+    key = _key(db_session, "read_all")
+    url = f"{API}/brain/runs/pv-now"
+    assert client.get(url, headers=key).json()["quality"]["stale"] == ["PVHELD"]
+    _switch_off(db_session, TRADES)
+    hidden = None if kind == "intraday" else ["PVHELD"]
+    assert client.get(url, headers=key).json()["quality"] == {"overall": None, "stale": hidden}
+    assert client.get(url, headers=SHARED_KEY).json()["quality"]["stale"] == ["PVHELD"]
 
 
 # ── personal pages, and every other page the scope does not name ─────────────────────────────────────────
@@ -463,3 +514,107 @@ def test_why_still_reuses_a_recent_answer_for_a_key_and_runs_for_the_owner(clien
     mine = _why(client, SHARED_KEY)
     assert _runs(db_session) == before + 1
     assert _why(client, key)["run_id"] == mine["run_id"]  # and now the key reads that one
+
+
+# ── found by the security re-check ───────────────────────────────────────────────────────────────────────
+
+
+def test_a_key_gets_stored_prices_and_never_calls_the_broker(client, db_session, world, monkeypatch):
+    """A broker call can sign in again when its session was ended, and that stores a new one."""
+    from swing_trade_ml.brokers import kite_broker
+
+    asked = []
+    monkeypatch.setattr(type(kite_broker), "is_authenticated", property(lambda _self: True))
+    monkeypatch.setattr(
+        kite_broker, "get_ltp", lambda keys, _db: asked.append(keys) or dict.fromkeys(keys, 1.0)
+    )
+    idea, other, held = (world.inst[s] for s in ("PVIDEA", "PVOTHER", "PVHELD"))
+    at = datetime.now(UTC)
+    last_bar = datetime.combine(last_closed_trading_day(at), time(0, 0), tzinfo=IST)
+    bar = {"interval": "day", "open": 1, "high": 1, "low": 1, "volume": 1}
+    for table in (Candle, Quote):
+        db_session.query(table).filter(table.instrument_id.in_([idea.id, other.id, held.id])).delete()
+    db_session.add_all(
+        [
+            Quote(instrument_id=idea.id, last_price=123.5, ts=at),
+            Candle(instrument_id=idea.id, ts=at - timedelta(days=2), close=120.0, **bar),
+            Candle(instrument_id=other.id, ts=last_bar - timedelta(days=1), close=70.0, **bar),
+            Candle(instrument_id=other.id, ts=last_bar, close=71.0, **bar),
+            # an old quote loses to a later close, but not to a bar of a day that has not closed yet
+            Quote(instrument_id=held.id, last_price=100.0, ts=last_bar - timedelta(days=3)),
+            Candle(instrument_id=held.id, ts=last_bar, close=110.0, **bar),
+            Candle(instrument_id=held.id, ts=last_bar + timedelta(days=7), close=999.0, **bar),
+        ]
+    )
+    url = f"{API}/market-data/ltp?symbols=NSE:PVIDEA,nse:pvother,NSE:PVHELD,NSE:NOSUCH"
+    stored = client.get(url, headers=_key(db_session, "read_all"))
+    assert stored.json() == {"NSE:PVIDEA": 123.5, "NSE:PVOTHER": 71.0, "NSE:PVHELD": 110.0}
+    assert asked == []
+    assert client.get(url, headers=SHARED_KEY).json()["NSE:PVIDEA"] == 1.0 and asked
+
+
+@pytest.mark.parametrize("read_at, price", [(time(15, 40), 100.0), (time(15, 50), 110.0)])
+def test_a_price_of_the_last_15_minutes_wins_over_the_close(db_session, world, read_at, price):
+    """The paper broker's rule: just after the close, a quote from 15:29 is still the current price."""
+    from swing_trade_ml.api.v1.endpoints.market_data import _stored_prices
+
+    day = date(2026, 9, 24)  # a Thursday
+    stock = world.inst["PVOTHER"].id
+    for table in (Candle, Quote):
+        db_session.query(table).filter(table.instrument_id == stock).delete()
+    midnight = datetime.combine(day, time(0, 0), tzinfo=IST)
+    db_session.add(Quote(instrument_id=stock, last_price=100.0, ts=midnight + timedelta(hours=15, minutes=29)))
+    bar = {"interval": "day", "open": 1, "high": 1, "low": 1, "volume": 1}
+    db_session.add(Candle(instrument_id=stock, ts=midnight, close=110.0, **bar))
+    db_session.flush()
+    now = datetime.combine(day, read_at, tzinfo=IST)
+    assert _stored_prices(["NSE:PVOTHER"], db_session, now) == {"NSE:PVOTHER": price}
+
+
+def test_a_key_reads_no_results_of_a_private_strategy(client, db_session, world):
+    private = _strategy(db_session, "pv_private", "ml_swing")
+    private.owner_private = True
+    shared = _strategy(db_session, "pv_shared", "ml_swing")
+    for strategy in (private, shared):
+        _signal(db_session, strategy, world.inst["PVOTHER"], world.idea)
+        signal = db_session.scalars(select(Signal).where(Signal.strategy_id == strategy.id)).one()
+        signal.features, signal.outcome, signal.outcome_pct = {}, "TARGET_HIT", 0.05
+        signal.mode = "live" if strategy is private else "paper"
+    key = _key(db_session, "read_all")
+
+    def scored(headers, query):
+        return client.get(f"{API}/ml/calibration?{query}", headers=headers).json()["total_scored"]
+
+    for query in (f"strategy_id={private.id}&mode=live", "mode=live"):
+        assert scored(SHARED_KEY, query) >= 1 and scored(key, query) == 0, query
+    assert scored(key, f"strategy_id={shared.id}") == 1
+
+
+@pytest.mark.parametrize("scope", ["read_status", "read_all"])
+def test_the_daily_check_names_no_holding_to_a_key_when_a_part_is_off(client, db_session, world, scope):
+    from swing_trade_ml.db.models.brain import BrainDailyCheck
+    from swing_trade_ml.services.brain_daily_check import check_decision_stability
+
+    flips = [
+        {"symbol": "PVHELD", "from": "HOLD", "to": "EXIT", "move": 0.01},
+        {"symbol": "PVSOLD", "from": "EXIT", "to": "HOLD", "move": 0.0},
+        {"symbol": "PVIDEA", "from": "TRADE", "to": "AVOID", "move": 0.0},
+    ]
+    stability = {"since_run": "x", "compared": 9, "changed": 4, "flips": flips, "normal_max": None}
+    row = db_session.scalars(select(BrainDailyCheck).order_by(BrainDailyCheck.day.desc())).first()
+    row.run = {**row.run, "stability": stability}
+    row.checks = [*row.checks, check_decision_stability(stability)]
+    key = _key(db_session, scope)
+    pages = ["/brain/daily-checks/latest"] + (["/brain/daily-checks"] if scope == "read_all" else [])
+    for page in pages:
+        assert "PVHELD" in client.get(API + page, headers=key).text  # the control
+    mine = {page: client.get(API + page, headers=SHARED_KEY).json() for page in pages}
+    _switch_off(db_session, TRADES)
+    for page in pages:
+        answer = client.get(API + page, headers=key)
+        assert answer.status_code == 200 and not re.search("PVHELD|PVSOLD", answer.text), page
+        latest = answer.json() if isinstance(answer.json(), dict) else answer.json()[0]
+        assert latest["run"]["stability"]["flips"] == flips[2:]
+        check = next(c for c in latest["checks"] if c["name"] == "Decision flips")
+        assert check["ok"] and "9 stocks" in check["detail"]
+        assert client.get(API + page, headers=SHARED_KEY).json() == mine[page]

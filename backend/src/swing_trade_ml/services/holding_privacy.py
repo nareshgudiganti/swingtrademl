@@ -23,6 +23,7 @@ import re
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -53,6 +54,14 @@ def hide_all(hide: bool) -> None:
     """For this request, whichever database session a page reads with: no holding is shared, practice ones
     included. Set for every request by api/deps.py `require_auth`, which says when."""
     _hidden.set(hide)
+
+
+def run_quality(run: BrainRun) -> dict[str, Any] | None:
+    """The run's data-quality summary. An intraday run looks at the holdings only, so its list of stocks with
+    old prices names holdings: left out while holdings are hidden."""
+    if _hidden.get() and run.kind == "intraday" and run.quality:
+        return {**run.quality, "stale": None}
+    return run.quality
 
 
 def shared_holdings(db: Session, run: BrainRun | None) -> frozenset[str]:
@@ -121,4 +130,33 @@ def public_holding_lines(reasons: Iterable[str], shared: Shared = frozenset()) -
     return out
 
 
-__all__ = ["PRACTICE_LABEL", "Shared", "hide_all", "lazy", "public_holding_lines", "shared_holdings"]
+_HOLDING_WORDS = frozenset({"HOLD", "EXIT"})  # answers the Brain gives about a holding only
+
+
+def without_changed_holdings(record: dict[str, Any]) -> dict[str, Any]:
+    """A stored daily check without the holdings among the answers that changed overnight. The counts stay,
+    and so do the changed ideas; the check's sentence loses its list of names. A copy."""
+    checks = [
+        {**c, "detail": str(c.get("detail")).split(": ")[0].rstrip(".") + "."}
+        if c.get("name") == "Decision flips"
+        else c
+        for c in record.get("checks") or []
+    ]
+    out = {**record, "checks": checks}
+    run = record.get("run")
+    stability = run.get("stability") if isinstance(run, dict) else None
+    if isinstance(stability, dict):
+        flips = [f for f in stability.get("flips") or [] if not {f.get("from"), f.get("to")} & _HOLDING_WORDS]
+        out["run"] = {**run, "stability": {**stability, "flips": flips}}
+    return out
+
+
+__all__ = [
+    "PRACTICE_LABEL",
+    "Shared",
+    "hide_all",
+    "lazy",
+    "public_holding_lines",
+    "shared_holdings",
+    "without_changed_holdings",
+]

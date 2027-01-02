@@ -38,6 +38,7 @@ from swing_trade_ml.schemas import (
     TrainRequest,
 )
 from swing_trade_ml.services import stock_intelligence, watchlist_prediction
+from swing_trade_ml.services.plans import owner_private_strategy_ids
 from swing_trade_ml.services.score_change import change_from_trail, trend_from_trail
 
 router = APIRouter(prefix="/ml", tags=["ml"])
@@ -630,8 +631,10 @@ def calibration(
     meaningful rather than hidden, so the report is honest from day one.
     """
     if source == "signals":
+        # A service key does not read the results of the owner's private strategies (My Holdings, hand buys).
+        private = owner_private_strategy_ids(db) if principal.service_scope is not None else ()
         report = calibration_service.signal_calibration(
-            db, mode=mode, strategy_id=strategy_id, since=since, brain=principal.is_owner
+            db, mode=mode, strategy_id=strategy_id, since=since, brain=principal.is_owner, without=private
         )
     else:
         report = calibration_service.prediction_calibration(

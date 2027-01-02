@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -109,40 +108,6 @@ def all_eligible_stats(pool: dict[date, list[str]], outcomes: dict) -> dict:
     return track_stats(_as_ideas(pool, outcomes))
 
 
-def random_baseline(
-    pool: dict[date, list[str]],
-    picks_per_day: dict[date, int],
-    outcomes: dict,
-    draws: int = 200,
-    seed: int = 7,
-) -> dict:
-    """Average net return of picking as many random stocks as the brain did, each day,
-    repeated `draws` times with a fixed seed. Open and no-data picks are skipped."""
-    rng = random.Random(seed)
-    means: list[float] = []
-    for _ in range(draws):
-        rets: list[float] = []
-        for day, k in picks_per_day.items():
-            symbols = pool.get(day, [])
-            if not symbols or k <= 0:
-                continue
-            for sym in rng.sample(symbols, min(k, len(symbols))):
-                out = outcomes.get((sym, day))
-                if out is not None and out.status != "open":
-                    rets.append(out.net_return)
-        if rets:
-            means.append(sum(rets) / len(rets))
-    if not means:
-        return {"mean": None, "p5": None, "p95": None, "draws": draws}
-    means.sort()
-    return {
-        "mean": sum(means) / len(means),
-        "p5": means[int(0.05 * (len(means) - 1))],
-        "p95": means[int(0.95 * (len(means) - 1))],
-        "draws": draws,
-    }
-
-
 def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x * 100:+.1f}%"
 
@@ -205,12 +170,6 @@ def plain_summary(report: dict) -> str:
             report["track_gated"],
         )
     base = report.get("baselines") or {}
-    if base.get("random") and base["random"]["mean"] is not None:
-        r = base["random"]
-        lines.append(
-            f"Random picks, same number each day ({r['draws']} tries): average {_pct(r['mean'])}"
-            f" (the middle 90% of tries: {_pct(r['p5'])} to {_pct(r['p95'])})."
-        )
     if base.get("all_eligible") and base["all_eligible"]["resolved"]:
         a = base["all_eligible"]
         lines.append(
@@ -223,6 +182,20 @@ def plain_summary(report: dict) -> str:
             f"Version 1's buys on the same days: {_rate(v['hit_rate'])} reached the target,"
             f" average {_pct(v['avg_net_return'])}."
         )
+    shared = base.get("shared")
+    if shared and "why_not" in shared:
+        lines += ["", f"Not compared with simple choices: {shared['why_not']}"]
+    elif shared:
+        # imported here: the shared service reads replay_score, which reads this module
+        from swing_trade_ml.services.brain_observatory.comparisons import report_text
+
+        lines += [
+            "",
+            report_text(shared).rstrip("\n"),
+            "In this comparison the model is every idea before the risk check. It counts only days that have"
+            " a whole trade length of prices after them, for every line, so its average can differ from the"
+            " lines above.",
+        ]
     diag = report.get("diagnostic_only")
     if diag and diag["track_a"]["ideas"]:
         lines.append("")

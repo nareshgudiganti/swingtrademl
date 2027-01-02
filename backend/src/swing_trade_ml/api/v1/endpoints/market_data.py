@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from sqlalchemy import select
 
-from swing_trade_ml.api.deps import DbSession
+from swing_trade_ml.api.deps import DbSession, PrincipalDep
 from swing_trade_ml.brokers import get_broker
+from swing_trade_ml.core.config import settings
 from swing_trade_ml.core.logging import get_logger
+from swing_trade_ml.core.market_session import last_closed_trading_day
 from swing_trade_ml.db.models.market import Candle, Instrument, Quote
 from swing_trade_ml.db.session import session_scope
 from swing_trade_ml.ml.market_context import current_regime
@@ -23,7 +25,12 @@ from swing_trade_ml.schemas import (
     QuoteOut,
 )
 from swing_trade_ml.services import ingestion, market_feeds
-from swing_trade_ml.services.quote_snapshot import QuotePoint, build_snapshot, candle_points
+from swing_trade_ml.services.quote_snapshot import (
+    STALE_AFTER_SECONDS,
+    QuotePoint,
+    build_snapshot,
+    candle_points,
+)
 
 IST = ZoneInfo("Asia/Kolkata")
 log = get_logger(__name__)
@@ -124,12 +131,45 @@ def get_price_snapshot(symbol: str, db: DbSession, exchange: str = "NSE") -> Pri
     return PriceSnapshotOut(symbol=instrument.tradingsymbol, **{**asdict(snap), "state": snap.state.value})
 
 
+def _stored_prices(keys: list[str], db: DbSession, now: datetime | None = None) -> dict[str, float]:
+    """The cached quote of each stock, or its last finished daily close where that is later and the quote
+    is not a current one (the rule of the paper broker's own fallback). Never asks the broker."""
+    now = now or datetime.now(IST)
+    last_day = last_closed_trading_day(now)
+    finished = datetime.combine(last_day + timedelta(days=1), time(0, 0), tzinfo=IST)
+    out: dict[str, float] = {}
+    for key in keys:
+        exchange, _, symbol = key.partition(":")
+        stock = select(Instrument.id).where(
+            Instrument.tradingsymbol == symbol, Instrument.exchange == exchange
+        )
+        quote = db.scalar(select(Quote).where(Quote.instrument_id.in_(stock), Quote.last_price > 0).limit(1))
+        bar = db.scalar(
+            select(Candle)
+            .where(Candle.instrument_id.in_(stock), Candle.interval == "day", Candle.ts < finished)
+            .order_by(Candle.ts.desc())
+            .limit(1)
+        )
+        if bar is not None and quote is not None:
+            closed_at = datetime.combine(bar.ts.astimezone(IST).date(), settings.market_close, tzinfo=IST)
+            same_day = quote.ts.astimezone(IST).date() == now.astimezone(IST).date()
+            current = same_day and 0 <= (now - quote.ts).total_seconds() <= STALE_AFTER_SECONDS
+            bar = bar if closed_at > quote.ts and not current else None
+        if bar is not None or quote is not None:
+            out[key] = float(bar.close if bar is not None else quote.last_price)
+    return out
+
+
 @router.get("/ltp", response_model=dict[str, float])
 def get_ltp(
     db: DbSession,
+    principal: PrincipalDep,
     symbols: str = Query(..., description="Comma-separated, e.g. NSE:INFY,NSE:TCS"),
 ) -> dict[str, float]:
     keys = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    if principal.service_scope is not None:
+        # A broker call may sign in again and store the new session: a read-only key must not cause that.
+        return _stored_prices(keys, db)
     return get_broker().get_ltp(keys, db)
 
 

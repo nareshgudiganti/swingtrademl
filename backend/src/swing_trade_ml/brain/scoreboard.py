@@ -560,6 +560,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from swing_trade_ml.core.config import REPO_ROOT
     from swing_trade_ml.db.session import SessionLocal
+    from swing_trade_ml.ml import reserved_dates
     from swing_trade_ml.services.research_validity import TODAYS_WATCHLIST, research_summary, sessions_between
 
     p = argparse.ArgumentParser(description="S1/S2 scoreboards (read-only, development data)")
@@ -569,6 +570,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = p.parse_args(argv)
     first, last = date.fromisoformat(a.start), date.fromisoformat(a.end)
     out = REPO_ROOT / "docs" / "brain" / "evidence" / "scoreboard"
+    # S1 trains on all earlier days.
+    reserved_dates.require_not_reserved(date.min if a.report == "s1" else first, last, horizon_days=15)
     with SessionLocal() as db:
         if a.report == "s1":
             df, meta = collect_s1(db, first, last)

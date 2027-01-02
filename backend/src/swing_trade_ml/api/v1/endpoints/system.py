@@ -167,8 +167,9 @@ def visible_books(principal: Principal, books: dict[str, int]) -> dict[str, int]
 
 
 def scan_without_trades(scan: dict | None) -> dict | None:
-    """The scan summary with nothing that tells how many of its ideas were bought, or turned away."""
-    return scan and {**scan, "executed": None, "blocked": None}
+    """The scan summary with nothing that tells how many of its ideas were bought or turned away. The notes on
+    stocks with old prices say which of them are held, so only their number stays."""
+    return scan and {**scan, "executed": None, "blocked": None, "skipped_stale": None}
 
 
 def visible_scan(principal: Principal, scan: dict | None, *, hide_stocks: bool = False) -> dict | None:

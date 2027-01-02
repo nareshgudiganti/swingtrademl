@@ -331,7 +331,7 @@ def _run_out(db, run: BrainRun, owner: bool = True, now: datetime | None = None)
         for d in decisions
     ]
     return {
-        "quality": run.quality,
+        "quality": holding_privacy.run_quality(run),
         "sectors": (run.context or {}).get("sectors", []),
         "situations": (run.context or {}).get("situations", []),
         "portfolio": (run.context or {}).get("portfolio", {}) if owner else {},
@@ -564,7 +564,8 @@ def data_quality_breakdown(
 
 def _public_daily_check(record: dict, principal: Principal, access: PlanAccess) -> dict:
     record = brain_score_privacy.public_daily_check(record)
-    return holding_privacy.without_changed_holdings(record) if traded_stocks_hidden(principal, access) else record
+    hide = traded_stocks_hidden(principal, access)
+    return holding_privacy.without_changed_holdings(record) if hide else record
 
 
 @router.get("/daily-checks")

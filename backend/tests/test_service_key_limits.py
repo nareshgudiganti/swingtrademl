@@ -75,6 +75,8 @@ HELD_LINE = "Moves closely with PVHELD, which you already hold (60-day correlati
 SCAN = {
     "executed": 1,
     "blocked": [{"rule": "ALREADY_OPEN", "count": 1, "reason": "You already hold PVHELD."}],
+    "skipped_stale": ["pv_v1/PVHELD: old price. Held: only a model exit is allowed."],
+    "skipped_stale_count": 1,
 }
 # What gives a traded stock away on a page that may name the stock for another reason.
 GIVEN_AWAY = re.compile(r'practice portfolio holds|already hold|"(?:was_)?executed":\s*true')
@@ -318,6 +320,7 @@ def test_the_digest_names_no_traded_stock_to_a_key_when_a_part_is_off(
     assert own_digest["v1_scan"]["last_scan_result"]["executed"] == 1
     last = key_digest["v1_scan"]["last_scan_result"]
     assert (last["executed"], last["blocked"] is None) == ((None, True) if off else (1, False))
+    assert (last["skipped_stale"] is None) is bool(off)
     assert key_digest["v1_scan"]["signals_today"] == own_digest["v1_scan"]["signals_today"]
     theirs, mine = key_digest["trading_paper"], own_digest["trading_paper"]
     assert mine["orders_failed"][0]["message"] == "No holding in PVHELD"
@@ -348,7 +351,25 @@ def test_the_status_page_counts_no_trades_to_a_key_when_a_part_is_off(
         assert theirs["last_scan_result"]["executed"] == 1
         return
     assert theirs["open_positions"] is None and theirs["open_positions_by_book"] == {}
-    assert theirs["last_scan_result"] == {"executed": None, "blocked": None}
+    assert theirs["last_scan_result"] == {
+        "executed": None, "blocked": None, "skipped_stale": None, "skipped_stale_count": 1,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["intraday", "nightly"])
+def test_a_run_about_the_holdings_only_names_no_late_stock_to_a_key_when_a_part_is_off(
+    client, db_session, world, kind
+):
+    """An intraday run looks at the holdings alone, so a stock it lists as late on prices is a holding."""
+    run = db_session.get(BrainRun, "pv-now")
+    run.kind, run.quality = kind, {"overall": None, "stale": ["PVHELD"]}
+    key = _key(db_session, "read_all")
+    url = f"{API}/brain/runs/pv-now"
+    assert client.get(url, headers=key).json()["quality"]["stale"] == ["PVHELD"]
+    _switch_off(db_session, TRADES)
+    hidden = None if kind == "intraday" else ["PVHELD"]
+    assert client.get(url, headers=key).json()["quality"] == {"overall": None, "stale": hidden}
+    assert client.get(url, headers=SHARED_KEY).json()["quality"]["stale"] == ["PVHELD"]
 
 
 # ── personal pages, and every other page the scope does not name ─────────────────────────────────────────

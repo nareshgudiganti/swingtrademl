@@ -56,6 +56,14 @@ def hide_all(hide: bool) -> None:
     _hidden.set(hide)
 
 
+def run_quality(run: BrainRun) -> dict[str, Any] | None:
+    """The run's data-quality summary. An intraday run looks at the holdings only, so its list of stocks with
+    old prices names holdings: left out while holdings are hidden."""
+    if _hidden.get() and run.kind == "intraday" and run.quality:
+        return {**run.quality, "stale": None}
+    return run.quality
+
+
 def shared_holdings(db: Session, run: BrainRun | None) -> frozenset[str]:
     """Symbols held in the run's book, at the run's time, by a strategy a member may see. Empty when unknown.
 

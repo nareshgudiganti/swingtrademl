@@ -216,6 +216,12 @@ def test_audit_flags_name_every_open_dependency():
             "first_start": "2026-01-01",
             "last_end": "2026-02-01",
             "folds": 1,
+            "research": {
+                "status": "diagnostic_only",
+                "rule": "R.",
+                "validated_days": [],
+                "diagnostic_days": {"2026-01-01": "Demo why."},
+            },
             "integrity": {
                 "stocks_in_universe": 25,
                 "duplicate_stock_days": 0,
@@ -225,3 +231,4 @@ def test_audit_flags_name_every_open_dependency():
         },
     )
     assert "Audit items these numbers depend on" in s1 and "B1 stays score >= 0.80" in s1
+    assert "DIAGNOSTIC ONLY" in s1 and "2026-01-01 diagnostic only: Demo why." in s1

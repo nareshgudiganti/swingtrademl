@@ -199,6 +199,9 @@ def test_full_run_on_fake_data_reads_the_signal_and_records_each_cutoff(monkeypa
     assert "Not compared with simple choices: why." in rd.plain_report(
         {**res, "best_five_compared": {"why_not": "why."}}
     )
+    days = {"2020-03-03": "Demo why."}
+    research = {"status": "diagnostic_only", "rule": "R.", "validated_days": [], "diagnostic_days": days}
+    assert "DIAGNOSTIC ONLY" in rd.plain_report({**res, "research": research}) and "DIAGNOSTIC" not in text
 
 
 def test_the_full_run_keeps_unfinished_picks_and_uses_the_nifty_prices(monkeypatch):

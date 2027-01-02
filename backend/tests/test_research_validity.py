@@ -34,6 +34,7 @@ from swing_trade_ml.brain import (
 from swing_trade_ml.brain.replay_report import plain_summary
 from swing_trade_ml.brain.replay_week import ReplayDayResult
 from swing_trade_ml.core import market_session as ms
+from swing_trade_ml.db.models.strategy_symbols import StrategySymbolSnapshot
 from swing_trade_ml.services import research_validity as rv
 from swing_trade_ml.services.brain_observatory import outcomes as observatory
 
@@ -862,3 +863,56 @@ def test_a_stored_run_counts_its_inactive_recorded_stocks(db_session):
     cover(db_session, GOOD, symbols=("RVA", "RVB"))
     verdict = rv.runs_validity(db_session, {"rv-good": GOOD})["rv-good"]
     assert verdict.validated and verdict.inactive == 1
+
+
+# Breaks of the rule that no test caught before (deliberate breaks, 2 Jan 2027) ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("written", "validated"),
+    [
+        (datetime(2020, 3, 2, 0, 30, tzinfo=IST), True),  # still Sunday in UTC
+        (datetime(2020, 3, 3, 0, 30, tzinfo=IST), False),  # still Monday in UTC
+    ],
+)
+def test_the_strategy_record_is_dated_by_the_indian_clock(db_session, written, validated):
+    watchlist_record(db_session, GOOD)
+    db_session.add(StrategySymbolSnapshot(snapshot_date=GOOD, strategies=[], recorded_at=written))
+    db_session.flush()
+    db_session.expire_all()
+    assert rv.research_validity(db_session, GOOD).validated is validated
+
+
+def test_a_strategys_stocks_belong_to_the_recorded_list_however_they_are_spelled(db_session):
+    _active(db_session, "RVA", 996001)
+    _active(db_session, "RVB", 996002)
+    watchlist_record(db_session, GOOD, "rva")
+    lists = [{"id": 1, "name": "demo", "symbols": ["rvb"]}]
+    at = datetime(2020, 3, 2, 17, 0, tzinfo=IST)
+    db_session.add(StrategySymbolSnapshot(snapshot_date=GOOD, strategies=lists, recorded_at=at))
+    db_session.flush()
+
+    def reason(*stocks):
+        return rv.validity_of(db_session, [GOOD], stocks={GOOD: stocks})[GOOD].reason
+
+    assert reason("RVA", "RVB") == ""
+    assert reason("RVA") == reason("RVB") == "1 stock(s) on that day's recorded list were not looked at."
+
+
+def test_a_stock_the_run_only_held_was_not_looked_at(db_session):
+    _picked_replay(db_session)
+    decision(db_session, "rv-picked", "RVB", "HOLD").kind = "holding"
+    db_session.flush()
+    verdict = rv.runs_validity(db_session, {"rv-picked": GOOD})["rv-picked"]
+    assert verdict.reason == "1 stock(s) on that day's recorded list were not looked at."
+
+
+def test_the_pause_report_prints_the_label():
+    """From its own stored result, which is older than the label."""
+    from swing_trade_ml.core.config import REPO_ROOT
+
+    stored = REPO_ROOT / "docs/brain/evidence/pause_check/pause_check.json"
+    result = json.loads(stored.read_text(encoding="utf-8"))
+    result.pop("research", None)
+    assert "DIAGNOSTIC ONLY" not in pause_check.plain_report(result)
+    assert "DIAGNOSTIC ONLY" in pause_check.plain_report({**result, "research": _research()})
